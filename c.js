@@ -56,24 +56,15 @@ function updateHeader(){
 }
 let voiceOn=localStorage.getItem("tesco-voice")==="1";
 let selectedVoiceURI=localStorage.getItem("tesco-voice-uri");
-if(selectedVoiceURI===null)selectedVoiceURI="kokoro:bf_emma";
 const voiceSelect=$("#voiceSelect"),voiceHelp=$("#voiceHelp");
-const KOKORO_MODEL="onnx-community/Kokoro-82M-v1.0-ONNX";
-const KOKORO_MODULE="https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
-let kokoroTts=null,kokoroLoadPromise=null,kokoroLoading=false,audioContext=null,currentAudioSource=null,speechRequest=0;
 function syncVoiceBtn(){
  const b=document.querySelector("#btnVoice");
- b.textContent=voiceOn?(selectedVoiceURI.startsWith("kokoro:")?(kokoroLoading?"◌ Loading Kokoro…":"🔊 Kokoro voice"):"🔊 Voice on"):"🔇 Voice off";
+ b.textContent=voiceOn?"🔊 Voice on":"🔇 Voice off";
  b.classList.toggle("active",voiceOn)
 }
 function refreshVoiceOptions(){
   const selected=selectedVoiceURI||voiceSelect.value;
   voiceSelect.replaceChildren(new Option("Automatic (best available)",""));
-  const kokoroGroup=document.createElement("optgroup");kokoroGroup.label="Kokoro · free on-device voices";
-  for(const [id,name] of [["bf_emma","Emma · British"],["bf_alice","Alice · British"],["bm_george","George · British"],["bm_fable","Fable · British"]]){
-    kokoroGroup.append(new Option(name,`kokoro:${id}`))
-  }
-  voiceSelect.add(kokoroGroup);
   const nativeGroup=document.createElement("optgroup");nativeGroup.label="Device voices";
   const voices=window.speechSynthesis?speechSynthesis.getVoices():[];
   const english=voices.filter(v=>/^en([_-]|$)/i.test(v.lang));
@@ -82,80 +73,16 @@ function refreshVoiceOptions(){
   voiceSelect.disabled=false;
   const optionExists=[...voiceSelect.options].some(option=>option.value===selected);
   voiceSelect.value=optionExists?selected:"";
-  if(selected.startsWith("kokoro:")){
-    voiceHelp.textContent=kokoroTts?"Kokoro is ready. Speech is generated on this device.":"Free neural voice. First preview downloads the model once; generation runs on this device."
-  }else if(!window.speechSynthesis){
-    voiceHelp.textContent="Device speech is unavailable here. Choose a Kokoro voice for local neural speech."
-  }else{
-    voiceHelp.textContent=english.length
-      ?"Automatic prefers a British English device voice when available. Kokoro voices are a free local alternative."
-      :"No device voices found. Kokoro provides free British English voices.";
-  }
-}
-function stopKokoroAudio(){
-  if(currentAudioSource){try{currentAudioSource.stop()}catch{}currentAudioSource=null}
-}
-function getAudioContext(){
-  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass)throw new Error("Web Audio is not supported by this browser");
-  if(!audioContext)audioContext=new AudioContextClass();
-  return audioContext
-}
-function loadKokoro(){
-  if(kokoroTts)return Promise.resolve(kokoroTts);
-  if(!kokoroLoadPromise){
-    $("#voiceSettings").open=true;
-    kokoroLoading=true;syncVoiceBtn();
-    voiceHelp.textContent="Loading the free Kokoro voice model… this first download can take a while.";
-    kokoroLoadPromise=(async()=>{
-      const {KokoroTTS}=await import(KOKORO_MODULE);
-      kokoroTts=await KokoroTTS.from_pretrained(KOKORO_MODEL,{
-        dtype:"q8",
-        device:"wasm",
-        progress_callback:event=>{
-          if(typeof event?.progress==="number"){
-            const percent=Math.round(event.progress<=1?event.progress*100:event.progress);
-            voiceHelp.textContent=`Downloading Kokoro voice model… ${percent}%`
-          }
-        }
-      });
-      kokoroLoading=false;voiceHelp.textContent="Kokoro is ready. Speech is generated on this device.";syncVoiceBtn();
-      return kokoroTts
-    })().catch(error=>{kokoroLoading=false;kokoroLoadPromise=null;syncVoiceBtn();throw error})
-  }
-  return kokoroLoadPromise
-}
-async function speakKokoro(text,voice,request){
-  try{
-    const context=getAudioContext();
-    if(context.state==="suspended")await context.resume();
-    const model=await loadKokoro();
-    if(request!==speechRequest)return;
-    voiceHelp.textContent="Generating speech on this device…";
-    const result=await model.generate(text,{voice});
-    if(request!==speechRequest)return;
-    const buffer=await context.decodeAudioData(await result.toBlob().arrayBuffer());
-    if(request!==speechRequest)return;
-    const source=context.createBufferSource();
-    source.buffer=buffer;source.connect(context.destination);currentAudioSource=source;
-    source.onended=()=>{if(currentAudioSource===source)currentAudioSource=null;if(kokoroTts)voiceHelp.textContent="Kokoro is ready. Speech is generated on this device."};
-    source.start()
-  }catch(error){
-    if(request!==speechRequest)return;
-    console.warn("Kokoro voice failed",error);
-    voiceHelp.textContent="Kokoro could not start. Check your connection, then preview again.";
-  }
+  voiceHelp.textContent=!window.speechSynthesis
+    ?"Speech is unavailable in this browser."
+    :english.length
+      ?"Uses voices installed on your device. Automatic prefers British English when available."
+      :"No English device voices are currently available.";
 }
 function speak(text,{force=false}={}){
   if(!voiceOn&&!force)return;
-  speechRequest++;stopKokoroAudio();
-  if(selectedVoiceURI.startsWith("kokoro:")){
-    if(window.speechSynthesis)speechSynthesis.cancel();
-    void speakKokoro(text,selectedVoiceURI.slice("kokoro:".length),speechRequest);
-    return
-  }
   if(!window.speechSynthesis)return;
-  if(window.speechSynthesis)speechSynthesis.cancel();
+  speechSynthesis.cancel();
   const voices=speechSynthesis.getVoices(),english=voices.filter(v=>/^en([_-]|$)/i.test(v.lang));
   const voice=english.find(v=>v.voiceURI===selectedVoiceURI)
     ||english.find(v=>/^en[-_]GB/i.test(v.lang)&&/natural|neural|online|premium|enhanced/i.test(v.name))
@@ -470,8 +397,8 @@ async function detectLoop(){
  if(ocrW)runLabelLoop(version,list);
 }
 
-document.querySelector("#btnVoice").addEventListener("click",()=>{voiceOn=!voiceOn;localStorage.setItem("tesco-voice",voiceOn?"1":"0");if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();speechRequest++;stopKokoroAudio();syncVoiceBtn();if(voiceOn)speak("Voice on.")});
-voiceSelect.addEventListener("change",()=>{speechRequest++;stopKokoroAudio();if(window.speechSynthesis)speechSynthesis.cancel();selectedVoiceURI=voiceSelect.value;localStorage.setItem("tesco-voice-uri",selectedVoiceURI);refreshVoiceOptions();syncVoiceBtn();if(voiceOn)speak("This is your selected voice.")});
+document.querySelector("#btnVoice").addEventListener("click",()=>{voiceOn=!voiceOn;localStorage.setItem("tesco-voice",voiceOn?"1":"0");if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();syncVoiceBtn();if(voiceOn)speak("Voice on.")});
+voiceSelect.addEventListener("change",()=>{if(window.speechSynthesis)speechSynthesis.cancel();selectedVoiceURI=voiceSelect.value;localStorage.setItem("tesco-voice-uri",selectedVoiceURI);refreshVoiceOptions();syncVoiceBtn();if(voiceOn)speak("This is your selected voice.")});
 $("#voicePreview").addEventListener("click",()=>speak("Hello! I’ll guide you through your shopping list, one aisle at a time.",{force:true}));
 if(window.speechSynthesis)speechSynthesis.addEventListener("voiceschanged",refreshVoiceOptions);
 function init(){syncVoiceBtn();refreshVoiceOptions();updateHeader();refreshCurrent();if(window.speechSynthesis)speechSynthesis.getVoices();if(location.protocol==="file:")hostTip.hidden=false;setGuide(`Current list: “${activeList().name}”. Use Lists to create another. Camera floats so you can still see the checklist.`,{face:"🧭"})}
