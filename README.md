@@ -4,26 +4,41 @@ AisleMate is an offline-first, cross-platform shopping app built with React
 Native, TypeScript, and Expo. The first milestone establishes local list
 creation and editing, isolated list aggregates, and a versioned SQLite schema.
 
-## Development setup
+## Test on a phone or tablet without a computer
 
-Use Node.js 20 or newer. Install dependencies, generate the native projects,
-then build and run a development client:
+The easiest route is an Android APK built by Expo's cloud service, using
+GitHub Codespaces as the browser-based terminal:
 
-```sh
-npm install
-npx expo prebuild
-npm run android
-# On macOS, use `npm run ios` for iOS.
-```
+1. Open this repository on GitHub in your phone/tablet browser and choose
+   **Code → Codespaces → Create codespace on main**.
+2. In the Codespaces terminal, sign in to Expo and link the project once:
 
-For subsequent JavaScript-only changes, start Metro with:
+   ```sh
+   npx eas-cli login
+   npx eas-cli init
+   ```
 
-```sh
-npm run start
-```
+3. Build a directly installable Android preview APK:
 
-The app uses Expo's development client rather than Expo Go. Rebuild the native
-client after changing native modules or app configuration.
+   ```sh
+   npx eas-cli build --platform android --profile preview
+   ```
+
+4. Open the finished build link on the Android phone/tablet and install the APK.
+   Android may ask you to allow installation from the browser.
+
+The first build asks Expo to create an EAS project and may prompt you to
+configure Android signing; choose the generated Expo credentials. EAS currently
+offers a free build allowance, subject to its account limits. Codespaces also
+has separate usage limits.
+
+iOS device installation has additional Apple provisioning requirements and
+generally requires a paid Apple Developer account. The same `preview` profile
+can be used with `--platform ios` after configuring Apple credentials.
+
+For code changes, reopen the Codespace, edit the app, and run another cloud
+build. Expo Go is not used because AisleMate uses a development-client/native
+app setup.
 
 ## Local checks
 
