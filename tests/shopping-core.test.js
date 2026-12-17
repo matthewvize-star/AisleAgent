@@ -58,6 +58,13 @@ test("route learning waits for three trips and ranks the observed order",()=>{
   ]),{order:["fruit","dairy","meat","frozen"],tripCount:3});
 });
 
+test("easy meal ranking puts lower-ingredient recipes first and caps at twenty",()=>{
+  const meals=Array.from({length:25},(_,index)=>({name:`Meal ${index}`,ingredients:Array(index%7+1).fill({})}));
+  const ranked=core.rankEasyMeals(meals);
+  assert.equal(ranked.length,20);
+  assert.ok(ranked[0].ingredients.length<=ranked.at(-1).ingredients.length);
+});
+
 test("schema migration preserves old items, completion and adds provenance",()=>{
   const old={
     activeId:"old-list",

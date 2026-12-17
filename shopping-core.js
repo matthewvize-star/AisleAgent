@@ -44,9 +44,10 @@
 
   function normalizeName(value){
     let name=String(value||"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9\s-]/g," ").replace(/\b(large|medium|small|fresh|chopped|diced|minced|sliced)\b/g," ").replace(/\s+/g," ").trim();
-    name=name.replace(/\b(onions|carrots|bananas|apples|eggs|cloves|biscuits|crisps|potatoes|tomatoes)\b/g,word=>{
+    name=name.replace(/\b[a-z]{4,}s\b/g,word=>{
       if(word.endsWith("ies"))return word.slice(0,-3)+"y";
       if(word.endsWith("oes"))return word.slice(0,-2);
+      if(/(ss|us|is)$/.test(word))return word;
       return word.slice(0,-1)
     });
     return name
@@ -162,6 +163,9 @@
     const order=[...scores.entries()].sort((a,b)=>a[1].position/a[1].seen-b[1].position/b[1].seen||b[1].seen-a[1].seen).map(([aisle])=>aisle);
     return{order,tripCount:valid.length}
   }
+  function rankEasyMeals(meals=[],limit=20){
+    return [...meals].sort((a,b)=>(a.ingredients?.length||0)-(b.ingredients?.length||0)||String(a.name).localeCompare(String(b.name))).slice(0,limit)
+  }
   function migrateStore(raw,storeId="tesco",templates=[]){
     const source=raw&&typeof raw==="object"?raw:{};
     const oldLists=Array.isArray(source.lists)?source.lists:[];
@@ -197,5 +201,5 @@
     const activeId=lists.some(list=>list.id===source.activeId)?source.activeId:(lists[0]?.id||"");
     return{...source,schemaVersion:2,activeId,lists,aisleOverrides:source.aisleOverrides&&typeof source.aisleOverrides==="object"?source.aisleOverrides:{}}
   }
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,learnRoute,migrateStore}
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,learnRoute,rankEasyMeals,migrateStore}
 });

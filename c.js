@@ -46,6 +46,9 @@ const secTitle=$("#secTitle"),secMeta=$("#secMeta"),secItems=$("#secItems"),btnN
 const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),fullList=$("#fullList"),listsContainer=$("#listsContainer");
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
 const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
+const productRetry=$("#productRetry"),mealSearch=$("#mealSearch"),mealRetry=$("#mealRetry"),mealStatus=$("#mealStatus"),mealResults=$("#mealResults"),plannedMeals=$("#plannedMeals"),mealPlan=$("#mealPlan");
+const MEAL_CACHE_KEY="shoppinghelper-meal-search-v1",PRODUCT_CACHE_KEY="shoppinghelper-product-search-v1";
+const OFFLINE_PRODUCTS=OfflineData.fallbackProducts;
 const RETAILERS={
   tesco:{name:"Tesco",tags:["tesco"]},
   sainsburys:{name:"Sainsbury’s",tags:["sainsbury-s","sainsburys","sainsbury"]},
@@ -58,7 +61,22 @@ const RETAILERS={
 let selectedSupermarket=localStorage.getItem("tesco-supermarket")||"tesco";
 if(!RETAILERS[selectedSupermarket])selectedSupermarket="tesco";
 supermarketSelect.value=selectedSupermarket;
-let productSearchTimer,productSearchAbort,productSearchSequence=0;
+let productSearchTimer,productSearchAbort,productSearchSequence=0,mealSearchTimer,mealSearchAbort,mealSearchSequence=0;
+function readQueryCache(key,query){
+  try{
+    const cache=JSON.parse(localStorage.getItem(key)||"{}"),entry=cache[query];
+    return entry&&Array.isArray(entry.items)?entry:null
+  }catch(error){console.warn("Search cache could not be read",error);return null}
+}
+function writeQueryCache(key,query,items){
+  try{
+    const cache=JSON.parse(localStorage.getItem(key)||"{}");
+    cache[query]={savedAt:Date.now(),items};
+    const recent=Object.entries(cache).sort((a,b)=>b[1].savedAt-a[1].savedAt).slice(0,20);
+    localStorage.setItem(key,JSON.stringify(Object.fromEntries(recent)));
+    return true
+  }catch(error){console.warn("Search results could not be cached",error);return false}
+}
 function itemKey(sid,name){return sid+"::"+name}
 function totalItems(){return sections().reduce((n,sec)=>n+sec.items.length,0)}
 function doneCount(){let n=0;const done=doneSet();for(const sec of sections())for(const it of sec.items)if(done.has(itemKey(sec.id,it.name)))n++;return n}
@@ -126,7 +144,7 @@ function renderItemRow(sec,it,opts={}){
   cb.addEventListener("change",()=>{if(cb.checked)done.add(key);else done.delete(key);persistDone();updateHeader();refreshCurrent();if(opts.onChange)opts.onChange()});
   const body=document.createElement("div");body.className="item-body";
   const nameEl=document.createElement("div");nameEl.className="item-name";nameEl.append(document.createTextNode(it.name));
-  if(it.qty>1){const q=document.createElement("span");q.className="qty";q.textContent="×"+it.qty;nameEl.append(q)}
+  if(it.qty>1||it.unit&&it.unit!=="each"){const q=document.createElement("span");q.className="qty";q.textContent=it.unit&&it.unit!=="each"?`${it.qty}${it.unit}`:"×"+it.qty;nameEl.append(q)}
   body.append(nameEl);
   const itemNotes=[it.note,it.sourceSupermarket?`Catalog: ${RETAILERS[it.sourceSupermarket]?.name||it.sourceSupermarket}`:""].filter(Boolean);
   if(itemNotes.length){const note=document.createElement("small");note.className="item-note";note.textContent=itemNotes.join(" · ");body.append(note)}
@@ -162,12 +180,154 @@ function renderFullList(){
     for(const it of sec.items)s.append(renderItemRow(sec,it,{allowQty:true,onChange:()=>renderFullList()}));
     fullList.append(s);
   }
+  renderPlannedMeals()
 }
+function normalizeMealDbMeal(raw){
+  if(!raw?.idMeal||!raw.strMeal)return null;
+  const ingredients=[];
+  for(let index=1;index<=20;index++){
+    const name=String(raw[`strIngredient${index}`]||"").trim();
+    if(!name)continue;
+    const parsed=ShoppingCore.parseIngredient(name,String(raw[`strMeasure${index}`]||"").trim());
+    ingredients.push({name:parsed.name,qty:parsed.qty,unit:parsed.unit})
+  }
+  return{id:String(raw.idMeal),name:String(raw.strMeal),thumbnail:String(raw.strMealThumb||""),emoji:"🍽️",ingredients,servings:4}
+}
+function cachedMealSuggestions(){
+  try{
+    const cache=JSON.parse(localStorage.getItem(MEAL_CACHE_KEY)||"{}"),seen=new Set(),meals=[];
+    for(const entry of Object.values(cache)){
+      for(const meal of entry.items||[]){
+        if(!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
+      }
+    }
+    return ShoppingCore.rankEasyMeals(meals)
+  }catch(error){console.warn("Saved recipes could not be loaded",error);return []}
+}
+function renderMealResults(meals){
+  mealResults.replaceChildren();
+  for(const meal of meals){
+    const card=document.createElement("article");card.className="meal-card";
+    if(meal.thumbnail&&meal.thumbnail.startsWith("https://")){
+      const image=document.createElement("img");image.src=meal.thumbnail;image.alt="";image.loading="lazy";
+      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";image.replaceWith(placeholder)};
+      card.append(image)
+    }else{
+      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";card.append(placeholder)
+    }
+    const copy=document.createElement("div");copy.className="meal-card-copy";
+    const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;copy.append(name);
+    const meta=document.createElement("div");meta.className="meal-card-meta";meta.textContent=`${meal.ingredients.length} ingredients`;copy.append(meta);
+    const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
+    add.setAttribute("aria-label",`Add meal ${meal.name}`);
+    add.addEventListener("click",()=>addMealToList(meal));
+    card.append(copy,add);mealResults.append(card)
+  }
+}
+function renderPlannedMeals(){
+  const meals=activeList().meals||[];
+  plannedMeals.hidden=!meals.length;mealPlan.replaceChildren();
+  for(const meal of meals){
+    const row=document.createElement("div");row.className="planned-meal";
+    const name=document.createElement("span");name.textContent=`${meal.name} · ${meal.ingredientCount||meal.ingredients?.length||0} ingredients`;
+    const remove=document.createElement("button");remove.type="button";remove.className="list-btn danger";remove.textContent="Remove";
+    remove.setAttribute("aria-label",`Remove ${meal.name}`);
+    remove.addEventListener("click",()=>removeMealFromList(meal.id));
+    row.append(name,remove);mealPlan.append(row)
+  }
+}
+function mergeIntoList(list,additions){
+  const existing=list.sections.flatMap(section=>section.items.map(item=>({...item,aisleId:item.aisleId||section.id})));
+  const merged=ShoppingCore.mergeIngredients(existing,additions);
+  for(const section of list.sections)section.items=merged.filter(item=>(item.aisleId||"other")===section.id);
+  for(const item of merged){
+    if(additions.some(entry=>ShoppingCore.normalizeName(entry.name)===ShoppingCore.normalizeName(item.name)))doneSet().delete(itemKey(item.aisleId,item.name))
+  }
+}
+function addMealToList(meal){
+  const list=activeList();list.meals ||= [];
+  if(list.meals.some(existing=>existing.recipeId===meal.id)){
+    mealStatus.textContent=`${meal.name} is already on this list.`;return
+  }
+  const mealId=`${meal.id}-${Date.now()}`;
+  const ingredients=meal.ingredients.map(item=>({...item}));
+  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients};
+  const additions=ingredients.map((item,index)=>({
+    ...item,aisleId:ShoppingCore.assignAisle(item.name),
+    source:{id:`${mealId}:${index}`,type:"meal",mealId,mealName:meal.name,label:meal.name}
+  }));
+  list.meals.push(record);mergeIntoList(list,additions);saveStore();updateHeader();renderFullList();
+  mealStatus.textContent=`Added ${meal.name}; ingredients merged into your aisle list.`;
+  setGuide(`Added ${meal.name} to this list.`,{face:"🍽️"})
+}
+function removeMealFromList(mealId){
+  const list=activeList(),meal=list.meals.find(item=>item.id===mealId);
+  if(!meal)return;
+  list.meals=list.meals.filter(item=>item.id!==mealId);
+  for(const section of list.sections){
+    const before=section.items;
+    section.items=ShoppingCore.removeMealSources(before,mealId);
+    for(const item of before){
+      if(!section.items.some(remaining=>remaining.name===item.name))doneSet().delete(itemKey(section.id,item.name))
+    }
+  }
+  saveStore();updateHeader();renderFullList();
+  mealStatus.textContent=`Removed ${meal.name}; items still needed by other meals or manual adds remain.`
+}
+async function searchMeals(){
+  const query=mealSearch.value.trim(),normalized=query.toLowerCase(),sequence=++mealSearchSequence;
+  if(mealSearchAbort)mealSearchAbort.abort();
+  if(query.length<2){
+    const saved=cachedMealSuggestions();
+    renderMealResults(saved);
+    mealStatus.textContent=query?"Enter at least 2 characters to search.":saved.length
+      ?"Saved TheMealDB recipes · sorted by ingredient count."
+      :"Search TheMealDB for real recipes. Saved results are available offline.";
+    mealRetry.hidden=true;return
+  }
+  const cached=readQueryCache(MEAL_CACHE_KEY,normalized);
+  if(cached){
+    renderMealResults(cached.items);
+    mealStatus.textContent="Showing saved recipes while checking for updates…"
+  }else{
+    mealResults.replaceChildren();
+    mealStatus.textContent="Searching TheMealDB…"
+  }
+  mealRetry.hidden=true;
+  const controller=new AbortController();mealSearchAbort=controller;
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+    const response=await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(query)}`,{signal:controller.signal,headers:{Accept:"application/json"}});
+    if(!response.ok)throw new Error(`TheMealDB returned HTTP ${response.status}`);
+    const data=await response.json();
+    if(sequence!==mealSearchSequence)return;
+    const meals=ShoppingCore.rankEasyMeals((Array.isArray(data.meals)?data.meals:[]).map(normalizeMealDbMeal).filter(Boolean));
+    const saved=writeQueryCache(MEAL_CACHE_KEY,normalized,meals);
+    renderMealResults(meals);
+    mealStatus.textContent=meals.length?`${meals.length} recipes from TheMealDB${saved?" · cached for offline use":" · could not save offline cache"}`:"No recipes found. Try a different search.";
+  }catch(error){
+    if(sequence!==mealSearchSequence)return;
+    console.warn("Meal search failed",error);
+    const fallback=cached?.items||[];
+    renderMealResults(fallback);
+    mealStatus.textContent=cached
+      ?`Offline or unavailable · showing saved recipes from ${new Date(cached.savedAt).toLocaleDateString()}.`
+      :"TheMealDB unavailable · no saved recipes for this search. Retry when online.";
+    mealRetry.hidden=false
+  }finally{clearTimeout(timeout)}
+}
+function scheduleMealSearch(){
+  clearTimeout(mealSearchTimer);mealSearchSequence++;
+  if(mealSearchAbort)mealSearchAbort.abort();
+  mealSearchTimer=setTimeout(searchMeals,350)
+}
+mealSearch.addEventListener("input",scheduleMealSearch);
+mealRetry.addEventListener("click",searchMeals);
 function productAisleId(product){return ShoppingCore.assignAisle(product.product_name||product.product_name_en,product.categories_tags)}
 function aisleTitle(id){return activeList().sections.find(section=>section.id===id)?.title||"Other"}
 function clearProductResults(message){
   productResults.replaceChildren();
-  productStatus.textContent=message
+  productStatus.textContent=message;productRetry.hidden=true
 }
 function productStoreMatches(product){
   const allowed=RETAILERS[selectedSupermarket].tags;
@@ -213,15 +373,21 @@ function renderProductResults(products){
   }
 }
 async function searchProducts(){
-  const query=productSearch.value.trim(),sequence=++productSearchSequence;
+  const query=productSearch.value.trim(),normalized=query.toLowerCase(),sequence=++productSearchSequence;
   if(productSearchAbort)productSearchAbort.abort();
   if(query.length<2){
     clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${RETAILERS[selectedSupermarket].name}.`);
     return
   }
+  const cacheKey=`${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
+  if(cached){
+    renderProductResults(cached.items);
+    productStatus.textContent=`Showing saved ${RETAILERS[selectedSupermarket].name} results while checking for updates…`
+  }else productResults.replaceChildren();
+  productRetry.hidden=true;
   const controller=new AbortController();productSearchAbort=controller;
-  productStatus.textContent=`Searching ${RETAILERS[selectedSupermarket].name} products…`;
-  productResults.replaceChildren();
+  if(!cached)productStatus.textContent=`Searching ${RETAILERS[selectedSupermarket].name} products…`;
+  const timeout=setTimeout(()=>controller.abort(),10000);
   const params=new URLSearchParams({
     search_terms:query,search_simple:"1",action:"process",json:"1",
     tagtype_0:"stores",tag_contains_0:"contains",tag_0:RETAILERS[selectedSupermarket].tags[0],
@@ -233,12 +399,20 @@ async function searchProducts(){
     const data=await response.json();
     if(sequence!==productSearchSequence)return;
     if(!Array.isArray(data.products))throw new Error("Product catalog returned an unexpected response");
-    renderProductResults(data.products)
+    const saved=writeQueryCache(PRODUCT_CACHE_KEY,cacheKey,data.products);
+    renderProductResults(data.products);
+    if(data.products.length)productStatus.textContent=`${productResults.childElementCount} tagged products${saved?" · cached for offline use":" · offline cache unavailable"}. Not live stock.`
   }catch(error){
-    if(error.name==="AbortError"||sequence!==productSearchSequence)return;
+    if(sequence!==productSearchSequence)return;
     console.warn("Product search failed",error);
-    clearProductResults("Product search is unavailable. Check your connection and try again.")
-  }
+    const fallback=cached?.items||OFFLINE_PRODUCTS.filter(product=>productStoreMatches(product)&&`${product.product_name} ${product.brands}`.toLowerCase().includes(normalized));
+    renderProductResults(fallback);
+    productStatus.textContent=cached
+      ?`Offline or unavailable · showing saved results from ${new Date(cached.savedAt).toLocaleDateString()}. Not live stock.`
+      :fallback.length?`Open Food Facts unavailable · showing bundled examples for ${RETAILERS[selectedSupermarket].name}. These are not verified stock.`
+      :"No saved or bundled matches. Retry when online or try another search.";
+    productRetry.hidden=false
+  }finally{clearTimeout(timeout)}
 }
 function scheduleProductSearch(){
   clearTimeout(productSearchTimer);productSearchSequence++;
@@ -267,6 +441,7 @@ supermarketSelect.addEventListener("change",()=>{
   if(productSearch.value.trim())scheduleProductSearch()
 });
 productSearch.addEventListener("input",scheduleProductSearch);
+productRetry.addEventListener("click",searchProducts);
 function renderListsManager(){
   listsContainer.innerHTML="";
   for(const list of store.lists){
@@ -325,7 +500,7 @@ $("#btnCam").addEventListener("click",toggleCamera);$("#pipClose").addEventListe
 (function(){const handle=$("#pipResize");let resizing=false,sx,sw;handle.addEventListener("pointerdown",e=>{e.stopPropagation();resizing=true;handle.setPointerCapture(e.pointerId);sx=e.clientX;sw=pip.offsetWidth});handle.addEventListener("pointermove",e=>{if(!resizing)return;let nw=Math.max(110,Math.min(280,sw+(e.clientX-sx))),nh=nw*(4/3);if(nh>window.innerHeight*.55){nh=window.innerHeight*.55;nw=nh*(3/4)}pip.style.width=nw+"px";pip.style.height=nh+"px"});handle.addEventListener("pointerup",()=>resizing=false);handle.addEventListener("pointercancel",()=>resizing=false)})();
 $("#btnNewList").addEventListener("click",()=>{
   const name=$("#newListName").value.trim()||"New list",id="list-"+Date.now();
-  store.lists.push({id,name,sections:emptySections(),done:[]});store.activeId=id;saveStore();$("#newListName").value="";aisleIndex=-1;
+  store.lists.push({id,name,storeId:selectedSupermarket,meals:[],sections:emptySections(),done:[]});store.activeId=id;saveStore();$("#newListName").value="";aisleIndex=-1;
   setGuide(`Created “${name}”. Add items on the List tab.`,{face:"🧭"});renderListsManager();updateHeader();showList()
 });
 $("#newListName").addEventListener("keydown",e=>{if(e.key==="Enter")$("#btnNewList").click()});

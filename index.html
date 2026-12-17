@@ -79,6 +79,21 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .catalog-result-name{font-weight:750;font-size:.86rem}
 .catalog-result-meta{margin-top:.15rem;color:var(--muted);font-size:.72rem}
 .catalog-result .add-btn{flex:none;padding:.45rem .65rem}
+.meal-search-row{display:flex;gap:.5rem}
+.meal-search-row input{min-width:0;flex:1;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:600 .9rem Nunito,system-ui,sans-serif}
+.meal-search-row button{min-height:2.6rem;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--head);font-weight:700}
+.retry-btn{min-height:2.65rem;margin:.25rem 0;padding:.5rem .8rem;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--head);font-weight:700}
+#mealResults{display:grid;gap:.55rem}
+.meal-card{display:flex;align-items:center;gap:.65rem;padding:.6rem;border:1px solid var(--line);border-radius:12px;background:#fff}
+.meal-card img,.meal-placeholder{width:4rem;height:4rem;flex:none;border-radius:10px;object-fit:cover;background:#f3f6f4}
+.meal-placeholder{display:grid;place-items:center;font-size:1.75rem}
+.meal-card-copy{flex:1;min-width:0}
+.meal-card-name{font-weight:750;font-size:.88rem}
+.meal-card-meta{margin-top:.18rem;color:var(--muted);font-size:.74rem}
+.meal-card .add-btn{flex:none;padding:.45rem .65rem}
+#plannedMeals{margin-top:.85rem}
+#plannedMeals h4{margin:0 0 .35rem;font-size:.87rem}
+.planned-meal{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.85rem;font-weight:650}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .add-btn,.list-btn.primary{background:var(--good);color:#fff}
 .list-btn{background:#fff;color:var(--head);border:1.5px solid var(--line)}
@@ -276,6 +291,21 @@ input:checked::after{font-size:.8rem}
   </div>
   <div id="viewList" hidden>
     <div id="fullList"></div>
+    <div class="add-panel meal-panel">
+      <h3>Find a meal</h3>
+      <label class="sr-only" for="mealSearch">Search meals</label>
+      <div class="meal-search-row">
+        <input type="search" id="mealSearch" placeholder="Search meals, e.g. curry" autocomplete="off">
+        <button type="button" id="mealRetry" class="retry-btn" hidden>Retry</button>
+      </div>
+      <p class="catalog-status" id="mealStatus" aria-live="polite">Search TheMealDB for real recipes. Saved results are available offline.</p>
+      <p class="catalog-note">Shows up to 20 real recipes, with fewer ingredients first as a rough ease guide—not an official ranking.</p>
+      <div id="mealResults"></div>
+      <div id="plannedMeals" hidden>
+        <h4>Meals on this list</h4>
+        <div id="mealPlan"></div>
+      </div>
+    </div>
     <div class="add-panel">
       <h3>Browse products</h3>
       <div class="catalog-controls">
@@ -298,6 +328,7 @@ input:checked::after{font-size:.8rem}
       </div>
       <p class="catalog-note">Products are searched in Open Food Facts and filtered by store tags. Aisles are inferred from product names, then categories; unmatched items go to Other. Catalog coverage may be incomplete or out of date, and is not live supermarket stock.</p>
       <p class="catalog-status" id="productStatus" aria-live="polite">Search to browse products tagged for Tesco.</p>
+      <button type="button" id="productRetry" class="retry-btn" hidden>Retry product search</button>
       <div id="productResults" aria-label="Product search results"></div>
     </div>
     <button type="button" class="ghost-btn" id="reset">Untick everything</button>
@@ -318,6 +349,7 @@ input:checked::after{font-size:.8rem}
 </section>
 <div id="shout" role="status" aria-live="assertive"></div>
 <script src="shopping-core.js"></script>
+<script src="offline-data.js"></script>
 <script src="c.js"></script>
 </body>
 </html>

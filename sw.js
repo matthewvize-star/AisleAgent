@@ -1,5 +1,13 @@
-const CACHE = "tesco-shop-guide-v15";
-const ASSETS = ["./", "./index.html", "./c.js", "./shopping-core.js", "./manifest.json"];
+const CACHE = "tesco-shop-guide-v18";
+const EXTERNAL_CACHE = "shoppinghelper-network-v1";
+const ASSETS = ["./", "./index.html", "./c.js", "./shopping-core.js", "./offline-data.js", "./manifest.json"];
+const CACHED_EXTERNAL_HOSTS = new Set([
+  "world.openfoodfacts.org",
+  "images.openfoodfacts.org",
+  "www.themealdb.com",
+  "cdn.jsdelivr.net",
+  "storage.googleapis.com"
+]);
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
@@ -9,7 +17,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE && key !== EXTERNAL_CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -17,7 +25,28 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const requestUrl = new URL(event.request.url);
-  if (requestUrl.origin !== self.location.origin) return;
+  if (requestUrl.origin !== self.location.origin) {
+    if(!CACHED_EXTERNAL_HOSTS.has(requestUrl.hostname))return;
+    event.respondWith((async()=>{
+      const cache=await caches.open(EXTERNAL_CACHE);
+      try{
+        const response=await fetch(event.request);
+        if(response.ok||response.type==="opaque"){
+          try{
+            await cache.put(event.request,response.clone());
+            const keys=await cache.keys();
+            if(keys.length>100)await Promise.all(keys.slice(0,keys.length-100).map(key=>cache.delete(key)))
+          }catch(error){console.warn("External response could not be cached",error)}
+        }
+        return response
+      }catch(error){
+        const cached=await cache.match(event.request);
+        if(cached)return cached;
+        return Response.error()
+      }
+    })());
+    return
+  }
   event.respondWith(
     fetch(event.request).catch(async () => {
       const cached = await caches.match(event.request);

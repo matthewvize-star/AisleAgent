@@ -23,3 +23,8 @@ product coverage and availability can be incomplete or out of date. Switching
 stores warns that existing list items are kept and are not automatically
 substituted. New products are automatically assigned to an aisle using keyword
 rules, then catalog categories; unclassified products go to Other.
+
+Meal search uses real TheMealDB recipes, caches successful searches for offline
+use, and ranks returned matches by ingredient count as an ease heuristic. It
+does not invent offline recipes or claim an official popularity/difficulty
+ranking; without a saved result, a network connection is needed to load meals.
