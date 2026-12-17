@@ -1,0 +1,9 @@
+{
+  "name": "Tesco Shop Guide",
+  "short_name": "Shop Guide",
+  "description": "A guided, aisle-by-aisle shopping checklist.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f4a35",
+  "theme_color": "#1a5c3a"
+}
