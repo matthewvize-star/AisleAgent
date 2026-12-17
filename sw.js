@@ -1,4 +1,4 @@
-const CACHE = "tesco-shop-guide-v12";
+const CACHE = "tesco-shop-guide-v13";
 const ASSETS = ["./", "./index.html", "./c.js", "./manifest.json"];
 
 self.addEventListener("install", event => {

@@ -34,17 +34,23 @@ function persistDone(){const list=activeList();list.done=[...doneSet()];saveStor
 const $=s=>document.querySelector(s);
 const listNameEl=$("#listName"),countEl=$("#count"),progBar=$("#progBar"),guideEl=$("#guide"),guideText=$("#guideText"),avatar=$("#avatar"),shoutEl=$("#shout");
 const secTitle=$("#secTitle"),secMeta=$("#secMeta"),secItems=$("#secItems"),btnNext=$("#btnNext"),btnPrev=$("#btnPrev");
-const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),fullList=$("#fullList"),newName=$("#newName"),newSection=$("#newSection"),listsContainer=$("#listsContainer");
+const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),fullList=$("#fullList"),newSection=$("#newSection"),listsContainer=$("#listsContainer");
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
+const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
+const RETAILERS={
+  tesco:{name:"Tesco",tags:["tesco"]},
+  sainsburys:{name:"Sainsbury’s",tags:["sainsbury-s","sainsburys","sainsbury"]},
+  asda:{name:"Asda",tags:["asda"]},
+  morrisons:{name:"Morrisons",tags:["morrisons"]},
+  aldi:{name:"Aldi",tags:["aldi"]},
+  lidl:{name:"Lidl",tags:["lidl"]},
+  waitrose:{name:"Waitrose",tags:["waitrose"]}
+};
+let selectedSupermarket=localStorage.getItem("tesco-supermarket")||"tesco";
+if(!RETAILERS[selectedSupermarket])selectedSupermarket="tesco";
+supermarketSelect.value=selectedSupermarket;
+let productSearchTimer,productSearchAbort,productSearchSequence=0;
 function itemKey(sid,name){return sid+"::"+name}
-function parseInput(raw){
-  let s=raw.trim().replace(/×/g,"x"),qty=1,name=s,m;
-  m=s.match(/^(\d+)\s*x\s+(.+)$/i)||s.match(/^x\s*(\d+)\s+(.+)$/i);
-  if(m){qty=Math.max(1,parseInt(m[1],10)||1);name=m[2].trim()}
-  else{m=s.match(/^(.+?)\s+x\s*(\d+)$/i);if(m){name=m[1].trim();qty=Math.max(1,parseInt(m[2],10)||1)}
-  else{m=s.match(/^(.+?)\s+(\d+)$/);if(m&&!/\d/.test(m[1].slice(-1))){name=m[1].trim();qty=Math.max(1,parseInt(m[2],10)||1)}}}
-  return{name,qty}
-}
 function totalItems(){return sections().reduce((n,sec)=>n+sec.items.length,0)}
 function doneCount(){let n=0;const done=doneSet();for(const sec of sections())for(const it of sec.items)if(done.has(itemKey(sec.id,it.name)))n++;return n}
 function remainingIn(sec){const done=doneSet();return sec.items.filter(it=>!done.has(itemKey(sec.id,it.name)))}
@@ -113,7 +119,8 @@ function renderItemRow(sec,it,opts={}){
   const nameEl=document.createElement("div");nameEl.className="item-name";nameEl.append(document.createTextNode(it.name));
   if(it.qty>1){const q=document.createElement("span");q.className="qty";q.textContent="×"+it.qty;nameEl.append(q)}
   body.append(nameEl);
-  if(it.note){const note=document.createElement("small");note.className="item-note";note.textContent=it.note;body.append(note)}
+  const itemNotes=[it.note,it.sourceSupermarket?`Catalog: ${RETAILERS[it.sourceSupermarket]?.name||it.sourceSupermarket}`:""].filter(Boolean);
+  if(itemNotes.length){const note=document.createElement("small");note.className="item-note";note.textContent=itemNotes.join(" · ");body.append(note)}
   const actions=document.createElement("div");actions.className="item-actions";
   if(opts.allowQty){
     const minus=document.createElement("button");minus.type="button";minus.className="qty-btn";minus.textContent="−";minus.disabled=it.qty<=1;
@@ -148,6 +155,107 @@ function renderFullList(){
     const opt=document.createElement("option");opt.value=sec.id;opt.textContent=sec.title;newSection.append(opt)
   }
 }
+function clearProductResults(message){
+  productResults.replaceChildren();
+  productStatus.textContent=message
+}
+function productStoreMatches(product){
+  const allowed=RETAILERS[selectedSupermarket].tags;
+  return (product.stores_tags||[]).some(tag=>{
+    const normalized=String(tag).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+    return allowed.some(value=>normalized===value||normalized.startsWith(value+"-"))
+  })
+}
+function renderProductResults(products){
+  productResults.replaceChildren();
+  const seen=new Set();
+  const matches=products.filter(product=>{
+    const name=String(product.product_name||product.product_name_en||"").trim();
+    const identity=String(product.code||name.toLowerCase());
+    if(!name||seen.has(identity)||!productStoreMatches(product))return false;
+    seen.add(identity);return true
+  });
+  if(!matches.length){
+    productStatus.textContent=`No matching products tagged for ${RETAILERS[selectedSupermarket].name}. Try another search or store.`;
+    return
+  }
+  productStatus.textContent=`${matches.length} product${matches.length===1?"":"s"} tagged for ${RETAILERS[selectedSupermarket].name}. Catalog coverage may vary.`;
+  for(const product of matches){
+    const name=String(product.product_name||product.product_name_en).trim();
+    const card=document.createElement("article");card.className="catalog-result";
+    const imageURL=String(product.image_front_small_url||"");
+    if(imageURL.startsWith("https://")){
+      const image=document.createElement("img");image.src=imageURL;image.alt="";image.loading="lazy";
+      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="catalog-image-placeholder";placeholder.textContent="🛒";image.replaceWith(placeholder)};
+      card.append(image)
+    }else{
+      const placeholder=document.createElement("div");placeholder.className="catalog-image-placeholder";placeholder.textContent="🛒";card.append(placeholder)
+    }
+    const copy=document.createElement("div");copy.className="catalog-result-copy";
+    const productName=document.createElement("div");productName.className="catalog-result-name";productName.textContent=name;copy.append(productName);
+    const details=[product.brands,product.quantity].filter(Boolean).join(" · ");
+    if(details){const meta=document.createElement("div");meta.className="catalog-result-meta";meta.textContent=details;copy.append(meta)}
+    const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
+    add.setAttribute("aria-label",`Add ${name} to the list`);
+    add.addEventListener("click",()=>addProductToList(product,name));
+    card.append(copy,add);productResults.append(card)
+  }
+}
+async function searchProducts(){
+  const query=productSearch.value.trim(),sequence=++productSearchSequence;
+  if(productSearchAbort)productSearchAbort.abort();
+  if(query.length<2){
+    clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${RETAILERS[selectedSupermarket].name}.`);
+    return
+  }
+  const controller=new AbortController();productSearchAbort=controller;
+  productStatus.textContent=`Searching ${RETAILERS[selectedSupermarket].name} products…`;
+  productResults.replaceChildren();
+  const params=new URLSearchParams({
+    search_terms:query,search_simple:"1",action:"process",json:"1",
+    tagtype_0:"stores",tag_contains_0:"contains",tag_0:RETAILERS[selectedSupermarket].tags[0],
+    page_size:"24",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags"
+  });
+  try{
+    const response=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params}`,{signal:controller.signal,headers:{Accept:"application/json"}});
+    if(!response.ok)throw new Error(`Product catalog returned HTTP ${response.status}`);
+    const data=await response.json();
+    if(sequence!==productSearchSequence)return;
+    if(!Array.isArray(data.products))throw new Error("Product catalog returned an unexpected response");
+    renderProductResults(data.products)
+  }catch(error){
+    if(error.name==="AbortError"||sequence!==productSearchSequence)return;
+    console.warn("Product search failed",error);
+    clearProductResults("Product search is unavailable. Check your connection and try again.")
+  }
+}
+function scheduleProductSearch(){
+  clearTimeout(productSearchTimer);productSearchSequence++;
+  if(productSearchAbort)productSearchAbort.abort();
+  productSearchTimer=setTimeout(searchProducts,350)
+}
+function addProductToList(product,name){
+  const sec=sections().find(section=>section.id===newSection.value);if(!sec)return;
+  if(sec.items.some(item=>item.name.trim().toLowerCase()===name.toLowerCase())){
+    productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
+  }
+  const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
+  sec.items.push({name,qty,productCode:String(product.code||""),sourceSupermarket:selectedSupermarket});
+  saveStore();updateHeader();renderFullList();
+  productStatus.textContent=`Added “${name}” ×${qty} to ${sec.title}.`;
+  setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})
+}
+supermarketSelect.addEventListener("change",()=>{
+  const next=supermarketSelect.value,previous=selectedSupermarket;
+  if(next===previous)return;
+  const warning=`Changing from ${RETAILERS[previous].name} to ${RETAILERS[next].name} only changes future product searches. Existing list items will stay as they are and may not be sold or available at ${RETAILERS[next].name}; they won’t be automatically replaced. Continue?`;
+  if(!confirm(warning)){supermarketSelect.value=previous;return}
+  selectedSupermarket=next;localStorage.setItem("tesco-supermarket",selectedSupermarket);
+  clearTimeout(productSearchTimer);productSearchSequence++;if(productSearchAbort)productSearchAbort.abort();
+  clearProductResults(`Supermarket changed to ${RETAILERS[next].name}. Search for products to add.`);
+  if(productSearch.value.trim())scheduleProductSearch()
+});
+productSearch.addEventListener("input",scheduleProductSearch);
 function renderListsManager(){
   listsContainer.innerHTML="";
   for(const list of store.lists){
@@ -204,12 +312,6 @@ async function toggleCamera(){
 $("#btnCam").addEventListener("click",toggleCamera);$("#pipClose").addEventListener("click",e=>{e.stopPropagation();stopCamera()});
 (function(){let dragging=false,sx,sy,ol,ot;pip.addEventListener("pointerdown",e=>{if(e.target.closest(".pip-close")||e.target.closest(".pip-resize"))return;pip.setPointerCapture(e.pointerId);dragging=true;sx=e.clientX;sy=e.clientY;const r=pip.getBoundingClientRect();ol=r.left;ot=r.top});pip.addEventListener("pointermove",e=>{if(!dragging)return;let nl=ol+(e.clientX-sx),nt=ot+(e.clientY-sy);nl=Math.max(0,Math.min(window.innerWidth-pip.offsetWidth,nl));nt=Math.max(0,Math.min(window.innerHeight-pip.offsetHeight,nt));pip.dataset.dragged="true";pip.style.left=nl+"px";pip.style.top=nt+"px"});pip.addEventListener("pointerup",()=>dragging=false);pip.addEventListener("pointercancel",()=>dragging=false)})();
 (function(){const handle=$("#pipResize");let resizing=false,sx,sw;handle.addEventListener("pointerdown",e=>{e.stopPropagation();resizing=true;handle.setPointerCapture(e.pointerId);sx=e.clientX;sw=pip.offsetWidth});handle.addEventListener("pointermove",e=>{if(!resizing)return;let nw=Math.max(110,Math.min(280,sw+(e.clientX-sx))),nh=nw*(4/3);if(nh>window.innerHeight*.55){nh=window.innerHeight*.55;nw=nh*(3/4)}pip.style.width=nw+"px";pip.style.height=nh+"px"});handle.addEventListener("pointerup",()=>resizing=false);handle.addEventListener("pointercancel",()=>resizing=false)})();
-$("#btnAdd").addEventListener("click",()=>{
-  const raw=newName.value.trim();if(!raw)return;const{name,qty}=parseInput(raw);const sec=sections().find(s=>s.id===newSection.value);if(!sec)return;
-  if(sec.items.some(i=>i.name.toLowerCase()===name.toLowerCase())){setGuide(`“${name}” is already in that aisle.`,{face:"🤔"});return}
-  sec.items.push({name,qty});newName.value="";saveStore();updateHeader();renderFullList();setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})
-});
-newName.addEventListener("keydown",e=>{if(e.key==="Enter")$("#btnAdd").click()});
 $("#btnNewList").addEventListener("click",()=>{
   const name=$("#newListName").value.trim()||"New list",id="list-"+Date.now();
   store.lists.push({id,name,sections:emptySections(),done:[]});store.activeId=id;saveStore();$("#newListName").value="";aisleIndex=-1;

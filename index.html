@@ -64,6 +64,22 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .add-panel h3,.lists-panel h3{margin:0 0 .5rem;font-size:.98rem}
 .add-row,.list-row{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
 .add-row input[type=text],.add-row select,.list-row input[type=text]{flex:1;min-width:6.5rem;padding:.5rem .65rem;border:2px solid var(--line);border-radius:10px;font:600 .98rem Nunito,system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+.catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+.catalog-controls select,.catalog-controls input{min-width:0;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:600 .9rem Nunito,system-ui,sans-serif}
+#supermarketSelect,#productSearch{grid-column:1/-1;width:100%}
+#newSection{width:100%}
+#productQty{width:5rem}
+.catalog-note,.catalog-status{font-size:.78rem;color:var(--muted);line-height:1.45}
+.catalog-note{margin:.5rem 0}
+#productResults{display:grid;gap:.5rem}
+.catalog-result{display:flex;align-items:center;gap:.65rem;padding:.6rem;border:1px solid var(--line);border-radius:12px;background:#fff}
+.catalog-result img,.catalog-image-placeholder{width:3.25rem;height:3.25rem;flex:none;border-radius:8px;object-fit:contain;background:#f3f6f4}
+.catalog-image-placeholder{display:grid;place-items:center;color:var(--muted);font-size:1.2rem}
+.catalog-result-copy{flex:1;min-width:0}
+.catalog-result-name{font-weight:750;font-size:.86rem}
+.catalog-result-meta{margin-top:.15rem;color:var(--muted);font-size:.72rem}
+.catalog-result .add-btn{flex:none;padding:.45rem .65rem}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .add-btn,.list-btn.primary{background:var(--good);color:#fff}
 .list-btn{background:#fff;color:var(--head);border:1.5px solid var(--line)}
 .list-btn.danger{color:var(--red);border-color:var(--red)}
@@ -261,13 +277,28 @@ input:checked::after{font-size:.8rem}
   <div id="viewList" hidden>
     <div id="fullList"></div>
     <div class="add-panel">
-      <h3>Add item</h3>
-      <div class="add-row">
-        <input type="text" id="newName" placeholder="e.g. Milk x2" autocomplete="off">
+      <h3>Browse products</h3>
+      <div class="catalog-controls">
+        <label class="sr-only" for="supermarketSelect">Supermarket</label>
+        <select id="supermarketSelect">
+          <option value="tesco">Tesco</option>
+          <option value="sainsburys">Sainsbury’s</option>
+          <option value="asda">Asda</option>
+          <option value="morrisons">Morrisons</option>
+          <option value="aldi">Aldi</option>
+          <option value="lidl">Lidl</option>
+          <option value="waitrose">Waitrose</option>
+        </select>
+        <label class="sr-only" for="productSearch">Search products</label>
+        <input type="search" id="productSearch" placeholder="Search products, e.g. milk" autocomplete="off">
+        <label class="sr-only" for="newSection">Add to aisle</label>
         <select id="newSection"></select>
-        <button type="button" class="add-btn" id="btnAdd">Add</button>
+        <label class="sr-only" for="productQty">Quantity</label>
+        <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric" aria-label="Quantity">
       </div>
-      <p style="margin:.45rem 0 0;font-size:.8rem;color:var(--muted)">Use “x2” or “2x” for quantity.</p>
+      <p class="catalog-note">Products are searched in Open Food Facts and filtered by store tags. Its catalog may be incomplete or out of date; it is not the supermarket’s live stock or official catalog.</p>
+      <p class="catalog-status" id="productStatus" aria-live="polite">Search to browse products tagged for Tesco.</p>
+      <div id="productResults" aria-label="Product search results"></div>
     </div>
     <button type="button" class="ghost-btn" id="reset">Untick everything</button>
   </div>
