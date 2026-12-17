@@ -1,5 +1,5 @@
-const CACHE = "tesco-shop-guide-v13";
-const ASSETS = ["./", "./index.html", "./c.js", "./manifest.json"];
+const CACHE = "tesco-shop-guide-v15";
+const ASSETS = ["./", "./index.html", "./c.js", "./shopping-core.js", "./manifest.json"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));

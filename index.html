@@ -67,7 +67,7 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
 .catalog-controls select,.catalog-controls input{min-width:0;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:600 .9rem Nunito,system-ui,sans-serif}
 #supermarketSelect,#productSearch{grid-column:1/-1;width:100%}
-#newSection{width:100%}
+.catalog-quantity{grid-column:1/-1;display:flex;align-items:center;gap:.5rem;font-size:.82rem;font-weight:700}
 #productQty{width:5rem}
 .catalog-note,.catalog-status{font-size:.78rem;color:var(--muted);line-height:1.45}
 .catalog-note{margin:.5rem 0}
@@ -291,12 +291,12 @@ input:checked::after{font-size:.8rem}
         </select>
         <label class="sr-only" for="productSearch">Search products</label>
         <input type="search" id="productSearch" placeholder="Search products, e.g. milk" autocomplete="off">
-        <label class="sr-only" for="newSection">Add to aisle</label>
-        <select id="newSection"></select>
-        <label class="sr-only" for="productQty">Quantity</label>
-        <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric" aria-label="Quantity">
+        <div class="catalog-quantity">
+          <label for="productQty">Quantity</label>
+          <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric">
+        </div>
       </div>
-      <p class="catalog-note">Products are searched in Open Food Facts and filtered by store tags. Its catalog may be incomplete or out of date; it is not the supermarket’s live stock or official catalog.</p>
+      <p class="catalog-note">Products are searched in Open Food Facts and filtered by store tags. Aisles are inferred from product names, then categories; unmatched items go to Other. Catalog coverage may be incomplete or out of date, and is not live supermarket stock.</p>
       <p class="catalog-status" id="productStatus" aria-live="polite">Search to browse products tagged for Tesco.</p>
       <div id="productResults" aria-label="Product search results"></div>
     </div>
@@ -317,6 +317,7 @@ input:checked::after{font-size:.8rem}
 <div id="scanMatches"></div>
 </section>
 <div id="shout" role="status" aria-live="assertive"></div>
+<script src="shopping-core.js"></script>
 <script src="c.js"></script>
 </body>
 </html>

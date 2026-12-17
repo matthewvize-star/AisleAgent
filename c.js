@@ -6,7 +6,8 @@ const AISLE_TEMPLATE=[
   {id:"treats",title:"Treats & snacks",tip:"Biscuits, chocolate, seasonal displays."},
   {id:"drinks",title:"Drinks & spirits",tip:"Soft drinks / juice, then alcohol."},
   {id:"house",title:"Household",tip:"Cleaning aisle — foil, washing-up liquid."},
-  {id:"frozen",title:"Frozen",tip:"Last stop so nothing thaws."}
+  {id:"frozen",title:"Frozen",tip:"Last stop so nothing thaws."},
+  {id:"other",title:"Other",tip:"Products that need an aisle correction."}
 ];
 const CHRISTMAS_ITEMS={
   fruit:[{name:"Potatoes",qty:2},{name:"Carrots",qty:2},{name:"Swede",qty:2},{name:"Tenderstem broccoli",qty:2},{name:"Sprouts",qty:1}],
@@ -22,8 +23,16 @@ function emptySections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,ti
 function christmasSections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:structuredClone(CHRISTMAS_ITEMS[a.id]||[])}))}
 const STORE_KEY="tesco-shop-store-v1";
 function loadStore(){
-  try{const raw=JSON.parse(localStorage.getItem(STORE_KEY));if(raw&&Array.isArray(raw.lists)&&raw.lists.length)return raw}catch(e){}
-  return{activeId:"christmas",lists:[{id:"christmas",name:"Christmas shop",sections:christmasSections(),done:[]}]}
+  const defaultStoreId=localStorage.getItem("tesco-supermarket")||"tesco";
+  try{
+    const raw=JSON.parse(localStorage.getItem(STORE_KEY));
+    if(raw&&Array.isArray(raw.lists)&&raw.lists.length){
+      const migrated=ShoppingCore.migrateStore(raw,defaultStoreId,AISLE_TEMPLATE);
+      if(raw.schemaVersion!==migrated.schemaVersion)localStorage.setItem(STORE_KEY,JSON.stringify(migrated));
+      return migrated
+    }
+  }catch(error){console.warn("Saved shopping data could not be loaded",error)}
+  return ShoppingCore.migrateStore({activeId:"christmas",lists:[{id:"christmas",name:"Christmas shop",sections:christmasSections(),done:[]}]},defaultStoreId,AISLE_TEMPLATE)
 }
 function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store))}catch(e){}}
 let store=loadStore(),aisleIndex=-1,cameraStream=null;
@@ -34,7 +43,7 @@ function persistDone(){const list=activeList();list.done=[...doneSet()];saveStor
 const $=s=>document.querySelector(s);
 const listNameEl=$("#listName"),countEl=$("#count"),progBar=$("#progBar"),guideEl=$("#guide"),guideText=$("#guideText"),avatar=$("#avatar"),shoutEl=$("#shout");
 const secTitle=$("#secTitle"),secMeta=$("#secMeta"),secItems=$("#secItems"),btnNext=$("#btnNext"),btnPrev=$("#btnPrev");
-const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),fullList=$("#fullList"),newSection=$("#newSection"),listsContainer=$("#listsContainer");
+const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),fullList=$("#fullList"),listsContainer=$("#listsContainer");
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
 const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
 const RETAILERS={
@@ -145,16 +154,17 @@ function refreshCurrent(){
   else setGuide("Empty aisle — move on when ready.",{face:"🧭"})
 }
 function renderFullList(){
-  fullList.innerHTML="";newSection.innerHTML="";
+  fullList.innerHTML="";
   for(const sec of sections()){
     const s=document.createElement("section");s.className="section-card";
     const h=document.createElement("h2");h.textContent=sec.title;s.append(h);
     if(!sec.items.length){const p=document.createElement("p");p.className="aisle-meta";p.textContent="No items yet.";s.append(p)}
     for(const it of sec.items)s.append(renderItemRow(sec,it,{allowQty:true,onChange:()=>renderFullList()}));
     fullList.append(s);
-    const opt=document.createElement("option");opt.value=sec.id;opt.textContent=sec.title;newSection.append(opt)
   }
 }
+function productAisleId(product){return ShoppingCore.assignAisle(product.product_name||product.product_name_en,product.categories_tags)}
+function aisleTitle(id){return activeList().sections.find(section=>section.id===id)?.title||"Other"}
 function clearProductResults(message){
   productResults.replaceChildren();
   productStatus.textContent=message
@@ -182,6 +192,7 @@ function renderProductResults(products){
   productStatus.textContent=`${matches.length} product${matches.length===1?"":"s"} tagged for ${RETAILERS[selectedSupermarket].name}. Catalog coverage may vary.`;
   for(const product of matches){
     const name=String(product.product_name||product.product_name_en).trim();
+    const aisleId=productAisleId(product),aisle=aisleTitle(aisleId);
     const card=document.createElement("article");card.className="catalog-result";
     const imageURL=String(product.image_front_small_url||"");
     if(imageURL.startsWith("https://")){
@@ -193,10 +204,10 @@ function renderProductResults(products){
     }
     const copy=document.createElement("div");copy.className="catalog-result-copy";
     const productName=document.createElement("div");productName.className="catalog-result-name";productName.textContent=name;copy.append(productName);
-    const details=[product.brands,product.quantity].filter(Boolean).join(" · ");
+    const details=[aisle,product.brands,product.quantity].filter(Boolean).join(" · ");
     if(details){const meta=document.createElement("div");meta.className="catalog-result-meta";meta.textContent=details;copy.append(meta)}
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
-    add.setAttribute("aria-label",`Add ${name} to the list`);
+    add.setAttribute("aria-label",`Add ${name} to ${aisle}`);
     add.addEventListener("click",()=>addProductToList(product,name));
     card.append(copy,add);productResults.append(card)
   }
@@ -214,7 +225,7 @@ async function searchProducts(){
   const params=new URLSearchParams({
     search_terms:query,search_simple:"1",action:"process",json:"1",
     tagtype_0:"stores",tag_contains_0:"contains",tag_0:RETAILERS[selectedSupermarket].tags[0],
-    page_size:"24",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags"
+    page_size:"24",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags,categories_tags"
   });
   try{
     const response=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params}`,{signal:controller.signal,headers:{Accept:"application/json"}});
@@ -235,7 +246,7 @@ function scheduleProductSearch(){
   productSearchTimer=setTimeout(searchProducts,350)
 }
 function addProductToList(product,name){
-  const sec=sections().find(section=>section.id===newSection.value);if(!sec)return;
+  const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return;
   if(sec.items.some(item=>item.name.trim().toLowerCase()===name.toLowerCase())){
     productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
   }

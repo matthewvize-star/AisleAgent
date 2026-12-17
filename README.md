@@ -21,4 +21,5 @@ The product gallery searches Open Food Facts and filters by the selected store
 community product database, not an official or live supermarket catalog, so
 product coverage and availability can be incomplete or out of date. Switching
 stores warns that existing list items are kept and are not automatically
-substituted.
+substituted. New products are automatically assigned to an aisle using keyword
+rules, then catalog categories; unclassified products go to Other.

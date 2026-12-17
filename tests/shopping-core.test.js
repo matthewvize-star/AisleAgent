@@ -1,0 +1,76 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const core=require("../shopping-core.js");
+
+test("parses quantities and converts compatible units to base units",()=>{
+  assert.deepEqual(core.parseIngredient("2 onions"),{
+    name:"onions",canonicalName:"onion",qty:2,unit:"each",dimension:"count"
+  });
+  assert.deepEqual(core.parseIngredient("500g mince"),{
+    name:"mince",canonicalName:"mince",qty:500,unit:"g",dimension:"mass"
+  });
+  assert.deepEqual(core.parseIngredient("1 kg mince"),{
+    name:"mince",canonicalName:"mince",qty:1000,unit:"g",dimension:"mass"
+  });
+  assert.deepEqual(core.parseIngredient("1 tbsp oil"),{
+    name:"oil",canonicalName:"oil",qty:15,unit:"ml",dimension:"volume"
+  });
+});
+
+test("merges equivalent ingredient names and keeps each source",()=>{
+  const merged=core.mergeIngredients([],[
+    {text:"2 onions",source:{type:"meal",mealId:"soup",label:"Soup"}},
+    {text:"1 onion",source:{type:"meal",mealId:"curry",label:"Curry"}},
+    {text:"500g mince",source:{type:"manual",label:"Quick add"}},
+    {text:"1kg mince",source:{type:"meal",mealId:"chilli",label:"Chilli"}}
+  ]);
+  assert.equal(merged.length,2);
+  assert.equal(merged.find(item=>item.canonicalName==="onion").qty,3);
+  assert.equal(merged.find(item=>item.canonicalName==="onion").sources.length,2);
+  assert.equal(merged.find(item=>item.canonicalName==="mince").qty,1500);
+});
+
+test("removing one meal preserves manual and other-meal quantities",()=>{
+  const merged=core.mergeIngredients([],[
+    {text:"2 onions",source:{type:"meal",mealId:"soup",label:"Soup"}},
+    {text:"1 onion",source:{type:"meal",mealId:"curry",label:"Curry"}},
+    {text:"1 onion",source:{type:"manual",label:"Manual add"}}
+  ]);
+  const remaining=core.removeMealSources(merged,"soup");
+  assert.equal(remaining.length,1);
+  assert.equal(remaining[0].qty,2);
+  assert.deepEqual(remaining[0].sources.map(source=>source.type),["meal","manual"]);
+  assert.deepEqual(core.removeMealSources(remaining,"curry")[0].sources.map(source=>source.type),["manual"]);
+});
+
+test("aisle assignment checks keywords before catalog categories and falls back to Other",()=>{
+  assert.equal(core.assignAisle("frozen pizza",["en:vegetables"]),"frozen");
+  assert.equal(core.assignAisle("plain product",["en:dairy-products"]),"dairy");
+  assert.equal(core.assignAisle("mystery item",[]),"other");
+});
+
+test("route learning waits for three trips and ranks the observed order",()=>{
+  assert.deepEqual(core.learnRoute([["fruit","dairy"],["fruit","meat"]]),{order:[],tripCount:2});
+  assert.deepEqual(core.learnRoute([
+    ["fruit","dairy","frozen"],
+    ["fruit","meat","frozen"],
+    ["fruit","dairy","frozen"]
+  ]),{order:["fruit","dairy","meat","frozen"],tripCount:3});
+});
+
+test("schema migration preserves old items, completion and adds provenance",()=>{
+  const old={
+    activeId:"old-list",
+    lists:[{
+      id:"old-list",name:"Old shop",done:["fruit::onion"],
+      sections:[{id:"fruit",title:"Fruit & veg",items:[{name:"onion",qty:2}]}]
+    }]
+  };
+  const migrated=core.migrateStore(old,"tesco",[{id:"other",title:"Other",items:[]}]);
+  assert.equal(migrated.schemaVersion,2);
+  assert.equal(migrated.lists[0].storeId,"tesco");
+  assert.equal(migrated.lists[0].sections.find(section=>section.id==="fruit").items[0].qty,2);
+  assert.equal(migrated.lists[0].sections.find(section=>section.id==="fruit").items[0].sources[0].type,"manual");
+  assert.deepEqual(migrated.lists[0].done,["fruit::onion"]);
+  assert.ok(migrated.lists[0].sections.some(section=>section.id==="other"));
+});
