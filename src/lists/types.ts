@@ -1,4 +1,5 @@
 import type { aisles, items, lists, products, stores } from '../db/schema';
+import type { AisleResolution, StockStatus } from '../stores/provider';
 
 export type ListRecord = typeof lists.$inferSelect;
 export type ItemRecord = typeof items.$inferSelect;
@@ -24,6 +25,8 @@ export interface ItemInput {
   aisleId?: number | null;
   productId?: number | null;
   note?: string | null;
+  source?: 'manual' | 'recipe' | 'voice';
+  recipeId?: string | null;
 }
 
 export type ItemUpdate = Partial<ItemInput>;
@@ -36,6 +39,28 @@ export interface PlaceStoreInput {
   providerKey: string;
 }
 
+export interface RemappedItem {
+  itemId: string;
+  previousAisleId: number | null;
+  previousProductId: number | null;
+  /** Persisted product association, if verified. */
+  productId: number | null;
+  /** Name-only candidate, not saved until explicitly confirmed. */
+  tentativeProductId: number | null;
+  productMatch: 'same-product' | 'barcode' | 'name' | 'unknown';
+  aisle: AisleResolution;
+  /** Aisle suggestion for a name-only candidate, not saved. */
+  tentativeAisle: AisleResolution | null;
+  stock: StockStatus;
+  /** null means the provider has no substitution data; [] means none are known. */
+  substitutes: ProductRecord[] | null;
+}
+
+export interface StoreRemapResult {
+  list: ListRecord;
+  items: RemappedItem[];
+}
+
 export interface ListRepository {
   getStores(): StoreRecord[];
   getAisles(storeId: number): AisleRecord[];
@@ -45,6 +70,8 @@ export interface ListRepository {
   getList(id: string): ListRecord | null;
   createList(input: ListInput, initialItems?: ItemInput[]): ListRecord;
   updateList(id: string, input: ListUpdate): ListRecord | null;
+  remapListStore(id: string, storeId: number): StoreRemapResult | null;
+  recordAisleCorrection(storeId: number, productId: number, aisleId: number, userHash: string): void;
   deleteList(id: string): boolean;
   getItems(listId: string): ItemRecord[];
   addItem(listId: string, input: ItemInput): ItemRecord | null;

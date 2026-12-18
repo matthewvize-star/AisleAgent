@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.aislemate.ocr'
+version = '1.0.0'
+
+android {
+  namespace 'com.aislemate.ocr'
+}
+
+dependencies {
+  implementation project(':react-native-vision-camera')
+  implementation 'androidx.camera:camera-core:1.5.0-alpha03'
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

@@ -7,6 +7,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { migrate } from '../src/db/migrations';
 import { christmasItems, seedAisles } from '../src/db/seed';
 import { createListRepository } from '../src/lists/repository';
+import { GenericStoreProvider } from '../src/stores/provider';
 
 function setup() {
   const sqlite = new DatabaseSync(':memory:');
@@ -329,13 +330,160 @@ test('legacy null-store list remains unchanged until explicitly assigned', () =>
     const otherItem = repo.getItems('other-legacy')[0];
     assert.equal(repo.getList('legacy')?.storeId, null);
     sqlite.exec("CREATE TRIGGER fail_assignment BEFORE UPDATE OF store_id ON lists WHEN OLD.id = 'legacy' BEGIN SELECT RAISE(ABORT, 'injected'); END");
-    assert.throws(() => repo.updateList('legacy', { storeId: tesco.id }), /injected/);
+    assert.throws(() => repo.remapListStore('legacy', tesco.id), /injected/);
     assert.equal(repo.getList('legacy')?.storeId, null);
     assert.deepEqual(repo.getItems('legacy')[0], originalItem);
     sqlite.exec('DROP TRIGGER fail_assignment');
-    assert.equal(repo.updateList('legacy', { storeId: tesco.id })?.storeId, tesco.id);
+    assert.throws(() => repo.updateList('legacy', { storeId: tesco.id }), /remapListStore/);
+    const remapped = repo.remapListStore('legacy', tesco.id)!;
+    assert.equal(remapped.list.storeId, tesco.id);
+    assert.equal(remapped.items[0].previousProductId, productId);
+    assert.equal(remapped.items[0].previousAisleId, aisleId);
     assert.deepEqual(repo.getItems('legacy')[0], { ...originalItem, aisleId: null, productId: null });
     assert.equal(repo.getList('other-legacy')?.storeId, null);
     assert.deepEqual(repo.getItems('other-legacy')[0], otherItem);
+  } finally { sqlite.close(); }
+});
+
+test('remapping is target-scoped, reports unknown associations and respects store corrections', () => {
+  const { sqlite, repository: repo } = setup();
+  try {
+    const [tesco, other] = repo.getStores();
+    const list = repo.createList({ name: 'Remap', storeId: tesco.id });
+    const untouched = repo.createList({ name: 'Other', storeId: tesco.id });
+    const product = repo.getProducts(tesco.id).find((p) => p.name === 'Carrots')!;
+    const oldAisle = repo.getAisles(tesco.id)[0];
+    const targetAisle = repo.getAisles(other.id)[2];
+    const item = repo.addItem(list.id, { name: product.name, quantity: 3, unit: 'kg', productId: product.id, aisleId: oldAisle.id })!;
+    repo.setItemChecked(list.id, item.id, true);
+    const second = repo.addItem(untouched.id, { name: product.name, quantity: 1, unit: 'each', productId: product.id, aisleId: oldAisle.id })!;
+    const otherBefore = repo.getItems(untouched.id);
+    repo.recordAisleCorrection(other.id, product.id, targetAisle.id, 'user');
+    assert.throws(() => repo.recordAisleCorrection(other.id, product.id, oldAisle.id, 'user'), /Aisle/);
+    const result = repo.remapListStore(list.id, other.id)!;
+    assert.equal(result.items[0].stock, 'unknown');
+    assert.equal(result.items[0].substitutes, null);
+    assert.deepEqual(result.items[0].aisle, { aisleId: targetAisle.id, source: 'correction' });
+    assert.equal(result.items[0].previousAisleId, oldAisle.id);
+    assert.deepEqual(repo.getItems(list.id)[0], { ...item, checked: true, aisleId: targetAisle.id });
+    assert.deepEqual(repo.getItems(untouched.id), otherBefore);
+    assert.equal(repo.getItems(untouched.id)[0].id, second.id);
+    assert.notEqual(repo.remapListStore(list.id, tesco.id)!.items[0].aisle.source, 'correction');
+    assert.equal(repo.remapListStore('missing', tesco.id), null);
+    assert.throws(() => repo.remapListStore(list.id, 99999), /Store/);
+  } finally { sqlite.close(); }
+});
+
+test('remap reports verified unstocked products and known substitutions and rolls back failures', () => {
+  const { sqlite, adapter, repository: basic } = setup();
+  try {
+    const [first, target] = basic.getStores();
+    const insert = sqlite.prepare('INSERT INTO products(store_id, name, barcode) VALUES (?, ?, ?) RETURNING id');
+    const oldId = Number(insert.get(first.id, 'Special', '123')?.id);
+    const targetId = Number(insert.get(target.id, 'Special', '123')?.id);
+    const alternativeId = Number(insert.get(target.id, 'Alternative', null)?.id);
+    const list = basic.createList({ name: 'Stock', storeId: first.id });
+    const item = basic.addItem(list.id, { name: 'Special', quantity: 2, unit: 'each', productId: oldId })!;
+    const repo = createListRepository(drizzle(adapter as unknown as SQLiteDatabase), (_store, data) => {
+      class StockProvider extends GenericStoreProvider {
+        stocks(product: typeof data.products[number] | null) {
+          if (product?.id === targetId) return { status: 'unstocked' as const, substituteProductIds: [alternativeId] };
+          if (product?.id === alternativeId) return { status: 'stocked' as const, substituteProductIds: [] };
+          return super.stocks(product);
+        }
+      }
+      return new StockProvider(data);
+    });
+    const before = repo.getItems(list.id);
+    sqlite.exec("CREATE TRIGGER fail_remap BEFORE UPDATE OF store_id ON lists BEGIN SELECT RAISE(ABORT, 'injected'); END");
+    assert.throws(() => repo.remapListStore(list.id, target.id), /injected/);
+    assert.deepEqual(repo.getItems(list.id), before);
+    assert.equal(repo.getList(list.id)?.storeId, first.id);
+    sqlite.exec('DROP TRIGGER fail_remap');
+    const remap = repo.remapListStore(list.id, target.id)!;
+    assert.equal(remap.items[0].itemId, item.id);
+    assert.equal(remap.items[0].stock, 'unstocked');
+    assert.equal(remap.items[0].productMatch, 'barcode');
+    assert.deepEqual(remap.items[0].substitutes?.map((p) => p.id), [alternativeId]);
+    assert.equal(repo.getItems(list.id)[0].productId, targetId);
+  } finally { sqlite.close(); }
+});
+
+test('remap does not treat names as proof of identity or match conflicting barcodes', () => {
+  const { sqlite, adapter, repository: basic } = setup();
+  try {
+    const [first, target] = basic.getStores();
+    const insert = sqlite.prepare('INSERT INTO products(store_id, name, barcode) VALUES (?, ?, ?) RETURNING id');
+    const oldId = Number(insert.get(first.id, 'Special', null)?.id);
+    const targetId = Number(insert.get(target.id, 'Special', null)?.id);
+    const suggestedAisle = basic.getAisles(target.id)[0];
+    sqlite.prepare('UPDATE products SET aisle_id = ? WHERE id = ?').run(suggestedAisle.id, targetId);
+    const sourceId = Number(insert.get(first.id, 'Other', '111')?.id);
+    insert.get(target.id, 'Other', '222');
+    const list = basic.createList({ name: 'Barcodes', storeId: first.id });
+    const originalAisle = basic.getAisles(first.id)[0];
+    const item = basic.addItem(list.id, { name: 'Special', quantity: 1, unit: 'each', productId: oldId, aisleId: originalAisle.id })!;
+    basic.addItem(list.id, { name: 'Other', quantity: 1, unit: 'each', productId: sourceId });
+    const otherList = basic.createList({ name: 'Untouched', storeId: first.id });
+    basic.addItem(otherList.id, { name: 'Special', quantity: 2, unit: 'each', productId: oldId, aisleId: originalAisle.id });
+    const otherBefore = basic.getItems(otherList.id);
+    const itemsBefore = basic.getItems(list.id);
+    const repo = createListRepository(drizzle(adapter as unknown as SQLiteDatabase), (_store, data) => {
+      class StockProvider extends GenericStoreProvider {
+        stocks(product: typeof data.products[number] | null) {
+          return product?.id === targetId
+            ? { status: 'unstocked' as const, substituteProductIds: [] }
+            : super.stocks(product);
+        }
+      }
+      return new StockProvider(data);
+    });
+
+    sqlite.exec("CREATE TRIGGER fail_provisional BEFORE UPDATE OF store_id ON lists BEGIN SELECT RAISE(ABORT, 'injected'); END");
+    assert.throws(() => repo.remapListStore(list.id, target.id), /injected/);
+    assert.deepEqual(repo.getItems(list.id), itemsBefore);
+    assert.deepEqual(repo.getItems(otherList.id), otherBefore);
+    sqlite.exec('DROP TRIGGER fail_provisional');
+    const [named, conflicting] = repo.remapListStore(list.id, target.id)!.items;
+    assert.equal(named.productMatch, 'name');
+    assert.equal(named.productId, null);
+    assert.equal(named.tentativeProductId, targetId);
+    assert.deepEqual(named.aisle, { aisleId: null, source: 'unknown' });
+    assert.deepEqual(named.tentativeAisle, { aisleId: suggestedAisle.id, source: 'product' });
+    assert.equal(named.stock, 'unknown');
+    assert.equal(named.substitutes, null);
+    assert.equal(repo.getItems(list.id)[0].productId, null);
+    assert.equal(repo.getItems(list.id)[0].aisleId, null);
+    assert.deepEqual(repo.getItems(otherList.id), otherBefore);
+    const confirmed = repo.updateItem(list.id, item.id, { productId: targetId, aisleId: suggestedAisle.id })!;
+    assert.equal(confirmed.productId, targetId);
+    assert.equal(confirmed.aisleId, suggestedAisle.id);
+    assert.equal(conflicting.productMatch, 'unknown');
+    assert.equal(conflicting.previousProductId, sourceId);
+    assert.equal(conflicting.productId, null);
+    assert.equal(conflicting.stock, 'unknown');
+  } finally { sqlite.close(); }
+});
+
+test('create and add persist recipe provenance without affecting other lists', () => {
+  const { sqlite, repository: repo } = setup();
+  try {
+    const [store] = repo.getStores();
+    const other = repo.createList({ name: 'Other', storeId: store.id }, [
+      { name: 'Milk', quantity: 1, unit: 'each', source: 'voice' },
+    ]);
+    const otherBefore = repo.getItems(other.id);
+    const list = repo.createList({ name: 'Recipe', storeId: store.id }, [
+      { name: 'Flour', quantity: 2, unit: 'kg', source: 'recipe', recipeId: 'recipe-123' },
+      { name: 'Salt', quantity: 1, unit: 'each' },
+    ]);
+    const added = repo.addItem(list.id, { name: 'Butter', quantity: 1, unit: 'each', source: 'recipe', recipeId: 'recipe-123' })!;
+    const [flour, salt, butter] = repo.getItems(list.id);
+    assert.deepEqual([flour.source, flour.recipeId], ['recipe', 'recipe-123']);
+    assert.deepEqual([salt.source, salt.recipeId], ['manual', null]);
+    assert.deepEqual([butter.id, butter.source, butter.recipeId], [added.id, 'recipe', 'recipe-123']);
+    assert.equal(repo.updateItem(list.id, otherBefore[0].id, { source: 'recipe', recipeId: 'wrong' }), null);
+    assert.deepEqual(repo.getItems(other.id), otherBefore);
+    assert.equal(repo.addItem('missing', { name: 'Oil', quantity: 1, unit: 'each', source: 'recipe', recipeId: 'recipe-123' }), null);
   } finally { sqlite.close(); }
 });

@@ -1,0 +1,110 @@
+[
+  {
+    "name": "Potatoes",
+    "category": "Fruit & veg"
+  },
+  {
+    "name": "Carrots",
+    "category": "Fruit & veg"
+  },
+  {
+    "name": "Swede",
+    "category": "Fruit & veg"
+  },
+  {
+    "name": "Tenderstem broccoli",
+    "category": "Fruit & veg"
+  },
+  {
+    "name": "Sprouts",
+    "category": "Fruit & veg"
+  },
+  {
+    "name": "Chicken",
+    "category": "Meat & fish"
+  },
+  {
+    "name": "Ham or beef",
+    "category": "Meat & fish"
+  },
+  {
+    "name": "Sausages",
+    "category": "Meat & fish"
+  },
+  {
+    "name": "Pigs in blankets",
+    "category": "Meat & fish"
+  },
+  {
+    "name": "Butter",
+    "category": "Dairy & chilled"
+  },
+  {
+    "name": "Cheesecake",
+    "category": "Dairy & chilled"
+  },
+  {
+    "name": "Stuffing, big",
+    "category": "Food cupboard"
+  },
+  {
+    "name": "Chicken gravy",
+    "category": "Food cupboard"
+  },
+  {
+    "name": "Beef gravy",
+    "category": "Food cupboard"
+  },
+  {
+    "name": "Mint sauce",
+    "category": "Food cupboard"
+  },
+  {
+    "name": "Honey",
+    "category": "Food cupboard"
+  },
+  {
+    "name": "Mustard",
+    "category": "Food cupboard"
+  },
+  {
+    "name": "Quality Street",
+    "category": "Treats & snacks"
+  },
+  {
+    "name": "Celebrations",
+    "category": "Treats & snacks"
+  },
+  {
+    "name": "Pineapple juice (cartons)",
+    "category": "Drinks & spirits"
+  },
+  {
+    "name": "Spiced rum",
+    "category": "Drinks & spirits"
+  },
+  {
+    "name": "Tin foil",
+    "category": "Household"
+  },
+  {
+    "name": "Washing up liquid",
+    "category": "Household"
+  },
+  {
+    "name": "Roasters (goose fat)",
+    "category": "Frozen"
+  },
+  {
+    "name": "Yorkshire puds",
+    "category": "Frozen"
+  },
+  {
+    "name": "Strawberry gateau",
+    "category": "Frozen"
+  },
+  {
+    "name": "Black Forest gateau",
+    "category": "Frozen"
+  }
+]

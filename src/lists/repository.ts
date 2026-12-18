@@ -1,10 +1,12 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type { ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
-import { aisles, items, lists, products, stores } from '../db/schema';
+import { aisleCorrections, aisles, items, lists, products, stores } from '../db/schema';
 import { seedAisles } from '../db/seed';
-import type { ItemInput, ItemUpdate, ListRepository } from './types';
+import { GenericStoreProvider, TescoStoreProvider, normalizeProductName } from '../stores/provider';
+import type { ProviderData, StoreProvider } from '../stores/provider';
+import type { ItemInput, ItemUpdate, ListRepository, StoreRecord } from './types';
 
-export function createListRepository(db: ExpoSQLiteDatabase): ListRepository {
+export function createListRepository(db: ExpoSQLiteDatabase, providerFactory?: (store: StoreRecord, data: ProviderData) => StoreProvider): ListRepository {
   const requireStore = (storeId: number) => {
     if (!db.select({ id: stores.id }).from(stores).where(eq(stores.id, storeId)).get()) {
       throw new Error('Store not found');
@@ -35,6 +37,17 @@ export function createListRepository(db: ExpoSQLiteDatabase): ListRepository {
     return db.insert(items).values({
       ...input, listId, canonicalName: input.canonicalName ?? input.name.trim().toLocaleLowerCase(),
     }).returning().get();
+  };
+  const getProvider = (store: StoreRecord) => {
+    const storeAisles = db.select().from(aisles).where(eq(aisles.storeId, store.id)).orderBy(aisles.walkOrder, aisles.id).all();
+    const storeProducts = db.select().from(products).where(or(isNull(products.storeId), eq(products.storeId, store.id))).all();
+    const corrections = new Map<number, number>();
+    for (const correction of db.select().from(aisleCorrections).where(eq(aisleCorrections.storeId, store.id)).orderBy(aisleCorrections.id).all()) {
+      corrections.set(correction.productId, correction.aisleId);
+    }
+    const data = { aisles: storeAisles, products: storeProducts, corrections };
+    return { data, provider: providerFactory?.(store, data) ?? (store.providerKey === 'offline:tesco' || store.chain?.toLowerCase() === 'tesco'
+      ? new TescoStoreProvider(data) : new GenericStoreProvider(data)) };
   };
   return {
     getStores: () => db.select().from(stores).orderBy(stores.id).all(),
@@ -73,12 +86,67 @@ export function createListRepository(db: ExpoSQLiteDatabase): ListRepository {
           if (existing.storeId !== null) {
             throw new Error('Changing the store of an assigned list is not supported');
           }
-          db.update(items).set({ aisleId: null, productId: null }).where(eq(items.listId, id)).run();
+          if (db.select({ id: items.id }).from(items).where(and(eq(items.listId, id), or(sql`${items.aisleId} IS NOT NULL`, sql`${items.productId} IS NOT NULL`))).get()) {
+            throw new Error('Use remapListStore to preserve and review item associations');
+          }
         }
       }
       if (input.name === undefined && input.storeId === undefined) return existing;
       return db.update(lists).set(input).where(eq(lists.id, id)).returning().get() ?? null;
     }, { behavior: 'immediate' }),
+    remapListStore: (id, storeId) => db.transaction(() => {
+      const list = db.select().from(lists).where(eq(lists.id, id)).get();
+      if (!list) return null;
+      const store = db.select().from(stores).where(eq(stores.id, storeId)).get();
+      if (!store) throw new Error('Store not found');
+      const { provider, data } = getProvider(store);
+      const available = new Map(data.products.map((product) => [product.id, product]));
+      const result = db.select().from(items).where(eq(items.listId, id)).orderBy(items.sortKey, sql`rowid`).all().map((item) => {
+        const oldProduct = item.productId == null ? null : db.select().from(products).where(eq(products.id, item.productId)).get() ?? null;
+        const matchName = normalizeProductName(oldProduct?.name ?? item.canonicalName);
+        const candidates = provider.searchProducts(oldProduct?.name ?? item.canonicalName)
+          .filter((p) => available.has(p.id) && normalizeProductName(p.name) === matchName)
+          .filter((p) => !oldProduct?.barcode || !available.get(p.id)?.barcode || oldProduct.barcode === available.get(p.id)?.barcode);
+        const unique = [...new Map(candidates.map((p) => [p.id, available.get(p.id)!])).values()];
+        const sameProduct = item.productId == null ? undefined : available.get(item.productId);
+        const barcodeMatches = oldProduct?.barcode ? data.products.filter((p) => p.barcode === oldProduct.barcode) : [];
+        const product = sameProduct ?? (barcodeMatches.length === 1 ? barcodeMatches[0] : null)
+          ?? (barcodeMatches.length === 0 && unique.length === 1 ? unique[0] : null);
+        const productMatch = !product ? 'unknown' as const : sameProduct ? 'same-product' as const
+          : barcodeMatches.length === 1 ? 'barcode' as const : 'name' as const;
+        const resolvedAisle = provider.resolveAisle(product);
+        if (!product && resolvedAisle.aisleId != null) throw new Error('Provider resolved an unidentified product');
+        if (resolvedAisle.aisleId != null && !data.aisles.some((a) => a.id === resolvedAisle.aisleId)) throw new Error('Provider returned an aisle outside the target store');
+        const verifiedProduct = productMatch === 'name' ? null : product;
+        const aisle = productMatch === 'name' ? { aisleId: null, source: 'unknown' as const } : resolvedAisle;
+        const reportedStock = productMatch === 'name'
+          ? { status: 'unknown' as const, substituteProductIds: null }
+          : provider.stocks(product);
+        if (!['stocked', 'unstocked', 'unknown'].includes(reportedStock.status)) throw new Error('Invalid stock status');
+        if (!product && reportedStock.status !== 'unknown') throw new Error('Provider reported stock for an unidentified product');
+        const stock = reportedStock;
+        const substitutes = stock.substituteProductIds === null ? null : stock.substituteProductIds.map((productId) => {
+          const substitute = available.get(productId);
+          if (!substitute || substitute.id === product?.id || provider.stocks(substitute).status !== 'stocked') {
+            throw new Error('Provider returned an invalid or unverified substitute');
+          }
+          return substitute;
+        });
+        db.update(items).set({ aisleId: aisle.aisleId, productId: verifiedProduct?.id ?? null })
+          .where(and(eq(items.listId, id), eq(items.id, item.id))).run();
+        return { itemId: item.id, previousAisleId: item.aisleId, previousProductId: item.productId,
+          productId: verifiedProduct?.id ?? null, tentativeProductId: productMatch === 'name' ? product!.id : null,
+          productMatch, aisle, tentativeAisle: productMatch === 'name' ? resolvedAisle : null, stock: stock.status, substitutes };
+      });
+      const updated = db.update(lists).set({ storeId }).where(eq(lists.id, id)).returning().get();
+      return { list: updated, items: result };
+    }, { behavior: 'immediate' }),
+    recordAisleCorrection: (storeId, productId, aisleId, userHash) => {
+      if (!userHash.trim()) throw new Error('User hash is required');
+      requireStore(storeId);
+      validateItem(storeId, { productId, aisleId });
+      db.insert(aisleCorrections).values({ storeId, productId, aisleId, userHash }).run();
+    },
     deleteList: (id) => db.delete(lists).where(eq(lists.id, id)).run().changes > 0,
     getItems: (listId) => db.select().from(items).where(eq(items.listId, listId)).orderBy(items.sortKey, sql`rowid`).all(),
     addItem,

@@ -1,0 +1,5 @@
+Implementation informed by @bear-block/vision-camera-ocr 4.0.3,
+https://github.com/bear-block/vision-camera-ocr (MIT, copyright 2025 hao.dev7).
+Its license is reproduced in UPSTREAM-LICENSE.txt. This module has its own
+registration and result protocol, and waits through interruptions before
+releasing the frame. It is not the upstream package.
