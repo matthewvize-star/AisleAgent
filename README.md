@@ -49,5 +49,7 @@ npm test
 
 The SQLite database is stored on the device as `aislemate.db`. Versioned
 migrations preserve existing records; deleting a list cascades only to its own
-items. Store selection, product lookups, maps, recipes, and camera detection are
-planned milestones and are not implemented yet.
+items. The aisle guide groups items using name-based estimates and can read
+reminders using the device's voice. The camera currently provides a preview
+only; it does not yet recognise products. Store selection, product lookups,
+maps and recipes remain planned.

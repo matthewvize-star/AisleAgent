@@ -15,7 +15,14 @@
     },
     "plugins": [
       "expo-dev-client",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Allow AisleMate to use your camera while you shop.",
+          "enableMicrophonePermission": false
+        }
+      ]
     ]
   }
 }

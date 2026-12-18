@@ -16,6 +16,7 @@ import {
 import { listRepository } from './src/lists/sqliteRepository';
 import type { ItemRecord, ListRecord } from './src/lists/types';
 import { useSessionStore } from './src/state/sessionStore';
+import { ShoppingGuide } from './src/shopping/ShoppingGuide';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -216,6 +217,9 @@ function ShoppingApp() {
             </View>
           </View>
 
+          {activeList ? (
+            <ShoppingGuide key={activeList.id} items={items} onToggle={(item) => setItemChecked.mutate({ listId: activeList.id, item })} />
+          ) : null}
           {activeList ? (
             <View style={styles.panel}>
               <View style={styles.listHeading}>
