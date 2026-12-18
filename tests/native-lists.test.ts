@@ -374,6 +374,28 @@ test('remapping is target-scoped, reports unknown associations and respects stor
   } finally { sqlite.close(); }
 });
 
+test('correcting a product aisle updates only its list item and persists the store mapping atomically', () => {
+  const { sqlite, repository: repo } = setup();
+  try {
+    const [store] = repo.getStores();
+    const list = repo.createList({ name: 'Correction', storeId: store.id });
+    const otherList = repo.createList({ name: 'Untouched', storeId: store.id });
+    const product = repo.getProducts(store.id).find((p) => p.name === 'Carrots')!;
+    const [oldAisle, targetAisle] = repo.getAisles(store.id);
+    const item = repo.addItem(list.id, { name: product.name, quantity: 1, unit: 'each', productId: product.id, aisleId: oldAisle.id })!;
+    const otherItem = repo.addItem(otherList.id, { name: product.name, quantity: 1, unit: 'each', productId: product.id, aisleId: oldAisle.id })!;
+    assert.equal(repo.correctItemAisle(list.id, item.id, targetAisle.id, 'local-device')?.aisleId, targetAisle.id);
+    assert.deepEqual(repo.remapListStore(list.id, store.id)!.items[0].aisle, { aisleId: targetAisle.id, source: 'correction' });
+    assert.deepEqual(repo.getItems(otherList.id), [otherItem]);
+    assert.throws(() => repo.correctItemAisle(list.id, item.id, 99999, 'local-device'), /Aisle/);
+    assert.equal(repo.getItems(list.id)[0].aisleId, targetAisle.id);
+    sqlite.exec("CREATE TRIGGER fail_correction BEFORE UPDATE OF aisle_id ON items WHEN OLD.id = '" + item.id + "' BEGIN SELECT RAISE(ABORT, 'injected'); END");
+    assert.throws(() => repo.correctItemAisle(list.id, item.id, oldAisle.id, 'local-device'), /injected/);
+    sqlite.exec('DROP TRIGGER fail_correction');
+    assert.deepEqual(repo.remapListStore(list.id, store.id)!.items[0].aisle, { aisleId: targetAisle.id, source: 'correction' });
+  } finally { sqlite.close(); }
+});
+
 test('remap reports verified unstocked products and known substitutions and rolls back failures', () => {
   const { sqlite, adapter, repository: basic } = setup();
   try {

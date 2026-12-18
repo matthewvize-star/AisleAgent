@@ -72,6 +72,7 @@ export interface ListRepository {
   updateList(id: string, input: ListUpdate): ListRecord | null;
   remapListStore(id: string, storeId: number): StoreRemapResult | null;
   recordAisleCorrection(storeId: number, productId: number, aisleId: number, userHash: string): void;
+  correctItemAisle(listId: string, itemId: string, aisleId: number, userHash: string): ItemRecord | null;
   deleteList(id: string): boolean;
   getItems(listId: string): ItemRecord[];
   addItem(listId: string, input: ItemInput): ItemRecord | null;

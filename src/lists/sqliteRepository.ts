@@ -26,6 +26,7 @@ export const listRepository: ListRepository = {
   updateList: (id, input) => getRepository().updateList(id, input),
   remapListStore: (id, storeId) => getRepository().remapListStore(id, storeId),
   recordAisleCorrection: (storeId, productId, aisleId, userHash) => getRepository().recordAisleCorrection(storeId, productId, aisleId, userHash),
+  correctItemAisle: (listId, itemId, aisleId, userHash) => getRepository().correctItemAisle(listId, itemId, aisleId, userHash),
   deleteList: (id) => getRepository().deleteList(id),
   getItems: (listId) => getRepository().getItems(listId),
   addItem: (listId, input) => getRepository().addItem(listId, input),

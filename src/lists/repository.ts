@@ -145,8 +145,32 @@ export function createListRepository(db: ExpoSQLiteDatabase, providerFactory?: (
       if (!userHash.trim()) throw new Error('User hash is required');
       requireStore(storeId);
       validateItem(storeId, { productId, aisleId });
-      db.insert(aisleCorrections).values({ storeId, productId, aisleId, userHash }).run();
+      db.transaction(() => {
+        const existing = db.select().from(aisleCorrections).where(and(
+          eq(aisleCorrections.storeId, storeId), eq(aisleCorrections.productId, productId),
+          eq(aisleCorrections.userHash, userHash),
+        )).get();
+        if (existing) db.update(aisleCorrections).set({ aisleId, createdAt: sql`CURRENT_TIMESTAMP` })
+          .where(eq(aisleCorrections.id, existing.id)).run();
+        else db.insert(aisleCorrections).values({ storeId, productId, aisleId, userHash }).run();
+      }, { behavior: 'immediate' });
     },
+    correctItemAisle: (listId, itemId, aisleId, userHash) => db.transaction(() => {
+      if (!userHash.trim()) throw new Error('User hash is required');
+      const list = db.select().from(lists).where(eq(lists.id, listId)).get();
+      const item = db.select().from(items).where(and(eq(items.id, itemId), eq(items.listId, listId))).get();
+      if (!list || !item) return null;
+      if (list.storeId == null || item.productId == null) throw new Error('A store-linked product is required for an aisle correction');
+      validateItem(list.storeId, { productId: item.productId, aisleId });
+      const existing = db.select().from(aisleCorrections).where(and(
+        eq(aisleCorrections.storeId, list.storeId), eq(aisleCorrections.productId, item.productId),
+        eq(aisleCorrections.userHash, userHash),
+      )).get();
+      if (existing) db.update(aisleCorrections).set({ aisleId, createdAt: sql`CURRENT_TIMESTAMP` })
+        .where(eq(aisleCorrections.id, existing.id)).run();
+      else db.insert(aisleCorrections).values({ storeId: list.storeId, productId: item.productId, aisleId, userHash }).run();
+      return db.update(items).set({ aisleId }).where(and(eq(items.id, itemId), eq(items.listId, listId))).returning().get() ?? null;
+    }, { behavior: 'immediate' }),
     deleteList: (id) => db.delete(lists).where(eq(lists.id, id)).run().changes > 0,
     getItems: (listId) => db.select().from(items).where(eq(items.listId, listId)).orderBy(items.sortKey, sql`rowid`).all(),
     addItem,
