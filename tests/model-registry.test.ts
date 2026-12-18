@@ -10,10 +10,18 @@ const available: ModelMetadata = {
 
 test('candidates disclose unavailable artifacts and the restricted alternatives', async () => {
   const registry = createModelRegistry();
-  assert.deepEqual(registry.list().map((entry) => entry.id), ['yolo-world-s', 'clip-embedding', 'yolox', 'rt-detr']);
-  assert.ok(registry.list().every((entry) => entry.availability === 'unavailable' && !entry.license.verifiedForArtifact));
+  assert.deepEqual(registry.list().map((entry) => entry.id), [
+    'yolo-world-s', 'clip-embedding', 'siglip-base-patch16-224', 'owl-vit-base-patch32', 'yolox', 'rt-detr',
+  ]);
+  assert.ok(registry.list().every((entry) => entry.availability === 'unavailable'));
   assert.match(registry.get('yolo-world-s')!.unavailableReason!, /AGPL/);
   assert.match(registry.get('clip-embedding')!.unavailableReason!, /product development/);
+  for (const id of ['siglip-base-patch16-224', 'owl-vit-base-patch32']) {
+    const candidate = registry.get(id)!;
+    assert.equal(candidate.license.name, 'Apache-2.0');
+    assert.equal(candidate.license.verifiedForArtifact, true);
+    assert.match(candidate.unavailableReason!, /Android TFLite|TFLite conversion/);
+  }
   await assert.rejects(registry.run('yolo-world-s', {}), /unavailable/);
 });
 

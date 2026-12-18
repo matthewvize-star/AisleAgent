@@ -88,6 +88,18 @@ export function createModelRegistry(): ModelRegistry {
       license: { name: 'No artifact selected', url: 'https://github.com/apple/ml-mobileclip/blob/main/LICENSE_MODELS', verifiedForArtifact: false },
       availability: 'unavailable', unavailableReason: 'No suitably licensed artifact or runtime selected; Apple MobileCLIP weights restrict product development.',
     },
+    {
+      id: 'siglip-base-patch16-224', name: 'Google SigLIP Base Patch16 224', role: 'embedding',
+      capabilities: ['image and text embeddings'],
+      license: { name: 'Apache-2.0', url: 'https://huggingface.co/google/siglip-base-patch16-224', verifiedForArtifact: true },
+      availability: 'unavailable', unavailableReason: 'The model card identifies Apache-2.0 weights, but Android TFLite conversion, preprocessing and runtime performance are not validated.',
+    },
+    {
+      id: 'owl-vit-base-patch32', name: 'Google OWL-ViT Base Patch32', role: 'detector',
+      capabilities: ['open-vocabulary detection'],
+      license: { name: 'Apache-2.0', url: 'https://github.com/google-research/scenic/tree/main/scenic/projects/owl_vit', verifiedForArtifact: true },
+      availability: 'unavailable', unavailableReason: 'The model code and checkpoints are Apache-2.0, but no Android TFLite artifact or runtime is installed.',
+    },
     ...(['yolox', 'rt-detr'] as const).map((id): ModelMetadata => ({
       id, name: id === 'yolox' ? 'YOLOX' : 'RT-DETR', role: 'detector',
       capabilities: ['fixed-vocabulary detection'],
