@@ -14,7 +14,6 @@
       "package": "com.matthewvize.aislemate"
     },
     "plugins": [
-      "expo-dev-client",
       "expo-sqlite",
       [
         "react-native-vision-camera",

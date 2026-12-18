@@ -27,6 +27,9 @@ GitHub Codespaces as the browser-based terminal:
 4. Open the finished build link on the Android phone/tablet and install the APK.
    Android may ask you to allow installation from the browser.
 
+The preview APK is a standalone app build, so it opens AisleMate directly. It
+does not show the Expo development-server connection screen.
+
 The first build asks Expo to create an EAS project and may prompt you to
 configure Android signing; choose the generated Expo credentials. EAS currently
 offers a free build allowance, subject to its account limits. Codespaces also
