@@ -1,3 +1,5 @@
+import { christmasItems, seedAisles } from './seed';
+
 export interface MigrationDatabase {
   execSync(sql: string): void;
   getFirstSync<T>(sql: string): T | null;
@@ -55,7 +57,48 @@ const migrations = [
   `,
   'upgrade-v2',
   'upgrade-v3',
+  'upgrade-v4',
+  'upgrade-v5',
 ];
+
+function upgradeV4(db: MigrationDatabase, fresh: boolean): void {
+  const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  db.execSync(`
+    ALTER TABLE items ADD COLUMN note TEXT;
+    INSERT INTO stores (name, chain, provider_key)
+      SELECT 'Tesco', 'Tesco', 'offline:tesco'
+      WHERE NOT EXISTS (SELECT 1 FROM stores WHERE provider_key = 'offline:tesco');
+    INSERT INTO stores (name, chain, provider_key)
+      SELECT 'Sainsbury''s', 'Sainsbury''s', 'offline:sainsburys'
+      WHERE NOT EXISTS (SELECT 1 FROM stores WHERE provider_key = 'offline:sainsburys');
+    ${seedAisles.map((label, index) => `
+      INSERT INTO aisles (store_id, label, walk_order)
+      SELECT id, ${quote(label)}, ${index} FROM stores
+      WHERE provider_key IN ('offline:tesco', 'offline:sainsburys')
+        AND NOT EXISTS (SELECT 1 FROM aisles WHERE store_id = stores.id AND label = ${quote(label)});
+    `).join('')}
+    ${fresh ? `
+      INSERT INTO lists (name, store_id)
+      SELECT 'Christmas shop', id FROM stores WHERE provider_key = 'offline:tesco';
+      ${christmasItems.map((item, index) => `
+        INSERT INTO items (list_id, name, canonical_name, quantity, unit, aisle_id, note, sort_key)
+        SELECT l.id, ${quote(item.name)}, ${quote(item.name.toLowerCase())}, ${item.quantity}, 'each',
+          (SELECT id FROM aisles WHERE store_id = l.store_id AND label = ${quote(item.aisle)}),
+          ${'note' in item && item.note !== undefined ? quote(item.note) : 'NULL'}, ${index}
+        FROM lists l WHERE l.rowid = (SELECT min(rowid) FROM lists);
+      `).join('')}
+    ` : ''}
+  `);
+}
+
+function upgradeV5(db: MigrationDatabase): void {
+  const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  db.execSync(christmasItems.map((item) => `
+    INSERT INTO products (name, category)
+    SELECT ${quote(item.name)}, ${quote(item.aisle)}
+    WHERE NOT EXISTS (SELECT 1 FROM products WHERE store_id IS NULL AND name = ${quote(item.name)});
+  `).join(''));
+}
 
 function upgradeV2(db: MigrationDatabase): void {
   const hasColumn = (table: string, column: string) =>
@@ -200,6 +243,8 @@ export function migrate(db: MigrationDatabase): void {
     for (let i = version; i < migrations.length; i++) {
       if (i === 1) upgradeV2(db);
       else if (i === 2) upgradeV3(db);
+      else if (i === 3) upgradeV4(db, version === 0);
+      else if (i === 4) upgradeV5(db);
       else db.execSync(migrations[i]);
       db.execSync(`PRAGMA user_version = ${i + 1}`);
     }

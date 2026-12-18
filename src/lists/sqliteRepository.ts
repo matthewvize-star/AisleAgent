@@ -16,13 +16,18 @@ function getRepository(): ListRepository {
 }
 
 export const listRepository: ListRepository = {
+  getStores: () => getRepository().getStores(),
+  getAisles: (storeId) => getRepository().getAisles(storeId),
+  getProducts: (storeId) => getRepository().getProducts(storeId),
+  upsertPlaceStore: (input) => getRepository().upsertPlaceStore(input),
   getLists: () => getRepository().getLists(),
   getList: (id) => getRepository().getList(id),
-  createList: (input) => getRepository().createList(input),
+  createList: (input, initialItems) => getRepository().createList(input, initialItems),
   updateList: (id, input) => getRepository().updateList(id, input),
   deleteList: (id) => getRepository().deleteList(id),
   getItems: (listId) => getRepository().getItems(listId),
   addItem: (listId, input) => getRepository().addItem(listId, input),
+  updateItem: (listId, itemId, input) => getRepository().updateItem(listId, itemId, input),
   setItemChecked: (listId, itemId, checked) => getRepository().setItemChecked(listId, itemId, checked),
   deleteItem: (listId, itemId) => getRepository().deleteItem(listId, itemId),
 };

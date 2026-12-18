@@ -47,9 +47,31 @@ npm run typecheck
 npm test
 ```
 
+## Android development client
+
+After linking the project to EAS and configuring Android signing, build an
+installable development client with:
+
+```sh
+npx eas-cli build --platform android --profile development
+```
+
+Install the resulting APK on a physical arm64 Android device, then start the
+development server with `npm start` and connect from the development client.
+An EAS build or local tests alone do not verify device behavior.
+
+### Milestone 1 device checklist
+
+- [ ] Launch the development client on a physical Android arm64 device.
+- [ ] Select a store, create a named list, review its items, and save it.
+- [ ] Create a Christmas-template list and check its quantities and notes.
+- [ ] Add a listed product and a manual item, assigning each to an aisle.
+- [ ] Edit the list in PLAN and confirm camera and voice are absent.
+- [ ] Start SHOP, tick items, and confirm other lists remain unchanged.
+- [ ] Restart the app and confirm stores, lists, quantities, and ticks persist.
+- [ ] Upgrade an existing installation and confirm its lists remain intact.
+
 The SQLite database is stored on the device as `aislemate.db`. Versioned
 migrations preserve existing records; deleting a list cascades only to its own
-items. The aisle guide groups items using name-based estimates and can read
-reminders using the device's voice. The camera currently provides a preview
-only; it does not yet recognise products. Store selection, product lookups,
-maps and recipes remain planned.
+items. Product recognition, recipes, and the guided aisle tour are not yet
+available in the new PLAN/SHOP flow.

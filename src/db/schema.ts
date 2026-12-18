@@ -50,6 +50,7 @@ export const items = sqliteTable('items', {
   canonicalName: text('canonical_name').notNull(),
   quantity: real('quantity').notNull(),
   unit: text('unit').notNull(),
+  note: text('note'),
   aisleId: integer('aisle_id').references(() => aisles.id, { onDelete: 'set null' }),
   productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
   checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
