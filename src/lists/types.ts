@@ -1,8 +1,9 @@
-import type { aisles, items, lists, products, stores } from '../db/schema';
+import type { aisles, itemAliases, items, lists, products, stores } from '../db/schema';
 import type { AisleResolution, StockStatus } from '../stores/provider';
 
 export type ListRecord = typeof lists.$inferSelect;
 export type ItemRecord = typeof items.$inferSelect;
+export type ItemAliasRecord = typeof itemAliases.$inferSelect & { listId: string };
 export type StoreRecord = typeof stores.$inferSelect;
 export type AisleRecord = typeof aisles.$inferSelect;
 export type ProductRecord = typeof products.$inferSelect;
@@ -75,7 +76,11 @@ export interface ListRepository {
   correctItemAisle(listId: string, itemId: string, aisleId: number, userHash: string): ItemRecord | null;
   deleteList(id: string): boolean;
   getItems(listId: string): ItemRecord[];
+  getItemAliases(listId: string): ItemAliasRecord[];
+  createItemAlias(listId: string, itemId: string, alias: string): ItemAliasRecord | null;
+  deleteItemAlias(listId: string, itemId: string, aliasId: number): boolean;
   addItem(listId: string, input: ItemInput): ItemRecord | null;
+  addItems(listId: string, inputs: ItemInput[]): ItemRecord[] | null;
   updateItem(listId: string, itemId: string, input: ItemUpdate): ItemRecord | null;
   setItemChecked(listId: string, itemId: string, checked: boolean): boolean;
   deleteItem(listId: string, itemId: string): boolean;

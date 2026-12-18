@@ -1,6 +1,7 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type { ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
-import { aisleCorrections, aisles, items, lists, products, stores } from '../db/schema';
+import { aisleCorrections, aisles, itemAliases, items, lists, products, stores } from '../db/schema';
+import { normalizeDetectionText } from '../detection/matching';
 import { seedAisles } from '../db/seed';
 import { GenericStoreProvider, TescoStoreProvider, normalizeProductName } from '../stores/provider';
 import type { ProviderData, StoreProvider } from '../stores/provider';
@@ -173,7 +174,34 @@ export function createListRepository(db: ExpoSQLiteDatabase, providerFactory?: (
     }, { behavior: 'immediate' }),
     deleteList: (id) => db.delete(lists).where(eq(lists.id, id)).run().changes > 0,
     getItems: (listId) => db.select().from(items).where(eq(items.listId, listId)).orderBy(items.sortKey, sql`rowid`).all(),
+    getItemAliases: (listId) => db.select({
+      id: itemAliases.id, itemId: itemAliases.itemId, alias: itemAliases.alias,
+      normalized: itemAliases.normalized, listId: items.listId,
+    }).from(itemAliases).innerJoin(items, eq(itemAliases.itemId, items.id))
+      .where(eq(items.listId, listId)).orderBy(itemAliases.id).all(),
+    createItemAlias: (listId, itemId, value) => db.transaction(() => {
+      if (!db.select({ id: items.id }).from(items).where(and(eq(items.id, itemId), eq(items.listId, listId))).get()) return null;
+      const alias = value.trim().replace(/\s+/g, ' ');
+      const normalized = normalizeDetectionText(alias);
+      if (!normalized) throw new Error('Alias must contain letters or numbers');
+      if (db.select({ id: itemAliases.id }).from(itemAliases).where(and(eq(itemAliases.itemId, itemId), eq(itemAliases.normalized, normalized))).get()) {
+        throw new Error('This alias already exists for the item');
+      }
+      return { ...db.insert(itemAliases).values({ itemId, alias, normalized }).returning().get(), listId };
+    }, { behavior: 'immediate' }),
+    deleteItemAlias: (listId, itemId, aliasId) => {
+      if (!db.select({ id: items.id }).from(items).where(and(eq(items.id, itemId), eq(items.listId, listId))).get()) return false;
+      return db.delete(itemAliases).where(and(eq(itemAliases.id, aliasId), eq(itemAliases.itemId, itemId))).run().changes > 0;
+    },
     addItem,
+    addItems: (listId, inputs) => db.transaction(() => {
+      if (!db.select({ id: lists.id }).from(lists).where(eq(lists.id, listId)).get()) return null;
+      return inputs.map((input) => {
+        const added = addItem(listId, input);
+        if (!added) throw new Error('The list could not be updated. Please try again.');
+        return added;
+      });
+    }, { behavior: 'immediate' }),
     updateItem: (listId, itemId, input) => {
       const list = db.select().from(lists).where(eq(lists.id, listId)).get();
       if (!list) return null;

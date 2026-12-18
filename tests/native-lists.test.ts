@@ -7,6 +7,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { migrate } from '../src/db/migrations';
 import { christmasItems, seedAisles } from '../src/db/seed';
 import { createListRepository } from '../src/lists/repository';
+import { receivePreviewResult, startPreviewDetection } from '../src/detection/previewState';
 import { GenericStoreProvider } from '../src/stores/provider';
 
 function setup() {
@@ -77,12 +78,57 @@ test('migration is idempotent, enforces constraints, and refuses newer versions'
     }
     assert.throws(() => sqlite.prepare("INSERT INTO items(list_id, name, canonical_name, quantity, unit, source) VALUES (?, 'x', 'x', 1, 'ea', 'invalid')").run(list.id));
     assert.throws(() => sqlite.exec("INSERT INTO items(list_id, name, canonical_name, quantity, unit) VALUES (999, 'x', 'x', 1, 'ea')"));
-    sqlite.exec('PRAGMA user_version = 6');
+    sqlite.exec('PRAGMA user_version = 7');
     assert.throws(() => migrate(adapter), /Unsupported database version/);
     assert.equal(repo.getList(list.id)?.name, 'Kept');
   } finally {
     sqlite.close();
   }
+});
+
+test('version 5 upgrade adds alias storage without changing existing data', () => {
+  const { sqlite, adapter, repository: repo } = setup();
+  try {
+    const list = repo.createList({ name: 'Existing', storeId: 1 });
+    const item = repo.addItem(list.id, { name: 'Tea', quantity: 2, unit: 'each' })!;
+    sqlite.exec('DROP TABLE item_aliases; PRAGMA user_version = 5');
+    migrate(adapter);
+    migrate(adapter);
+    assert.equal(sqlite.prepare('PRAGMA user_version').get()?.user_version, 6);
+    assert.equal(repo.getItems(list.id)[0].id, item.id);
+    assert.equal(repo.createItemAlias(list.id, item.id, 'Breakfast blend')?.alias, 'Breakfast blend');
+  } finally { sqlite.close(); }
+});
+
+test('item aliases are normalized, unique per item, list scoped and cascade', () => {
+  const { sqlite, repository: repo } = setup();
+  try {
+    const first = repo.createList({ name: 'First', storeId: 1 });
+    const second = repo.createList({ name: 'Second', storeId: 1 });
+    const a = repo.addItem(first.id, { name: 'Tea', quantity: 1, unit: 'each' })!;
+    const b = repo.addItem(second.id, { name: 'Tea', quantity: 1, unit: 'each' })!;
+    assert.equal(repo.createItemAlias(second.id, a.id, 'Breakfast'), null);
+    assert.throws(() => repo.createItemAlias(first.id, a.id, ' -- '), /letters or numbers/);
+    const alias = repo.createItemAlias(first.id, a.id, '  Crème   Brûlée  ')!;
+    assert.equal(alias.alias, 'Crème Brûlée');
+    assert.equal(alias.normalized, 'creme brulee');
+    assert.throws(() => repo.createItemAlias(first.id, a.id, 'CREME-brulee'), /already exists/);
+    assert.throws(() => sqlite.prepare('INSERT INTO item_aliases (item_id, alias, normalized) VALUES (?, ?, ?)').run(a.id, 'duplicate', alias.normalized));
+    assert.ok(repo.createItemAlias(second.id, b.id, 'CREME-brulee'));
+    assert.equal(repo.getItemAliases(first.id).length, 1);
+    assert.equal(repo.getItemAliases(second.id).length, 1);
+    const savedAliases = repo.getItemAliases(first.id).map((entry) => ({ listId: entry.listId, itemId: entry.itemId, aliases: [entry.alias] }));
+    const preview = receivePreviewResult(startPreviewDetection(first.id), { kind: 'scan', text: 'CREME BRULEE' }, repo.getItems(first.id), savedAliases);
+    assert.deepEqual(preview.session.candidates.map((candidate) => [candidate.itemId, candidate.kind]), [[a.id, 'alias']]);
+    assert.equal(repo.deleteItemAlias(second.id, a.id, alias.id), false);
+    assert.equal(repo.deleteItemAlias(first.id, a.id, alias.id), true);
+    assert.equal(repo.deleteItemAlias(first.id, a.id, alias.id), false);
+    repo.createItemAlias(first.id, a.id, 'Breakfast');
+    repo.deleteItem(first.id, a.id);
+    assert.deepEqual(repo.getItemAliases(first.id), []);
+    repo.deleteList(second.id);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM item_aliases').get()?.n, 0);
+  } finally { sqlite.close(); }
 });
 
 test('store references preserve lists and cascade store-specific records', () => {
@@ -123,7 +169,7 @@ test('upgrading a version 1 database preserves lists, items and corrections', ()
   try {
     migrate(adapter);
     sqlite.exec('PRAGMA foreign_keys = OFF');
-    sqlite.exec('DROP TABLE aisle_corrections; DROP TABLE items; DROP TABLE lists; DROP TABLE products; DROP TABLE aisles; DROP TABLE stores;');
+    sqlite.exec('DROP TABLE item_aliases; DROP TABLE aisle_corrections; DROP TABLE items; DROP TABLE lists; DROP TABLE products; DROP TABLE aisles; DROP TABLE stores;');
     sqlite.exec(initialSchema);
     sqlite.exec(`
       INSERT INTO stores(id, name) VALUES (1, 'Shop');
@@ -393,6 +439,30 @@ test('correcting a product aisle updates only its list item and persists the sto
     assert.throws(() => repo.correctItemAisle(list.id, item.id, oldAisle.id, 'local-device'), /injected/);
     sqlite.exec('DROP TRIGGER fail_correction');
     assert.deepEqual(repo.remapListStore(list.id, store.id)!.items[0].aisle, { aisleId: targetAisle.id, source: 'correction' });
+  } finally { sqlite.close(); }
+});
+
+test('batch item additions are list-scoped and roll back all writes on invalid input', () => {
+  const { sqlite, repository: repo } = setup();
+  try {
+    const [store] = repo.getStores();
+    const list = repo.createList({ name: 'Batch', storeId: store.id });
+    const aisle = repo.getAisles(store.id)[0];
+    const other = repo.createList({ name: 'Other batch', storeId: store.id });
+    const additions = [
+      { name: 'Apples', quantity: 2, unit: 'each', aisleId: aisle.id },
+      { name: 'Pears', quantity: 1, unit: 'each', aisleId: aisle.id },
+    ];
+    assert.equal(repo.addItems(list.id, additions)?.length, 2);
+    assert.equal(repo.getItems(other.id).length, 0);
+    const before = repo.getItems(list.id);
+    sqlite.exec("CREATE TRIGGER fail_batch BEFORE INSERT ON items WHEN NEW.name = 'Pears' BEGIN SELECT RAISE(ABORT, 'injected'); END");
+    assert.throws(() => repo.addItems(list.id, [
+      { name: 'Bananas', quantity: 1, unit: 'each', aisleId: aisle.id },
+      { name: 'Pears', quantity: 1, unit: 'each', aisleId: aisle.id },
+    ]), /injected/);
+    assert.deepEqual(repo.getItems(list.id), before);
+    assert.equal(repo.addItems('missing', additions), null);
   } finally { sqlite.close(); }
 });
 

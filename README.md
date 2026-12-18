@@ -146,12 +146,21 @@ the feature has been implemented.
 
 The SQLite database is stored on the device as `aislemate.db`. Versioned
 migrations preserve existing records; deleting a list cascades only to its own
-items. Product recognition and offline voice commands are not yet available.
-Recipe-based list creation uses TheMealDB and requires internet access; its
-production licensing and API requirements must be verified before release.
+items and their aliases. In PLAN, use **Manage OCR aliases** on an item to add
+or remove alternative package text. Aliases are stored locally for that item
+and list and used for SHOP OCR suggestions, which still require confirmation.
+Android on-device OCR suggestions are wired in SHOP but have not yet
+been built or tested on a device; see [OCR details](src/detection/README.md).
+Visual product recognition and offline voice commands are not yet available.
+Recipes can be added during list creation or reviewed and added to an existing
+PLAN list. Search uses TheMealDB over the network; production licensing and API
+requirements must be verified before release.
 Camera preview and Expo's device speech are available in SHOP. Store stock is
-unknown unless a provider has verified data.
+unknown unless a provider has verified data. Aisle corrections currently stay
+on this device; no shared crowd-sourcing service is deployed.
 
 Apple's MobileCLIP-S0 weights are licensed for research rather than product
-development. A suitably licensed alternative is required before adding the
-image-verification model.
+development. Apache-2.0 SigLIP and OWL-ViT artifacts are registered as
+candidates, but their Android TFLite conversion and runtimes have not been
+validated; both remain unavailable. Object detection and image verification
+are not yet implemented.

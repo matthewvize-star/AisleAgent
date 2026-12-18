@@ -59,6 +59,15 @@ const migrations = [
   'upgrade-v3',
   'upgrade-v4',
   'upgrade-v5',
+  `
+  CREATE TABLE item_aliases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    alias TEXT NOT NULL,
+    normalized TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX item_aliases_item_normalized_idx ON item_aliases(item_id, normalized);
+  `,
 ];
 
 function upgradeV4(db: MigrationDatabase, fresh: boolean): void {

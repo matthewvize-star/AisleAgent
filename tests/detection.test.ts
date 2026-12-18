@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { confirmDetectionCandidate, jaroWinkler, matchDetectedText, normalizeDetectionText, recordDetectionScan, startDetectionSession } from '../src/detection';
+import { confirmDetectionCandidate, jaroWinkler, matchDetectedText, normalizeDetectionText, receivePreviewResult, recordDetectionScan, resolveDetectionConfirmation, startDetectionSession, startPreviewDetection } from '../src/detection';
 import type { DetectionItem } from '../src/detection';
 
 const items: DetectionItem[] = [
@@ -111,6 +111,16 @@ test('custom aliases are scoped by both list and item, including scan sessions',
   assert.deepEqual(matchDetectedText('custom cheese', 'another-list', candidates, aliases), []);
 });
 
+test('preview OCR uses active list user aliases', () => {
+  const custom = [{ id: 'tea', listId: 'active', name: 'Tea', checked: false }];
+  const aliases = [{ listId: 'active', itemId: 'tea', aliases: ['breakfast blend'] }];
+  assert.equal(receivePreviewResult(startPreviewDetection('active'), { kind: 'scan', text: 'BREAKFAST BLEND' }, custom).status, 'scanning');
+  const found = receivePreviewResult(startPreviewDetection('active'), { kind: 'scan', text: 'BREAKFAST BLEND' }, custom, aliases);
+  assert.equal(found.status, 'hit');
+  assert.deepEqual(found.session.candidates.map(({ itemId, kind }) => [itemId, kind]), [['tea', 'alias']]);
+  assert.equal(receivePreviewResult(startPreviewDetection('other'), { kind: 'scan', text: 'BREAKFAST BLEND' }, custom, aliases).status, 'scanning');
+});
+
 test('only explicit successful OCR scans, including empty text, count as scans', async () => {
   const { classifyOcrResult } = await import('../src/detection/ocrResult');
   assert.deepEqual(classifyOcrResult(null), { kind: 'error' });
@@ -130,4 +140,33 @@ test('successful empty OCR scans trigger miss; a recognition failure is not a sc
     if (nativeResult.status === 'error') assert.equal(state.consecutiveMisses, 1);
   }
   assert.equal(state.status, 'miss');
+});
+
+test('preview reports scan, miss, hit and error while holding hits for confirmation', () => {
+  let state = startPreviewDetection('active');
+  state = receivePreviewResult(state, { kind: 'scan', text: '' }, items);
+  assert.equal(state.status, 'scanning');
+  state = receivePreviewResult(state, { kind: 'scan', text: '' }, items);
+  assert.equal(state.status, 'miss');
+  state = receivePreviewResult(state, { kind: 'error' }, items);
+  assert.equal(state.status, 'error');
+  state = receivePreviewResult(state, { kind: 'scan', text: '' }, items);
+  assert.equal(state.status, 'scanning');
+  state = receivePreviewResult(state, { kind: 'scan', text: 'milk cheese' }, items);
+  assert.equal(state.status, 'hit');
+  assert.deepEqual(state.session.candidates.map((candidate) => candidate.itemId), ['milk']);
+  const held = receivePreviewResult(state, { kind: 'scan', text: '' }, items);
+  assert.equal(held, state);
+  assert.equal(items[0].checked, false);
+  assert.equal(confirmDetectionCandidate(held.session, 'other', 'milk', items), null);
+});
+
+test('confirmation rechecks quantity and unit as well as current list and checked state', () => {
+  const milk = { ...items[0], quantity: 2, unit: 'each' };
+  const session = recordDetectionScan(startDetectionSession('active'), 'milk', [milk]);
+  assert.equal(resolveDetectionConfirmation(session, 'active', 'milk', [milk], milk), milk);
+  assert.equal(resolveDetectionConfirmation(session, 'active', 'milk', [{ ...milk, quantity: 3 }], milk), null);
+  assert.equal(resolveDetectionConfirmation(session, 'active', 'milk', [{ ...milk, unit: 'litre' }], milk), null);
+  assert.equal(resolveDetectionConfirmation(session, 'active', 'milk', [{ ...milk, checked: true }], milk), null);
+  assert.equal(resolveDetectionConfirmation(session, 'other', 'milk', [milk], milk), null);
 });

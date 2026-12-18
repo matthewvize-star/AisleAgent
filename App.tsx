@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { listRepository } from './src/lists/sqliteRepository';
-import type { ItemInput, ItemRecord, StoreRemapResult } from './src/lists/types';
+import type { ItemAliasRecord, ItemInput, ItemRecord, StoreRemapResult } from './src/lists/types';
 import { christmasItems } from './src/db/seed';
 import { StorePicker, type SelectedStore } from './src/places';
 import { ShoppingGuide } from './src/shopping/ShoppingGuide';
@@ -27,6 +27,19 @@ function groupItems<T extends { aisleId?: number | null }>(items: T[], aisles: A
 
 function Button({ title, onPress, disabled, secondary, danger, label }: { title: string; onPress: () => void; disabled?: boolean; secondary?: boolean; danger?: boolean; label?: string }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary, danger && styles.danger, disabled && styles.disabled]}><Text style={[styles.buttonText, secondary && styles.secondaryText, danger && styles.dangerText]}>{title}</Text></Pressable>;
+}
+
+function AliasEditor({ item, aliases, busy, onAdd, onDelete }: { item: ItemRecord; aliases: ItemAliasRecord[]; busy: boolean; onAdd: (value: string) => Promise<boolean>; onDelete: (id: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  return <View>
+    <Button title={open ? 'Close OCR aliases' : 'Manage OCR aliases'} label={`Manage OCR aliases for ${item.name}`} secondary onPress={() => setOpen(!open)} />
+    {open && <View>
+      <Text style={styles.muted}>Alternative package text for {item.name}, saved on this device.</Text>
+      {aliases.map((alias) => <View key={alias.id} style={styles.row}><Text style={styles.muted}>{alias.alias}</Text><Button title="Remove" label={`Remove alias ${alias.alias} for ${item.name}`} secondary danger disabled={busy} onPress={() => onDelete(alias.id)} /></View>)}
+      <View style={styles.row}><TextInput accessibilityLabel={`New OCR alias for ${item.name}`} value={value} onChangeText={setValue} style={[styles.input, styles.flex]} placeholder="Package text" /><Button title="Add alias" disabled={busy || !value.trim()} onPress={() => { void onAdd(value).then((added) => { if (added) setValue(''); }); }} /></View>
+    </View>}
+  </View>;
 }
 
 function AisleChoices({ aisles, value, onChange }: { aisles: Aisle[]; value: number | null; onChange: (id: number) => void }) {
@@ -119,6 +132,7 @@ function ShoppingApp() {
   const [textImported, setTextImported] = useState(false);
   const [recipeOpen, setRecipeOpen] = useState(false);
   const [recipeImported, setRecipeImported] = useState(false);
+  const [existingRecipeOpen, setExistingRecipeOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftStore, setDraftStore] = useState<Store | null>(null);
@@ -138,11 +152,12 @@ function ShoppingApp() {
   const aislesQuery = useQuery({ queryKey: ['aisles', storeId], queryFn: () => listRepository.getAisles(storeId!), enabled: storeId != null });
   const productsQuery = useQuery({ queryKey: ['products', storeId], queryFn: () => listRepository.getProducts(storeId!), enabled: storeId != null });
   const itemsQuery = useQuery({ queryKey: ['items', active?.id], queryFn: () => listRepository.getItems(active!.id), enabled: !!active });
+  const aliasesQuery = useQuery({ queryKey: ['itemAliases', active?.id], queryFn: () => listRepository.getItemAliases(active!.id), enabled: !!active });
   const aisles = aislesQuery.data ?? [];
   const items = itemsQuery.data ?? [];
   const currentStore = storesQuery.data?.find((store) => store.id === active?.storeId);
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
-  const refresh = async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['lists'] }), cache.invalidateQueries({ queryKey: ['items'] }), cache.invalidateQueries({ queryKey: ['stores'] }), cache.invalidateQueries({ queryKey: ['aisles'] }), cache.invalidateQueries({ queryKey: ['products'] })]); };
+  const refresh = async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['lists'] }), cache.invalidateQueries({ queryKey: ['items'] }), cache.invalidateQueries({ queryKey: ['itemAliases'] }), cache.invalidateQueries({ queryKey: ['stores'] }), cache.invalidateQueries({ queryKey: ['aisles'] }), cache.invalidateQueries({ queryKey: ['products'] })]); };
   const mutation = useMutation({ mutationFn: async (action: () => void) => action(), onSuccess: async () => { setError(null); await refresh(); }, onError: fail });
   const run = (action: () => void) => mutation.mutate(action);
   const requireResult = <T,>(result: T | null | false): T => { if (!result) throw new Error('The list or item could not be updated. Please try again.'); return result; };
@@ -169,12 +184,12 @@ function ShoppingApp() {
     } catch (err) { fail(err); setPicking(false); }
   };
   const savedStores: SelectedStore[] = (storesQuery.data ?? []).filter((s) => s.placeId != null && s.lat != null && s.lng != null).map((s) => ({ id: s.placeId!, name: s.name, latitude: s.lat!, longitude: s.lng!, address: null }));
-  const cancelCreate = () => { setCreating(false); setDraftName(''); setDraftItems([]); setDraftStore(null); setPicking(false); setCreateStep('store'); setDraftSource('blank'); setLoadedSource(null); setTextImportOpen(false); setTextImported(false); setRecipeOpen(false); setRecipeImported(false); setDraftAssigning(null); setNextKey(0); };
+  const cancelCreate = () => { setCreating(false); setDraftName(''); setDraftItems([]); setDraftStore(null); setPicking(false); setCreateStep('store'); setDraftSource('blank'); setLoadedSource(null); setTextImportOpen(false); setTextImported(false); setRecipeOpen(false); setRecipeImported(false); setExistingRecipeOpen(false); setDraftAssigning(null); setNextKey(0); };
   const confirmCancelCreate = () => {
     if (!draftName.trim() && !draftItems.length) { cancelCreate(); return; }
     Alert.alert('Discard this list?', 'Your unsaved list and items will be discarded.', [{ text: 'Keep editing', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: cancelCreate }]);
   };
-  const openCreate = () => { setCreating(true); setMode('plan'); setRename(null); setError(null); };
+  const openCreate = () => { setCreating(true); setMode('plan'); setExistingRecipeOpen(false); setRename(null); setError(null); };
   const updateQuantity = (item: ItemRecord, amount: number) => active && run(() => { requireResult(listRepository.updateItem(active.id, item.id, { quantity: item.quantity + amount })); });
   const updateDraftQuantity = (key: number, amount: number) => setDraftItems((old) => old.map((item) => item.key === key ? { ...item, quantity: item.quantity + amount } : item));
   const reviewDraft = () => {
@@ -195,16 +210,26 @@ function ShoppingApp() {
       Alert.alert('Change list source?', 'Your current unsaved items will be replaced.', [{ text: 'Keep editing', style: 'cancel' }, { text: 'Replace items', style: 'destructive', onPress: proceed }]);
     } else proceed();
   };
-  const queryError = listsQuery.error ?? storesQuery.error ?? itemsQuery.error ?? aislesQuery.error ?? productsQuery.error;
+  const queryError = listsQuery.error ?? storesQuery.error ?? itemsQuery.error ?? aliasesQuery.error ?? aislesQuery.error ?? productsQuery.error;
   const shownError = error ?? (queryError instanceof Error ? queryError.message : queryError ? String(queryError) : null);
   if (picking) return <SafeAreaView style={styles.safe}><StatusBar style="light" /><StorePicker savedStores={savedStores} onSelect={selectMappedStore} onCancel={() => setPicking(false)} /></SafeAreaView>;
-  if (!creating && mode === 'shop' && active) return <SafeAreaView style={styles.safe}><StatusBar style="light" /><ShopWithVoice controller={voice.current} key={active.id} listId={active.id} listName={active.name} storeName={currentStore?.name} items={items} aisles={aisles} busy={mutation.isPending} error={shownError} onBack={() => setMode('plan')} onToggle={async (item) => { try { await mutation.mutateAsync(() => { requireResult(listRepository.setItemChecked(active.id, item.id, !item.checked)); }); return true; } catch { return false; } }} /></SafeAreaView>;
+  if (!creating && mode === 'shop' && active) return <SafeAreaView style={styles.safe}><StatusBar style="light" /><ShopWithVoice controller={voice.current} key={active.id} listId={active.id} listName={active.name} storeName={currentStore?.name} items={items} aliases={(aliasesQuery.data ?? []).filter((alias) => alias.listId === active.id).map((alias) => ({ listId: alias.listId, itemId: alias.itemId, aliases: [alias.alias] }))} aisles={aisles} busy={mutation.isPending} error={shownError} onBack={() => setMode('plan')} onToggle={async (item) => { try { await mutation.mutateAsync(() => { requireResult(listRepository.setItemChecked(active.id, item.id, !item.checked)); }); return true; } catch { return false; } }} onDetectionTick={async (item) => {
+    try {
+      await mutation.mutateAsync(() => {
+        const current = listRepository.getItems(active.id).find((entry) => entry.id === item.id);
+        if (item.listId !== active.id || !current || current.checked || current.name !== item.name ||
+            current.quantity !== item.quantity || current.unit !== item.unit) throw new Error('The item changed; scan it again before confirming.');
+        requireResult(listRepository.setItemChecked(active.id, item.id, true));
+      });
+      return true;
+    } catch { return false; }
+  }} /></SafeAreaView>;
   return <SafeAreaView style={styles.safe}><StatusBar style="light" /><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     <View style={styles.header}><Text style={styles.eyebrow}>SHOP WITH A PLAN</Text><Text style={styles.title}>AisleMate</Text><Text style={styles.headerSub}>{mode === 'shop' && active ? active.name : 'Your lists, saved on this device'}</Text></View>
     {shownError && <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.error}>{shownError}</Text><Button title={error ? 'Dismiss' : 'Retry'} secondary onPress={() => { if (error) setError(null); else void refresh(); }} /></View>}
       <View style={styles.card}><View style={styles.rowBetween}><Text style={styles.cardTitle}>Your lists</Text>{!creating && <Button title="New list" onPress={openCreate} />}</View>
         {listsQuery.isLoading && <Text style={styles.muted}>Loading lists…</Text>}
-        {!creating && <View style={styles.chips}>{lists.map((list) => <Pressable key={list.id} accessibilityRole="button" accessibilityState={{ selected: list.id === active?.id }} onPress={() => { setSelectedId(list.id); setRename(null); setAssigning(null); setError(null); }} style={[styles.chip, list.id === active?.id && styles.chipSelected]}><Text style={[styles.chipText, list.id === active?.id && styles.chipSelectedText]}>{list.name}</Text></Pressable>)}</View>}
+        {!creating && <View style={styles.chips}>{lists.map((list) => <Pressable key={list.id} accessibilityRole="button" accessibilityState={{ selected: list.id === active?.id }} onPress={() => { setSelectedId(list.id); setRename(null); setAssigning(null); setExistingRecipeOpen(false); setError(null); }} style={[styles.chip, list.id === active?.id && styles.chipSelected]}><Text style={[styles.chipText, list.id === active?.id && styles.chipSelectedText]}>{list.name}</Text></Pressable>)}</View>}
       </View>
       {creating ? <>
         {createStep === 'store' && <View style={styles.card}><Text style={styles.cardTitle}>1. Choose a store</Text><Button title={draftStore ? 'Choose a different store on map' : 'Choose store on map'} secondary onPress={() => setPicking(true)} />
@@ -247,7 +272,7 @@ function ShoppingApp() {
           <Text style={styles.muted}>{currentStore ? `Store: ${currentStore.name}` : 'Choose a store to plan this list.'}</Text>
           {active.storeId != null && <><Button title="Change store on map" secondary disabled={mutation.isPending} onPress={() => setPicking(true)} /><Text style={styles.muted}>Or choose a saved store:</Text><View style={styles.chips}>{(storesQuery.data ?? []).filter((store) => store.id !== active.storeId).map((store) => <Pressable key={store.id} accessibilityRole="button" onPress={() => selectStore(store)} style={styles.chip}><Text style={styles.chipText}>{store.name}</Text></Pressable>)}</View></>}
           {active.storeId == null && <><Button title="Choose store on map" secondary onPress={() => setPicking(true)} /><Text style={styles.muted}>Or choose a saved store offline:</Text><View style={styles.chips}>{(storesQuery.data ?? []).map((store) => <Pressable key={store.id} accessibilityRole="button" onPress={() => selectStore(store)} style={styles.chip}><Text style={styles.chipText}>{store.name}</Text></Pressable>)}</View><Text style={styles.muted}>Existing items will be kept. Assign each item to an aisle after choosing a store.</Text></>}
-          <View style={styles.row}><Button title="Start shopping" disabled={!active.storeId || !items.length || itemsQuery.isLoading || aislesQuery.isLoading || itemsQuery.isError || aislesQuery.isError || mutation.isPending} onPress={() => setMode('shop')} /><Button title="Delete list" secondary danger onPress={() => Alert.alert('Delete this list?', `“${active.name}” and its items will be permanently deleted.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => run(() => { requireResult(listRepository.deleteList(active.id)); setSelectedId(null); }) }])} /></View>
+          <View style={styles.row}><Button title="Start shopping" disabled={!active.storeId || !items.length || itemsQuery.isLoading || aliasesQuery.isLoading || aislesQuery.isLoading || itemsQuery.isError || aliasesQuery.isError || aislesQuery.isError || mutation.isPending} onPress={() => setMode('shop')} />{active.storeId != null && <Button title={existingRecipeOpen ? 'Close recipe search' : 'Add recipe'} secondary disabled={mutation.isPending || productsQuery.isLoading || productsQuery.isError || aislesQuery.isLoading || aislesQuery.isError} onPress={() => setExistingRecipeOpen(!existingRecipeOpen)} />}<Button title="Delete list" secondary danger onPress={() => Alert.alert('Delete this list?', `“${active.name}” and its items will be permanently deleted.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => run(() => { requireResult(listRepository.deleteList(active.id)); setSelectedId(null); }) }])} /></View>
         </View>
         {remapReport?.list.id === active.id && <View style={styles.card}>
           <Text style={styles.cardTitle}>Review store changes</Text>
@@ -269,7 +294,18 @@ function ShoppingApp() {
           })}
           <Button title="Dismiss review" secondary onPress={() => setRemapReport(null)} />
         </View>}
-        <View style={styles.card}><Text style={styles.cardTitle}>List items</Text>        {itemsQuery.isLoading ? <Text style={styles.muted}>Loading items…</Text> : !items.length ? <Text style={styles.muted}>No items yet.</Text> : groupItems(items, aisles).map((section) => <View key={section.key}><Text style={styles.label}>{section.label}</Text>{section.items.map((item) => <View key={item.id}><View style={styles.itemRow}><View style={styles.flex}><Text style={styles.itemName}>{item.name}</Text>{item.note ? <Text style={styles.muted}>{item.note}</Text> : null}</View><Button title="−" label={`Decrease ${item.name} quantity`} secondary disabled={item.quantity <= 1 || mutation.isPending} onPress={() => updateQuantity(item, -1)} /><Text style={styles.quantity}>{item.quantity}</Text><Button title="+" label={`Increase ${item.name} quantity`} secondary disabled={mutation.isPending} onPress={() => updateQuantity(item, 1)} /><Button title="×" label={`Remove ${item.name}`} secondary danger disabled={mutation.isPending} onPress={() => run(() => { requireResult(listRepository.deleteItem(active.id, item.id)); })} /></View>{active.storeId != null && <><Button title={assigning === item.id ? 'Cancel aisle change' : 'Change aisle'} secondary disabled={mutation.isPending} onPress={() => setAssigning(assigning === item.id ? null : item.id)} />{assigning === item.id && <AisleChoices aisles={aisles} value={item.aisleId} onChange={(id) => run(() => { requireResult(listRepository.updateItem(active.id, item.id, { aisleId: id })); setAssigning(null); })} />}{item.productId != null && <><Button title={correcting === item.id ? 'Cancel store correction' : 'Correct store aisle'} secondary disabled={mutation.isPending} onPress={() => setCorrecting(correcting === item.id ? null : item.id)} />{correcting === item.id && <><Text style={styles.muted}>This corrects the product’s aisle for {currentStore?.name ?? 'this store'} on this device.</Text><AisleChoices aisles={aisles} value={item.aisleId} onChange={(id) => run(() => { requireResult(listRepository.correctItemAisle(active.id, item.id, id, 'local-device')); setCorrecting(null); })} /></>}</>}</>}</View>)}</View>)}</View>
+        {existingRecipeOpen && active.storeId != null && !productsQuery.isLoading && !productsQuery.isError && !aislesQuery.isLoading && !aislesQuery.isError && <View style={styles.card}>
+          <RecipeSearchEditor key={`saved-${active.id}-${active.storeId}`} targetListId={active.id} targetStoreId={active.storeId} storeName={currentStore?.name ?? 'selected store'} products={productsQuery.data ?? []} aisles={aisles} targetItems={items}
+            onApply={async (targetListId, targetStoreId, additions) => {
+              if (targetListId !== active.id || targetStoreId !== active.storeId) throw new Error('The recipe target changed. Review it again before saving.');
+              const inputs: ItemInput[] = additions.map((item) => {
+                if (typeof item.productId === 'string') throw new Error('The recipe product identifier is invalid.');
+                return { name: item.name, quantity: item.quantity, unit: item.unit, productId: item.productId, aisleId: item.aisleId, source: item.source, recipeId: item.recipeId };
+              });
+              await mutation.mutateAsync(() => { requireResult(listRepository.addItems(targetListId, inputs)); });
+            }} />
+        </View>}
+        <View style={styles.card}><Text style={styles.cardTitle}>List items</Text>        {itemsQuery.isLoading ? <Text style={styles.muted}>Loading items…</Text> : !items.length ? <Text style={styles.muted}>No items yet.</Text> : groupItems(items, aisles).map((section) => <View key={section.key}><Text style={styles.label}>{section.label}</Text>{section.items.map((item) => <View key={item.id}><View style={styles.itemRow}><View style={styles.flex}><Text style={styles.itemName}>{item.name}</Text>{item.note ? <Text style={styles.muted}>{item.note}</Text> : null}</View><Button title="−" label={`Decrease ${item.name} quantity`} secondary disabled={item.quantity <= 1 || mutation.isPending} onPress={() => updateQuantity(item, -1)} /><Text style={styles.quantity}>{item.quantity}</Text><Button title="+" label={`Increase ${item.name} quantity`} secondary disabled={mutation.isPending} onPress={() => updateQuantity(item, 1)} /><Button title="×" label={`Remove ${item.name}`} secondary danger disabled={mutation.isPending} onPress={() => run(() => { requireResult(listRepository.deleteItem(active.id, item.id)); })} /></View><AliasEditor key={`${active.id}-${item.id}`} item={item} aliases={(aliasesQuery.data ?? []).filter((alias) => alias.itemId === item.id && alias.listId === active.id)} busy={mutation.isPending || aliasesQuery.isLoading || aliasesQuery.isError} onAdd={async (value) => { try { await mutation.mutateAsync(() => { requireResult(listRepository.createItemAlias(active.id, item.id, value)); }); return true; } catch { return false; } }} onDelete={(id) => run(() => { requireResult(listRepository.deleteItemAlias(active.id, item.id, id)); })} />{active.storeId != null && <><Button title={assigning === item.id ? 'Cancel aisle change' : 'Change aisle'} secondary disabled={mutation.isPending} onPress={() => setAssigning(assigning === item.id ? null : item.id)} />{assigning === item.id && <AisleChoices aisles={aisles} value={item.aisleId} onChange={(id) => run(() => { requireResult(listRepository.updateItem(active.id, item.id, { aisleId: id })); setAssigning(null); })} />}{item.productId != null && <><Button title={correcting === item.id ? 'Cancel store correction' : 'Correct store aisle'} secondary disabled={mutation.isPending} onPress={() => setCorrecting(correcting === item.id ? null : item.id)} />{correcting === item.id && <><Text style={styles.muted}>This corrects the product’s aisle for {currentStore?.name ?? 'this store'} on this device.</Text><AisleChoices aisles={aisles} value={item.aisleId} onChange={(id) => run(() => { requireResult(listRepository.correctItemAisle(active.id, item.id, id, 'local-device')); setCorrecting(null); })} /></>}</>}</>}</View>)}</View>)}</View>
         {active.storeId != null && (aislesQuery.isLoading || productsQuery.isLoading ? <View style={styles.card}><Text style={styles.muted}>Loading store items…</Text></View> : !aislesQuery.isError && !productsQuery.isError && <AddItems key={`${active.id}-${active.storeId}`} aisles={aisles} products={productsQuery.data ?? []} busy={mutation.isPending} onAdd={async (item) => { try { await mutation.mutateAsync(() => { requireResult(listRepository.addItem(active.id, item)); }); return true; } catch { return false; } }} />)}
       </> : !listsQuery.isLoading && <View style={styles.card}><Text style={styles.muted}>Create a list to get started.</Text><Button title="New list" onPress={openCreate} /></View>}
   </ScrollView></KeyboardAvoidingView></SafeAreaView>;

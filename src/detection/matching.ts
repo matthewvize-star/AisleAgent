@@ -97,12 +97,12 @@ function termsFor(item: DetectionItem, aliases: readonly ItemAliases[]): { text:
     if (normalized.some((term) => names.includes(term))) {
       for (const term of normalized) if (!terms.has(term)) terms.set(term, true);
     }
-    for (const entry of aliases) {
-      if (entry.listId !== item.listId || entry.itemId !== item.id) continue;
-      for (const alias of entry.aliases) {
-        const term = normalizeDetectionText(alias);
-        if (term && !terms.has(term)) terms.set(term, true);
-      }
+  }
+  for (const entry of aliases) {
+    if (entry.listId !== item.listId || entry.itemId !== item.id) continue;
+    for (const alias of entry.aliases) {
+      const term = normalizeDetectionText(alias);
+      if (term && !terms.has(term)) terms.set(term, true);
     }
   }
   return Array.from(terms, ([text, alias]) => ({ text, alias }));

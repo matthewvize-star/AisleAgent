@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 const uuidDefault = sql`(lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))))`;
 
@@ -66,6 +66,13 @@ export const items = sqliteTable('items', {
   check('items_checked_check', sql`${table.checked} in (0, 1)`),
   check('items_source_check', sql`${table.source} in ('manual', 'recipe', 'voice')`),
 ]);
+
+export const itemAliases = sqliteTable('item_aliases', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  itemId: text('item_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
+  alias: text('alias').notNull(),
+  normalized: text('normalized').notNull(),
+}, (table) => [uniqueIndex('item_aliases_item_normalized_idx').on(table.itemId, table.normalized)]);
 
 export const aisleCorrections = sqliteTable('aisle_corrections', {
   id: integer('id').primaryKey({ autoIncrement: true }),

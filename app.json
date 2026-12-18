@@ -26,7 +26,8 @@
         "react-native-vision-camera",
         {
           "cameraPermissionText": "Allow AisleMate to use your camera while you shop.",
-          "enableMicrophonePermission": false
+          "enableMicrophonePermission": false,
+          "enableFrameProcessors": true
         }
       ]
     ]

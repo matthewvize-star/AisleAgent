@@ -1,59 +1,44 @@
-# Detection status
+# Android OCR detection
 
-The matcher and scan-session state return suggestions only, never tick items.
-Aliases from `ItemAliases` are scoped by list ID and item ID. Christmas seed
-aliases include broad terms, so every hit needs confirmation. Before a
-user-confirmed action, call `confirmDetectionCandidate` with current items;
-the repository must enforce list ownership. Barcode priority is not available.
+SHOP's camera PiP is wired to the local Android VisionCamera frame processor.
+This is an **unbuilt, device-unverified native integration**, not a claim that
+Android OCR has been validated. Expo Go does not contain this native code.
+The camera preview can be opened on other platforms, but OCR reports unavailable.
 
-## Android OCR: implemented, not yet built or wired
+`modules/aislemate-ocr` is discovered by Expo's local-module autolinker and
+registers `aislemateOcr` during native module initialization. The adapter loads
+the module before looking up the plugin. It uses VisionCamera 4.7.3 and the
+bundled Latin-script model `com.google.mlkit:text-recognition:16.0.1`; it does
+not send frames or recognized text to a server. The module's NOTICE and license
+credit the MIT-licensed `@bear-block/vision-camera-ocr` 4.0.3 implementation
+that informed it. That npm package is not required.
 
-`native-prototypes/aislemate-ocr` is an unbuilt Expo Android module that registers the
-`aislemateOcr` VisionCamera frame processor during Expo module initialization.
-It is intentionally outside Expo's local-module autolinking directory until its
-native dependencies and build are validated. The adapter forces native module
-loading before looking up that plugin. Registration uses
-VisionCamera 4.7.3's installed `FrameProcessorPluginRegistry` API, and result
-maps are converted by its JNI bridge. The module uses
-`com.google.mlkit:text-recognition:16.0.1`, Google's
-[bundled Latin-script model](https://developers.google.com/ml-kit/vision/text-recognition/v2/android),
-not the downloadable Play Services model. The implementation uses ML Kit
-on-device and does not upload frames or text. The local module's `NOTICE` and
-`UPSTREAM-LICENSE.txt` credit the MIT-licensed
-[`@bear-block/vision-camera-ocr` 4.0.3](https://github.com/bear-block/vision-camera-ocr),
-whose published implementation informed it. Installing that package is not
-required.
+`react-native-worklets-core` 1.6.3 is autolinked, its Babel plugin is configured,
+and VisionCamera's Expo plugin enables frame processors. The worklets plugin
+references additional Babel plugins by name, so they are explicit development
+dependencies. Rebuild the custom development client after dependency or native
+changes. Verify dependency compatibility with your Android toolchain when building.
 
-The adapter calls the synchronous native plugin inside VisionCamera's `runAsync`.
-The installed `runAsync` implementation retains the frame until the callback
-returns and serializes work, dropping frames while busy. The plugin waits for
-ML Kit to finish; if interrupted, it continues waiting and restores the
-interrupt flag afterwards, so it does not release a frame in active use. A
-hung ML Kit task can therefore stall further OCR. Do not call the native plugin
-on the camera thread. Results explicitly distinguish successful text, including
-an empty string (`kind: 'scan'`), from failures (`kind: 'error'`). Only scans
-may be passed to `recordDetectionScan`; failures and dropped frames are not
-misses. Two consecutive successful unmatched scans, including empty scans,
-produce the miss state.
+The frame processor calls native OCR via VisionCamera's `runAsync`, which
+retains the frame until the callback exits and drops frames while busy. The
+native code waits for ML Kit, including through thread interruption, before
+releasing it; a hung ML Kit task could stall further OCR. Successful empty text
+is distinct from errors. Only completed successful scans count toward the
+two-scan miss state; failures and dropped frames are not misses. The preview
+shows scanning, miss, hit, and error states. Hits pause suggestions until the
+shopper chooses an item or keeps scanning.
 
-`onResult` must be a worklet-safe callback such as a memoized
-`Worklets.createRunOnJS(...)`; pass the returned frame callback into
-`useFrameProcessor`, with appropriate React dependencies, and ignore results
-from a stopped session or a previously active list. No OCR UI is wired.
+Aliases and fuzzy matches are suggestions, not product identification. A
+suggestion never changes a tick. The `Tick {item}` action asks for confirmation
+including the quantity; it rechecks the list, item, tick, name, quantity, and
+unit before setting that item's tick, and the repository is called with the
+active list ID. Results from a closed preview are ignored. Aliases supplied as
+`ItemAliases` are scoped by list ID and item ID. Barcode scanning and priority
+are not implemented.
 
-### Integration and validation prerequisites
-
-- Add `react-native-worklets-core@1.6.3`, retain
-  `react-native-vision-camera@4.7.3`, and ensure native autolinking is enabled.
-- Move the prototype into Expo's `modules/` directory to enable autolinking.
-- Configure `react-native-worklets-core/plugin` in Babel; enable VisionCamera
-  frame processors (the Expo plugin supports `enableFrameProcessors: true`).
-- Prebuild and rebuild a custom development client; Expo Go cannot load this
-  native code. The local module includes its ML Kit and CameraX dependencies.
-- The resolver, TypeScript logic, and interruption-wait JVM helper were checked
-  locally. The Android SDK, native worklets dependency and Gradle build are not
-  available here: this code has **not** been compiled or run on Android. Verify
-  new-architecture compatibility, registration timing, offline model, camera
-  rotation, cancellation/lifecycle, permission handling, and backpressure in a
-  native build and on a physical Android device before exposing this feature.
-  No iOS implementation is provided.
+Autolinking discovery, worklet Babel transformation, TypeScript logic, and the
+interruption-wait helper have been checked locally. An Android build and device
+test have **not** been run here. Verify compilation/new architecture, actual
+registration, permissions, camera lifecycle, rotation, offline operation, stale
+results, matching, confirmation, and backpressure on a physical Android device
+before relying on this feature. No iOS OCR implementation is provided.
