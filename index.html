@@ -72,6 +72,7 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .catalog-note,.catalog-status{font-size:.78rem;color:var(--muted);line-height:1.45}
 .catalog-note{margin:.5rem 0}
 #productResults{display:grid;gap:.5rem}
+#manualProductForm{margin-top:1rem}
 .catalog-result{display:flex;align-items:center;gap:.65rem;padding:.6rem;border:1px solid var(--line);border-radius:12px;background:#fff}
 .catalog-result img,.catalog-image-placeholder{width:3.25rem;height:3.25rem;flex:none;border-radius:8px;object-fit:contain;background:#f3f6f4}
 .catalog-image-placeholder{display:grid;place-items:center;color:var(--muted);font-size:1.2rem}
@@ -343,10 +344,32 @@ input:checked::after{font-size:.8rem}
           <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric">
         </div>
       </div>
-      <p class="catalog-note">Products are searched in Open Food Facts and filtered by store tags. Aisles are inferred from product names, then categories; unmatched items go to Other. Catalog coverage may be incomplete or out of date, and is not live supermarket stock.</p>
-      <p class="catalog-status" id="productStatus" aria-live="polite">Search to browse products tagged for Tesco.</p>
+      <p class="catalog-note">Search Open Food Facts and products saved on this device. Store tags are only a hint, not live stock. Aisles are estimates; catalog coverage may vary.</p>
+      <p class="catalog-status" id="productStatus" aria-live="polite">Search products by name or brand.</p>
       <button type="button" id="productRetry" class="retry-btn" hidden>Retry product search</button>
       <div id="productResults" aria-label="Product search results"></div>
+      <form id="manualProductForm">
+        <h3>Add a product manually</h3>
+        <div class="add-row">
+          <label class="sr-only" for="manualProductName">Product name</label>
+          <input type="text" id="manualProductName" placeholder="Product name" maxlength="120" required>
+          <label class="sr-only" for="manualProductAisle">Aisle</label>
+          <select id="manualProductAisle" aria-label="Aisle">
+            <option value="other">Other</option>
+            <option value="fruit">Fruit &amp; veg</option>
+            <option value="meat">Meat &amp; fish</option>
+            <option value="dairy">Dairy &amp; chilled</option>
+            <option value="cupboard">Food cupboard</option>
+            <option value="treats">Treats &amp; snacks</option>
+            <option value="drinks">Drinks &amp; spirits</option>
+            <option value="house">Household</option>
+            <option value="frozen">Frozen</option>
+          </select>
+          <button type="submit" class="add-btn">Save &amp; add</button>
+        </div>
+        <p class="catalog-note">Saved on this device for future searches; not shared with other devices.</p>
+        <p id="manualProductStatus" class="catalog-status" aria-live="polite"></p>
+      </form>
     </div>
     <button type="button" class="ghost-btn" id="reset">Untick everything</button>
   </div>
@@ -389,6 +412,7 @@ input:checked::after{font-size:.8rem}
 <script>if(!window.speechSynthesis&&window.NativeTts){window.SpeechSynthesisUtterance=function(t){this.text=t};window.speechSynthesis={getVoices:()=>[{lang:"en-GB",name:"Phone voice",voiceURI:"phone"}],speak:u=>NativeTts.speak(u.text),cancel:()=>NativeTts.stop(),addEventListener(){}}}</script>
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
+<script src="product-catalog.js"></script>
 <script src="c.js"></script>
 </body>
 </html>

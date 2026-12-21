@@ -48,7 +48,21 @@ app setup.
 ```sh
 npm run typecheck
 npm test
+node --test tests/*.test.js
 ```
+
+### Shop Guide product search
+
+The web app and Shop Guide WebView APK search Open Food Facts without requiring
+a supermarket tag, rank names and brands with typo-tolerant matching, and use
+store tags only as a hint. Results are not live stock. Successful searches add
+products to an IndexedDB catalog on the device, so previously found products can
+also be searched offline. The catalog grows with use; it is not a full offline
+copy of Open Food Facts. The manual form saves a product and its aisle to that
+same local database and adds it to the active list. It is not shared or synced;
+clearing site/app data removes it. Bundled offline examples are illustrative
+and do not indicate availability. If device storage is unavailable or full,
+the app reports the failure.
 
 ## Tesco Shop Guide WebView APK
 

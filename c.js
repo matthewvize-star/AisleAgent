@@ -34,7 +34,7 @@ function loadStore(){
   }catch(error){console.warn("Saved shopping data could not be loaded",error)}
   return ShoppingCore.migrateStore({activeId:"christmas",lists:[{id:"christmas",name:"Christmas shop",sections:christmasSections(),done:[]}]},defaultStoreId,AISLE_TEMPLATE)
 }
-function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store))}catch(e){}}
+function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store));return true}catch(error){console.warn("Shopping data could not be saved",error);return false}}
 let store=loadStore(),aisleIndex=-1,cameraStream=null;
 store.preferences=store.preferences&&typeof store.preferences==="object"?store.preferences:{ingredients:{},cuisines:{},methods:{}};
 store.preferences.ingredients=store.preferences.ingredients&&typeof store.preferences.ingredients==="object"?store.preferences.ingredients:{};
@@ -52,7 +52,7 @@ const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
 const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
 const productRetry=$("#productRetry"),mealSearch=$("#mealSearch"),mealRetry=$("#mealRetry"),mealStatus=$("#mealStatus"),mealResults=$("#mealResults"),plannedMeals=$("#plannedMeals"),mealPlan=$("#mealPlan");
-const MEAL_CACHE_KEY="shoppinghelper-meal-search-v1",PRODUCT_CACHE_KEY="shoppinghelper-product-search-v1";
+const MEAL_CACHE_KEY="shoppinghelper-meal-search-v1";
 const OFFLINE_PRODUCTS=OfflineData.fallbackProducts;
 const RETAILERS={
   tesco:{name:"Tesco",tags:["tesco"]},
@@ -406,7 +406,7 @@ function scheduleMealSearch(){
 }
 mealSearch.addEventListener("input",scheduleMealSearch);
 mealRetry.addEventListener("click",searchMeals);
-function productAisleId(product){return ShoppingCore.assignAisle(product.product_name||product.product_name_en,product.categories_tags)}
+function productAisleId(product){return product.manual&&AISLE_TEMPLATE.some(aisle=>aisle.id===product.aisleId)?product.aisleId:ShoppingCore.assignAisle(product.product_name||product.product_name_en,product.categories_tags)}
 function aisleTitle(id){return activeList().sections.find(section=>section.id===id)?.title||"Other"}
 function clearProductResults(message){
   productResults.replaceChildren();
@@ -414,25 +414,14 @@ function clearProductResults(message){
 }
 function productStoreMatches(product){
   const allowed=RETAILERS[selectedSupermarket].tags;
-  return (product.stores_tags||[]).some(tag=>{
+  return (Array.isArray(product.stores_tags)?product.stores_tags:[]).some(tag=>{
     const normalized=String(tag).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
     return allowed.some(value=>normalized===value||normalized.startsWith(value+"-"))
   })
 }
-function renderProductResults(products){
+function renderProductResults(products,query){
   productResults.replaceChildren();
-  const seen=new Set();
-  const matches=products.filter(product=>{
-    const name=String(product.product_name||product.product_name_en||"").trim();
-    const identity=String(product.code||name.toLowerCase());
-    if(!name||seen.has(identity)||!productStoreMatches(product))return false;
-    seen.add(identity);return true
-  });
-  if(!matches.length){
-    productStatus.textContent=`No matching products tagged for ${RETAILERS[selectedSupermarket].name}. Try another search or store.`;
-    return
-  }
-  productStatus.textContent=`${matches.length} product${matches.length===1?"":"s"} tagged for ${RETAILERS[selectedSupermarket].name}. Catalog coverage may vary.`;
+  const matches=ProductCatalog.rank(products,query,productStoreMatches).slice(0,60);
   for(const product of matches){
     const name=String(product.product_name||product.product_name_en).trim();
     const aisleId=productAisleId(product),aisle=aisleTitle(aisleId);
@@ -447,53 +436,75 @@ function renderProductResults(products){
     }
     const copy=document.createElement("div");copy.className="catalog-result-copy";
     const productName=document.createElement("div");productName.className="catalog-result-name";productName.textContent=name;copy.append(productName);
-    const details=[aisle,product.brands,product.quantity].filter(Boolean).join(" · ");
+    const details=[aisle,product.brands,product.quantity,product.manual?"Saved by you":product.offlineExample?"Offline example":productStoreMatches(product)?`Tagged ${RETAILERS[selectedSupermarket].name}`:"Store not verified"].filter(Boolean).join(" · ");
     if(details){const meta=document.createElement("div");meta.className="catalog-result-meta";meta.textContent=details;copy.append(meta)}
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add ${name} to ${aisle}`);
     add.addEventListener("click",()=>addProductToList(product,name));
     card.append(copy,add);productResults.append(card)
   }
+  return matches.length
 }
 async function searchProducts(){
-  const query=productSearch.value.trim(),normalized=query.toLowerCase(),sequence=++productSearchSequence;
+  const query=productSearch.value.trim(),sequence=++productSearchSequence;
   if(productSearchAbort)productSearchAbort.abort();
   if(query.length<2){
-    clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${RETAILERS[selectedSupermarket].name}.`);
+    clearProductResults(query?"Enter at least 2 characters to search.":"Search products by name or brand.");
     return
   }
-  const cacheKey=`${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
-  if(cached){
-    renderProductResults(cached.items);
-    productStatus.textContent=`Showing saved ${RETAILERS[selectedSupermarket].name} results while checking for updates…`
-  }else productResults.replaceChildren();
+  productResults.replaceChildren();
   productRetry.hidden=true;
   const controller=new AbortController();productSearchAbort=controller;
-  if(!cached)productStatus.textContent=`Searching ${RETAILERS[selectedSupermarket].name} products…`;
-  const timeout=setTimeout(()=>controller.abort(),10000);
-  const params=new URLSearchParams({
-    search_terms:query,search_simple:"1",action:"process",json:"1",
-    tagtype_0:"stores",tag_contains_0:"contains",tag_0:RETAILERS[selectedSupermarket].tags[0],
-    page_size:"24",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags,categories_tags"
-  });
+  productStatus.textContent="Searching saved products and Open Food Facts…";
+  let local=[],databaseError=false;
   try{
+    local=await ProductCatalog.readAll()
+  }catch(error){
+    console.warn("Product database could not be read",error);databaseError=true
+  }
+  try{
+    const legacy=localStorage.getItem("shoppinghelper-product-search-v1");
+    if(legacy){
+      const entries=JSON.parse(legacy);
+      const products=Object.values(entries).flatMap(entry=>Array.isArray(entry?.items)?entry.items:[]);
+      await ProductCatalog.save(products);
+      local.push(...products);
+      localStorage.removeItem("shoppinghelper-product-search-v1")
+    }
+  }catch(error){console.warn("Previous product cache could not be imported",error);databaseError=true}
+  if(sequence!==productSearchSequence)return;
+  let count=renderProductResults([...local,...OFFLINE_PRODUCTS],query);
+  if(count)productStatus.textContent=`Showing ${count} saved or example matches while searching online…`;
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  async function fetchProducts(terms){
+    const params=new URLSearchParams({
+      search_terms:terms,search_simple:"1",action:"process",json:"1",
+      page_size:"100",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags,categories_tags"
+    });
     const response=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params}`,{signal:controller.signal,headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(`Product catalog returned HTTP ${response.status}`);
     const data=await response.json();
-    if(sequence!==productSearchSequence)return;
     if(!Array.isArray(data.products))throw new Error("Product catalog returned an unexpected response");
-    const saved=writeQueryCache(PRODUCT_CACHE_KEY,cacheKey,data.products);
-    renderProductResults(data.products);
-    if(data.products.length)productStatus.textContent=`${productResults.childElementCount} tagged products${saved?" · cached for offline use":" · offline cache unavailable"}. Not live stock.`
+    return data.products
+  }
+  try{
+    const normalized=ProductCatalog.normalize(query),remote=await fetchProducts(normalized);
+    if(sequence!==productSearchSequence)return;
+    const tokens=normalized.split(" ").filter(token=>token.length>=4).sort((a,b)=>b.length-a.length);
+    const broader=tokens[0]&&tokens[0]!==normalized?(tokens[0].length>4?tokens[0].slice(0,-1):tokens[0]):normalized.length>=7&&!normalized.includes(" ")?normalized.slice(0,4):"";
+    if(ProductCatalog.rank(remote,query).length<5&&broader){
+      try{remote.push(...await fetchProducts(broader))}
+      catch(error){console.warn("Broader product search failed",error)}
+    }
+    if(sequence!==productSearchSequence)return;
+    try{await ProductCatalog.save(remote)}catch(error){console.warn("Product database could not be updated",error);databaseError=true}
+    if(sequence!==productSearchSequence)return;
+    count=renderProductResults([...remote,...local,...OFFLINE_PRODUCTS],query);
+    productStatus.textContent=(count?`${count} matching products. Store availability is not verified.`:"No matches found. Try another spelling or add the product manually.")+(databaseError?" Product database unavailable; results may not be saved.":"")
   }catch(error){
     if(sequence!==productSearchSequence)return;
     console.warn("Product search failed",error);
-    const fallback=cached?.items||OFFLINE_PRODUCTS.filter(product=>productStoreMatches(product)&&`${product.product_name} ${product.brands}`.toLowerCase().includes(normalized));
-    renderProductResults(fallback);
-    productStatus.textContent=cached
-      ?`Offline or unavailable · showing saved results from ${new Date(cached.savedAt).toLocaleDateString()}. Not live stock.`
-      :fallback.length?`Open Food Facts unavailable · showing bundled examples for ${RETAILERS[selectedSupermarket].name}. These are not verified stock.`
-      :"No saved or bundled matches. Retry when online or try another search.";
+    productStatus.textContent=(count?`${count} saved or example matches; Open Food Facts is unavailable.`:"Open Food Facts unavailable and no saved matches. Retry or add a product manually.")+(databaseError?" Product database unavailable.":"");
     productRetry.hidden=false
   }finally{clearTimeout(timeout)}
 }
@@ -503,16 +514,32 @@ function scheduleProductSearch(){
   productSearchTimer=setTimeout(searchProducts,350)
 }
 function addProductToList(product,name){
-  const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return;
+  const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return false;
   if(sec.items.some(item=>item.name.trim().toLowerCase()===name.toLowerCase())){
-    productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
+    productStatus.textContent=`“${name}” is already in ${sec.title}.`;return false
   }
   const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
   sec.items.push({name,qty,productCode:String(product.code||""),sourceSupermarket:selectedSupermarket});
-  saveStore();updateHeader();renderFullList();
+  if(!saveStore()){sec.items.pop();productStatus.textContent="Could not save the shopping list. Check device storage and try again.";return false}
+  updateHeader();renderFullList();
   productStatus.textContent=`Added “${name}” ×${qty} to ${sec.title}.`;
-  setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})
+  setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"});
+  return true
 }
+$("#manualProductForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const input=$("#manualProductName"),status=$("#manualProductStatus"),button=event.currentTarget.querySelector("button");
+  button.disabled=true;
+  try{
+    const product=ProductCatalog.manualProduct(input.value,$("#manualProductAisle").value);
+    await ProductCatalog.save([product]);
+    const added=addProductToList(product,product.product_name);
+    status.textContent=added?`Saved “${product.product_name}” on this device and added it to the list.`:`Saved “${product.product_name}” on this device. ${productStatus.textContent}`;
+    input.value="";
+    if(productSearch.value.trim())scheduleProductSearch()
+  }catch(error){console.warn("Manual product could not be saved",error);status.textContent=`Could not save product: ${error.message||"product database unavailable"}`}
+  finally{button.disabled=false}
+});
 supermarketSelect.addEventListener("change",()=>{
   const next=supermarketSelect.value,previous=selectedSupermarket;
   if(next===previous)return;
