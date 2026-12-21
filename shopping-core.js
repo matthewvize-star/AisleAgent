@@ -105,8 +105,19 @@
     source.unit=unit.unit;
     return{name:parsed.name,canonicalName:parsed.canonicalName||normalizeName(parsed.name),qty,unit:unit.unit,dimension:unit.dimension,source}
   }
+  // Keep an item's sources adding up to its quantity (catalogue adds and +/- don't update them)
+  function syncSources(item){
+    const sources=Array.isArray(item.sources)?item.sources.map(source=>({...source})):[];
+    let diff=(Number(item.qty)||1)-sources.reduce((sum,source)=>sum+Number(source.qty||0),0);
+    if(diff>0.0005)sources.push({type:"manual",label:"Manual add",qty:diff,unit:item.unit||"each"});
+    for(let i=sources.length-1;i>=0&&diff<-0.0005;i--){
+      const take=Math.min(Number(sources[i].qty||0),-diff);
+      sources[i].qty-=take;diff+=take
+    }
+    return{...item,sources:sources.filter(source=>source.qty>0)}
+  }
   function mergeIngredients(existing=[],additions=[]){
-    const merged=existing.map(item=>({...item,sources:Array.isArray(item.sources)?item.sources.map(source=>({...source})):[]}));
+    const merged=existing.map(syncSources);
     for(const entry of additions){
       const parsed=normalizedEntry(entry);
       if(!parsed.name)continue;
@@ -132,8 +143,8 @@
     return merged
   }
   function removeMealSources(items,mealId){
-    return items.flatMap(item=>{
-      const sources=(item.sources||[]).filter(source=>!(source.type==="meal"&&source.mealId===mealId));
+    return items.map(syncSources).flatMap(item=>{
+      const sources=item.sources.filter(source=>!(source.type==="meal"&&source.mealId===mealId));
       if(!sources.length)return [];
       const merged=mergeIngredients([],sources.map(source=>({name:item.name,qty:source.qty,unit:source.unit,source})));
       const refreshed=merged[0];
