@@ -1,0 +1,70 @@
+name: Build signed AisleMate APK
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Rename app to AisleMate
+        shell: bash
+        run: |
+          set -euo pipefail
+          { grep -rlIi "shop guide" . \
+              --exclude-dir=.git --exclude-dir=.github \
+              --include='*.xml' --include='*.html' --include='*.json' \
+              --include='*.gradle' --include='*.kts' --include='*.sh' || true; } |
+          while IFS= read -r file; do
+            sed -i -e 's/Tesco Shop Guide/AisleMate/g' -e 's/Shop [Gg]uide/AisleMate/g' "$file"
+            echo "Renamed in $file"
+          done
+      - name: Compile debug APK
+        run: gradle -p shopguide-android --no-daemon assembleDebug
+      - name: Build and verify signed APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SHOPGUIDE_STORE_PASSWORD: ${{ secrets.SHOPGUIDE_STORE_PASSWORD }}
+          SHOPGUIDE_KEY_ALIAS: ${{ secrets.SHOPGUIDE_KEY_ALIAS }}
+          SHOPGUIDE_KEY_PASSWORD: ${{ secrets.SHOPGUIDE_KEY_PASSWORD }}
+          SHOPGUIDE_KEYSTORE: ${{ runner.temp }}/shopguide-signing.jks
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$SHOPGUIDE_KEYSTORE"' EXIT
+          if [[ -z "$KEYSTORE_BASE64" || -z "$SHOPGUIDE_STORE_PASSWORD" || -z "$SHOPGUIDE_KEY_ALIAS" || -z "$SHOPGUIDE_KEY_PASSWORD" ]]; then
+            echo "Missing signing secrets." >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SHOPGUIDE_KEYSTORE"
+          unset KEYSTORE_BASE64
+          bash ./build-apk.sh
+      - name: Check app name and rename APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/ShopGuide.apk)"
+          grep -q "application-label:'AisleMate'" <<< "$badging" || { echo "App name was not changed" >&2; exit 1; }
+          cp dist/ShopGuide.apk dist/AisleMate.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AisleMate-v1.1
+          path: dist/AisleMate.apk
+          if-no-files-found: error
