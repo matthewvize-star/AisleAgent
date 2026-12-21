@@ -1,6 +1,6 @@
-const CACHE = "tesco-shop-guide-v21";
+const CACHE = "tesco-shop-guide-v20";
 const EXTERNAL_CACHE = "shoppinghelper-network-v1";
-const ASSETS = ["./", "./index.html", "./c.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./photo-ocr.js", "./manifest.json"];
+const ASSETS = ["./", "./index.html", "./c.js", "./shopping-core.js", "./offline-data.js", "./manifest.json"];
 const CACHED_EXTERNAL_HOSTS = new Set([
   "world.openfoodfacts.org",
   "images.openfoodfacts.org",
