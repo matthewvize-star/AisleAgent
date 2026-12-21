@@ -28,7 +28,7 @@ jobs:
       - name: Build and verify signed APK
         shell: bash
         env:
-          KEYSTORE_BASE64: ${{ secrets.SHOPGUIDE_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SHOPGUIDE_STORE_PASSWORD: ${{ secrets.SHOPGUIDE_STORE_PASSWORD }}
           SHOPGUIDE_KEY_ALIAS: ${{ secrets.SHOPGUIDE_KEY_ALIAS }}
           SHOPGUIDE_KEY_PASSWORD: ${{ secrets.SHOPGUIDE_KEY_PASSWORD }}
