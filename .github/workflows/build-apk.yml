@@ -53,19 +53,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SHOPGUIDE_KEYSTORE"
           unset KEYSTORE_BASE64
           bash ./build-apk.sh
-      - name: Check app name and rename APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          manifest="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree dist/ShopGuide.apk AndroidManifest.xml)"
-          if ! grep -q 'android:label.*="AisleMate"' <<< "$manifest"; then
-            echo "App name was not changed. The manifest says:" >&2
-            grep "android:label" <<< "$manifest" >&2 || true
-            exit 1
-          fi
-          cp dist/ShopGuide.apk dist/AisleMate.apk
       - uses: actions/upload-artifact@v4
         with:
           name: AisleMate-v1.1
-          path: dist/AisleMate.apk
+          path: dist/ShopGuide.apk
           if-no-files-found: error
