@@ -75,6 +75,25 @@ test("meal selection positions follow saved order after removal and reordering",
   assert.equal(core.mealSelectionOrder(meals).get("b"),undefined);
 });
 
+test("dietary restrictions apply before preference ranking and exclusions filter recipes",()=>{
+  const beef={id:"beef",name:"Beef curry",ingredients:[{name:"beef"},{name:"rice"}]};
+  const veg={id:"veg",name:"Vegetable curry",ingredients:[{name:"chickpea"},{name:"rice"}]};
+  const restrictions=core.applyDietaryRestrictions(beef,["vegetarian"]);
+  assert.equal(restrictions.allowed,false);
+  assert.deepEqual(restrictions.violations,["Vegetarian"]);
+  assert.equal(core.applyDietaryRestrictions(veg,["vegan"]).allowed,true);
+  const ranked=core.rankRecipes([beef,veg],{ingredients:{chickpea:"LOVE",beef:"EXCLUDE"},cuisines:{},methods:{}},["vegan"]);
+  assert.deepEqual(ranked.map(recipe=>recipe.id),["veg"]);
+});
+
+test("catalog has UK hierarchy and canonical ingredient IDs",()=>{
+  const catalog=core.flattenCatalog();
+  assert.ok(catalog.some(entry=>entry.name==="Chicken breast"&&entry.parent==="Meat"));
+  assert.ok(catalog.some(entry=>entry.name==="Courgette"));
+  assert.equal(core.canonicalIngredientId("Aubergine"),"aubergine");
+  assert.equal(core.canonicalIngredientId("Eggplant"),"eggplant");
+});
+
 test("schema migration preserves old items, completion and adds provenance",()=>{
   const old={
     activeId:"old-list",

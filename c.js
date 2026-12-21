@@ -36,6 +36,11 @@ function loadStore(){
 }
 function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store))}catch(e){}}
 let store=loadStore(),aisleIndex=-1,cameraStream=null;
+store.preferences=store.preferences&&typeof store.preferences==="object"?store.preferences:{ingredients:{},cuisines:{},methods:{}};
+store.preferences.ingredients=store.preferences.ingredients&&typeof store.preferences.ingredients==="object"?store.preferences.ingredients:{};
+store.preferences.cuisines=store.preferences.cuisines&&typeof store.preferences.cuisines==="object"?store.preferences.cuisines:{};
+store.preferences.methods=store.preferences.methods&&typeof store.preferences.methods==="object"?store.preferences.methods:{};
+store.dietaryRequirements=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
 function activeList(){return store.lists.find(l=>l.id===store.activeId)||store.lists[0]}
 function sections(){return activeList().sections}
 function doneSet(){const list=activeList();if(!(list._done instanceof Set))list._done=new Set(list.done||[]);return list._done}
@@ -191,7 +196,7 @@ function normalizeMealDbMeal(raw){
     const parsed=ShoppingCore.parseIngredient(name,String(raw[`strMeasure${index}`]||"").trim());
     ingredients.push({name:parsed.name,qty:parsed.qty,unit:parsed.unit})
   }
-  return{id:String(raw.idMeal),name:String(raw.strMeal),thumbnail:String(raw.strMealThumb||""),emoji:"🍽️",ingredients,servings:4}
+  return{id:String(raw.idMeal),name:String(raw.strMeal),thumbnail:String(raw.strMealThumb||""),emoji:"🍽️",ingredients,servings:4,cuisine:String(raw.strArea||""),method:String(raw.strCategory||""),attribution:{provider:"TheMealDB",url:`https://www.themealdb.com/meal/${raw.idMeal}`,license:"Public API",source:"TheMealDB"}}
 }
 function cachedMealSuggestions(){
   try{
@@ -201,7 +206,7 @@ function cachedMealSuggestions(){
         if(!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
       }
     }
-    return ShoppingCore.rankEasyMeals(meals)
+    return ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes(meals),store.preferences,store.dietaryRequirements)
   }catch(error){console.warn("Saved recipes could not be loaded",error);return []}
 }
 function renderMealResults(meals){
@@ -218,7 +223,13 @@ function renderMealResults(meals){
     }
     const copy=document.createElement("div");copy.className="meal-card-copy";
     const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;copy.append(name);
-    const meta=document.createElement("div");meta.className="meal-card-meta";meta.textContent=`${meal.ingredients.length} ingredients`;copy.append(meta);
+    const meta=document.createElement("div");meta.className="meal-card-meta";
+    meta.textContent=`${meal.ingredients.length} ingredients${meal.attribution?.provider?` · ${meal.attribution.provider}`:""}`;
+    copy.append(meta);
+    if(meal.preferenceExplanation?.length){
+      const explanation=document.createElement("div");explanation.className="meal-card-meta";
+      explanation.textContent=meal.preferenceExplanation.join(" · ");copy.append(explanation)
+    }
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add meal ${meal.name}`);
     add.addEventListener("click",()=>addMealToList(meal));
@@ -289,6 +300,58 @@ function removeMealFromList(mealId){
   saveStore();updateHeader();renderFullList();
   mealStatus.textContent=`Removed ${meal.name}; items still needed by other meals or manual adds remain.`
 }
+const recipeProviders={
+  theMealDb:{
+    name:"TheMealDB",
+    enabled:true,
+    async search(query,signal){
+      const response=await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(query)}`,{signal,headers:{Accept:"application/json"}});
+      if(!response.ok)throw new Error(`TheMealDB returned HTTP ${response.status}`);
+      const data=await response.json();
+      return(Array.isArray(data.meals)?data.meals:[]).map(normalizeMealDbMeal).filter(Boolean)
+    }
+  },
+  edamam:{
+    name:"Edamam",
+    enabled:false,
+    async search(){return[]}
+  },
+  spoonacular:{
+    name:"Spoonacular",
+    enabled:false,
+    async search(){return[]}
+  }
+};
+function configureOptionalProviders(){
+  const config=window.SHOP_GUIDE_PROVIDERS&&typeof window.SHOP_GUIDE_PROVIDERS==="object"?window.SHOP_GUIDE_PROVIDERS:{};
+  if(config.edamam?.proxyUrl){
+    recipeProviders.edamam.enabled=true;
+    recipeProviders.edamam.search=async function(query,signal){
+      const url=new URL(config.edamam.proxyUrl);url.searchParams.set("q",query);
+      const response=await fetch(url,{signal,headers:{Accept:"application/json"}});if(!response.ok)throw new Error(`Edamam returned HTTP ${response.status}`);
+      const data=await response.json();
+      return(Array.isArray(data.hits)?data.hits:[]).map(hit=>{const recipe=hit.recipe||{};return{id:String(recipe.uri||recipe.url||recipe.label),name:String(recipe.label||"Recipe"),thumbnail:String(recipe.image||""),emoji:"🍽️",ingredients:(recipe.ingredients||[]).map(item=>{const parsed=ShoppingCore.parseIngredient(String(item.text||item.food||""));return{name:parsed.name,qty:parsed.qty,unit:parsed.unit}}),servings:4,cuisine:String((recipe.cuisineType||[])[0]||""),method:String((recipe.dishType||[])[0]||""),attribution:{provider:"Edamam",url:String(recipe.url||recipe.uri||""),license:"Edamam API"}}}).filter(recipe=>recipe.name&&recipe.ingredients.length)
+    }
+  }
+  if(config.spoonacular?.proxyUrl){
+    recipeProviders.spoonacular.enabled=true;
+    recipeProviders.spoonacular.search=async function(query,signal){
+      const url=new URL(config.spoonacular.proxyUrl);url.searchParams.set("query",query);url.searchParams.set("number","20");
+      const response=await fetch(url,{signal,headers:{Accept:"application/json"}});if(!response.ok)throw new Error(`Spoonacular returned HTTP ${response.status}`);
+      const data=await response.json();
+      return(Array.isArray(data.results)?data.results:[]).map(recipe=>({id:String(recipe.id),name:String(recipe.title||"Recipe"),thumbnail:String(recipe.image||""),emoji:"🍽️",ingredients:(recipe.nutrition?.ingredients||[]).map(item=>({name:item.name,qty:Number(item.amount)||1,unit:String(item.unit||"each")})),servings:Number(recipe.servings)||4,cuisine:String((recipe.cuisines||[])[0]||""),method:String(recipe.dishTypes?.[0]||""),attribution:{provider:"Spoonacular",url:String(recipe.sourceUrl||recipe.url||""),license:"Spoonacular API"}})).filter(recipe=>recipe.name)
+    }
+  }
+}
+configureOptionalProviders();
+async function searchRecipeProviders(query,signal){
+  const jobs=Object.values(recipeProviders).filter(provider=>provider.enabled).map(async provider=>{
+    try{return{provider:provider.name,items:await provider.search(query,signal)}}
+    catch(error){console.warn(`${provider.name} unavailable`,error);return{provider:provider.name,items:[]}}
+  });
+  const results=await Promise.allSettled(jobs);
+  return results.flatMap(result=>result.status==="fulfilled"?result.value.items:[])
+}
 async function searchMeals(){
   const query=mealSearch.value.trim(),normalized=query.toLowerCase(),sequence=++mealSearchSequence;
   if(mealSearchAbort)mealSearchAbort.abort();
@@ -312,11 +375,16 @@ async function searchMeals(){
   const controller=new AbortController();mealSearchAbort=controller;
   const timeout=setTimeout(()=>controller.abort(),10000);
   try{
-    const response=await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(query)}`,{signal:controller.signal,headers:{Accept:"application/json"}});
-    if(!response.ok)throw new Error(`TheMealDB returned HTTP ${response.status}`);
-    const data=await response.json();
+    const providerMeals=await searchRecipeProviders(query,controller.signal);
     if(sequence!==mealSearchSequence)return;
-    const meals=ShoppingCore.rankEasyMeals((Array.isArray(data.meals)?data.meals:[]).map(normalizeMealDbMeal).filter(Boolean));
+    const deduplicated=ShoppingCore.deduplicateRecipes(providerMeals);
+    const ranked=ShoppingCore.rankRecipes(deduplicated,store.preferences,store.dietaryRequirements);
+    const queryWords=normalized.split(/\s+/).filter(Boolean);
+    const meals=ranked.sort((a,b)=>{
+      const aText=`${a.name} ${a.cuisine||""}`.toLowerCase(),bText=`${b.name} ${b.cuisine||""}`.toLowerCase();
+      const aHits=queryWords.filter(word=>aText.includes(word)).length,bHits=queryWords.filter(word=>bText.includes(word)).length;
+      return bHits-aHits||(b.rankScore||0)-(a.rankScore||0)||String(a.name).localeCompare(String(b.name))
+    }).slice(0,20);
     const saved=writeQueryCache(MEAL_CACHE_KEY,normalized,meals);
     renderMealResults(meals);
     mealStatus.textContent=meals.length?`${meals.length} recipes from TheMealDB${saved?" · cached for offline use":" · could not save offline cache"}`:"No recipes found. Try a different search.";
@@ -519,6 +587,136 @@ $("#btnNewList").addEventListener("click",()=>{
   setGuide(`Created “${name}”. Add items on the List tab.`,{face:"🧭"});renderListsManager();updateHeader();showList()
 });
 $("#newListName").addEventListener("keydown",e=>{if(e.key==="Enter")$("#btnNewList").click()});
+function savePreferences(){saveStore();renderMealResults(cachedMealSuggestions())}
+function renderPreferenceCategories(query=""){
+  const container=$("#preferenceCategories");container.replaceChildren();
+  const needle=String(query||"").trim().toLowerCase();
+  for(const [parent,groups] of Object.entries(ShoppingCore.PREFERENCE_CATALOG)){
+    for(const [child,ingredients] of Object.entries(groups)){
+      const visible=ingredients.filter(name=>!needle||`${parent} ${child} ${name}`.toLowerCase().includes(needle));
+      if(!visible.length)continue;
+      const category=document.createElement("details");category.className="preference-category";category.open=Boolean(needle);
+      const summary=document.createElement("summary");summary.textContent=parent+(child!==parent?` · ${child}`:"");category.append(summary);
+      for(const name of visible){
+        const id=ShoppingCore.canonicalIngredientId(name);
+        const row=document.createElement("div");row.className="preference-ingredient";
+        const label=document.createElement("label");label.textContent=name;row.append(label);
+        for(const level of ["LOVE","LIKE","NEUTRAL","DISLIKE","EXCLUDE"]){
+          const button=document.createElement("button");button.type="button";button.textContent=level[0]+level.slice(1).toLowerCase();
+          const preferenceMap=parent==="Cuisines"?store.preferences.cuisines:parent==="Cooking methods"?store.preferences.methods:store.preferences.ingredients;
+          button.classList.toggle("active",(preferenceMap[id]||"NEUTRAL")===level);
+          button.setAttribute("aria-label",`${name}: ${level}`);
+          button.addEventListener("click",()=>{
+            if(level==="NEUTRAL")delete preferenceMap[id];else preferenceMap[id]=level;
+            savePreferences();renderPreferenceCategories(query)
+          });
+          row.append(button)
+        }
+        category.append(row)
+      }
+      container.append(category)
+    }
+  }
+  if(!container.children.length){const empty=document.createElement("p");empty.className="catalog-note";empty.textContent="No matching preferences.";container.append(empty)}
+}
+function renderDietaryRequirements(){
+  const container=$("#dietaryRequirements");container.replaceChildren();
+  for(const [id,rule] of Object.entries(ShoppingCore.DIETARY_REQUIREMENTS)){
+    const label=document.createElement("label");
+    const input=document.createElement("input");input.type="checkbox";
+    input.checked=store.dietaryRequirements.includes(id);
+    input.addEventListener("change",()=>{
+      store.dietaryRequirements=store.dietaryRequirements.filter(value=>value!==id);
+      if(input.checked)store.dietaryRequirements.push(id);
+      saveStore();
+    });
+    label.append(input,document.createTextNode(rule.label));container.append(label)
+  }
+}
+$("#preferenceSearch").addEventListener("input",event=>renderPreferenceCategories(event.target.value));
+renderPreferenceCategories();renderDietaryRequirements();
+
+function photoLinesToEntries(text){
+  const noise=/^(?:shopping list|items?|qty|quantity|grocery|groceries|tesco|basket|total|subtotal|grand total)\b.*$/i;
+  const entries=[];
+  for(const rawLine of String(text||"").split(/\r?\n/)){
+    let line=rawLine.replace(/^\s*(?:[-*•▪◦]+\s*|\d+[.)]\s*|[A-Za-z][.)]\s*)/, "").replace(/^[\[\](){}\s]+|[\[\](){}\s]+$/g,"").trim();
+    if(!line||noise.test(line)||/^\d+(?:[.]\d+)?\s*(?:£|\$|€)/.test(line)||line.length>80)continue;
+    line=line.replace(/\b(?:add|buy|need|get)\b\s*/i,"").replace(/\s{2,}/g," ").trim();
+    if(!line)continue;
+    const parsed=ShoppingCore.parseIngredient(line);
+    const countedMatch=line.match(/^\s*(\d+(?:[./]\d+)?)\s*(?:x|×)\s*(.+)$/i);
+    const quantityMatch=countedMatch?null:line.match(/^\s*(\d+(?:[./]\d+)?)\s*(kg|g|ml|loaf|loaves|litres?|liters?|l|tsp|tbsp|pack|packs|bunch|bunches|tin|tins|can|cans|item|items)?\s*(.+)$/i);
+    let qty=parsed.qty,unit=parsed.unit,name=parsed.name;
+    if(countedMatch&&countedMatch[2]){
+      qty=countedMatch[1].includes("/")?(()=>{const [n,d]=countedMatch[1].split("/");return Number(n)/Number(d)})():Number(countedMatch[1]);
+      unit="each";name=countedMatch[2].trim()
+    }else if(quantityMatch&&quantityMatch[3]){
+      qty=ShoppingCore.normalizeUnit(quantityMatch[2]||"each").factor*(quantityMatch[1].includes("/")?(()=>{const [n,d]=quantityMatch[1].split("/");return Number(n)/Number(d)})():Number(quantityMatch[1]));
+      unit=ShoppingCore.normalizeUnit(quantityMatch[2]||"each").unit;
+      name=quantityMatch[3].trim()
+    }
+    if(name)entries.push({name,qty:qty||1,unit:unit||"each"})
+  }
+  const seen=new Map();
+  for(const entry of entries){
+    const key=ShoppingCore.normalizeName(entry.name);
+    if(seen.has(key)){const existing=seen.get(key);existing.qty+=entry.qty}
+    else seen.set(key,{...entry})
+  }
+  return[...seen.values()]
+}
+window.photoLinesToEntries=photoLinesToEntries;
+let photoWorker=null,photoCancelVersion=0;
+$("#btnPhotoList").addEventListener("click",()=>$("#photoInput").click());
+$("#photoCancel").addEventListener("click",()=>{
+  photoCancelVersion++;
+  if(photoWorker){photoWorker.terminate();photoWorker=null}
+  $("#photoDialog").hidden=true;$("#photoInput").value="";
+});
+$("#photoInput").addEventListener("change",async event=>{
+  const file=event.target.files?.[0];if(!file)return;
+  photoCancelVersion++;const version=photoCancelVersion;
+  const dialog=$("#photoDialog"),progress=$("#photoProgress"),text=$("#photoText");
+  dialog.hidden=false;text.value="";text.disabled=true;progress.textContent="Preparing photo…";
+  let worker=null;
+  try{
+    const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
+    const scale=Math.min(1,2000/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const context=canvas.getContext("2d",{alpha:false});context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+    if(version!==photoCancelVersion)return;
+    worker=await Tesseract.createWorker("eng",1,{logger:event=>{
+      if(event.status==="recognizing text")progress.textContent=`Recognising text… ${Math.round((event.progress||0)*100)}%`
+    }});
+    photoWorker=worker;
+    await worker.setParameters({tessedit_pageseg_mode:"4"});
+    const result=await worker.recognize(canvas);
+    if(version!==photoCancelVersion)return;
+    const lines=String(result.data?.text||"").trim();
+    text.value=lines?photoLinesToEntries(lines).map(entry=>entry.qty>1?`${entry.qty} ${entry.unit==="each"?"":entry.unit+" "}${entry.name}`:entry.name).join("\n"):"";
+    progress.textContent=text.value?"Review and edit one item per line.":"No text found. Cancel or edit the text.";
+  }catch(error){
+    console.warn("Photo OCR failed",error);
+    progress.textContent="Photo could not be read. Choose a clearer image or enter items manually.";
+  }finally{
+    text.disabled=false;
+    if(worker){await worker.terminate();if(photoWorker===worker)photoWorker=null}
+  }
+});
+$("#photoCreate").addEventListener("click",()=>{
+  const entries=photoLinesToEntries($("#photoText").value);
+  if(!entries.length){$("#photoProgress").textContent="Add at least one item before creating the list.";return}
+  $("#newListName").value=$("#newListName").value.trim()||"Photo list";
+  $("#btnNewList").click();
+  const list=activeList();
+  const additions=entries.map((entry,index)=>({...entry,aisleId:ShoppingCore.assignAisle(entry.name),source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty,unit:entry.unit}}));
+  mergeIntoList(list,additions);saveStore();updateHeader();showList();
+  photoCancelVersion++;
+  if(photoWorker){photoWorker.terminate();photoWorker=null}
+  $("#photoDialog").hidden=true;$("#photoInput").value="";
+});
 let armed=0;
 $("#reset").addEventListener("click",()=>{
   if(!armed){$("#reset").textContent="Tap again to confirm";armed=setTimeout(()=>{armed=0;$("#reset").textContent="Untick everything"},2800);return}

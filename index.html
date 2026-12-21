@@ -107,6 +107,22 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .host-tip{background:rgba(255,255,255,.12);color:#fff;border-radius:12px;padding:.7rem .95rem;margin-bottom:.85rem;font-size:.86rem;line-height:1.4}
 .host-tip strong{display:block;margin-bottom:.2rem}
 .host-tip code{background:rgba(0,0,0,.25);padding:.08rem .3rem;border-radius:4px;font-size:.84em}
+.preference-panel{display:grid;gap:.6rem}
+.preference-search,.ocr-preview{width:100%;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:600 .9rem Nunito,system-ui,sans-serif}
+.preference-category{border:1px solid var(--line);border-radius:10px;padding:.5rem;background:#fff}
+.preference-category summary{font-weight:800;color:var(--head);cursor:pointer}
+.preference-children{display:grid;gap:.45rem;margin-top:.5rem}
+.preference-child summary{font-weight:700;cursor:pointer}
+.preference-ingredient{display:grid;grid-template-columns:minmax(7rem,1fr) repeat(5,minmax(2.7rem,.55fr));align-items:center;gap:.25rem;padding:.3rem 0;border-top:1px solid var(--line)}
+.preference-ingredient label{font-size:.78rem;font-weight:700}
+.preference-ingredient button{border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);padding:.35rem .15rem;font-size:.65rem;font-weight:800}
+.preference-ingredient button.active{background:var(--head);color:#fff;border-color:var(--head)}
+.dietary-grid{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
+.dietary-grid label{display:flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:700}
+.photo-dialog{position:fixed;z-index:70;inset:12vh .7rem auto;max-width:34rem;margin:auto;padding:1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);box-shadow:0 16px 50px rgba(0,0,0,.35)}
+.photo-dialog[hidden]{display:none}
+.photo-dialog textarea{width:100%;min-height:13rem;margin:.55rem 0;padding:.65rem;border:1px solid var(--line);border-radius:10px;font:600 .9rem Nunito,system-ui,sans-serif}
+.photo-actions{display:flex;justify-content:flex-end;gap:.45rem}
 #shout{position:fixed;left:50%;bottom:5.2rem;transform:translateX(-50%) translateY(18px);background:#8f0e25;color:#fff;padding:.65rem 1.1rem;border-radius:12px;font-weight:800;font-size:1rem;z-index:50;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:90vw;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.35)}
 #shout.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #scanPanel{position:fixed;z-index:45;bottom:0;left:0;right:0;background:var(--paper);color:var(--ink);padding:.55rem .8rem max(.55rem,env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0004}
@@ -342,7 +358,28 @@ input:checked::after{font-size:.8rem}
         <input type="text" id="newListName" placeholder="New list name" autocomplete="off">
         <button type="button" class="list-btn primary" id="btnNewList">Create</button>
       </div>
+      <button type="button" class="list-btn" id="btnPhotoList" style="margin-top:.65rem">New list from photo</button>
+      <input type="file" accept="image/*" id="photoInput" hidden>
     </div>
+    <details class="lists-panel preference-panel" open>
+      <summary><h3 style="display:inline">Food preferences</h3></summary>
+      <input type="search" class="preference-search" id="preferenceSearch" placeholder="Search ingredients, cuisines or methods">
+      <div id="preferenceCategories"></div>
+    </details>
+    <details class="lists-panel">
+      <summary><h3 style="display:inline">Dietary requirements</h3></summary>
+      <p class="catalog-note">Mandatory restrictions are checked first. Unknown ingredients are never assumed allergy-safe.</p>
+      <div id="dietaryRequirements" class="dietary-grid"></div>
+    </details>
+  </div>
+</div>
+<div id="photoDialog" class="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photoDialogTitle" hidden>
+  <h3 id="photoDialogTitle">Create a list from photo</h3>
+  <p id="photoProgress" class="catalog-status" aria-live="polite">Preparing photo…</p>
+  <textarea id="photoText" class="ocr-preview" aria-label="Editable recognised items"></textarea>
+  <div class="photo-actions">
+    <button type="button" class="list-btn" id="photoCancel">Cancel</button>
+    <button type="button" class="list-btn primary" id="photoCreate">Create list</button>
   </div>
 </div>
 <section id="scanPanel" hidden aria-label="Possible list matches" aria-live="polite">
