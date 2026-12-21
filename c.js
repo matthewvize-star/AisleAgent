@@ -34,7 +34,7 @@ function loadStore(){
   }catch(error){console.warn("Saved shopping data could not be loaded",error)}
   return ShoppingCore.migrateStore({activeId:"christmas",lists:[{id:"christmas",name:"Christmas shop",sections:christmasSections(),done:[]}]},defaultStoreId,AISLE_TEMPLATE)
 }
-function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store));return true}catch(error){console.warn("Shopping data could not be saved",error);return false}}
+function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store))}catch(e){}}
 let store=loadStore(),aisleIndex=-1,cameraStream=null;
 store.preferences=store.preferences&&typeof store.preferences==="object"?store.preferences:{ingredients:{},cuisines:{},methods:{}};
 store.preferences.ingredients=store.preferences.ingredients&&typeof store.preferences.ingredients==="object"?store.preferences.ingredients:{};
@@ -52,7 +52,7 @@ const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
 const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
 const productRetry=$("#productRetry"),mealSearch=$("#mealSearch"),mealRetry=$("#mealRetry"),mealStatus=$("#mealStatus"),mealResults=$("#mealResults"),plannedMeals=$("#plannedMeals"),mealPlan=$("#mealPlan");
-const MEAL_CACHE_KEY="shoppinghelper-meal-search-v1";
+const MEAL_CACHE_KEY="shoppinghelper-meal-search-v1",PRODUCT_CACHE_KEY="shoppinghelper-product-search-v1";
 const OFFLINE_PRODUCTS=OfflineData.fallbackProducts;
 const RETAILERS={
   tesco:{name:"Tesco",tags:["tesco"]},
@@ -194,9 +194,9 @@ function normalizeMealDbMeal(raw){
     const name=String(raw[`strIngredient${index}`]||"").trim();
     if(!name)continue;
     const parsed=ShoppingCore.parseIngredient(name,String(raw[`strMeasure${index}`]||"").trim());
-    ingredients.push({name:parsed.name,qty:parsed.qty,unit:parsed.unit})
+    ingredients.push({name:parsed.name,qty:parsed.qty,unit:parsed.unit,display:`${String(raw[`strMeasure${index}`]||"").trim()} ${name}`.trim()})
   }
-  return{id:String(raw.idMeal),name:String(raw.strMeal),thumbnail:String(raw.strMealThumb||""),emoji:"🍽️",ingredients,servings:4,cuisine:String(raw.strArea||""),method:String(raw.strCategory||""),attribution:{provider:"TheMealDB",url:`https://www.themealdb.com/meal/${raw.idMeal}`,license:"Public API",source:"TheMealDB"}}
+  return{id:String(raw.idMeal),name:String(raw.strMeal),thumbnail:String(raw.strMealThumb||""),emoji:"🍽️",ingredients,servings:4,cuisine:String(raw.strArea||""),method:String(raw.strCategory||""),instructions:String(raw.strInstructions||""),video:String(raw.strYoutube||""),sourceUrl:String(raw.strSource||""),attribution:{provider:"TheMealDB",url:`https://www.themealdb.com/meal/${raw.idMeal}`,license:"Public API",source:"TheMealDB"}}
 }
 function cachedMealSuggestions(){
   try{
@@ -233,7 +233,10 @@ function renderMealResults(meals){
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add meal ${meal.name}`);
     add.addEventListener("click",()=>addMealToList(meal));
-    card.append(copy,add);mealResults.append(card)
+    const view=document.createElement("button");view.type="button";view.className="list-btn";view.textContent="View";
+    view.setAttribute("aria-label",`View recipe ${meal.name}`);
+    view.addEventListener("click",()=>openRecipe(meal));
+    card.append(copy,view,add);mealResults.append(card)
   }
   updateMealSelectionIndicators()
 }
@@ -258,7 +261,9 @@ function renderPlannedMeals(){
     const remove=document.createElement("button");remove.type="button";remove.className="list-btn danger";remove.textContent="Remove";
     remove.setAttribute("aria-label",`Remove ${meal.name}`);
     remove.addEventListener("click",()=>removeMealFromList(meal.id));
-    row.append(name,remove);mealPlan.append(row)
+    const view=document.createElement("button");view.type="button";view.className="list-btn";view.textContent="View";
+    view.addEventListener("click",()=>openRecipe({...meal,id:meal.recipeId}));
+    row.append(name,view,remove);mealPlan.append(row)
   }
   updateMealSelectionIndicators()
 }
@@ -277,7 +282,7 @@ function addMealToList(meal){
   }
   const mealId=`${meal.id}-${Date.now()}`;
   const ingredients=meal.ingredients.map(item=>({...item}));
-  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients};
+  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",method:meal.method||"",instructions:meal.instructions||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
   const additions=ingredients.map((item,index)=>({
     ...item,aisleId:ShoppingCore.assignAisle(item.name),
     source:{id:`${mealId}:${index}`,type:"meal",mealId,mealName:meal.name,label:meal.name}
@@ -406,7 +411,66 @@ function scheduleMealSearch(){
 }
 mealSearch.addEventListener("input",scheduleMealSearch);
 mealRetry.addEventListener("click",searchMeals);
-function productAisleId(product){return product.manual&&AISLE_TEMPLATE.some(aisle=>aisle.id===product.aisleId)?product.aisleId:ShoppingCore.assignAisle(product.product_name||product.product_name_en,product.categories_tags)}
+let openRecipeId=null;
+function showRecipe(meal){
+  $("#recipeTitle").textContent=meal.name;
+  $("#recipeMeta").textContent=[meal.cuisine,meal.method,`${meal.ingredients.length} ingredients`].filter(Boolean).join(" · ");
+  const image=$("#recipeImage");
+  image.hidden=!meal.thumbnail?.startsWith("https://");
+  if(!image.hidden)image.src=meal.thumbnail;
+  $("#recipeIngredients").replaceChildren(...meal.ingredients.map(item=>{
+    const li=document.createElement("li");
+    li.textContent=item.display||`${item.qty} ${item.unit==="each"?"":item.unit} ${item.name}`;
+    return li
+  }));
+  const steps=String(meal.instructions||"").split(/\r?\n+/).map(line=>line.trim()).filter(line=>line&&!/^(step\s*)?\d+[.)]?$/i.test(line));
+  $("#recipeSteps").replaceChildren(...(steps.length?steps:["No method saved for this recipe."]).map(text=>{
+    const li=document.createElement("li");li.textContent=text;return li
+  }));
+  const links=[["Watch video",meal.video],["Original recipe",meal.sourceUrl||meal.attribution?.url]].filter(([,url])=>String(url||"").startsWith("https://"));
+  $("#recipeLinks").replaceChildren(...links.map(([label,url])=>{
+    const a=document.createElement("a");a.textContent=label;a.href=url;a.target="_blank";a.rel="noopener";return a
+  }));
+  $("#recipeAdd").hidden=(activeList().meals||[]).some(item=>item.recipeId===meal.id);
+  $("#recipeAdd").onclick=()=>{addMealToList(meal);$("#recipeDialog").close()}
+}
+async function openRecipe(meal){
+  openRecipeId=meal.id;showRecipe(meal);$("#recipeDialog").showModal();
+  // Recipes saved before this update have no method: fetch it from TheMealDB (numeric ids)
+  if(meal.instructions||!/^\d+$/.test(meal.id))return;
+  try{
+    const response=await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${meal.id}`);
+    const full=normalizeMealDbMeal((await response.json()).meals?.[0]);
+    if(full&&openRecipeId===meal.id&&full.name===meal.name)showRecipe(full)
+  }catch(error){console.warn("Recipe details unavailable",error)}
+}
+$("#recipeClose").addEventListener("click",()=>$("#recipeDialog").close());
+
+for(const aisle of AISLE_TEMPLATE)$("#manualAisle").add(new Option(aisle.title,aisle.id));
+$("#manualForm").addEventListener("submit",event=>{
+  event.preventDefault();
+  const name=$("#manualName").value.trim(),status=$("#manualStatus");
+  const qty=Number($("#manualQty").value);
+  if(!name){status.textContent="Enter an item name.";return}
+  if(!(qty>0)){status.textContent="Enter a quantity above 0.";return}
+  const unit=$("#manualUnit").value,note=$("#manualNote").value.trim();
+  const aisleId=$("#manualAisle").value||ShoppingCore.assignAisle(name);
+  const list=activeList();
+  mergeIntoList(list,[{name,qty,unit,aisleId}]);
+  const key=ShoppingCore.normalizeName(name),dimension=ShoppingCore.normalizeUnit(unit).dimension;
+  let where="";
+  for(const section of list.sections)for(const item of section.items){
+    if(ShoppingCore.normalizeName(item.name)===key&&ShoppingCore.normalizeUnit(item.unit).dimension===dimension){
+      if(note)item.note=note;
+      where=section.title
+    }
+  }
+  persistDone();updateHeader();renderFullList();
+  status.textContent=`Added “${name}” to ${where}.`;
+  $("#manualForm").reset();$("#manualName").focus()
+});
+
+function productAisleId(product){return ShoppingCore.assignAisle(product.product_name||product.product_name_en,product.categories_tags)}
 function aisleTitle(id){return activeList().sections.find(section=>section.id===id)?.title||"Other"}
 function clearProductResults(message){
   productResults.replaceChildren();
@@ -414,14 +478,25 @@ function clearProductResults(message){
 }
 function productStoreMatches(product){
   const allowed=RETAILERS[selectedSupermarket].tags;
-  return (Array.isArray(product.stores_tags)?product.stores_tags:[]).some(tag=>{
+  return (product.stores_tags||[]).some(tag=>{
     const normalized=String(tag).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
     return allowed.some(value=>normalized===value||normalized.startsWith(value+"-"))
   })
 }
-function renderProductResults(products,query){
+function renderProductResults(products){
   productResults.replaceChildren();
-  const matches=ProductCatalog.rank(products,query,productStoreMatches).slice(0,60);
+  const seen=new Set();
+  const matches=products.filter(product=>{
+    const name=String(product.product_name||product.product_name_en||"").trim();
+    const identity=String(product.code||name.toLowerCase());
+    if(!name||seen.has(identity)||!productStoreMatches(product))return false;
+    seen.add(identity);return true
+  });
+  if(!matches.length){
+    productStatus.textContent=`No matching products tagged for ${RETAILERS[selectedSupermarket].name}. Try another search or store.`;
+    return
+  }
+  productStatus.textContent=`${matches.length} product${matches.length===1?"":"s"} tagged for ${RETAILERS[selectedSupermarket].name}. Catalog coverage may vary.`;
   for(const product of matches){
     const name=String(product.product_name||product.product_name_en).trim();
     const aisleId=productAisleId(product),aisle=aisleTitle(aisleId);
@@ -436,125 +511,72 @@ function renderProductResults(products,query){
     }
     const copy=document.createElement("div");copy.className="catalog-result-copy";
     const productName=document.createElement("div");productName.className="catalog-result-name";productName.textContent=name;copy.append(productName);
-    const details=[aisle,product.brands,product.quantity,product.manual?"Saved by you":product.offlineExample?"Offline example":productStoreMatches(product)?`Tagged ${RETAILERS[selectedSupermarket].name}`:"Store not verified"].filter(Boolean).join(" · ");
+    const details=[aisle,product.brands,product.quantity].filter(Boolean).join(" · ");
     if(details){const meta=document.createElement("div");meta.className="catalog-result-meta";meta.textContent=details;copy.append(meta)}
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add ${name} to ${aisle}`);
     add.addEventListener("click",()=>addProductToList(product,name));
     card.append(copy,add);productResults.append(card)
   }
-  return matches.length
 }
 async function searchProducts(){
-  const query=productSearch.value.trim(),sequence=++productSearchSequence;
+  const query=productSearch.value.trim(),normalized=query.toLowerCase(),sequence=++productSearchSequence;
   if(productSearchAbort)productSearchAbort.abort();
   if(query.length<2){
-    clearProductResults(query?"Enter at least 2 characters to search.":"Search products by name or brand.");
+    clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${RETAILERS[selectedSupermarket].name}.`);
     return
   }
-  productResults.replaceChildren();
+  const cacheKey=`${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
+  if(cached){
+    renderProductResults(cached.items);
+    productStatus.textContent=`Showing saved ${RETAILERS[selectedSupermarket].name} results while checking for updates…`
+  }else productResults.replaceChildren();
   productRetry.hidden=true;
   const controller=new AbortController();productSearchAbort=controller;
-  productStatus.textContent="Searching saved products and Open Food Facts…";
-  let local=[],databaseError=false;
+  if(!cached)productStatus.textContent=`Searching ${RETAILERS[selectedSupermarket].name} products…`;
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  const params=new URLSearchParams({
+    search_terms:query,search_simple:"1",action:"process",json:"1",
+    tagtype_0:"stores",tag_contains_0:"contains",tag_0:RETAILERS[selectedSupermarket].tags[0],
+    page_size:"24",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags,categories_tags"
+  });
   try{
-    local=await ProductCatalog.readAll()
-  }catch(error){
-    console.warn("Product database could not be read",error);databaseError=true
-  }
-  try{
-    const legacy=localStorage.getItem("shoppinghelper-product-search-v1");
-    if(legacy){
-      const entries=JSON.parse(legacy);
-      const products=Object.values(entries).flatMap(entry=>Array.isArray(entry?.items)?entry.items:[]);
-      await ProductCatalog.save(products);
-      local.push(...products);
-      localStorage.removeItem("shoppinghelper-product-search-v1")
-    }
-  }catch(error){console.warn("Previous product cache could not be imported",error);databaseError=true}
-  if(sequence!==productSearchSequence)return;
-  let count=renderProductResults([...local,...OFFLINE_PRODUCTS],query);
-  if(count)productStatus.textContent=`Showing ${count} saved or example matches while searching online…`;
-  const timeout=setTimeout(()=>controller.abort(),15000);
-  async function fetchProducts(terms){
-    const params=new URLSearchParams({
-      search_terms:terms,search_simple:"1",action:"process",json:"1",
-      page_size:"100",fields:"code,product_name,product_name_en,brands,quantity,image_front_small_url,stores_tags,categories_tags"
-    });
     const response=await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params}`,{signal:controller.signal,headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(`Product catalog returned HTTP ${response.status}`);
     const data=await response.json();
+    if(sequence!==productSearchSequence)return;
     if(!Array.isArray(data.products))throw new Error("Product catalog returned an unexpected response");
-    return data.products
-  }
-  try{
-    const normalized=ProductCatalog.normalize(query),remote=await fetchProducts(normalized);
-    if(sequence!==productSearchSequence)return;
-    const tokens=normalized.split(" ").filter(token=>token.length>=4).sort((a,b)=>b.length-a.length);
-    const broader=tokens[0]&&tokens[0]!==normalized?(tokens[0].length>4?tokens[0].slice(0,-1):tokens[0]):normalized.length>=7&&!normalized.includes(" ")?normalized.slice(0,4):"";
-    if(ProductCatalog.rank(remote,query).length<5&&broader){
-      try{remote.push(...await fetchProducts(broader))}
-      catch(error){console.warn("Broader product search failed",error)}
-    }
-    if(sequence!==productSearchSequence)return;
-    try{await ProductCatalog.save(remote)}catch(error){console.warn("Product database could not be updated",error);databaseError=true}
-    if(sequence!==productSearchSequence)return;
-    count=renderProductResults([...remote,...local,...OFFLINE_PRODUCTS],query);
-    productStatus.textContent=(count?`${count} matching products. Store availability is not verified.`:"No matches found. Try another spelling or add the product manually.")+(databaseError?" Product database unavailable; results may not be saved.":"")
+    const saved=writeQueryCache(PRODUCT_CACHE_KEY,cacheKey,data.products);
+    renderProductResults(data.products);
+    if(data.products.length)productStatus.textContent=`${productResults.childElementCount} tagged products${saved?" · cached for offline use":" · offline cache unavailable"}. Not live stock.`
   }catch(error){
     if(sequence!==productSearchSequence)return;
     console.warn("Product search failed",error);
-    productStatus.textContent=(count?`${count} saved or example matches; Open Food Facts is unavailable.`:"Open Food Facts unavailable and no saved matches. Retry or add a product manually.")+(databaseError?" Product database unavailable.":"");
+    const fallback=cached?.items||OFFLINE_PRODUCTS.filter(product=>productStoreMatches(product)&&`${product.product_name} ${product.brands}`.toLowerCase().includes(normalized));
+    renderProductResults(fallback);
+    productStatus.textContent=cached
+      ?`Offline or unavailable · showing saved results from ${new Date(cached.savedAt).toLocaleDateString()}. Not live stock.`
+      :fallback.length?`Open Food Facts unavailable · showing bundled examples for ${RETAILERS[selectedSupermarket].name}. These are not verified stock.`
+      :"No saved or bundled matches. Retry when online or try another search.";
     productRetry.hidden=false
   }finally{clearTimeout(timeout)}
 }
 function scheduleProductSearch(){
   clearTimeout(productSearchTimer);productSearchSequence++;
   if(productSearchAbort)productSearchAbort.abort();
-  productRetry.hidden=true;
-  const sequence=productSearchSequence,query=productSearch.value.trim();
-  if(query.length<2){clearProductResults(query?"Enter at least 2 characters to search.":"Search products by name or brand.");return}
-  productSearchTimer=setTimeout(async()=>{
-    try{
-      const local=await ProductCatalog.readAll();
-      if(sequence!==productSearchSequence)return;
-      const count=renderProductResults([...local,...OFFLINE_PRODUCTS],query);
-      productStatus.textContent=count?`${count} saved or example matches. Select Search online for more.`:"No saved matches. Select Search online or add a product manually."
-    }catch(error){
-      if(sequence!==productSearchSequence)return;
-      console.warn("Product database could not be read",error);
-      renderProductResults(OFFLINE_PRODUCTS,query);
-      productStatus.textContent="Saved products are unavailable. Search online or check device storage."
-    }
-  },200)
+  productSearchTimer=setTimeout(searchProducts,350)
 }
 function addProductToList(product,name){
-  const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return false;
+  const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return;
   if(sec.items.some(item=>item.name.trim().toLowerCase()===name.toLowerCase())){
-    productStatus.textContent=`“${name}” is already in ${sec.title}.`;return false
+    productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
   }
   const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
   sec.items.push({name,qty,productCode:String(product.code||""),sourceSupermarket:selectedSupermarket});
-  if(!saveStore()){sec.items.pop();productStatus.textContent="Could not save the shopping list. Check device storage and try again.";return false}
-  updateHeader();renderFullList();
+  saveStore();updateHeader();renderFullList();
   productStatus.textContent=`Added “${name}” ×${qty} to ${sec.title}.`;
-  setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"});
-  return true
+  setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})
 }
-$("#manualProductForm").addEventListener("submit",async event=>{
-  event.preventDefault();
-  const input=$("#manualProductName"),status=$("#manualProductStatus"),button=event.currentTarget.querySelector("button");
-  button.disabled=true;
-  try{
-    const product=ProductCatalog.manualProduct(input.value,$("#manualProductAisle").value);
-    await ProductCatalog.save([product]);
-    const added=addProductToList(product,product.product_name);
-    status.textContent=added?`Saved “${product.product_name}” on this device and added it to the list.`:`Saved “${product.product_name}” on this device. ${productStatus.textContent}`;
-    input.value="";
-    if(productSearch.value.trim())scheduleProductSearch()
-  }catch(error){console.warn("Manual product could not be saved",error);status.textContent=`Could not save product: ${error.message||"product database unavailable"}`}
-  finally{button.disabled=false}
-});
 supermarketSelect.addEventListener("change",()=>{
   const next=supermarketSelect.value,previous=selectedSupermarket;
   if(next===previous)return;
@@ -566,8 +588,6 @@ supermarketSelect.addEventListener("change",()=>{
   if(productSearch.value.trim())scheduleProductSearch()
 });
 productSearch.addEventListener("input",scheduleProductSearch);
-$("#productOnlineSearch").addEventListener("click",()=>{clearTimeout(productSearchTimer);searchProducts()});
-productSearch.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();clearTimeout(productSearchTimer);searchProducts()}});
 productRetry.addEventListener("click",searchProducts);
 function renderListsManager(){
   listsContainer.innerHTML="";
@@ -688,10 +708,9 @@ function photoLinesToEntries(text){
     if(!line||noise.test(line)||/^\d+(?:[.]\d+)?\s*(?:£|\$|€)/.test(line)||line.length>80)continue;
     line=line.replace(/\b(?:add|buy|need|get)\b\s*/i,"").replace(/\s{2,}/g," ").trim();
     if(!line)continue;
-    const startsWithBrandNumber=/^\d+[a-z]/i.test(line)&&!/^\d+(?:kg|g|ml|l)\b/i.test(line);
-    const parsed=startsWithBrandNumber?{name:line,qty:1,unit:"each"}:ShoppingCore.parseIngredient(line);
+    const parsed=ShoppingCore.parseIngredient(line);
     const countedMatch=line.match(/^\s*(\d+(?:[./]\d+)?)\s*(?:x|×)\s*(.+)$/i);
-    const quantityMatch=countedMatch||startsWithBrandNumber?null:line.match(/^\s*(\d+(?:[./]\d+)?)\s*(kg|g|ml|loaf|loaves|litres?|liters?|l|tsp|tbsp|pack|packs|bunch|bunches|tin|tins|can|cans|item|items)?\s*(.+)$/i);
+    const quantityMatch=countedMatch?null:line.match(/^\s*(\d+(?:[./]\d+)?)\s*(kg|g|ml|loaf|loaves|litres?|liters?|l|tsp|tbsp|pack|packs|bunch|bunches|tin|tins|can|cans|item|items)?\s*(.+)$/i);
     let qty=parsed.qty,unit=parsed.unit,name=parsed.name;
     if(countedMatch&&countedMatch[2]){
       qty=countedMatch[1].includes("/")?(()=>{const [n,d]=countedMatch[1].split("/");return Number(n)/Number(d)})():Number(countedMatch[1]);
@@ -705,7 +724,7 @@ function photoLinesToEntries(text){
   }
   const seen=new Map();
   for(const entry of entries){
-    const key=ShoppingCore.normalizeName(entry.name)+"::"+ShoppingCore.normalizeUnit(entry.unit).dimension;
+    const key=ShoppingCore.normalizeName(entry.name);
     if(seen.has(key)){const existing=seen.get(key);existing.qty+=entry.qty}
     else seen.set(key,{...entry})
   }
@@ -713,109 +732,53 @@ function photoLinesToEntries(text){
 }
 window.photoLinesToEntries=photoLinesToEntries;
 let photoWorker=null,photoCancelVersion=0;
-let photoCatalog=OFFLINE_PRODUCTS;
-function photoProductName(product){
-  const name=String(product.product_name||product.product_name_en||"").trim(),quantity=String(product.quantity||"").trim();
-  return quantity&&!ProductCatalog.normalize(name).includes(ProductCatalog.normalize(quantity))?`${name} ${quantity}`:name
-}
-function renderPhotoSuggestions(){
-  const container=$("#photoSuggestions"),text=$("#photoText"),lines=text.value.split(/\r?\n/);
-  container.replaceChildren();
-  for(const [index,line] of lines.entries()){
-    const entry=photoLinesToEntries(line)[0];if(!entry)continue;
-    if(photoCatalog.some(product=>[product.product_name,product.product_name_en,photoProductName(product)].some(name=>name&&ProductCatalog.normalize(name)===ProductCatalog.normalize(entry.name))))continue;
-    const section=document.createElement("section");section.className="photo-suggestion";
-    const label=document.createElement("label");label.textContent=`Possible matches for “${entry.name}”`;
-    const search=document.createElement("input");search.type="search";search.value=entry.name;
-    search.setAttribute("aria-label",`Search saved products for ${entry.name}`);
-    const choices=document.createElement("div");
-    function renderChoices(){
-      choices.replaceChildren();
-      const candidates=ProductCatalog.rank(photoCatalog,search.value,productStoreMatches).slice(0,5);
-      if(!candidates.length){choices.textContent="No close saved matches. Search by another spelling or edit the line above.";return}
-      for(const product of candidates){
-        const name=photoProductName(product);
-        const button=document.createElement("button");button.type="button";button.className="list-btn";button.textContent=[name,product.brands,product.offlineExample?"Example":""].filter(Boolean).join(" · ");
-        button.addEventListener("click",()=>{
-          const current=text.value.split(/\r?\n/),position=current[index]?.toLowerCase().lastIndexOf(entry.name.toLowerCase())??-1;
-          if(position>=0)current[index]=current[index].slice(0,position)+name+current[index].slice(position+entry.name.length);
-          else current[index]=`${entry.qty===1&&entry.unit==="each"?"":`${entry.qty} ${entry.unit==="each"?"":entry.unit+" "}`}${name}`;
-          text.value=current.join("\n");renderPhotoSuggestions()
-        });
-        choices.append(button)
-      }
-    }
-    search.addEventListener("input",renderChoices);label.append(search);section.append(label,choices);container.append(section);renderChoices()
-  }
-}
-$("#photoText").addEventListener("input",renderPhotoSuggestions);
-function stopPhotoWorker(){
-  const worker=photoWorker;photoWorker=null;
-  if(worker)worker.terminate().catch(error=>console.warn("Photo reader could not be stopped",error))
-}
 $("#btnPhotoList").addEventListener("click",()=>$("#photoInput").click());
 $("#photoCancel").addEventListener("click",()=>{
   photoCancelVersion++;
-  stopPhotoWorker();
+  if(photoWorker){photoWorker.terminate();photoWorker=null}
   $("#photoDialog").hidden=true;$("#photoInput").value="";
 });
 $("#photoInput").addEventListener("change",async event=>{
   const file=event.target.files?.[0];if(!file)return;
   photoCancelVersion++;const version=photoCancelVersion;
-  const dialog=$("#photoDialog"),progress=$("#photoProgress"),text=$("#photoText"),create=$("#photoCreate");
-  dialog.hidden=false;text.value="";$("#photoSuggestions").replaceChildren();text.disabled=true;create.disabled=true;progress.textContent="Preparing photo…";
-  let worker=null,workerAssigned=false;
+  const dialog=$("#photoDialog"),progress=$("#photoProgress"),text=$("#photoText");
+  dialog.hidden=false;text.value="";text.disabled=true;progress.textContent="Preparing photo…";
+  let worker=null;
   try{
-    let lines="";
-    if($("#photoMode").value==="handwritten"){
-      lines=await PhotoOCR.recognize(file,{
-        cancelled:()=>version!==photoCancelVersion,
-        progress:message=>{if(version===photoCancelVersion)progress.textContent=message}
-      })
-    }else{
-      await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
-      if(version!==photoCancelVersion)return;
-      worker=await Tesseract.createWorker("eng",1,{logger:event=>{
-        if(version===photoCancelVersion&&event.status==="recognizing text")progress.textContent=`Recognising text… ${Math.round((event.progress||0)*100)}%`
-      }});
-      if(version!==photoCancelVersion)return;
-      photoWorker=worker;workerAssigned=true;
-      await worker.setParameters({tessedit_pageseg_mode:"4"});
-      const result=await worker.recognize(file);
-      lines=String(result.data?.text||"").trim()
-    }
+    const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
+    const scale=Math.min(1,2000/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const context=canvas.getContext("2d",{alpha:false});context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
     if(version!==photoCancelVersion)return;
-    text.value=lines||"";
+    worker=await Tesseract.createWorker("eng",1,{logger:event=>{
+      if(event.status==="recognizing text")progress.textContent=`Recognising text… ${Math.round((event.progress||0)*100)}%`
+    }});
+    photoWorker=worker;
+    await worker.setParameters({tessedit_pageseg_mode:"4"});
+    const result=await worker.recognize(canvas);
+    if(version!==photoCancelVersion)return;
+    const lines=String(result.data?.text||"").trim();
+    text.value=lines?photoLinesToEntries(lines).map(entry=>entry.qty>1?`${entry.qty} ${entry.unit==="each"?"":entry.unit+" "}${entry.name}`:entry.name).join("\n"):"";
     progress.textContent=text.value?"Review and edit one item per line.":"No text found. Cancel or edit the text.";
-    try{photoCatalog=[...await ProductCatalog.readAll(),...OFFLINE_PRODUCTS]}
-    catch(error){if(version!==photoCancelVersion)return;console.warn("Saved products unavailable for photo suggestions",error);photoCatalog=OFFLINE_PRODUCTS;progress.textContent+=" Saved product suggestions are unavailable."}
-    if(version===photoCancelVersion)renderPhotoSuggestions()
   }catch(error){
-    if(version!==photoCancelVersion)return;
     console.warn("Photo OCR failed",error);
-    progress.textContent=`Photo could not be read: ${error.message||"reader unavailable"}. Check your connection or enter items below.`;
+    progress.textContent="Photo could not be read. Choose a clearer image or enter items manually.";
   }finally{
-    if(worker&&photoWorker===worker)stopPhotoWorker();
-    else if(worker&&!workerAssigned)worker.terminate().catch(error=>console.warn("Photo reader could not be stopped",error));
-    if(version===photoCancelVersion){text.disabled=false;create.disabled=false}
+    text.disabled=false;
+    if(worker){await worker.terminate();if(photoWorker===worker)photoWorker=null}
   }
 });
 $("#photoCreate").addEventListener("click",()=>{
   const entries=photoLinesToEntries($("#photoText").value);
   if(!entries.length){$("#photoProgress").textContent="Add at least one item before creating the list.";return}
-  const previousId=store.activeId,name=$("#newListName").value.trim()||"Photo list";
-  const id=`photo-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
-  const list={id,name,storeId:selectedSupermarket,meals:[],sections:emptySections(),done:[]};
-  store.lists.push(list);store.activeId=id;
+  $("#newListName").value=$("#newListName").value.trim()||"Photo list";
+  $("#btnNewList").click();
+  const list=activeList();
   const additions=entries.map((entry,index)=>({...entry,aisleId:ShoppingCore.assignAisle(entry.name),source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty,unit:entry.unit}}));
-  mergeIntoList(list,additions);
-  if(!saveStore()){
-    store.lists.pop();store.activeId=previousId;
-    $("#photoProgress").textContent="Could not save the list. Check device storage and try again.";return
-  }
-  $("#newListName").value="";aisleIndex=-1;renderListsManager();updateHeader();showList();
+  mergeIntoList(list,additions);saveStore();updateHeader();showList();
   photoCancelVersion++;
-  stopPhotoWorker();
+  if(photoWorker){photoWorker.terminate();photoWorker=null}
   $("#photoDialog").hidden=true;$("#photoInput").value="";
 });
 let armed=0;
