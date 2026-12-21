@@ -65,6 +65,16 @@ test("easy meal ranking puts lower-ingredient recipes first and caps at twenty",
   assert.ok(ranked[0].ingredients.length<=ranked.at(-1).ingredients.length);
 });
 
+test("meal selection positions follow saved order after removal and reordering",()=>{
+  const meals=[{recipeId:"a"},{recipeId:"b"},{recipeId:"c"}];
+  assert.deepEqual([...core.mealSelectionOrder(meals)],[["a",1],["b",2],["c",3]]);
+  meals.splice(1,1);
+  assert.deepEqual([...core.mealSelectionOrder(meals)],[["a",1],["c",2]]);
+  meals.reverse();
+  assert.deepEqual([...core.mealSelectionOrder(meals)],[["c",1],["a",2]]);
+  assert.equal(core.mealSelectionOrder(meals).get("b"),undefined);
+});
+
 test("schema migration preserves old items, completion and adds provenance",()=>{
   const old={
     activeId:"old-list",

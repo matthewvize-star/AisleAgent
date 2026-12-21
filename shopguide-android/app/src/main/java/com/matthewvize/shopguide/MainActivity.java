@@ -1,0 +1,175 @@
+package com.matthewvize.shopguide;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+    private static final int PICK_PHOTO = 41;
+    private static final int CAMERA_PERMISSION = 42;
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
+        "index.html", "c.js", "shopping-core.js", "offline-data.js", "manifest.json", "sw.js"
+    ));
+    private ValueCallback<Uri[]> fileCallback;
+    private PermissionRequest cameraRequest;
+    private WebView webView;
+    private TextToSpeech speech;
+    private boolean speechReady;
+
+    private class NativeTts {
+        @JavascriptInterface public void speak(String text) {
+            runOnUiThread(() -> {
+                if (speechReady) speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shopguide");
+            });
+        }
+        @JavascriptInterface public void stop() {
+            runOnUiThread(() -> { if (speechReady) speech.stop(); });
+        }
+    }
+
+    private WebResourceResponse localAsset(Uri uri) {
+        if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return null;
+        String path = uri.getPath();
+        String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
+        if (!ASSETS.contains(name)) {
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
+        }
+        String mime = name.endsWith(".js") ? "application/javascript"
+            : name.endsWith(".json") ? "application/json" : "text/html";
+        try {
+            return new WebResourceResponse(mime, "UTF-8", getAssets().open(name));
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
+        }
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        webView = new WebView(this);
+        setContentView(webView);
+        speech = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                speechReady = true;
+                speech.setLanguage(Locale.UK);
+            }
+        });
+        webView.addJavascriptInterface(new NativeTts(), "NativeTts");
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true);
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return localAsset(request.getUrl());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) return false;
+                if ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(MainActivity.this, "No browser available", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                return true;
+            }
+        });
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return localAsset(request.getUrl());
+            }
+        });
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (!"https".equals(request.getOrigin().getScheme())
+                        || !HOST.equals(request.getOrigin().getHost())
+                        || !Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                        request.deny();
+                        return;
+                    }
+                    if (cameraRequest != null) cameraRequest.deny();
+                    cameraRequest = request;
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        grantCamera();
+                    } else {
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+                    }
+                });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (cameraRequest == request) cameraRequest = null;
+            }
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    startActivityForResult(params.createIntent(), PICK_PHOTO);
+                } catch (ActivityNotFoundException e) {
+                    fileCallback.onReceiveValue(null);
+                    fileCallback = null;
+                    Toast.makeText(MainActivity.this, "No file picker available", Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+        });
+        webView.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    private void grantCamera() {
+        if (cameraRequest != null) {
+            cameraRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            cameraRequest = null;
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == CAMERA_PERMISSION && cameraRequest != null) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) grantCamera();
+            else {
+                cameraRequest.deny();
+                cameraRequest = null;
+            }
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PHOTO && fileCallback != null) {
+            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            fileCallback = null;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        if (fileCallback != null) fileCallback.onReceiveValue(null);
+        if (cameraRequest != null) cameraRequest.deny();
+        if (webView != null) webView.destroy();
+        if (speech != null) speech.shutdown();
+        super.onDestroy();
+    }
+}

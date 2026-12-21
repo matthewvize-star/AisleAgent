@@ -1,4 +1,4 @@
-const CACHE = "tesco-shop-guide-v18";
+const CACHE = "tesco-shop-guide-v19";
 const EXTERNAL_CACHE = "shoppinghelper-network-v1";
 const ASSETS = ["./", "./index.html", "./c.js", "./shopping-core.js", "./offline-data.js", "./manifest.json"];
 const CACHED_EXTERNAL_HOSTS = new Set([

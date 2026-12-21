@@ -208,6 +208,7 @@ function renderMealResults(meals){
   mealResults.replaceChildren();
   for(const meal of meals){
     const card=document.createElement("article");card.className="meal-card";
+    card.dataset.recipeId=meal.id;
     if(meal.thumbnail&&meal.thumbnail.startsWith("https://")){
       const image=document.createElement("img");image.src=meal.thumbnail;image.alt="";image.loading="lazy";
       image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";image.replaceWith(placeholder)};
@@ -223,6 +224,19 @@ function renderMealResults(meals){
     add.addEventListener("click",()=>addMealToList(meal));
     card.append(copy,add);mealResults.append(card)
   }
+  updateMealSelectionIndicators()
+}
+function updateMealSelectionIndicators(){
+  const order=ShoppingCore.mealSelectionOrder(activeList().meals||[]);
+  for(const card of mealResults.querySelectorAll(".meal-card")){
+    const name=card.querySelector(".meal-card-name");
+    name.querySelector(".meal-selection")?.remove();
+    const position=order.get(card.dataset.recipeId);
+    if(position===undefined)continue;
+    const pill=document.createElement("span");pill.className="meal-selection";
+    pill.textContent=String(position);pill.setAttribute("aria-label",`Selection ${position}`);
+    name.append(pill)
+  }
 }
 function renderPlannedMeals(){
   const meals=activeList().meals||[];
@@ -235,6 +249,7 @@ function renderPlannedMeals(){
     remove.addEventListener("click",()=>removeMealFromList(meal.id));
     row.append(name,remove);mealPlan.append(row)
   }
+  updateMealSelectionIndicators()
 }
 function mergeIntoList(list,additions){
   const existing=list.sections.flatMap(section=>section.items.map(item=>({...item,aisleId:item.aisleId||section.id})));

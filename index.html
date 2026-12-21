@@ -89,6 +89,7 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .meal-placeholder{display:grid;place-items:center;font-size:1.75rem}
 .meal-card-copy{flex:1;min-width:0}
 .meal-card-name{font-weight:750;font-size:.88rem}
+.meal-selection{display:inline-flex;align-items:center;justify-content:center;min-width:1.35rem;height:1.35rem;margin-left:.4rem;padding:0 .25rem;border-radius:999px;background:var(--head);color:#fff;font-size:.72rem;vertical-align:middle}
 .meal-card-meta{margin-top:.18rem;color:var(--muted);font-size:.74rem}
 .meal-card .add-btn{flex:none;padding:.45rem .65rem}
 #plannedMeals{margin-top:.85rem}
@@ -348,6 +349,7 @@ input:checked::after{font-size:.8rem}
 <div id="scanMatches"></div>
 </section>
 <div id="shout" role="status" aria-live="assertive"></div>
+<script>if(!window.speechSynthesis&&window.NativeTts){window.SpeechSynthesisUtterance=function(t){this.text=t};window.speechSynthesis={getVoices:()=>[{lang:"en-GB",name:"Phone voice",voiceURI:"phone"}],speak:u=>NativeTts.speak(u.text),cancel:()=>NativeTts.stop(),addEventListener(){}}}</script>
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
 <script src="c.js"></script>

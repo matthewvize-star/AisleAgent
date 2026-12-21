@@ -50,6 +50,20 @@ npm run typecheck
 npm test
 ```
 
+## Tesco Shop Guide WebView APK
+
+The separate `shopguide-android` project packages the web app. With Java 17,
+Gradle 8.10.2, Android SDK platform 35 and build-tools 35.0.0 installed, set
+`ANDROID_HOME`, `SHOPGUIDE_STORE_PASSWORD`, `SHOPGUIDE_KEY_ALIAS` and
+`SHOPGUIDE_KEY_PASSWORD`, then run `./build-apk.sh`. The keystore defaults to
+`$HOME/shopguide.jks`; override it with `SHOPGUIDE_KEYSTORE`. The verified output
+is `dist/ShopGuide.apk`. Use the original signing key to update an existing
+installation.
+
+The manually triggered **Build signed Shop Guide APK** workflow requires
+`SHOPGUIDE_KEYSTORE_BASE64` (base64-encoded keystore), `SHOPGUIDE_STORE_PASSWORD`,
+`SHOPGUIDE_KEY_ALIAS` and `SHOPGUIDE_KEY_PASSWORD` as repository Actions secrets.
+
 The SQLite database is stored on the device as `aislemate.db`. Versioned
 migrations preserve existing records; deleting a list cascades only to its own
 items. The aisle guide groups items using name-based estimates and can read

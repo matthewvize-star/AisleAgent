@@ -166,6 +166,13 @@
   function rankEasyMeals(meals=[],limit=20){
     return [...meals].sort((a,b)=>(a.ingredients?.length||0)-(b.ingredients?.length||0)||String(a.name).localeCompare(String(b.name))).slice(0,limit)
   }
+  function mealSelectionOrder(meals=[]){
+    const order=new Map();
+    meals.forEach((meal,index)=>{
+      if(meal.recipeId!=null&&!order.has(String(meal.recipeId)))order.set(String(meal.recipeId),index+1)
+    });
+    return order
+  }
   function migrateStore(raw,storeId="tesco",templates=[]){
     const source=raw&&typeof raw==="object"?raw:{};
     const oldLists=Array.isArray(source.lists)?source.lists:[];
@@ -201,5 +208,5 @@
     const activeId=lists.some(list=>list.id===source.activeId)?source.activeId:(lists[0]?.id||"");
     return{...source,schemaVersion:2,activeId,lists,aisleOverrides:source.aisleOverrides&&typeof source.aisleOverrides==="object"?source.aisleOverrides:{}}
   }
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,learnRoute,rankEasyMeals,migrateStore}
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore}
 });
