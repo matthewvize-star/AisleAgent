@@ -57,10 +57,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/ShopGuide.apk)"
-          if ! grep -q "application-label:'AisleMate'" <<< "$badging"; then
-            echo "App name was not changed. The APK says:" >&2
-            grep "application" <<< "$badging" >&2
+          manifest="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree dist/ShopGuide.apk AndroidManifest.xml)"
+          if ! grep -q 'android:label.*="AisleMate"' <<< "$manifest"; then
+            echo "App name was not changed. The manifest says:" >&2
+            grep "android:label" <<< "$manifest" >&2 || true
             exit 1
           fi
           cp dist/ShopGuide.apk dist/AisleMate.apk
