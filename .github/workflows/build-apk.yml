@@ -27,12 +27,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          { grep -rlIi "shop guide" . \
-              --exclude-dir=.git --exclude-dir=.github \
-              --include='*.xml' --include='*.html' --include='*.json' \
-              --include='*.gradle' --include='*.kts' --include='*.sh' || true; } |
+          { grep -rlIi "shop guide" . --exclude-dir=.git --exclude-dir=.github || true; } |
           while IFS= read -r file; do
-            sed -i -e 's/Tesco Shop Guide/AisleMate/g' -e 's/Shop [Gg]uide/AisleMate/g' "$file"
+            sed -i -e 's/Tesco Shop Guide/AisleMate/gI' -e 's/Shop Guide/AisleMate/gI' "$file"
             echo "Renamed in $file"
           done
       - name: Compile debug APK
@@ -61,7 +58,11 @@ jobs:
         run: |
           set -euo pipefail
           badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/ShopGuide.apk)"
-          grep -q "application-label:'AisleMate'" <<< "$badging" || { echo "App name was not changed" >&2; exit 1; }
+          if ! grep -q "application-label:'AisleMate'" <<< "$badging"; then
+            echo "App name was not changed. The APK says:" >&2
+            grep "application" <<< "$badging" >&2
+            exit 1
+          fi
           cp dist/ShopGuide.apk dist/AisleMate.apk
       - uses: actions/upload-artifact@v4
         with:
