@@ -22,24 +22,40 @@
     pinch:{unit:"pinch",factor:1,dimension:"pinch"},pinches:{unit:"pinch",factor:1,dimension:"pinch"}
   };
   const AISLE_KEYWORDS=[
-    {id:"frozen",pattern:/\b(frozen|ice cream|ice creams|ice lolly|ice lollies)\b/i},
-    {id:"house",pattern:/\b(cleaner|cleaning|washing up|laundry|foil|toilet roll|bin bags|dishwasher|detergent|bleach)\b/i},
-    {id:"drinks",pattern:/\b(juice|water|cola|lemonade|beer|wine|spirits|squash|tea|coffee|drink|beverage)\b/i},
-    {id:"treats",pattern:/\b(chocolate|crisps|sweets|biscuits|cookies|snacks|candy|confectionery|cake)\b/i},
-    {id:"meat",pattern:/\b(meat|chicken|fish|salmon|cod|beef|pork|lamb|sausages?|bacon|ham|prawns?)\b/i},
-    {id:"fruit",pattern:/\b(fruit|vegetables?|potatoes|carrots|onions|apples|bananas|tomatoes|salad|herbs)\b/i},
-    {id:"dairy",pattern:/\b(milk|cheese|yoghurt|yogurt|butter|cream|eggs?)\b/i},
-    {id:"cupboard",pattern:/\b(pasta|rice|tinned|canned|sauce|condiment|cereal|flour|sugar|oil|bread)\b/i}
+    {id:"frozen",pattern:/\b(?:frozen|ice cream|ice loll(?:y|ie)|oven chips|(?<!tortilla |chocolate )chips|yorkshire pud(?:ding)?|roasters?|gateaux?|gyoza|spring roll|fish finger)(?:s|es)?\b/i},
+    {id:"pets",pattern:/\b(?:cat food|dog food|cat litter|dog treat|cat treat|pet food)(?:s|es)?\b/i},
+    {id:"baby",pattern:/\b(?:napp(?:y|ie)|baby wipe|baby food|baby milk|formula milk)(?:s|es)?\b/i},
+    {id:"house",pattern:/\b(?:washing up|washing liquid|washing powder|laundry|fabric conditioner|cleaner|cleaning|foil|cling film|toilet roll|kitchen roll|bin bag|bin liner|dishwasher|detergent|bleach|sponge|batter(?:y|ies))(?:s|es)?\b/i},
+    {id:"health",pattern:/\b(?:shampoo|conditioner|shower gel|soap|deodorant|toothpaste|toothbrush|razor|paracetamol|ibuprofen|plaster|tampon|sanitary|moisturiser)(?:s|es)?\b/i},
+    {id:"alcohol",pattern:/\b(?:beer|lager|cider|wine|prosecco|champagne|vodka|gin|rum|whisk(?:e)?y|spirit)(?:s|es)?\b/i},
+    {id:"hotdrinks",pattern:/\b(?:tea|tea bag|coffee|hot chocolate)(?:s|es)?\b/i},
+    {id:"drinks",pattern:/\b(?:juice|water|cola|coca[- ]cola|coke|pepsi|lemonade|squash drink|squash|fizzy drink|energy drink|smoothie|tonic)(?:s|es)?\b/i},
+    {id:"treats",pattern:/\b(?:crisp|tortilla chip|chocolate|sweet|biscuit|cookie|cracker|popcorn|nut|snack|quality street|celebrations|poppadom crisp)(?:s|es)?\b/i},
+    {id:"chilled",pattern:/\b(?:pizza|ready meal|coleslaw|hummus|houmous|dip|guacamole|sour cream|quiche|cheesecake|trifle|dessert|cooked ham|sandwich)(?:s|es)?\b/i},
+    {id:"breakfast",pattern:/\b(?:peanut butter|cereal|porridge|oat|muesli|granola|jam|marmalade|marmite|honey|spread|flour|sugar|baking|yeast|icing)(?:s|es)?\b/i},
+    {id:"cupboard",pattern:/\b(?:gravy|stuffing|sauce|passata|soup|stock|tinned|canned|chopped tomato|tomato pur[eé]e|baked bean|kidney bean|chickpea|lentil|pasta|spaghetti|penne|rice|noodle|oil|vinegar|ketchup|mayonnaise|mustard|chutney|pesto|salsa|spice|salt|black pepper|curry powder|paprika|cumin|coconut milk|olive|poppadom)(?:s|es)?\b/i},
+    {id:"bakery",pattern:/\b(?:bread|roll|bagel|naan|pitta|wrap|tortilla|croissant|crumpet|muffin|scone|bun|baguette|cake|doughnut)(?:s|es)?\b/i},
+    {id:"meat",pattern:/\b(?:meat|chicken|turkey|fish|salmon|cod|haddock|tuna steak|beef|pork|lamb|sausage|bacon|ham|gammon|mince|steak|prawn|pigs in blankets)(?:s|es)?\b/i},
+    {id:"dairy",pattern:/\b(?:milk|cheese|cheddar|mozzarella|parmesan|yoghurt|yogurt|butter|cream|egg|margarine)(?:s|es)?\b/i},
+    {id:"fruit",pattern:/\b(?:fruit|vegetable|veg|potato(?:es)?|carrot|onion|apple|banana|tomato(?:es)?|salad|herb|lime|lemon|orange|grape|berr(?:y|ies)|strawberr(?:y|ies)|avocado|cucumber|lettuce|pepper|mushroom|garlic|ginger|broccoli|sprout|swede|cabbage|spinach|leek|courgette|bean|pea|corn|pak choi|parsley|coriander)(?:s|es)?\b/i}
   ];
   const AISLE_CATEGORIES=[
-    {id:"frozen",terms:["frozen","ice-creams","frozen-desserts"]},
-    {id:"house",terms:["household","cleaning","laundry","paper-products","personal-care","home-care"]},
-    {id:"drinks",terms:["beverages","drinks","juices","waters","alcoholic-beverages","non-alcoholic-beverages","hot-beverages"]},
-    {id:"treats",terms:["snacks","chocolate","confectionery","biscuits","cookies","cakes","crisps","candy"]},
+    {id:"frozen",terms:["frozen","ice-creams"]},
+    {id:"pets",terms:["pet-food"]},
+    {id:"baby",terms:["baby"]},
+    {id:"house",terms:["household","cleaning","laundry"]},
+    {id:"health",terms:["personal-care","hygiene","beauty"]},
+    {id:"alcohol",terms:["alcoholic-beverages","beers","wines","spirits"]},
+    {id:"hotdrinks",terms:["teas","coffees","hot-beverages"]},
+    {id:"drinks",terms:["beverages","drinks","juices","waters","sodas"]},
+    {id:"treats",terms:["snacks","chocolate","confectioner","biscuits","cookies","crisps","candy"]},
+    {id:"chilled",terms:["meals","pizzas","dips","desserts","sandwiches"]},
+    {id:"breakfast",terms:["cereals","spreads","flours","sugars","baking"]},
+    {id:"bakery",terms:["breads","cakes","pastries"]},
     {id:"meat",terms:["meats","seafood","fish","poultry","sausages","charcuterie"]},
-    {id:"fruit",terms:["fruits","vegetables","fresh-fruits","fresh-vegetables","herbs"]},
-    {id:"dairy",terms:["dairy","milks","cheeses","yogurts","eggs","butters","cream"]},
-    {id:"cupboard",terms:["pasta","rice","canned-foods","sauces","condiments","spreads","cereals","groceries"]}
+    {id:"dairy",terms:["dairy","dairies","milks","cheeses","yogurts","eggs","butters","cream"]},
+    {id:"fruit",terms:["fresh-fruits","fresh-vegetables","fruits","vegetables"]},
+    {id:"cupboard",terms:["pasta","rice","canned-foods","sauces","condiments","groceries"]}
   ];
 
   function normalizeName(value){
@@ -152,15 +168,126 @@
     })
   }
   function assignAisle(name,categories=[]){
-    const keyword=AISLE_KEYWORDS.find(rule=>rule.pattern.test(String(name||"")));
+    const keyword=AISLE_KEYWORDS.find(rule=>rule.pattern.test(String(name||"").replace(/\b(?:ginger (?:beer|ale)|alcohol[- ]free \w+)\b/gi,"lemonade")));
     if(keyword)return keyword.id;
     const normalized=(Array.isArray(categories)?categories:[]).map(category=>String(category).toLowerCase().replace(/^[a-z]{2}:/,""));
     for(const rule of AISLE_CATEGORIES){
-      if(normalized.some(category=>rule.terms.some(term=>category.includes(term))))return rule.id
+      if(normalized.some(category=>rule.terms.some(term=>category.includes(term)&&!(rule.id==="alcohol"&&category.includes("non-alcoholic")))))return rule.id
     }
     return "other"
   }
   function learnRoute(trips=[],minimumTrips=3){
+    const valid=trips.filter(trip=>Array.isArray(trip)&&trip.length);
+    if(valid.length<minimumTrips)return{order:[],tripCount:valid.length};
+    const scores=new Map();
+    for(const trip of valid){
+      const unique=[...new Set(trip)];
+      unique.forEach((aisle,index)=>{
+        const score=scores.get(aisle)||{position:0,seen:0};
+        score.position+=index;score.seen++;scores.set(aisle,score)
+      })
+    }
+    const order=[...scores.entries()].sort((a,b)=>a[1].position/a[1].seen-b[1].position/b[1].seen||b[1].seen-a[1].seen).map(([aisle])=>aisle);
+    return{order,tripCount:valid.length}
+  }
+  function rankEasyMeals(meals=[],limit=20){
+    return [...meals].sort((a,b)=>(a.ingredients?.length||0)-(b.ingredients?.length||0)||String(a.name).localeCompare(String(b.name))).slice(0,limit)
+  }
+  function mealSelectionOrder(meals=[]){
+    const order=new Map();
+    meals.forEach((meal,index)=>{
+      if(meal.recipeId!=null&&!order.has(String(meal.recipeId)))order.set(String(meal.recipeId),index+1)
+    });
+    return order
+  }
+  function migrateStore(raw,storeId="tesco",templates=[]){
+    const source=raw&&typeof raw==="object"?raw:{};
+    const oldLists=Array.isArray(source.lists)?source.lists:[];
+    const lists=oldLists.map((oldList,listIndex)=>{
+      const list={...oldList,id:oldList.id||`list-${listIndex+1}`,name:oldList.name||"Shopping list",storeId:oldList.storeId||storeId};
+      list.meals=Array.isArray(oldList.meals)?oldList.meals:[];
+      list.sections=(Array.isArray(oldList.sections)?oldList.sections:[]).map(section=>({
+        ...section,
+        items:(Array.isArray(section.items)?section.items:[]).map((oldItem,itemIndex)=>{
+          const item={...oldItem};
+          const legacyQty=Number(item.qty)||1,unit=normalizeUnit(item.unit||"each"),qty=legacyQty*unit.factor;
+          item.qty=qty;item.unit=unit.unit;item.aisleId=item.aisleId||section.id;
+          item.sources=Array.isArray(item.sources)&&item.sources.length?item.sources:[{
+            id:`legacy:${list.id}:${section.id}:${itemIndex}`,
+            type:"manual",
+            label:item.sourceSupermarket?`Catalog: ${item.sourceSupermarket}`:"Legacy item",
+            qty,
+            unit:unit.unit,
+            storeId:list.storeId,
+            sourceSupermarket:item.sourceSupermarket||list.storeId
+          }];
+          return item
+        })
+      }));
+      if(!Array.isArray(list.done))list.done=[];
+      return list
+    });
+    for(const list of lists){
+      for(const template of templates){
+        if(!list.sections.some(section=>section.id===template.id))list.sections.push({...template,items:[]})
+      }
+    }
+    const activeId=lists.some(list=>list.id===source.activeId)?source.activeId:(lists[0]?.id||"");
+    return{
+      ...source,
+      schemaVersion:2,
+      activeId,
+      lists,
+      preferences:source.preferences&&typeof source.preferences==="object"?source.preferences:{ingredients:{},cuisines:{},methods:{}},
+      dietaryRequirements:Array.isArray(source.dietaryRequirements)?source.dietaryRequirements:[]
+      ,aisleOverrides:source.aisleOverrides&&typeof source.aisleOverrides==="object"?source.aisleOverrides:{}
+    }
+  }
+  const PREFERENCE_CATALOG={
+    Meat:{Chicken:["Chicken breast","Chicken thigh","Chicken wings","Chicken drumstick","Whole chicken"],Beef:["Beef mince","Beef sirloin","Beef ribeye","Beef rump","Beef brisket","Beef chuck"],Pork:["Bacon","Sausage","Pork chops","Pork belly","Pork shoulder"],Lamb:["Lamb mince","Lamb chops","Lamb shoulder","Lamb leg","Lamb shank"]},
+    "Fish and seafood":{Fish:["Salmon","Cod","Haddock","Tuna","Sea bass","Mackerel"],Shellfish:["Prawns","Crab","Mussels","Scallops","Squid"]},
+    Cheese:{"British and continental":["Cheddar","Mozzarella","Parmesan","Feta","Halloumi","Brie","Camembert","Blue cheese","Goat's cheese","Ricotta","Cottage cheese","Cream cheese"]},
+    Vegetables:{Vegetables:["Onion","Carrot","Potato","Tomato","Broccoli","Cauliflower","Peppers","Mushroom","Cabbage","Spinach","Leeks","Sweetcorn","Courgette","Aubergine","Turnip","Swede"]},
+    Fruit:{Fruit:["Apple","Banana","Orange","Lemon","Lime","Grapes","Strawberries","Blueberries","Pear","Peach","Pineapple","Mango","Avocado"]},
+    Grains:{Grains:["Rice","Oats","Bread","Barley","Quinoa","Couscous","Polenta"]},
+    Pasta:{Pasta:["Spaghetti","Penne","Fusilli","Tagliatelle","Lasagne sheets","Macaroni","Orzo"]},
+    Potatoes:{Potatoes:["Maris Piper","King Edward","Desiree","Jacket potato","Sweet potato","Baby potatoes","Roast potatoes"]},
+    Legumes:{Legumes:["Chickpeas","Red lentils","Green lentils","Kidney beans","Black beans","Butter beans","Cannellini beans","Baked beans","Peas"]},
+    Dairy:{Dairy:["Milk","Butter","Yoghurt","Cream","Eggs","Cheese"]},
+    Herbs:{Herbs:["Basil","Parsley","Coriander","Mint","Rosemary","Thyme","Sage","Dill","Chives"]},
+    Spices:{Spices:["Cumin","Paprika","Turmeric","Chilli","Cinnamon","Ginger","Curry powder","Black pepper","Nutmeg","Garlic"]},
+    Sauces:{Sauces:["Tomato sauce","Soy sauce","Oyster sauce","Worcestershire sauce","Brown sauce","Ketchup","Mayonnaise","Mustard","Pesto","Curry sauce"]},
+    Cuisines:{Cuisines:["British","Italian","Indian","Chinese","Japanese","Thai","Mexican","French","Greek","Spanish","Middle Eastern","Mediterranean","American","Korean","Vietnamese"]},
+    "Cooking methods":{"Cooking methods":["Roast","Grill","Bake","Fry","Steam","Slow cook","Stir-fry","Barbecue","Poach","Air fry"]}
+  };
+  const INGREDIENT_SYNONYMS={
+    courgette:"zucchini",capsicum:"bell pepper","broad beans":"fava beans",
+    "spring onion":"scallion",cilantro:"coriander",prawns:"shrimp",rocket:"arugula",
+    yoghurt:"yogurt",jacket:"baked potato",hob:"stovetop",mince:"ground meat"
+  };
+  function canonicalIngredientId(name){
+    const canonical=normalizeName(name).replace(/\b(chicken|beef|pork|lamb)\s+(breast|thigh|wings?|drumstick|mince|sirloin|ribeye|rump|brisket|chuck|chops?|belly|shoulder|leg|shank)\b/g,"$1 $2");
+    const synonym=INGREDIENT_SYNONYMS[canonical];
+    return normalizeName(synonym||canonical)
+  }
+  function flattenCatalog(){
+    const out=[];
+    for(const [parent,groups] of Object.entries(PREFERENCE_CATALOG)){
+      for(const [child,ingredients] of Object.entries(groups)){
+        for(const ingredient of ingredients)out.push({id:canonicalIngredientId(ingredient),name:ingredient,parent,child})
+      }
+    }
+    return out
+  }
+  const DIETARY_REQUIREMENTS={
+    vegetarian:{label:"Vegetarian",forbidden:["meat","poultry","fish","seafood","beef","pork","lamb","chicken","turkey","bacon","sausage","gelatin","anchovy","lard","suet"]},
+    vegan:{label:"Vegan",forbidden:["meat","poultry","fish","seafood","beef","pork","lamb","chicken","turkey","bacon","sausage","gelatin","milk","cheese","yoghurt","cream","butter","egg","honey","lard","suet"]},
+    pescatarian:{label:"Pescatarian",forbidden:["meat","poultry","lamb","pork","beef","bacon","sausage","lard","suet"]},
+    halal:{label:"Halal",forbidden:["pork","bacon","ham","gelatin","lard","alcohol","wine","beer"]},
+    kosher:{label:"Kosher",forbidden:["pork","bacon","ham","shellfish","prawns","crab","lobster","mussels","scallops","squid"]},
+    "gluten-free":{label:"Gluten-free",forbidden:["wheat","barley","rye","pasta","bread","breadcrumbs","flour","soy sauce","couscous","seitan"]},
+    "dairy-free":{label:"Dairy-free",forbidden:["milk","cheese","butter","cream","yoghurt","yogurt","whey","casein"]},
+    "lactose-free":{label:"Lactose-free",forbidden:["milk","cream","whey","lactose","c  function learnRoute(trips=[],minimumTrips=3){
     const valid=trips.filter(trip=>Array.isArray(trip)&&trip.length);
     if(valid.length<minimumTrips)return{order:[],tripCount:valid.length};
     const scores=new Map();
