@@ -48,7 +48,40 @@ app setup.
 ```sh
 npm run typecheck
 npm test
+node --test tests/*.test.js
 ```
+
+### Shop Guide product search
+
+The web app and Shop Guide WebView APK search saved products as you type; select
+**Search online** to query Open Food Facts without requiring a supermarket tag.
+Names and brands are ranked with typo-tolerant matching, and store tags are only
+a hint. Equivalent valid UPC/EAN barcodes are deduplicated without merging
+different pack sizes. Results are not live stock. Successful searches add
+products to an IndexedDB catalog on the device, so previously found products can
+also be searched offline. The catalog grows with use; it is not a full offline
+copy of Open Food Facts. The manual form saves a product and its aisle to that
+same local database and adds it to the active list. It is not shared or synced;
+clearing site/app data removes it. Bundled offline examples are illustrative
+and do not indicate availability. If device storage is unavailable or full,
+the app reports the failure.
+
+### Lists from photos
+
+Choose **Handwritten** or **Printed**, then **New list from photo** on the
+Lists screen. Handwriting recognition runs on the device using the English
+TrOCR model. Its first use needs an internet connection and a large model
+download (around 70 MB or more), free storage, and a compatible browser or
+Android WebView; subsequent use depends on the browser retaining its model
+cache. No photo is sent to the model host. Printed recognition uses Tesseract
+and also downloads its reader on first use.
+
+For best results, photograph a straight, well-lit single-column list with one
+item per line, without background clutter. Accuracy varies with handwriting,
+lighting and layout; review and edit every line before creating the list.
+Unmatched lines offer possible matches from saved products and bundled examples;
+search those suggestions or edit a line manually. If recognition or the model
+download fails, the text box remains available for manual entry.
 
 ## Tesco Shop Guide WebView APK
 
