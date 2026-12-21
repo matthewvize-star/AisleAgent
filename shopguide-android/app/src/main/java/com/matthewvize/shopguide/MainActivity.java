@@ -20,7 +20,12 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -53,6 +58,7 @@ public class MainActivity extends Activity {
     private WebResourceResponse localAsset(Uri uri) {
         if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return null;
         String path = uri.getPath();
+        if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
         if (!ASSETS.contains(name)) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
@@ -63,6 +69,41 @@ public class MainActivity extends Activity {
             return new WebResourceResponse(mime, "UTF-8", getAssets().open(name));
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
+        }
+    }
+
+    // Runs on a WebView background thread, so a blocking request is safe here
+    private WebResourceResponse productSearch(String query) {
+        String terms = query == null ? "" : query.replaceAll("[^\\p{L}\\p{N}' &-]", " ").trim();
+        HttpURLConnection connection = null;
+        try {
+            if (terms.isEmpty()) throw new IOException("Empty search");
+            String url = Uri.parse("https://search.openfoodfacts.org/search").buildUpon()
+                .appendQueryParameter("q", terms + " countries_tags:\"en:united-kingdom\"")
+                .appendQueryParameter("page_size", "50")
+                .appendQueryParameter("fields",
+                    "code,product_name,brands,quantity,image_front_small_url,stores_tags,categories_tags")
+                .build().toString();
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(8000);
+            connection.setRequestProperty("User-Agent", "AisleMate/1.1 (Android)");
+            if (connection.getResponseCode() != 200) {
+                throw new IOException("HTTP " + connection.getResponseCode());
+            }
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            try (InputStream in = connection.getInputStream()) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) body.write(buffer, 0, read);
+            }
+            return new WebResourceResponse("application/json", "UTF-8",
+                new ByteArrayInputStream(body.toByteArray()));
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "UTF-8", 502, "Bad Gateway", null,
+                new ByteArrayInputStream(new byte[0]));
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 
