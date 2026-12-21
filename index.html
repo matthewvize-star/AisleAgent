@@ -120,10 +120,13 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .preference-ingredient button.active{background:var(--head);color:#fff;border-color:var(--head)}
 .dietary-grid{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
 .dietary-grid label{display:flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:700}
-.photo-dialog{position:fixed;z-index:70;inset:12vh .7rem auto;max-width:34rem;margin:auto;padding:1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);box-shadow:0 16px 50px rgba(0,0,0,.35)}
+.photo-dialog{position:fixed;z-index:70;inset:5vh .7rem auto;max-width:34rem;max-height:90vh;overflow-y:auto;margin:auto;padding:1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);box-shadow:0 16px 50px rgba(0,0,0,.35)}
 .photo-dialog[hidden]{display:none}
 .photo-dialog textarea{width:100%;min-height:13rem;margin:.55rem 0;padding:.65rem;border:1px solid var(--line);border-radius:10px;font:600 .9rem Nunito,system-ui,sans-serif}
 .photo-actions{display:flex;justify-content:flex-end;gap:.45rem}
+.photo-suggestion{padding:.5rem 0;border-top:1px solid var(--line)}
+.photo-suggestion input{width:100%;margin:.3rem 0;padding:.45rem;border:1px solid var(--line);border-radius:8px}
+.photo-suggestion button{margin:.2rem .25rem .2rem 0}
 #shout{position:fixed;left:50%;bottom:5.2rem;transform:translateX(-50%) translateY(18px);background:#8f0e25;color:#fff;padding:.65rem 1.1rem;border-radius:12px;font-weight:800;font-size:1rem;z-index:50;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:90vw;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.35)}
 #shout.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #scanPanel{position:fixed;z-index:45;bottom:0;left:0;right:0;background:var(--paper);color:var(--ink);padding:.55rem .8rem max(.55rem,env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0004}
@@ -339,12 +342,13 @@ input:checked::after{font-size:.8rem}
         </select>
         <label class="sr-only" for="productSearch">Search products</label>
         <input type="search" id="productSearch" placeholder="Search products, e.g. milk" autocomplete="off">
+        <button type="button" class="list-btn" id="productOnlineSearch">Search online</button>
         <div class="catalog-quantity">
           <label for="productQty">Quantity</label>
           <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric">
         </div>
       </div>
-      <p class="catalog-note">Search Open Food Facts and products saved on this device. Store tags are only a hint, not live stock. Aisles are estimates; catalog coverage may vary.</p>
+      <p class="catalog-note">Type to search saved products, then select Search online for Open Food Facts. Store tags are only a hint, not live stock. Aisles are estimates; catalog coverage may vary.</p>
       <p class="catalog-status" id="productStatus" aria-live="polite">Search products by name or brand.</p>
       <button type="button" id="productRetry" class="retry-btn" hidden>Retry product search</button>
       <div id="productResults" aria-label="Product search results"></div>
@@ -381,7 +385,15 @@ input:checked::after{font-size:.8rem}
         <input type="text" id="newListName" placeholder="New list name" autocomplete="off">
         <button type="button" class="list-btn primary" id="btnNewList">Create</button>
       </div>
-      <button type="button" class="list-btn" id="btnPhotoList" style="margin-top:.65rem">New list from photo</button>
+      <div class="add-row" style="margin-top:.65rem">
+        <label for="photoMode">Photo text</label>
+        <select id="photoMode">
+          <option value="handwritten">Handwritten</option>
+          <option value="printed">Printed</option>
+        </select>
+        <button type="button" class="list-btn" id="btnPhotoList">New list from photo</button>
+      </div>
+      <p class="catalog-note">Use a clear, straight photo with one item per line. Handwriting is read on this device; the reader needs a large download the first time.</p>
       <input type="file" accept="image/*" id="photoInput" hidden>
     </div>
     <details class="lists-panel preference-panel" open>
@@ -399,7 +411,9 @@ input:checked::after{font-size:.8rem}
 <div id="photoDialog" class="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photoDialogTitle" hidden>
   <h3 id="photoDialogTitle">Create a list from photo</h3>
   <p id="photoProgress" class="catalog-status" aria-live="polite">Preparing photo…</p>
+  <p class="catalog-note">Check and correct the text before creating your list. Recognition may make mistakes.</p>
   <textarea id="photoText" class="ocr-preview" aria-label="Editable recognised items"></textarea>
+  <div id="photoSuggestions" aria-label="Possible product matches"></div>
   <div class="photo-actions">
     <button type="button" class="list-btn" id="photoCancel">Cancel</button>
     <button type="button" class="list-btn primary" id="photoCreate">Create list</button>
@@ -413,6 +427,7 @@ input:checked::after{font-size:.8rem}
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
 <script src="product-catalog.js"></script>
+<script src="photo-ocr.js"></script>
 <script src="c.js"></script>
 </body>
 </html>

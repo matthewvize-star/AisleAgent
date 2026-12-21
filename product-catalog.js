@@ -7,6 +7,15 @@
   function normalize(value){
     return String(value||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ")
   }
+  function productKey(code){
+    const value=String(code||"").trim();
+    if(/^(?:\d{8}|\d{12,14})$/.test(value)){
+      const digits=value.split("").map(Number),check=digits.pop();
+      const sum=digits.reverse().reduce((total,digit,index)=>total+digit*(index%2===0?3:1),0);
+      if((10-sum%10)%10===check)return `gtin:${value.padStart(14,"0")}`
+    }
+    return `code:${value}`
+  }
   function distance(a,b){
     let previous=Array.from({length:b.length+1},(_,i)=>i);
     for(let i=1;i<=a.length;i++){
@@ -47,7 +56,7 @@
       .filter(entry=>entry.score>0)
       .sort((a,b)=>b.score-a.score||Number(storeMatches(b.product))-Number(storeMatches(a.product))||String(a.product.product_name||a.product.product_name_en).localeCompare(String(b.product.product_name||b.product.product_name_en)))
       .filter(({product})=>{
-        const key=product.code?`code:${product.code}`:`name:${normalize(product.product_name||product.product_name_en)}:${normalize(product.brands)}:${normalize(product.quantity)}`;
+        const key=product.code?productKey(product.code):`name:${normalize(product.product_name||product.product_name_en)}:${normalize(product.brands)}:${normalize(product.quantity)}`;
         if(seen.has(key))return false;
         seen.add(key);return true
       }).map(entry=>entry.product)
@@ -55,8 +64,18 @@
   function open(){
     return new Promise((resolve,reject)=>{
       if(typeof indexedDB==="undefined"){reject(new Error("Product database is unavailable"));return}
-      const request=indexedDB.open("shoppinghelper-products",1);
-      request.onupgradeneeded=()=>request.result.createObjectStore("products",{keyPath:"id"});
+      const request=indexedDB.open("shoppinghelper-products",2);
+      request.onupgradeneeded=event=>{
+        const db=request.result;
+        if(event.oldVersion===0){db.createObjectStore("products",{keyPath:"id"});return}
+        const store=request.transaction.objectStore("products"),existing=store.getAll();
+        existing.onsuccess=()=>{
+          store.clear();
+          for(const record of existing.result){
+            if(record.product?.code)store.put({id:productKey(record.product.code),product:record.product})
+          }
+        }
+      };
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error||new Error("Could not open product database"));
       request.onblocked=()=>reject(new Error("Product database upgrade is blocked"))
@@ -74,7 +93,7 @@
   }
   async function save(products){
     const records=products.filter(product=>product&&product.code&&(product.product_name||product.product_name_en))
-      .map(product=>({id:String(product.code),product}));
+      .map(product=>({id:productKey(product.code),product}));
     if(!records.length)return;
     const db=await open();
     try{
@@ -91,5 +110,5 @@
     if(!normalize(clean))throw new Error("Enter a product name.");
     return{code:`manual:${normalize(clean)}`,product_name:clean,manual:true,aisleId}
   }
-  return{normalize,score,rank,readAll,save,manualProduct}
+  return{normalize,productKey,score,rank,readAll,save,manualProduct}
 });

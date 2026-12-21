@@ -511,7 +511,22 @@ async function searchProducts(){
 function scheduleProductSearch(){
   clearTimeout(productSearchTimer);productSearchSequence++;
   if(productSearchAbort)productSearchAbort.abort();
-  productSearchTimer=setTimeout(searchProducts,350)
+  productRetry.hidden=true;
+  const sequence=productSearchSequence,query=productSearch.value.trim();
+  if(query.length<2){clearProductResults(query?"Enter at least 2 characters to search.":"Search products by name or brand.");return}
+  productSearchTimer=setTimeout(async()=>{
+    try{
+      const local=await ProductCatalog.readAll();
+      if(sequence!==productSearchSequence)return;
+      const count=renderProductResults([...local,...OFFLINE_PRODUCTS],query);
+      productStatus.textContent=count?`${count} saved or example matches. Select Search online for more.`:"No saved matches. Select Search online or add a product manually."
+    }catch(error){
+      if(sequence!==productSearchSequence)return;
+      console.warn("Product database could not be read",error);
+      renderProductResults(OFFLINE_PRODUCTS,query);
+      productStatus.textContent="Saved products are unavailable. Search online or check device storage."
+    }
+  },200)
 }
 function addProductToList(product,name){
   const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return false;
@@ -551,6 +566,8 @@ supermarketSelect.addEventListener("change",()=>{
   if(productSearch.value.trim())scheduleProductSearch()
 });
 productSearch.addEventListener("input",scheduleProductSearch);
+$("#productOnlineSearch").addEventListener("click",()=>{clearTimeout(productSearchTimer);searchProducts()});
+productSearch.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();clearTimeout(productSearchTimer);searchProducts()}});
 productRetry.addEventListener("click",searchProducts);
 function renderListsManager(){
   listsContainer.innerHTML="";
@@ -671,9 +688,10 @@ function photoLinesToEntries(text){
     if(!line||noise.test(line)||/^\d+(?:[.]\d+)?\s*(?:£|\$|€)/.test(line)||line.length>80)continue;
     line=line.replace(/\b(?:add|buy|need|get)\b\s*/i,"").replace(/\s{2,}/g," ").trim();
     if(!line)continue;
-    const parsed=ShoppingCore.parseIngredient(line);
+    const startsWithBrandNumber=/^\d+[a-z]/i.test(line)&&!/^\d+(?:kg|g|ml|l)\b/i.test(line);
+    const parsed=startsWithBrandNumber?{name:line,qty:1,unit:"each"}:ShoppingCore.parseIngredient(line);
     const countedMatch=line.match(/^\s*(\d+(?:[./]\d+)?)\s*(?:x|×)\s*(.+)$/i);
-    const quantityMatch=countedMatch?null:line.match(/^\s*(\d+(?:[./]\d+)?)\s*(kg|g|ml|loaf|loaves|litres?|liters?|l|tsp|tbsp|pack|packs|bunch|bunches|tin|tins|can|cans|item|items)?\s*(.+)$/i);
+    const quantityMatch=countedMatch||startsWithBrandNumber?null:line.match(/^\s*(\d+(?:[./]\d+)?)\s*(kg|g|ml|loaf|loaves|litres?|liters?|l|tsp|tbsp|pack|packs|bunch|bunches|tin|tins|can|cans|item|items)?\s*(.+)$/i);
     let qty=parsed.qty,unit=parsed.unit,name=parsed.name;
     if(countedMatch&&countedMatch[2]){
       qty=countedMatch[1].includes("/")?(()=>{const [n,d]=countedMatch[1].split("/");return Number(n)/Number(d)})():Number(countedMatch[1]);
@@ -687,7 +705,7 @@ function photoLinesToEntries(text){
   }
   const seen=new Map();
   for(const entry of entries){
-    const key=ShoppingCore.normalizeName(entry.name);
+    const key=ShoppingCore.normalizeName(entry.name)+"::"+ShoppingCore.normalizeUnit(entry.unit).dimension;
     if(seen.has(key)){const existing=seen.get(key);existing.qty+=entry.qty}
     else seen.set(key,{...entry})
   }
@@ -695,53 +713,109 @@ function photoLinesToEntries(text){
 }
 window.photoLinesToEntries=photoLinesToEntries;
 let photoWorker=null,photoCancelVersion=0;
+let photoCatalog=OFFLINE_PRODUCTS;
+function photoProductName(product){
+  const name=String(product.product_name||product.product_name_en||"").trim(),quantity=String(product.quantity||"").trim();
+  return quantity&&!ProductCatalog.normalize(name).includes(ProductCatalog.normalize(quantity))?`${name} ${quantity}`:name
+}
+function renderPhotoSuggestions(){
+  const container=$("#photoSuggestions"),text=$("#photoText"),lines=text.value.split(/\r?\n/);
+  container.replaceChildren();
+  for(const [index,line] of lines.entries()){
+    const entry=photoLinesToEntries(line)[0];if(!entry)continue;
+    if(photoCatalog.some(product=>[product.product_name,product.product_name_en,photoProductName(product)].some(name=>name&&ProductCatalog.normalize(name)===ProductCatalog.normalize(entry.name))))continue;
+    const section=document.createElement("section");section.className="photo-suggestion";
+    const label=document.createElement("label");label.textContent=`Possible matches for “${entry.name}”`;
+    const search=document.createElement("input");search.type="search";search.value=entry.name;
+    search.setAttribute("aria-label",`Search saved products for ${entry.name}`);
+    const choices=document.createElement("div");
+    function renderChoices(){
+      choices.replaceChildren();
+      const candidates=ProductCatalog.rank(photoCatalog,search.value,productStoreMatches).slice(0,5);
+      if(!candidates.length){choices.textContent="No close saved matches. Search by another spelling or edit the line above.";return}
+      for(const product of candidates){
+        const name=photoProductName(product);
+        const button=document.createElement("button");button.type="button";button.className="list-btn";button.textContent=[name,product.brands,product.offlineExample?"Example":""].filter(Boolean).join(" · ");
+        button.addEventListener("click",()=>{
+          const current=text.value.split(/\r?\n/),position=current[index]?.toLowerCase().lastIndexOf(entry.name.toLowerCase())??-1;
+          if(position>=0)current[index]=current[index].slice(0,position)+name+current[index].slice(position+entry.name.length);
+          else current[index]=`${entry.qty===1&&entry.unit==="each"?"":`${entry.qty} ${entry.unit==="each"?"":entry.unit+" "}`}${name}`;
+          text.value=current.join("\n");renderPhotoSuggestions()
+        });
+        choices.append(button)
+      }
+    }
+    search.addEventListener("input",renderChoices);label.append(search);section.append(label,choices);container.append(section);renderChoices()
+  }
+}
+$("#photoText").addEventListener("input",renderPhotoSuggestions);
+function stopPhotoWorker(){
+  const worker=photoWorker;photoWorker=null;
+  if(worker)worker.terminate().catch(error=>console.warn("Photo reader could not be stopped",error))
+}
 $("#btnPhotoList").addEventListener("click",()=>$("#photoInput").click());
 $("#photoCancel").addEventListener("click",()=>{
   photoCancelVersion++;
-  if(photoWorker){photoWorker.terminate();photoWorker=null}
+  stopPhotoWorker();
   $("#photoDialog").hidden=true;$("#photoInput").value="";
 });
 $("#photoInput").addEventListener("change",async event=>{
   const file=event.target.files?.[0];if(!file)return;
   photoCancelVersion++;const version=photoCancelVersion;
-  const dialog=$("#photoDialog"),progress=$("#photoProgress"),text=$("#photoText");
-  dialog.hidden=false;text.value="";text.disabled=true;progress.textContent="Preparing photo…";
-  let worker=null;
+  const dialog=$("#photoDialog"),progress=$("#photoProgress"),text=$("#photoText"),create=$("#photoCreate");
+  dialog.hidden=false;text.value="";$("#photoSuggestions").replaceChildren();text.disabled=true;create.disabled=true;progress.textContent="Preparing photo…";
+  let worker=null,workerAssigned=false;
   try{
-    const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
-    const scale=Math.min(1,2000/Math.max(bitmap.width,bitmap.height));
-    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    const context=canvas.getContext("2d",{alpha:false});context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-    await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+    let lines="";
+    if($("#photoMode").value==="handwritten"){
+      lines=await PhotoOCR.recognize(file,{
+        cancelled:()=>version!==photoCancelVersion,
+        progress:message=>{if(version===photoCancelVersion)progress.textContent=message}
+      })
+    }else{
+      await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+      if(version!==photoCancelVersion)return;
+      worker=await Tesseract.createWorker("eng",1,{logger:event=>{
+        if(version===photoCancelVersion&&event.status==="recognizing text")progress.textContent=`Recognising text… ${Math.round((event.progress||0)*100)}%`
+      }});
+      if(version!==photoCancelVersion)return;
+      photoWorker=worker;workerAssigned=true;
+      await worker.setParameters({tessedit_pageseg_mode:"4"});
+      const result=await worker.recognize(file);
+      lines=String(result.data?.text||"").trim()
+    }
     if(version!==photoCancelVersion)return;
-    worker=await Tesseract.createWorker("eng",1,{logger:event=>{
-      if(event.status==="recognizing text")progress.textContent=`Recognising text… ${Math.round((event.progress||0)*100)}%`
-    }});
-    photoWorker=worker;
-    await worker.setParameters({tessedit_pageseg_mode:"4"});
-    const result=await worker.recognize(canvas);
-    if(version!==photoCancelVersion)return;
-    const lines=String(result.data?.text||"").trim();
-    text.value=lines?photoLinesToEntries(lines).map(entry=>entry.qty>1?`${entry.qty} ${entry.unit==="each"?"":entry.unit+" "}${entry.name}`:entry.name).join("\n"):"";
+    text.value=lines||"";
     progress.textContent=text.value?"Review and edit one item per line.":"No text found. Cancel or edit the text.";
+    try{photoCatalog=[...await ProductCatalog.readAll(),...OFFLINE_PRODUCTS]}
+    catch(error){if(version!==photoCancelVersion)return;console.warn("Saved products unavailable for photo suggestions",error);photoCatalog=OFFLINE_PRODUCTS;progress.textContent+=" Saved product suggestions are unavailable."}
+    if(version===photoCancelVersion)renderPhotoSuggestions()
   }catch(error){
+    if(version!==photoCancelVersion)return;
     console.warn("Photo OCR failed",error);
-    progress.textContent="Photo could not be read. Choose a clearer image or enter items manually.";
+    progress.textContent=`Photo could not be read: ${error.message||"reader unavailable"}. Check your connection or enter items below.`;
   }finally{
-    text.disabled=false;
-    if(worker){await worker.terminate();if(photoWorker===worker)photoWorker=null}
+    if(worker&&photoWorker===worker)stopPhotoWorker();
+    else if(worker&&!workerAssigned)worker.terminate().catch(error=>console.warn("Photo reader could not be stopped",error));
+    if(version===photoCancelVersion){text.disabled=false;create.disabled=false}
   }
 });
 $("#photoCreate").addEventListener("click",()=>{
   const entries=photoLinesToEntries($("#photoText").value);
   if(!entries.length){$("#photoProgress").textContent="Add at least one item before creating the list.";return}
-  $("#newListName").value=$("#newListName").value.trim()||"Photo list";
-  $("#btnNewList").click();
-  const list=activeList();
+  const previousId=store.activeId,name=$("#newListName").value.trim()||"Photo list";
+  const id=`photo-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
+  const list={id,name,storeId:selectedSupermarket,meals:[],sections:emptySections(),done:[]};
+  store.lists.push(list);store.activeId=id;
   const additions=entries.map((entry,index)=>({...entry,aisleId:ShoppingCore.assignAisle(entry.name),source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty,unit:entry.unit}}));
-  mergeIntoList(list,additions);saveStore();updateHeader();showList();
+  mergeIntoList(list,additions);
+  if(!saveStore()){
+    store.lists.pop();store.activeId=previousId;
+    $("#photoProgress").textContent="Could not save the list. Check device storage and try again.";return
+  }
+  $("#newListName").value="";aisleIndex=-1;renderListsManager();updateHeader();showList();
   photoCancelVersion++;
-  if(photoWorker){photoWorker.terminate();photoWorker=null}
+  stopPhotoWorker();
   $("#photoDialog").hidden=true;$("#photoInput").value="";
 });
 let armed=0;

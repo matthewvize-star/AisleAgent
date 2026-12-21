@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int CAMERA_PERMISSION = 42;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "c.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "manifest.json", "sw.js"
+        "index.html", "c.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "manifest.json", "sw.js"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest cameraRequest;

@@ -46,3 +46,13 @@ test("database errors are surfaced",async()=>{
   await assert.rejects(catalog.readAll(),/database is unavailable/i);
   await assert.rejects(catalog.save([products[0]]),/database is unavailable/i)
 });
+
+test("normalizes equivalent valid UPC and EAN barcodes without merging unrelated codes",()=>{
+  assert.equal(catalog.productKey("036000291452"),catalog.productKey("0036000291452"));
+  assert.notEqual(catalog.productKey("036000291453"),catalog.productKey("0036000291453"));
+  assert.notEqual(catalog.productKey("036000291452"),catalog.productKey("036000291453"));
+  assert.equal(catalog.rank([
+    {code:"036000291452",product_name:"Milk"},
+    {code:"0036000291452",product_name:"Milk"}
+  ],"milk").length,1)
+});
