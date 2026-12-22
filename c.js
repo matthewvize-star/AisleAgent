@@ -1319,23 +1319,79 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(image,0,0);
     c.toBlob(blob=>{$("#photoCancel").click();const files=new DataTransfer();files.items.add(new File([blob],"photo.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change"))},"image/jpeg",.92)
   }));
-  // barcode: photograph it, look it up, remember it for offline
+  // barcode: live camera scan (photo fallback), look it up, remember it for offline
   const camera=make("input",{type:"file",accept:"image/*",hidden:true});camera.setAttribute("capture","environment");
-  const scan=button("Scan a barcode",()=>camera.click(),"add-btn");$("#manualForm").before(scan,camera);
+  async function loadZXing(){
+    if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})))
+  }
+  function makeReader(){
+    try{
+      const hints=new Map();
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E]);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+      return new ZXing.BrowserMultiFormatReader(hints)
+    }catch{return new ZXing.BrowserMultiFormatReader()}
+  }
+  async function addByCode(code){
+    let name=store.barcodes[code];
+    if(!name){
+      const body=await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands`)).json();
+      const p=body.product;name=p?.product_name&&[String(p.brands||"").split(",")[0],p.product_name].filter(Boolean).join(" ")
+    }
+    if(!name)return null;
+    store.barcodes[code]=name;add([{name}]);return name
+  }
+  const liveDialog=make("dialog",{id:"barcodeLive"});
+  liveDialog.innerHTML='<h3>Scan a barcode</h3><video id="barcodeVideo" playsinline muted autoplay style="width:100%;max-height:50vh;border-radius:14px;background:#000;object-fit:cover"></video><p class="catalog-status" id="barcodeStatus" aria-live="polite">Starting camera…</p><div class="photo-actions"><button type="button" class="list-btn" id="barcodePhoto">Use a photo instead</button><button type="button" class="list-btn primary" id="barcodeDone">Done</button></div>';
+  document.body.append(liveDialog);
+  const liveVideo=liveDialog.querySelector("#barcodeVideo"),liveStatus=liveDialog.querySelector("#barcodeStatus");
+  let liveReader=null,lastCode="",lastAt=0,busy=false;
+  function stopLive(){
+    if(liveReader){try{liveReader.reset()}catch{}liveReader=null}
+    const stream=liveVideo.srcObject;if(stream){stream.getTracks().forEach(t=>t.stop());liveVideo.srcObject=null}
+  }
+  liveDialog.addEventListener("close",stopLive);
+  liveDialog.querySelector("#barcodeDone").addEventListener("click",()=>liveDialog.close());
+  liveDialog.querySelector("#barcodePhoto").addEventListener("click",()=>{liveDialog.close();camera.click()});
+  async function onLiveCode(code){
+    const now=Date.now();
+    if(busy||(code===lastCode&&now-lastAt<4000))return;
+    busy=true;lastCode=code;lastAt=now;
+    liveStatus.textContent=`Found ${code}. Looking it up…`;
+    try{
+      const name=await addByCode(code);
+      if(name){liveStatus.textContent=`Added ${name}. Scan the next item, or tap Done.`;toast(`Added ${name}`);if(navigator.vibrate)navigator.vibrate(60)}
+      else{liveStatus.textContent=`Barcode ${code} isn’t in the product database. Tap Done and type its name.`}
+    }catch{liveStatus.textContent="Couldn’t look that up. Check your signal and scan again."}
+    finally{busy=false}
+  }
+  async function startLive(){
+    if(typeof stopCamera==="function")stopCamera();
+    liveStatus.textContent="Starting camera…";liveDialog.showModal();
+    try{
+      if(!navigator.mediaDevices?.getUserMedia)throw new Error("Camera is not available");
+      await loadZXing();
+      liveReader=makeReader();
+      const callback=(result)=>{if(result)onLiveCode(result.getText())};
+      if(liveReader.decodeFromConstraints)await liveReader.decodeFromConstraints({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false},liveVideo,callback);
+      else await liveReader.decodeFromVideoDevice(null,liveVideo,callback);
+      liveStatus.textContent="Point the camera at a barcode. It scans automatically."
+    }catch(error){
+      console.warn("Live barcode scan failed",error);
+      liveStatus.textContent=`Couldn’t start the camera (${error?.name||error?.message||"unknown"}). Allow camera permission, or use a photo instead.`
+    }
+  }
+  const scan=button("Scan a barcode",startLive,"add-btn");$("#manualForm").before(scan,camera);
   camera.onchange=async()=>{
     const file=camera.files[0];camera.value="";if(!file)return;
     const url=URL.createObjectURL(file);
     try{
       toast("Reading barcode…");
-      if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})));
+      await loadZXing();
       const code=(await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url)).getText();
-      let name=store.barcodes[code];
-      if(!name){
-        const body=await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands`)).json();
-        const p=body.product;name=p?.product_name&&[String(p.brands||"").split(",")[0],p.product_name].filter(Boolean).join(" ")
-      }
+      const name=await addByCode(code);
       if(!name){toast("Product not found. Type its name below.");$("#manualName").focus();return}
-      store.barcodes[code]=name;add([{name}]);toast(`Added ${name}`)
+      toast(`Added ${name}`)
     }catch{toast("Couldn’t read that. Fill the frame with the barcode, or check your signal.")}
     finally{URL.revokeObjectURL(url)}
   };
