@@ -4,7 +4,7 @@ plugins {
 
 def webAssets = tasks.register('copyWebAssets', Copy) {
     from(rootProject.projectDir.parentFile) {
-        include 'index.html', 'c.js', 'shopping-core.js', 'offline-data.js', 'product-catalog.js', 'photo-ocr.js', 'paddle-ocr.js', 'ocr/**', 'manifest.json', 'sw.js'
+        include 'index.html', 'c.js', 'shopping-core.js', 'offline-data.js', 'product-catalog.js', 'photo-ocr.js', 'paddle-ocr.js', 'recipe-catalog.js', 'cloud-ocr.js', 'ocr/**', 'manifest.json', 'sw.js'
     }
     into layout.buildDirectory.dir('generated/webAssets')
 }
