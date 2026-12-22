@@ -4,6 +4,7 @@ if(!root.PhotoOCR)return;
 const KEY="aislemate-vision-key",MODEL_KEY="aislemate-vision-model";
 const MODELS=["gemini-flash-latest","gemini-3.8-flash","gemini-3.5-flash-lite"];
 const ENDPOINT="https://generativelanguage.googleapis.com/v1beta/models/";
+const RETRYABLE=new Set([400,404,429,500,502,503,504]);
 const onDevice=root.PhotoOCR.recognize;
 const PROMPT="This is a photo of a handwritten UK supermarket shopping list. Transcribe it as one item per line. Keep quantities as 'x2' after the item. Use normal supermarket spellings (for example 'Tenderstem broccoli', 'Cheesecake', 'Black Forest gateau'). Include items written separately in a corner. Skip scribbled-out lines, and ignore names in brackets that are not products. Output only the list, with no numbering, bullets or commentary.";
 const sourceNote=(message,tone)=>{
@@ -35,7 +36,10 @@ async function cloudRead(file,key,progress){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
   let lastError;
   try{
-    for(const model of models){
+    const attempts=[];for(const model of models)attempts.push(model,model);
+    for(let i=0;i<attempts.length;i++){
+      const model=attempts[i];
+      if(i>0&&attempts[i-1]===model){progress("Gemini is busy. Retryingâ€¦");await new Promise(r=>setTimeout(r,2500))}
       try{
         const data=await callModel(model,key,body,controller.signal);
         const block=data.promptFeedback?.blockReason;if(block)throw new Error(`Blocked: ${block}`);
@@ -46,7 +50,7 @@ async function cloudRead(file,key,progress){
       }catch(error){
         lastError=error;
         if(error.name==="AbortError")throw new Error("Timed out after 45 seconds");
-        if(error.status!==404&&error.status!==400)throw error
+        if(!RETRYABLE.has(error.status))throw error
       }
     }
     throw lastError
