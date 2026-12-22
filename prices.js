@@ -1,1 +1,1 @@
-window.PRICES={generatedAt:null,items:{}};
+window.PRICES={"generatedAt":"2026-12-22T23:06:52.791Z","items":{"chicken":{"price":2.98,"count":13},"sausage":{"price":2.29,"count":3},"bacon":{"price":2.09,"count":3},"fish":{"price":1.65,"count":3},"pasta":{"price":1,"count":9},"rice":{"price":1.95,"count":4},"noodle":{"price":1.6,"count":4},"flour":{"price":1.09,"count":9},"milk":{"price":1.65,"count":9},"butter":{"price":1.99,"count":8},"cheese":{"price":2.2,"count":29},"egg":{"price":2.69,"count":18},"bread":{"price":1.45,"count":15}}};
