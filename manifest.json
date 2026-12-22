@@ -1,9 +1,28 @@
 {
   "name": "Tesco Shop Guide",
   "short_name": "Shop Guide",
-  "description": "A guided, aisle-by-aisle shopping checklist.",
+  "description": "A guided, aisle-by-aisle shopping checklist optimised for Tesco UK stores.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#0f4a35",
-  "theme_color": "#1a5c3a"
+  "theme_color": "#1a5c3a",
+  "lang": "en-GB",
+  "dir": "ltr",
+  "categories": ["shopping", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "./assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
