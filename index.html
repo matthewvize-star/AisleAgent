@@ -146,6 +146,15 @@ header{display:block;padding:.75rem 1rem;background:rgba(255,255,255,.92);color:
 .header-copy{min-width:0}
 h1{font:750 1.12rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.025em}
 #listName{margin:.12rem 0 0;color:var(--muted);font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:1}
+.list-switch{display:inline-flex;align-items:center;gap:.28rem;max-width:100%;padding:.18rem .5rem .18rem .35rem;border:1px solid #dfe7e2;border-radius:999px;background:#f5f8f6;color:var(--head);font:650 .8rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;text-align:left}
+.list-switch:after{content:"⌄";font-size:.9rem;line-height:1;color:var(--muted)}
+.list-switch:hover{background:#edf3ef}
+#listChoices{display:flex;flex-direction:column;gap:.45rem;margin:.75rem 0}
+#listChoices .list-choice{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:#fff;text-align:left;font:650 .92rem Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+#listChoices .list-choice.current{border-color:var(--good);background:#f0f8f3}
+#listChoices .list-choice small{display:block;margin-top:.15rem;color:var(--muted);font-weight:500}
+#listChooser .chooser-new{display:flex;gap:.45rem;margin-top:.8rem}
+#listChooser .chooser-new input{flex:1;min-width:0}
 .header-progress{min-width:0}
 #count{margin:0;color:var(--muted);font-size:.68rem;font-weight:700;text-align:right}
 .progress{height:5px;margin-top:.32rem;background:#e8eeea;border-radius:999px}
@@ -267,7 +276,7 @@ input:checked::after{font-size:.8rem}
   <div class="brand-mark" aria-hidden="true">T</div>
   <div class="header-copy">
     <h1>Shop guide</h1>
-    <p id="listName"></p>
+    <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
   </div>
   <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
   </div>
@@ -405,6 +414,16 @@ input:checked::after{font-size:.8rem}
     <button type="button" class="list-btn primary" id="photoCreate">Create list</button>
   </div>
 </div>
+<dialog id="listChooser" aria-labelledby="listChooserTitle">
+  <h3 id="listChooserTitle">Your shopping lists</h3>
+  <p class="catalog-note">Tap a list to make it active, or create a new one.</p>
+  <div id="listChoices"></div>
+  <form id="chooserNewListForm" class="chooser-new">
+    <input type="text" id="chooserNewListName" placeholder="New list name" autocomplete="off" aria-label="New list name">
+    <button type="submit" class="list-btn primary">Add list</button>
+  </form>
+  <button type="button" class="list-btn" id="listChooserClose" style="margin-top:.65rem">Cancel</button>
+</dialog>
 <dialog id="recipeDialog" aria-labelledby="recipeTitle">
   <button type="button" class="list-btn" id="recipeClose">Close</button>
   <img id="recipeImage" alt="">
@@ -428,6 +447,7 @@ input:checked::after{font-size:.8rem}
 </section>
 <div id="shout" role="status" aria-live="assertive"></div>
 <script>if(!window.speechSynthesis&&window.NativeTts){window.SpeechSynthesisUtterance=function(t){this.text=t};window.speechSynthesis={getVoices:()=>[{lang:"en-GB",name:"Phone voice",voiceURI:"phone"}],speak:u=>NativeTts.speak(u.text),cancel:()=>NativeTts.stop(),addEventListener(){}}}</script>
+<script src="recipe-catalog.js"></script>
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
 <script src="product-catalog.js"></script>

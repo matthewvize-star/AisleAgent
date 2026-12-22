@@ -113,7 +113,7 @@ function totalItems(){return sections().reduce((n,sec)=>n+sec.items.length,0)}
 function doneCount(){let n=0;const done=doneSet();for(const sec of sections())for(const it of sec.items)if(done.has(itemKey(sec.id,it.name)))n++;return n}
 function remainingIn(sec){const done=doneSet();return sec.items.filter(it=>!done.has(itemKey(sec.id,it.name)))}
 function updateHeader(){
-  const list=activeList();listNameEl.textContent=list.name;
+  const list=activeList();listNameEl.textContent=list.name;listNameEl.setAttribute("aria-label",`Current list: ${list.name}. Switch or add a list`);
   const n=doneCount(),total=totalItems()||1;
   countEl.textContent=total===0?"Empty list — add items on the List tab":n===total?"All done":n+" of "+total+" in the trolley";
   progBar.style.width=(total?(n/total)*100:0)+"%"
@@ -232,6 +232,10 @@ function cachedMealSuggestions(){
         if(!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
       }
     }
+    const bundled=Array.isArray(window.RECIPE_CATALOG?.recipes)?window.RECIPE_CATALOG.recipes:[];
+    for(const meal of bundled){
+      if(meal&&meal.id&&!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
+    }
     return ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes(meals),store.preferences,store.dietaryRequirements)
   }catch(error){console.warn("Saved recipes could not be loaded",error);return []}
 }
@@ -316,7 +320,7 @@ function addMealToList(meal){
   list.meals.push(record);mergeIntoList(list,additions);saveStore();updateHeader();renderFullList();
   mealStatus.textContent=`Added ${meal.name}; ingredients merged into your aisle list.`;
   setGuide(`Added ${meal.name} to this list.`,{face:"🍽️"});
-  if(!meal.full)showPairings(meal)
+  showPairings(meal)
 }
 // Side suggestions: first matching rules win, then general ones
 const PAIRINGS=[
@@ -678,6 +682,46 @@ function renderListsManager(){
   }
 }
 function switchList(id){clearScan();store.activeId=id;saveStore();aisleIndex=-1;setGuide(random(LINES.switch)+` “${activeList().name}”.`,{face:"🧭"});renderListsManager();updateHeader();refreshCurrent();showTour()}
+function createShoppingList(name){
+  name=String(name||"").trim()||"New list";
+  const id="list-"+Date.now();
+  store.lists.push({id,name,storeId:selectedSupermarket,meals:[],sections:emptySections(),done:[],aisleVersion:AISLE_VERSION});
+  store.activeId=id;saveStore();aisleIndex=-1;
+  return store.lists.find(list=>list.id===id)
+}
+function renderListChooser(){
+  const container=$("#listChoices");if(!container)return;
+  container.replaceChildren();
+  for(const list of store.lists){
+    const button=document.createElement("button");button.type="button";
+    button.className="list-choice"+(list.id===store.activeId?" current":"");
+    const copy=document.createElement("span");
+    const title=document.createElement("strong");title.textContent=list.name;
+    const total=list.sections.reduce((sum,section)=>sum+section.items.length,0);
+    const done=(list.done||[]).length;
+    const meta=document.createElement("small");meta.textContent=list.id===store.activeId?`Current list · ${total} items`:total?`${done} of ${total} ticked`:"Empty list";
+    copy.append(title,meta);button.append(copy);
+    if(list.id===store.activeId){const tick=document.createElement("span");tick.textContent="✓";tick.setAttribute("aria-hidden","true");button.append(tick)}
+    button.addEventListener("click",()=>{
+      $("#listChooser").close();
+      if(list.id!==store.activeId)switchList(list.id);
+    });
+    container.append(button);
+  }
+}
+const listNameButton=$("#listName");
+if(listNameButton)listNameButton.addEventListener("click",()=>{renderListChooser();$("#listChooser").showModal()});
+const listChooserClose=$("#listChooserClose");
+if(listChooserClose)listChooserClose.addEventListener("click",()=>$("#listChooser").close());
+const chooserNewListForm=$("#chooserNewListForm");
+if(chooserNewListForm)chooserNewListForm.addEventListener("submit",event=>{
+  event.preventDefault();
+  const input=$("#chooserNewListName");
+  const list=createShoppingList(input.value);
+  input.value="";$("#listChooser").close();
+  setGuide(`Created “${list.name}”. Add items on the List tab.`,{face:"🧭"});
+  renderListsManager();updateHeader();showList()
+});
 function tryNext(){
   const secs=sections();
   if(aisleIndex<0){aisleIndex=0;const line=random(LINES.start);setGuide(line,{face:"🧭"});speak(line);refreshCurrent();return}
@@ -1070,68 +1114,6 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   const panel=(title,html="")=>{const el=document.createElement("div");el.className="add-panel";el.innerHTML=`<h3>${title}</h3>${html}`;return el};
   const recipes=document.createElement("div");recipes.hidden=true;$("#app").append(recipes);
   recipes.append($(".meal-panel"));
-  // full meals: a main with its sides, serves 4, works offline
-  const FULL_MEALS=[
-    ["roast","Roast chicken dinner","🍗","British","1 Whole chicken;1kg Potatoes;500g Carrots;300g Broccoli;4 Yorkshire puddings;1 pack Sage and onion stuffing;1 pack Chicken gravy granules","Roast the chicken at 200C (180C fan) for the time on its label, until juices run clear.\nParboil potatoes 10 min, then roast 50 min.\nBoil carrots and broccoli, bake stuffing and Yorkshires, make gravy."],
-    ["bangers","Sausage and mash","🌭","British","8 Sausages;1kg Potatoes;50g Butter;100ml Milk;300g Frozen peas;2 Onions;1 pack Onion gravy granules","Cook sausages as the pack says until no pink remains.\nBoil potatoes 20 min and mash with butter and milk.\nSoften onions, add to gravy, cook peas."],
-    ["spag","Spaghetti bolognese with garlic bread","🍝","Italian","500g Beef mince;400g Spaghetti;2 tin Chopped tomatoes;1 Onion;2 Carrots;1 Garlic bread;1 pack Bagged salad;50g Parmesan","Brown mince with onion and carrot.\nAdd tomatoes and simmer 30 min.\nBoil spaghetti, bake garlic bread, serve with salad."],
-    ["curry","Chicken curry night","🍛","Indian","600g Chicken breast;1 Curry sauce jar;1 Onion;300g Basmati rice;4 Naan bread;1 pack Poppadoms;1 Mango chutney","Fry onion and chicken until browned.\nAdd sauce and simmer 20 min until chicken is cooked through.\nCook rice and warm naan."],
-    ["fish","Fish, chips and peas","🐟","British","4 Breaded cod fillets;900g Oven chips;400g Frozen peas;1 Tartare sauce;1 Lemon","Bake fish and chips as the packs say.\nBoil peas 3 min.\nServe with tartare sauce and lemon."],
-    ["fajita","Chicken fajitas","🌮","Mexican","600g Chicken breast;2 Peppers;1 Onion;1 pack Fajita kit;150ml Sour cream;100g Cheddar cheese;2 Avocados","Fry sliced chicken until cooked through.\nAdd peppers, onion and seasoning.\nWarm wraps and serve with toppings."],
-    ["chilli","Chilli con carne with rice","🌶️","Mexican","500g Beef mince;1 tin Kidney beans;2 tin Chopped tomatoes;1 Onion;1 pack Chilli seasoning;300g Rice;150ml Sour cream;1 pack Tortilla chips","Brown mince and onion.\nAdd seasoning, tomatoes and beans; simmer 30 min.\nServe with rice, sour cream and chips."],
-    ["stirfry","Vegetable stir-fry with noodles","🥢","Chinese","2 pack Stir fry vegetables;400g Noodles;280g Tofu;1 pack Stir fry sauce;1 pack Spring rolls","Bake spring rolls.\nFry tofu until golden, add vegetables for 4 min.\nToss with cooked noodles and sauce."],
-    ["shep","Shepherd’s pie with veg","🥧","British","500g Lamb mince;1kg Potatoes;1 Onion;2 Carrots;1 pack Lamb stock cubes;300g Green beans;50g Butter","Brown mince with onion and carrot, add stock and simmer 20 min.\nTop with mash.\nBake at 200C for 25 min and serve with beans."],
-    ["veglas","Vegetable lasagne dinner","🧀","Italian","1 pack Lasagne sheets;2 Courgettes;2 Peppers;2 tin Chopped tomatoes;500g White sauce;100g Cheddar cheese;1 Garlic bread;1 pack Bagged salad","Roast courgettes and peppers, mix with tomatoes.\nLayer with pasta and white sauce, top with cheese.\nBake at 190C for 40 min; add garlic bread and salad."]
-  ].map(([id,name,emoji,cuisine,items,instructions])=>({id:"full-"+id,name,emoji,cuisine,instructions,servings:4,full:true,thumbnail:"",method:"Full meal",
-    ingredients:items.split(";").map(text=>{
-      const [,n,unit="each",item]=text.match(/^([\d.]+)(kg|g|ml| pack| tin)? (.+)$/);
-      return{name:item,qty:Number(n),unit:unit.trim(),display:text}
-    })}));
-  const fullMeals=panel("Full meals",'<p class="catalog-status">Main and sides, serves 4.</p><div id="fullMeals" style="display:grid;gap:.55rem"></div>');
-  recipes.prepend(fullMeals);
-  // your own meals: typed in, or a TheMealDB recipe saved with your sides
-  store.myMeals||=[];
-  const mine=panel("Your own meals",'<div id="myMeals" style="display:grid;gap:.55rem"></div><details id="myForm"><summary>Add a meal</summary><input id="myName" placeholder="Meal name" maxlength="80" style="width:100%;margin:.5rem 0"><textarea id="myItems" rows="7" placeholder="One ingredient per line, sides included&#10;500g Beef mince&#10;1 Garlic bread" style="width:100%"></textarea><button type="button" id="mySave" class="add-btn">Save meal</button><p class="catalog-status" id="myStatus"></p></details>');
-  recipes.prepend(mine);
-  const q=id=>mine.querySelector(id);
-  let source=null;
-  q("#mySave").onclick=()=>{
-    const name=q("#myName").value.trim(),lines=q("#myItems").value.split("\n").map(line=>line.trim()).filter(Boolean);
-    if(!name||!lines.length){q("#myStatus").textContent="Add a name and at least one ingredient.";return}
-    const ingredients=lines.map(line=>{
-      const known=source?.ingredients.find(item=>item.display===line);if(known)return{...known};
-      const [,n,unit,item]=line.match(/^(?:(\d+(?:\.\d+)?)\s*(?:(kg|g|ml|l|packs?|tins?)\b)?\s*)?(.*)$/i);
-      return{name:item||line,qty:Number(n)||1,unit:(unit||"each").toLowerCase().replace(/(pack|tin)s/,"$1"),display:line}
-    });
-    store.myMeals.push({id:"mine-"+Date.now(),name,ingredients,servings:4,thumbnail:source?.thumbnail||"",instructions:source?.instructions||"",cuisine:source?.cuisine||"",sourceUrl:source?.sourceUrl||"",video:source?.video||"",full:true});
-    saveStore();source=null;q("#myName").value=q("#myItems").value="";q("#myStatus").textContent="";q("#myForm").open=false;renderFullMeals()
-  };
-  const act=(label,run,cls="list-btn")=>{const el=document.createElement("button");el.type="button";el.className=cls;el.textContent=label;el.onclick=run;return el};
-  function mealCard(meal,own){
-    const card=document.createElement("div");card.className="meal-card";
-    const copy=document.createElement("div");copy.className="meal-card-copy";
-    const title=document.createElement("div");title.className="meal-card-name";title.textContent=[meal.emoji,meal.name].filter(Boolean).join(" ");
-    const meta=document.createElement("div");meta.className="meal-card-meta";meta.textContent=`${meal.ingredients.length} ingredients`;
-    copy.append(title,meta);
-    const added=(activeList().meals||[]).some(m=>m.recipeId===meal.id);
-    card.append(copy,act("View",()=>openRecipe(meal)),act(added?"Added":"Add",event=>{addMealToList(meal);renderPlannedMeals();event.target.textContent="Added"},"add-btn"));
-    if(own){const remove=act("✕",()=>{if(!confirm(`Delete ${meal.name}?`))return;store.myMeals=store.myMeals.filter(m=>m.id!==meal.id);saveStore();renderFullMeals()});remove.setAttribute("aria-label",`Delete ${meal.name}`);card.append(remove)}
-    return card
-  }
-  function renderFullMeals(){
-    q("#myMeals").replaceChildren(...store.myMeals.map(meal=>mealCard(meal,true)));
-    fullMeals.querySelector("#fullMeals").replaceChildren(...ShoppingCore.rankRecipes(FULL_MEALS,store.preferences,store.dietaryRequirements).map(meal=>mealCard(meal)))
-  }
-  const saveSides=act("Save with my sides",null);$("#recipeAdd").after(saveSides);
-  const baseRecipe=showRecipe;
-  showRecipe=meal=>{
-    baseRecipe(meal);saveSides.hidden=meal.id.startsWith("mine-");
-    saveSides.onclick=()=>{
-      source=meal;$("#recipeDialog").close();showView("recipes");
-      q("#myName").value=meal.name;q("#myItems").value=meal.ingredients.map(item=>item.display||item.name).join("\n")+"\n";
-      q("#myForm").open=true;q("#myStatus").textContent="Add your sides on new lines, then save.";q("#myForm").scrollIntoView()
-    }
-  };
   const usuals=panel("Your usuals",'<div class="chips"></div>');
   viewList.prepend(usuals,$("#manualForm").parentElement);
   const data=panel("Share and back up",'<div class="chips"><button id="shareList">Share list</button><button id="backup">Back up</button><button id="restore">Restore</button></div><textarea id="restoreText" placeholder="Paste a backup here, then tap Restore" aria-label="Backup text"></textarea><p class="catalog-status" id="dataStatus"></p>');
@@ -1142,7 +1124,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   const baseShow=showView;
   showView=which=>{
     view=which;baseShow(which);recipes.hidden=which!=="recipes";
-    if(which==="recipes"){renderPlannedMeals();renderFullMeals()}
+    if(which==="recipes")renderPlannedMeals();
     if(which==="list")renderUsuals();
     for(const b of nav.children)b.classList.toggle("on",b.dataset.view===which);
     native.keepAwake?.(which==="tour");window.scrollTo(0,0)
@@ -1337,55 +1319,25 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(image,0,0);
     c.toBlob(blob=>{$("#photoCancel").click();const files=new DataTransfer();files.items.add(new File([blob],"photo.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change"))},"image/jpeg",.92)
   }));
-  // barcode: scan with the live camera, look it up, remember it for offline
-  let scanning=false;
-  async function lookUp(code){
+  // barcode: photograph it, look it up, remember it for offline
+  const camera=make("input",{type:"file",accept:"image/*",hidden:true});camera.setAttribute("capture","environment");
+  const scan=button("Scan a barcode",()=>camera.click(),"add-btn");$("#manualForm").before(scan,camera);
+  camera.onchange=async()=>{
+    const file=camera.files[0];camera.value="";if(!file)return;
+    const url=URL.createObjectURL(file);
     try{
+      toast("Reading barcode…");
+      if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})));
+      const code=(await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url)).getText();
       let name=store.barcodes[code];
       if(!name){
         const body=await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands`)).json();
         const p=body.product;name=p?.product_name&&[String(p.brands||"").split(",")[0],p.product_name].filter(Boolean).join(" ")
       }
-      if(!name){toast("Product not found. Type its name.");$("#addDialog").showModal();$("#manualName").focus();return}
+      if(!name){toast("Product not found. Type its name below.");$("#manualName").focus();return}
       store.barcodes[code]=name;add([{name}]);toast(`Added ${name}`)
-    }catch{toast("Couldn’t look that up. Check your signal.")}
-  }
-  async function scanBarcode(){
-    if(scanning)return;scanning=true;$("#addDialog").close();
-    if(cameraStream)stopCamera();
-    const view=make("div"),video=make("video",{muted:true,autoplay:true}),hint=make("p",{textContent:"Point the camera at a barcode"});
-    let reader,stream,closed=false;
-    const close=()=>{closed=true;scanning=false;reader?.reset();stream?.getTracks().forEach(t=>t.stop());view.remove()};
-    video.setAttribute("playsinline","");
-    view.style.cssText="position:fixed;inset:0;z-index:9999;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px";
-    video.style.cssText="width:100%;max-height:70vh;object-fit:contain";
-    view.append(video,hint,button("Cancel",close,"add-btn"));document.body.append(view);
-    try{
-      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-      if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})));
-      if(closed){stream.getTracks().forEach(t=>t.stop());return}
-      reader=new ZXing.BrowserMultiFormatReader();
-      await reader.decodeFromStream(stream,video,result=>{
-        if(!result||closed)return;
-        close();lookUp(result.getText())
-      })
-    }catch(err){console.warn(err);close();toast("Couldn’t open the scanner. Check camera permission.")}
-  }
-  const scanButton=button("Scan a barcode",scanBarcode,"add-btn");scanButton.id="scanBarcode";$("#manualForm").before(scanButton);
-  // the add item card lives in a pop-up, opened by the + button on the list
-  const addDialog=make("dialog",{id:"addDialog"}),addPanel=$("#manualForm").parentElement;
-  const closeAdd=button("✕",()=>addDialog.close(),"list-btn");closeAdd.id="addClose";closeAdd.setAttribute("aria-label","Close");
-  addDialog.append(closeAdd,addPanel);$("#app").append(addDialog);
-  addDialog.addEventListener("click",e=>{if(e.target===addDialog)addDialog.close()});
-  const openAdd=()=>{$("#manualStatus").textContent="";addDialog.showModal()};
-  const plus=button("+",openAdd,"list-btn");plus.id="addFab";plus.setAttribute("aria-label","Add an item");viewList.append(plus);
-  document.head.append(make("style",{textContent:`
-    #addFab{position:fixed;right:1rem;bottom:6rem;z-index:30;width:3.75rem;height:3.75rem;padding:0;border:0;border-radius:50%;background:#10231c;color:#fff;font-size:2rem;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-    #viewList{padding-bottom:4.5rem}
-    #addDialog{width:calc(100% - 1.5rem);max-width:30rem;max-height:90vh;overflow:auto;padding:0;border:0;border-radius:24px;background:#fff}
-    #addDialog::backdrop{background:rgba(0,0,0,.5)}
-    #addDialog .add-panel{margin:0;box-shadow:none}
-    #addDialog #addClose{position:absolute;top:.6rem;right:.6rem;border:0;background:none;color:#10231c;font-size:1.2rem}
-    #app #addDialog #scanBarcode{width:100%;background:var(--lime);color:var(--ink);font-weight:750}`}));
+    }catch{toast("Couldn’t read that. Fill the frame with the barcode, or check your signal.")}
+    finally{URL.revokeObjectURL(url)}
+  };
   renderFullList();refreshCurrent()
 })();
