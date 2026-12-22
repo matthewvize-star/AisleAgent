@@ -22,22 +22,22 @@
     pinch:{unit:"pinch",factor:1,dimension:"pinch"},pinches:{unit:"pinch",factor:1,dimension:"pinch"}
   };
   const AISLE_KEYWORDS=[
-    {id:"frozen",pattern:/\b(?:frozen|ice cream|ice loll(?:y|ie)|oven chips|(?<!tortilla |chocolate )chips|yorkshire pud(?:ding)?|roasters?|gateaux?|gyoza|spring roll|fish finger)(?:s|es)?\b/i},
+    {id:"frozen",pattern:/\b(?:puff pastry|shortcrust pastry|frozen|ice cream|ice loll(?:y|ie)|oven chips|(?<!tortilla |chocolate )chips|yorkshire pud(?:ding)?|roasters?|gateaux?|gyoza|spring roll|fish finger)(?:s|es)?\b/i},
     {id:"pets",pattern:/\b(?:cat food|dog food|cat litter|dog treat|cat treat|pet food)(?:s|es)?\b/i},
     {id:"baby",pattern:/\b(?:napp(?:y|ie)|baby wipe|baby food|baby milk|formula milk)(?:s|es)?\b/i},
     {id:"house",pattern:/\b(?:washing up|washing liquid|washing powder|laundry|fabric conditioner|cleaner|cleaning|foil|cling film|toilet roll|kitchen roll|bin bag|bin liner|dishwasher|detergent|bleach|sponge|batter(?:y|ies))(?:s|es)?\b/i},
     {id:"health",pattern:/\b(?:shampoo|conditioner|shower gel|soap|deodorant|toothpaste|toothbrush|razor|paracetamol|ibuprofen|plaster|tampon|sanitary|moisturiser)(?:s|es)?\b/i},
-    {id:"alcohol",pattern:/\b(?:beer|lager|cider|wine|prosecco|champagne|vodka|gin|rum|whisk(?:e)?y|spirit)(?:s|es)?\b/i},
+    {id:"alcohol",pattern:/\b(?:sherry|brandy|beer|lager|cider|wine|prosecco|champagne|vodka|gin|rum|whisk(?:e)?y|spirit)(?:s|es)?\b/i},
     {id:"hotdrinks",pattern:/\b(?:tea|tea bag|coffee|hot chocolate|cereal|porridge|oat|muesli|granola)(?:s|es)?\b/i},
     {id:"drinks",pattern:/\b(?:juice|water|cola|coca[- ]cola|coke|pepsi|lemonade|squash drink|squash|fizzy drink|energy drink|smoothie|tonic)(?:s|es)?\b/i},
     {id:"treats",pattern:/\b(?:crisp|tortilla chip|chocolate|sweet|biscuit|cookie|cracker|popcorn|nut|snack|quality street|celebrations|poppadom crisp)(?:s|es)?\b/i},
     {id:"chilled",pattern:/\b(?:pizza|ready meal|coleslaw|hummus|houmous|dip|guacamole|sour cream|quiche|cheesecake|trifle|dessert|cooked ham|sandwich)(?:s|es)?\b/i},
     {id:"breakfast",pattern:/\b(?:peanut butter|jam|marmalade|marmite|honey|spread|flour|sugar|baking|yeast|icing)(?:s|es)?\b/i},
-    {id:"cupboard",pattern:/\b(?:fajita kit|chilli powder|gravy|stuffing|sauce|passata|soup|stock|tinned|canned|chopped tomato|tomato pur[eé]e|baked bean|kidney bean|chickpea|lentil|pasta|spaghetti|penne|rice|noodle|oil|vinegar|ketchup|mayonnaise|mustard|chutney|pesto|salsa|spice|salt|black pepper|curry powder|paprika|cumin|coconut milk|olive|poppadom)(?:s|es)?\b/i},
+    {id:"cupboard",pattern:/\b(?:cardamom|cardomom|cloves?(?= |$)|peanut|sweetcorn|coconut|hot ?sauce|bicarbonate|dried apricot|cocoa|star anise|marjoram|dulce de leche|cornflour|corn starch|cornstarch|vanilla|cinnamon|nutmeg|turmeric|oregano|thyme|basil|rosemary|bay lea(?:f|ves)|chilli flake|pepper flake|cayenne|garam masala|allspice|saffron|five spice|sesame seed|syrup|treacle|wine vinegar|rice wine|stock cube|bouillon|puree|paste|breadcrumb|couscous|macaroni|lasagne sheet|tagliatelle|fettuccine|linguine|raisin|sultana|almond|cashew|walnut|pecan|pistachio|desiccated coconut|fajita kit|chilli powder|gravy|stuffing|sauce|passata|soup|stock|tinned|canned|chopped tomato|tomato pur[eé]e|baked bean|kidney bean|chickpea|lentil|pasta|spaghetti|penne|rice|noodle|oil|vinegar|ketchup|mayonnaise|mustard|chutney|pesto|salsa|spice|salt|black pepper|curry powder|paprika|cumin|coconut milk|olive|poppadom)(?:s|es)?\b/i},
     {id:"bakery",pattern:/\b(?:bread|roll|bagel|naan|pitta|wrap|tortilla|croissant|crumpet|muffin|scone|bun|baguette|cake|doughnut)(?:s|es)?\b/i},
-    {id:"meat",pattern:/\b(?:meat|chicken|turkey|fish|salmon|cod|haddock|tuna steak|beef|pork|lamb|sausage|bacon|ham|gammon|mince|steak|prawn|pigs in blankets)(?:s|es)?\b/i},
-    {id:"dairy",pattern:/\b(?:milk|cheese|cheddar|mozzarella|parmesan|yoghurt|yogurt|butter|cream|egg|margarine)(?:s|es)?\b/i},
-    {id:"fruit",pattern:/\b(?:fruit|vegetable|veg|potato(?:es)?|carrot|onion|apple|banana|tomato(?:es)?|salad|herb|lime|lemon|orange|grape|berr(?:y|ies)|strawberr(?:y|ies)|avocado|cucumber|lettuce|pepper|mushroom|garlic|ginger|broccoli|sprout|swede|cabbage|spinach|leek|courgette|bean|pea|corn|pak choi|parsley|coriander)(?:s|es)?\b/i}
+    {id:"meat",pattern:/\b(?:duck|veal|venison|chorizo|pancetta|prosciutto|brisket|oxtail|mussel|clam|squid|scallop|crab|lobster|mackerel|sardine|sea bass|seafood|meat|chicken|turkey|fish|salmon|cod|haddock|tuna steak|beef|pork|lamb|sausage|bacon|ham|gammon|mince|steak|prawn|pigs in blankets)(?:s|es)?\b/i},
+    {id:"dairy",pattern:/\b(?:creme fraiche|crème fraîche|mascarpone|ricotta|feta|gruyere|gruyère|ghee|lard|custard|buttermilk|milk|cheese|cheddar|mozzarella|parmesan|yoghurt|yogurt|butter|cream|egg|margarine)(?:s|es)?\b/i},
+    {id:"fruit",pattern:/\b(?:cilantro|scotch bonnet|challot|fennel|jalapeno|blackberr(?:y|ies)|rocket|shallot|scallion|spring onion|celery|parsnip|aubergine|zucchini|eggplant|squash|pumpkin|asparagus|cauliflower|kale|mint|dill|chive|chill?i|peach|pear|mango|pineapple|plum|raspberr(?:y|ies)|blueberr(?:y|ies)|beetroot|radish|bean ?sprout|fruit|vegetable|veg|potato(?:es)?|carrot|onion|apple|banana|tomato(?:es)?|salad|herb|lime|lemon|orange|grape|berr(?:y|ies)|strawberr(?:y|ies)|avocado|cucumber|lettuce|pepper|mushroom|garlic|ginger|broccoli|sprout|swede|cabbage|spinach|leek|courgette|bean|pea|corn|pak choi|parsley|coriander)(?:s|es)?\b/i}
   ];
   const AISLE_CATEGORIES=[
     {id:"frozen",terms:["frozen","ice-creams"]},
@@ -166,6 +166,23 @@
       const refreshed=merged[0];
       return [{...item,qty:refreshed.qty,unit:refreshed.unit,sources}]
     })
+  }
+  // Turn a recipe line ("2 tbs chopped parsley") into something you can buy
+  const MEASURE=/^(?:tbsp?|tbs|tblsp|tablespoons?|tsp|teaspoons?|cups?|pinch(?:es)?|handful|dash|splash|drizzle|sprigs?|cloves?|bunch|cans?|tins?|packets?|pack|jars?|slices?|pieces?|parts?|knob|sticks?|leaves|lbs?|pounds?|oz|ounces?|pints?|quarts?|litres?|g|kg|ml|l)\b\.?\s*/i;
+  const PREP=/^(?:finely|roughly|thinly|freshly|chopped|sliced|diced|minced|crushed|grated|beaten|peeled|shredded|large|medium|small|heaped|level|juice of|zest of|a |of |to serve|for frying|the )\s*/i;
+  function shoppingIngredient(item){
+    let text=String(item.display||item.name||"").replace(/[\u00bc-\u00be\u2150-\u215e]/g,"1 ").replace(/\([^)]*\)/g,"").trim();
+    const amount=text.match(/^([\d.,\/ -]*\d)\s*/);
+    if(amount)text=text.slice(amount[0].length);
+    const weight=amount&&text.match(/^(kg|g|ml|l)\b/i);
+    let before;
+    do{before=text;text=text.replace(MEASURE,"");if(!/^chopped tomato/i.test(text))text=text.replace(PREP,"")}while(text!==before);
+    text=text.replace(/,.*$/,"").replace(/\s+(?:to taste|to serve|for frying|chopped|sliced|diced)$/i,"").trim();
+    const name=text||String(item.name);
+    const spoon=/\d\s*(?:tbsp?|tbs|tblsp|tablespoon|tsp|teaspoon|cup|pinch|sprig|clove|slice)s?\b/i.test(item.display||"");
+    if(weight){const unit=normalizeUnit(weight[1].toLowerCase());return{name,qty:(Number(item.qty)||1)*(item.unit===unit.unit?1:unit.factor),unit:unit.unit}}
+    const count=Number(amount?.[1]);
+    return{name,qty:!spoon&&Number.isInteger(count)&&count>0&&count<=24?count:1,unit:"each"}
   }
   function assignAisle(name,categories=[]){
     const keyword=AISLE_KEYWORDS.find(rule=>rule.pattern.test(String(name||"").replace(/\b(?:ginger (?:beer|ale)|alcohol[- ]free \w+)\b/gi,"lemonade")));
@@ -352,5 +369,5 @@
     }
     return[...seen.values()]
   }
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
 });

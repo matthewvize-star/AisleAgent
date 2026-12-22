@@ -241,7 +241,7 @@ function cachedMealSuggestions(){
 }
 function renderMealResults(meals){
   mealResults.replaceChildren();
-  for(const meal of meals){
+  for(const meal of [...new Map(meals.map(m=>[m.id,m])).values()].slice(0,40)){
     const card=document.createElement("article");card.className="meal-card";
     card.dataset.recipeId=meal.id;
     if(meal.thumbnail&&meal.thumbnail.startsWith("https://")){
@@ -313,7 +313,7 @@ function addMealToList(meal){
   const mealId=`${meal.id}-${Date.now()}`;
   const ingredients=meal.ingredients.map(item=>({...item}));
   const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",method:meal.method||"",instructions:meal.instructions||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
-  const additions=ingredients.map((item,index)=>({
+  const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>({
     ...item,aisleId:ShoppingCore.assignAisle(item.name),
     source:{id:`${mealId}:${index}`,type:"meal",mealId,mealName:meal.name,label:meal.name}
   }));
@@ -354,7 +354,8 @@ const HOUSE_MEALS=[
 function houseMeals(query){
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
   const found=HOUSE_MEALS.filter(m=>words.every(w=>`${m.name} ${m.cuisine} ${m.ingredients.map(i=>i.name).join(" ")}`.toLowerCase().includes(w)));
-  return ShoppingCore.rankRecipes(found,store.preferences,store.dietaryRequirements)
+  const weekly=words.length?(window.RECIPE_CATALOG?.recipes||[]).filter(m=>words.every(w=>`${m.name} ${m.cuisine}`.toLowerCase().includes(w))).slice(0,20):[];
+  return ShoppingCore.rankRecipes([...found,...weekly],store.preferences,store.dietaryRequirements)
 }
 // Partners for single items added by hand
 const ITEM_PAIRS=[
