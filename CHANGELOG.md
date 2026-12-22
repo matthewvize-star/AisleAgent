@@ -8,3 +8,5 @@
 - Due again, often bought together, repeat last shop
 - Barcode scanning
 - Tesco-style aisles, meal pairings, manual items, product search fixes
+
+- Visual redesign, using the Figtree typeface (SIL Open Font License).
