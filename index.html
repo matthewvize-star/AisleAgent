@@ -195,4 +195,240 @@ input:checked::after{font-size:.8rem}
 #pip{width:min(46vw,230px);min-width:150px;aspect-ratio:3/4;border:1px solid rgba(255,255,255,.55);border-radius:22px;box-shadow:0 14px 40px rgba(12,24,18,.3);background:#101715}
 #pip.hit{box-shadow:0 0 0 3px #8ce2b7,0 14px 40px rgba(12,24,18,.3)}
 #pip.miss{box-shadow:0 0 0 3px #f4cf77,0 14px 40px rgba(12,24,18,.3)}
-#pip .pip-bar{height:38px;justify-content:space-between;padding:0 9px;background:linear-gradient(to bottom,rgba(0,0,0,.55),transparent);font:700 .62rem Inter,-apple-system,Bl
+#pip .pip-bar{height:38px;justify-content:space-between;padding:0 9px;background:linear-gradient(to bottom,rgba(0,0,0,.55),transparent);font:700 .62rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.08em}
+.live-indicator{display:inline-flex;align-items:center;gap:.4rem}
+.live-indicator i{width:7px;height:7px;border-radius:50%;background:#ff636e;box-shadow:0 0 10px #ff636e;animation:livePulse 1.5s infinite}
+@keyframes livePulse{50%{opacity:.35}}
+#pip::before{content:"";position:absolute;z-index:1;inset:23% 17% 34%;border:1px solid rgba(255,255,255,.62);border-radius:13px;box-shadow:0 0 0 999px rgba(0,0,0,.06);pointer-events:none}
+#pip.scanning::before{border-color:rgba(105,235,166,.8)}
+#pip .pip-close{width:25px;height:25px;background:rgba(0,0,0,.45);font-size:17px}
+.pip-bar,.pip-analysis,.pip-resize{z-index:2}
+.pip-analysis{position:absolute;right:9px;bottom:10px;left:9px;padding:.65rem .7rem .55rem;border:1px solid rgba(255,255,255,.15);border-radius:14px;background:rgba(13,22,18,.78);color:#fff;backdrop-filter:blur(12px);pointer-events:none}
+.pip-analysis-row{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.7rem;font-weight:700}
+#scanCaption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scanConfidence{flex:none;color:#b9f4d2;font-size:.58rem;letter-spacing:.08em}
+.scan-meter{height:4px;margin:.45rem 0 .35rem;overflow:hidden;border-radius:999px;background:rgba(255,255,255,.2)}
+.scan-meter i{display:block;width:36%;height:100%;border-radius:inherit;background:#59d697;animation:scanSweep 1.25s ease-in-out infinite alternate}
+#pip:not(.active) .scan-meter i{animation:none;width:0}
+@keyframes scanSweep{from{transform:translateX(-20%)}to{transform:translateX(190%)}}
+.pip-analysis small{color:rgba(255,255,255,.68);font-size:.58rem}
+#pip .pip-resize{right:4px;bottom:4px;width:16px;height:16px;border-radius:0 0 14px 0}
+#scanPanel{position:fixed;z-index:45;right:12px;bottom:max(12px,env(safe-area-inset-bottom));left:12px;width:min(34rem,calc(100% - 24px));margin:0 auto;padding:.75rem .85rem;border:1px solid rgba(220,230,224,.9);border-radius:18px;background:rgba(255,255,255,.96);box-shadow:0 16px 42px rgba(15,35,25,.2);backdrop-filter:blur(16px)}
+#scanPanel[hidden]{display:none}
+#scanPanel{padding:.45rem;background:transparent;border:0;box-shadow:none}
+#scanStatus{display:block;margin:0;color:rgba(255,255,255,.68);font-size:.58rem}
+#scanMatches{display:flex;flex-wrap:wrap;gap:.4rem}
+.scan-match{display:flex;align-items:center;gap:.45rem;width:100%;padding:.55rem .6rem;border:1px solid #e4eee8;border-radius:12px;background:#f7fbf8}
+.scan-match-copy{flex:1;min-width:0}
+.scan-match-name{font-size:.82rem;font-weight:750}
+.scan-match-reason{color:var(--muted);font-size:.68rem}
+.scan-match .list-btn{flex:none;min-height:2.1rem;padding:.4rem .65rem;background:var(--head);color:#fff}
+.badge{padding:.2rem .55rem;border-radius:999px;background:transparent;color:var(--muted);font-size:.72rem}
+.badge.hit{background:transparent;color:var(--good)}
+.badge.scan{background:transparent;color:var(--muted)}
+.badge.miss{background:transparent;color:#9a6a13}
+.badge.err{background:transparent;color:var(--red)}
+@media(max-width:420px){
+  header{padding:.7rem .8rem}
+  .header-inner{grid-template-columns:38px minmax(0,1fr) minmax(100px,128px);gap:.55rem}
+  .brand-mark{width:36px;height:36px;border-radius:12px}
+  #app{padding: .8rem .75rem 7rem}
+  .mode-bar button{min-height:2.55rem}
+  #pip{min-width:138px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+#recipeDialog,#pairingDialog{width:calc(100% - 1.4rem);max-width:34rem;max-height:88vh;overflow:auto;padding:1rem;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink)}
+#recipeDialog::backdrop,#pairingDialog::backdrop{background:rgba(0,0,0,.5)}
+#recipeImage{display:block;width:100%;max-height:14rem;object-fit:cover;border-radius:12px;margin-top:.7rem}
+#recipeImage[hidden]{display:none}
+#recipeDialog li{margin-bottom:.45rem}
+#recipeLinks a{margin-right:1rem;color:var(--head);font-weight:700}
+#manualQty{width:5rem;padding:.5rem;border:1px solid #dce4df;border-radius:12px;min-height:2.8rem}
+</style>
+</head>
+<body>
+<div id="pip" aria-label="Camera preview">
+  <video id="camVideo" playsinline autoplay muted></video>
+  <div class="pip-bar">
+    <span class="live-indicator"><i></i> LIVE ANALYSIS</span>
+    <button type="button" class="pip-close" id="pipClose" aria-label="Close camera">×</button>
+  </div>
+  <div class="pip-analysis">
+    <div class="pip-analysis-row"><span id="scanCaption">Ready to scan</span><span id="scanConfidence">LIVE</span></div>
+    <div class="scan-meter"><i id="scanMeterFill"></i></div>
+    <small id="scanStatus" aria-live="polite">Ready for your list</small>
+  </div>
+  <div class="pip-resize" id="pipResize" title="Drag to resize"></div>
+</div>
+<header>
+  <div class="header-inner">
+  <div class="brand-mark" aria-hidden="true">T</div>
+  <div class="header-copy">
+    <h1>Shop guide</h1>
+    <p id="listName"></p>
+  </div>
+  <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
+  </div>
+</header>
+<div id="app">
+  <nav class="mode-bar" aria-label="Main views">
+    <button type="button" id="btnTour" class="active">Tour</button>
+    <button type="button" id="btnList">List</button>
+    <button type="button" id="btnLists">Lists</button>
+  </nav>
+  <div class="utility-bar">
+    <button type="button" id="btnCam" class="utility-btn camera-btn"><span aria-hidden="true">◉</span> Start camera</button>
+    <button type="button" id="btnVoice" class="utility-btn">🔇 Voice off</button>
+  </div>
+  <details id="voiceSettings">
+    <summary>Voice settings</summary>
+    <div class="voice-controls">
+      <label for="voiceSelect">Voice</label>
+      <select id="voiceSelect"><option value="">Automatic (best available)</option></select>
+      <button type="button" id="voicePreview">Preview</button>
+    </div>
+    <p class="voice-help" id="voiceHelp">Uses voices installed on your device. Automatic prefers British English when available.</p>
+  </details>
+  <div id="hostTip" class="host-tip" hidden>
+    <strong>Camera needs a live page</strong>
+    Opening a saved file often blocks the camera. Upload this HTML to <code>netlify.com/drop</code> or <code>tiiny.host</code>, open the link on your phone, and allow camera access.
+  </div>
+  <div id="guide">
+    <div class="avatar" id="avatar">🧭</div>
+    <div class="speech">
+      <strong id="guideName">Aisle guide</strong>
+      <p id="guideText">Pick a list and start the tour. I’ll walk you aisle by aisle and call you out if you try to skip something.</p>
+    </div>
+  </div>
+  <div id="viewTour">
+    <div class="section-card">
+      <h2 id="secTitle">Ready?</h2>
+      <p class="aisle-meta" id="secMeta">Typical Tesco order: produce first, frozen last.</p>
+      <div id="secItems"></div>
+    </div>
+    <div class="nav-row">
+      <button type="button" class="nav-btn secondary" id="btnPrev" disabled>← Back</button>
+      <button type="button" class="nav-btn" id="btnNext">Start tour →</button>
+    </div>
+  </div>
+  <div id="viewList" hidden>
+    <div id="fullList"></div>
+    <div class="add-panel meal-panel">
+      <h3>Find a meal</h3>
+      <label class="sr-only" for="mealSearch">Search meals</label>
+      <div class="meal-search-row">
+        <input type="search" id="mealSearch" placeholder="Search meals, e.g. curry" autocomplete="off">
+        <button type="button" id="mealRetry" class="retry-btn" hidden>Retry</button>
+      </div>
+      <p class="catalog-status" id="mealStatus" aria-live="polite">Search TheMealDB for real recipes. Saved results are available offline.</p>
+      <p class="catalog-note">Shows up to 20 real recipes, with fewer ingredients first as a rough ease guide—not an official ranking.</p>
+      <div id="mealResults"></div>
+      <div id="plannedMeals" hidden>
+        <h4>Meals on this list</h4>
+        <div id="mealPlan"></div>
+      </div>
+    </div>
+    <div class="add-panel">
+      <h3>Add your own item</h3>
+      <form class="add-row" id="manualForm">
+        <input type="text" id="manualName" placeholder="Item name, e.g. cat food" maxlength="80" autocomplete="off" aria-label="Item name">
+        <input type="number" id="manualQty" min="0.1" step="any" value="1" inputmode="decimal" aria-label="Quantity">
+        <select id="manualUnit" aria-label="Unit">
+          <option value="each">each</option><option value="pack">pack</option><option value="tin">tin</option>
+          <option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">litres</option>
+        </select>
+        <select id="manualAisle" aria-label="Aisle"><option value="">Aisle: automatic</option></select>
+        <input type="text" id="manualNote" placeholder="Note (optional)" maxlength="80" autocomplete="off" aria-label="Note">
+        <button type="submit" class="add-btn">Add item</button>
+      </form>
+      <p class="catalog-status" id="manualStatus" aria-live="polite"></p>
+    </div>
+    <div class="add-panel">
+      <h3>Browse products</h3>
+      <div class="catalog-controls">
+        <label class="sr-only" for="supermarketSelect">Supermarket</label>
+        <select id="supermarketSelect">
+          <option value="tesco">Tesco</option>
+          <option value="sainsburys">Sainsbury’s</option>
+          <option value="asda">Asda</option>
+          <option value="morrisons">Morrisons</option>
+          <option value="aldi">Aldi</option>
+          <option value="lidl">Lidl</option>
+          <option value="waitrose">Waitrose</option>
+        </select>
+        <label class="sr-only" for="productSearch">Search products</label>
+        <input type="search" id="productSearch" placeholder="Search products, e.g. milk" autocomplete="off">
+        <div class="catalog-quantity">
+          <label for="productQty">Quantity</label>
+          <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric">
+        </div>
+      </div>
+      <p class="catalog-note">UK products are searched in Open Food Facts, with those tagged for your store shown first. Aisles are inferred from product names, then categories; unmatched items go to Other. Catalog coverage may be incomplete or out of date, and is not live supermarket stock.</p>
+      <p class="catalog-status" id="productStatus" aria-live="polite">Search to browse products tagged for Tesco.</p>
+      <button type="button" id="productRetry" class="retry-btn" hidden>Retry product search</button>
+      <div id="productResults" aria-label="Product search results"></div>
+    </div>
+    <button type="button" class="ghost-btn" id="reset">Untick everything</button>
+  </div>
+  <div id="viewLists" hidden>
+    <div class="lists-panel">
+      <h3>Your lists</h3>
+      <div id="listsContainer"></div>
+      <div class="list-row" style="margin-top:.75rem">
+        <input type="text" id="newListName" placeholder="New list name" autocomplete="off">
+        <button type="button" class="list-btn primary" id="btnNewList">Create</button>
+      </div>
+      <button type="button" class="list-btn" id="btnPhotoList" style="margin-top:.65rem">New list from photo</button>
+      <input type="file" accept="image/*" id="photoInput" hidden>
+    </div>
+    <details class="lists-panel preference-panel" open>
+      <summary><h3 style="display:inline">Food preferences</h3></summary>
+      <input type="search" class="preference-search" id="preferenceSearch" placeholder="Search ingredients, cuisines or methods">
+      <div id="preferenceCategories"></div>
+    </details>
+    <details class="lists-panel">
+      <summary><h3 style="display:inline">Dietary requirements</h3></summary>
+      <p class="catalog-note">Mandatory restrictions are checked first. Unknown ingredients are never assumed allergy-safe.</p>
+      <div id="dietaryRequirements" class="dietary-grid"></div>
+    </details>
+  </div>
+</div>
+<div id="photoDialog" class="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photoDialogTitle" hidden>
+  <h3 id="photoDialogTitle">Create a list from photo</h3>
+  <p id="photoProgress" class="catalog-status" aria-live="polite">Preparing photo…</p>
+  <textarea id="photoText" class="ocr-preview" aria-label="Editable recognised items"></textarea>
+  <div class="photo-actions">
+    <button type="button" class="list-btn" id="photoCancel">Cancel</button>
+    <button type="button" class="list-btn primary" id="photoCreate">Create list</button>
+  </div>
+</div>
+<dialog id="recipeDialog" aria-labelledby="recipeTitle">
+  <button type="button" class="list-btn" id="recipeClose">Close</button>
+  <img id="recipeImage" alt="">
+  <h3 id="recipeTitle"></h3>
+  <p class="catalog-status" id="recipeMeta"></p>
+  <h4>Ingredients</h4>
+  <ul id="recipeIngredients"></ul>
+  <h4>Method</h4>
+  <ol id="recipeSteps"></ol>
+  <p id="recipeLinks"></p>
+  <button type="button" class="add-btn" id="recipeAdd">Add to list</button>
+</dialog>
+<dialog id="pairingDialog" aria-labelledby="pairingTitle">
+  <h3 id="pairingTitle"></h3>
+  <p class="catalog-note" id="pairingCheck">Check packet labels against your dietary requirements.</p>
+  <div id="pairingList"></div>
+  <button type="button" class="list-btn" id="pairingClose">Done</button>
+</dialog>
+<section id="scanPanel" hidden aria-label="Possible list matches" aria-live="polite">
+<div id="scanMatches"></div>
+</section>
+<div id="shout" role="status" aria-live="assertive"></div>
+<script>if(!window.speechSynthesis&&window.NativeTts){window.SpeechSynthesisUtterance=function(t){this.text=t};window.speechSynthesis={getVoices:()=>[{lang:"en-GB",name:"Phone voice",voiceURI:"phone"}],speak:u=>NativeTts.speak(u.text),cancel:()=>NativeTts.stop(),addEventListener(){}}}</script>
+<script src="shopping-core.js"></script>
+<script src="offline-data.js"></script>
+<script src="c.js"></script>
+</body>
+</html>
