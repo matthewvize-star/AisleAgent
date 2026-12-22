@@ -1275,16 +1275,10 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(image,0,0);
     c.toBlob(blob=>{$("#photoCancel").click();const files=new DataTransfer();files.items.add(new File([blob],"photo.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change"))},"image/jpeg",.92)
   }));
-  // barcode: photograph it, look it up, remember it for offline
-  const camera=make("input",{type:"file",accept:"image/*",hidden:true});camera.setAttribute("capture","environment");
-  const scan=button("Scan a barcode",()=>camera.click(),"add-btn");$("#manualForm").before(scan,camera);
-  camera.onchange=async()=>{
-    const file=camera.files[0];camera.value="";if(!file)return;
-    const url=URL.createObjectURL(file);
+  // barcode: scan with the live camera, look it up, remember it for offline
+  let scanning=false;
+  async function lookUp(code){
     try{
-      toast("Reading barcode…");
-      if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})));
-      const code=(await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url)).getText();
       let name=store.barcodes[code];
       if(!name){
         const body=await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands`)).json();
@@ -1292,8 +1286,29 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       }
       if(!name){toast("Product not found. Type its name below.");$("#manualName").focus();return}
       store.barcodes[code]=name;add([{name}]);toast(`Added ${name}`)
-    }catch{toast("Couldn’t read that. Fill the frame with the barcode, or check your signal.")}
-    finally{URL.revokeObjectURL(url)}
-  };
+    }catch{toast("Couldn’t look that up. Check your signal.")}
+  }
+  async function scanBarcode(){
+    if(scanning)return;scanning=true;
+    if(cameraStream)stopCamera();
+    const view=make("div"),video=make("video",{muted:true,autoplay:true}),hint=make("p",{textContent:"Point the camera at a barcode"});
+    let reader,stream,closed=false;
+    const close=()=>{closed=true;scanning=false;reader?.reset();stream?.getTracks().forEach(t=>t.stop());view.remove()};
+    video.setAttribute("playsinline","");
+    view.style.cssText="position:fixed;inset:0;z-index:9999;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px";
+    video.style.cssText="width:100%;max-height:70vh;object-fit:contain";
+    view.append(video,hint,button("Cancel",close,"add-btn"));document.body.append(view);
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+      if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})));
+      if(closed){stream.getTracks().forEach(t=>t.stop());return}
+      reader=new ZXing.BrowserMultiFormatReader();
+      await reader.decodeFromStream(stream,video,result=>{
+        if(!result||closed)return;
+        close();lookUp(result.getText())
+      })
+    }catch(err){console.warn(err);close();toast("Couldn’t open the scanner. Check camera permission.")}
+  }
+  $("#manualForm").before(button("Scan a barcode",scanBarcode,"add-btn"));
   renderFullList();refreshCurrent()
 })();
