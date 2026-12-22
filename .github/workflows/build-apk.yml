@@ -32,6 +32,26 @@ jobs:
             sed -i -e 's/Tesco Shop Guide/AisleMate/gI' -e 's/Shop Guide/AisleMate/gI' "$file"
             echo "Renamed in $file"
           done
+      - name: Fetch handwriting reader (PP-OCRv5 + ONNX Runtime, pinned and checked)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ocr tmp/models tmp/ort
+          cd tmp
+          npm pack -q pdfmarkdown-ppocrv5-models@1.0.0 onnxruntime-web@1.20.1 @zxing/library@0.21.3
+          sha256sum -c <<'SUMS'
+          524a37fee9b0955b4694f03dd4a3003535917a1087450024f4f92c8893e4430a  pdfmarkdown-ppocrv5-models-1.0.0.tgz
+          0a38facf0672dfaaeaf352e8a9f44533732b60b4af93b9dd507fe7c2d2be437b  onnxruntime-web-1.20.1.tgz
+          c1aca7041e2723f30fd3ccaccb85e8281e714007dc474f1742798b4a1dc6a7af  zxing-library-0.21.3.tgz
+          SUMS
+          tar xzf pdfmarkdown-ppocrv5-models-1.0.0.tgz -C models
+          tar xzf onnxruntime-web-1.20.1.tgz -C ort
+          cp models/package/detection/PP-OCRv5_mobile_det_infer.ort ../ocr/det.ort
+          cp models/package/recognition/PP-OCRv5_mobile_rec_infer.onnx ../ocr/rec.onnx
+          cp models/package/recognition/ppocrv5_dict.txt ../ocr/dict.txt
+          cp ort/package/dist/{ort.wasm.min.js,ort-wasm-simd-threaded.mjs,ort-wasm-simd-threaded.wasm} ../ocr/
+          mkdir zx && tar xzf zxing-library-0.21.3.tgz -C zx
+          cp zx/package/umd/index.min.js ../ocr/zxing.js
       - name: Compile debug APK
         run: gradle -p shopguide-android --no-daemon assembleDebug
       - name: Build and verify signed APK
