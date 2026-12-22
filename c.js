@@ -348,7 +348,19 @@ const HOUSE_MEALS=[
 ["Chicken stir fry","Chinese","500g chicken breast|1 stir fry vegetables|1 stir fry sauce|1 noodles|1 garlic","Fry the chicken and garlic.\nAdd veg, noodles and sauce and toss until hot.","Prawn crackers:treats|Spring rolls:frozen"],
 ["Macaroni cheese","British","400g macaroni pasta|300g cheddar cheese|1 milk|1 butter|1 flour","Boil the pasta.\nMake a sauce from butter, flour, milk and most of the cheese.\nCombine, top with cheese and grill.","Garlic bread:bakery|Bacon:meat"],
 ["Full English breakfast","British","8 bacon|8 sausages|6 eggs|2 baked beans|1 mushrooms|4 tomatoes|1 bread","Grill sausages, bacon and tomatoes.\nFry mushrooms and eggs.\nHeat beans and toast bread.","Hash browns:frozen|Orange juice:drinks"],
-["Pizza night","Italian","2 pizza|1 garlic bread|1 coleslaw|1 salad","Cook pizzas and garlic bread following the packets.\nServe with salad and coleslaw.","Potato wedges:frozen|Ice cream:frozen"]
+["Pizza night","Italian","2 pizza|1 garlic bread|1 coleslaw|1 salad","Cook pizzas and garlic bread following the packets.\nServe with salad and coleslaw.","Potato wedges:frozen|Ice cream:frozen"],
+["Toad in the hole","British","8 sausages|140g flour|4 eggs|1 milk|1 beef gravy|1 onion","Roast the sausages 10 minutes at 220°C.\nPour over the batter and bake 30 minutes.\nServe with onion gravy.","Peas:frozen"],
+["Shepherd's pie","British","500g lamb mince|1kg potatoes|1 onion|2 carrots|1 lamb stock|1 butter","Cook mince, onion, carrot and stock 25 minutes.\nTop with mash and bake 25 minutes at 200°C.","Green beans:fruit"],
+["Lasagne","Italian","500g beef mince|1 lasagne sheets|2 chopped tomatoes|1 white sauce|1 onion|1 cheese","Make the meat sauce.\nLayer with pasta and white sauce, top with cheese.\nBake 40 minutes at 190°C.","Garlic bread:bakery|Side salad:fruit"],
+["Chicken tikka masala","Indian","600g chicken breast|1 tikka masala sauce|1 onion|300g basmati rice|4 naan bread","Brown chicken and onion.\nSimmer in the sauce 20 minutes.\nServe with rice and naan.","Poppadoms:cupboard"],
+["Sweet and sour chicken","Chinese","500g chicken breast|1 sweet and sour sauce|1 pepper|1 onion|300g rice","Fry chicken and veg.\nAdd sauce and heat through.\nServe with rice.","Prawn crackers:treats"],
+["Beef stew and dumplings","British","500g stewing beef|500g potatoes|3 carrots|1 onion|1 beef stock|1 dumpling mix","Brown the beef and onion.\nAdd veg and stock; cook 2 hours.\nAdd dumplings for the last 25 minutes.","Crusty bread:bakery"],
+["Chicken and leek pie","British","500g chicken breast|2 leeks|1 cream|1 puff pastry|1 chicken stock","Cook chicken and leeks, stir in stock and cream.\nTop with pastry and bake 30 minutes at 200°C.","Potatoes:fruit"],
+["Carbonara","Italian","400g spaghetti|200g bacon|3 eggs|1 parmesan","Cook pasta and fry bacon.\nOff the heat, toss with beaten egg and parmesan.","Garlic bread:bakery"],
+["Burgers and chips","American","4 beef burgers|4 burger buns|1 frozen chips|1 lettuce|2 tomatoes|1 cheese","Cook burgers and chips following the packets.\nBuild the buns.","Coleslaw:chilled"],
+["Jacket potatoes","British","4 baking potatoes|2 baked beans|1 cheese|1 butter|1 salad","Bake potatoes about 1 hour at 200°C.\nFill with butter, hot beans and cheese.","Tuna:cupboard"],
+["Tuna pasta bake","British","400g pasta|2 tuna|1 sweetcorn|1 pasta bake sauce|1 cheese","Boil pasta.\nMix with tuna, corn and sauce; top with cheese.\nBake 20 minutes.","Side salad:fruit"],
+["Beef tacos","Mexican","500g beef mince|1 taco kit|1 lettuce|2 tomatoes|1 cheese","Brown mince with the seasoning.\nFill the shells.","Guacamole:chilled|Sour cream:chilled"],
 ].map(([name,cuisine,ingredients,instructions,sides],n)=>({id:`am-${n+1}`,name,cuisine,method:"Complete meal",thumbnail:"",emoji:"🍽️",servings:4,instructions,sides:sides.split("|"),
   ingredients:ingredients.split("|").map(text=>{const p=ShoppingCore.parseIngredient(text);return{name:p.name,qty:p.qty,unit:p.unit,display:text}})}));
 function houseMeals(query){

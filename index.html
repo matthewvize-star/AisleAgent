@@ -572,21 +572,42 @@ $("#weekAdd").onclick=()=>{
 </script>
 <script>
 (function(){
-const items=window.PRICES?.items||{},words=Object.keys(items).sort((a,b)=>b.length-a.length);
-// rough cost of one pack of each ingredient we have a price for
-const cost=meal=>{let total=0,n=0;for(const i of meal.ingredients){const name=ShoppingCore.shoppingIngredient(i).name.toLowerCase();
-  const w=words.find(w=>new RegExp(`\\b${w}(?:s|es)?\\b`).test(name)&&!(w==="chicken"&&/stock|gravy/.test(name)));if(w){total+=items[w].price;n++}}
-  return n?`≈ £${total.toFixed(2)} for ${n} of ${meal.ingredients.length} ingredients`:""};
-const base=renderMealResults;
-renderMealResults=meals=>{
-  base(meals);
-  const byName=new Map(meals.map(m=>[m.name,m]));
-  document.querySelectorAll("#mealResults .meal-card").forEach(card=>{
-    const meal=byName.get(card.querySelector(".meal-card-name")?.firstChild?.textContent),text=meal&&cost(meal);
-    if(text){const p=document.createElement("div");p.className="meal-card-meta";p.textContent=text;card.querySelector(".meal-card-copy").append(p)}
-  })
+const reported=window.PRICES?.items||{};
+// rough one-pack UK prices, used when fewer than 2 shoppers have reported one
+const GUESS=[[/foil|toilet|washing|cleaner|\bbin /,2],[/\bwater\b/,0],[/stock|gravy|bouillon/,1.2],[/olive oil/,4.5],[/\boil\b/,2.2],[/saffron/,3.5],[/vanilla/,2],
+[/salt\b|peppercorn|black pepper|spices?\b|powder|paprika|cumin|cinnamon|nutmeg|turmeric|oregano|thyme|basil|rosemary|bay lea|masala|flake/,1],
+[/coconut milk/,1.2],[/peanut butter/,2],[/mince|beef mince/,3.5],[/steak|beef|lamb|venison/,6],[/chicken breast|chicken thigh/,4],[/chicken|turkey|duck/,4.5],
+[/sausage/,2.5],[/bacon|pancetta|chorizo|ham\b|gammon/,2.5],[/pork/,4],[/prawn|salmon|seafood|squid|mussel/,4],[/fish|cod|haddock|tuna/,3.5],
+[/parmesan|feta|mozzarella|mascarpone/,2.2],[/cheese|cheddar/,2.8],[/butter/,2],[/cream|creme|yogh?urt/,1.4],[/milk/,1.65],[/egg/,2],
+[/spaghetti|pasta|penne|macaroni|noodle/,1],[/rice/,1.5],[/flour|sugar/,1.2],[/bread|bun|roll|naan|pitta|wrap|tortilla/,1.3],[/pastry/,1.6],
+[/sauce|paste|passata|curry/,1.4],[/\btin(?:ned|s)?\b|chopped tomato|bean|chickpea|lentil/,0.8],[/honey|syrup|jam|mustard|vinegar|ketchup|mayonnaise/,1.5],
+[/onion|potato|carrot/,1],[/garlic|ginger|lemon|lime|chill?i/,0.7],[/wine|beer|cider/,6],[/\brum\b|vodka|\bgin\b|whisk|brandy|sherry/,16],
+[/pizza/,3],[/chocolate|biscuit|crisp|sweet|quality street|celebrations/,2.5],[/gateau|cheesecake/,3],[/foil|washing|cleaner|toilet|bin /,2]];
+const AISLE={fruit:1.1,meat:4,dairy:2,bakery:1.4,cupboard:1.3,breakfast:1.8,hotdrinks:2.5,treats:2,drinks:1.6,alcohol:9,frozen:2.5,chilled:2.5,house:2,health:2.5,baby:3,pets:3,other:1.5};
+const priceFor=name=>{
+  const real=reported[ShoppingCore.normalizeName(name)];if(real&&real.count>=2)return{price:real.price,est:false};
+  const low=String(name).toLowerCase(),hit=GUESS.find(([p])=>p.test(low));
+  return{price:hit?hit[1]:AISLE[ShoppingCore.assignAisle(name)]||1.5,est:true}
 };
-renderMealResults(houseMeals(""))
+const show=p=>`${p.est?"~":""}£${p.price.toFixed(2)}`;
+const packs=it=>!it.unit||it.unit==="each"?Math.max(1,Math.ceil(Number(it.qty)||1)):1;
+const tag=(el,text)=>{const s=document.createElement("small");s.className="price";s.style.cssText="margin-left:.5rem;opacity:.7;font-weight:600";s.textContent=text;el.append(s)};
+const row=renderItemRow;
+renderItemRow=(sec,it,opts)=>{const el=row(sec,it,opts),p=priceFor(it.name);tag(el.querySelector(".item-name"),show({price:p.price*packs(it),est:p.est}));return el};
+const head=updateHeader;
+updateHeader=()=>{head();const total=sections().flatMap(s=>s.items).reduce((t,i)=>t+priceFor(i.name).price*packs(i),0);
+  if(total)document.querySelector(".price-total")?.remove(),tag(countEl,`· about £${total.toFixed(0)}`),countEl.lastChild.classList.add("price-total")};
+const products=renderProductResults;
+renderProductResults=list=>{products(list);
+  const named=list.filter(x=>String(x.product_name||x.product_name_en||"").trim()),ranked=ProductCatalog.rank(named,productSearch.value.trim(),productStoreMatches),shown=ranked.length?ranked:named;
+  [...productResults.children].forEach((card,i)=>{if(shown[i])tag(card,show(priceFor(shown[i].product_name||shown[i].product_name_en)))})};
+const meals=renderMealResults;
+renderMealResults=found=>{meals(found);const byName=new Map(found.map(m=>[m.name,m]));
+  document.querySelectorAll("#mealResults .meal-card").forEach(card=>{
+    const meal=byName.get(card.querySelector(".meal-card-name")?.firstChild?.textContent);if(!meal)return;
+    const total=meal.ingredients.reduce((t,i)=>t+priceFor(ShoppingCore.shoppingIngredient(i).name).price,0);
+    const line=document.createElement("div");line.className="meal-card-meta";line.textContent=`About £${total.toFixed(2)} if you buy every ingredient`;card.querySelector(".meal-card-copy").append(line)})};
+updateHeader();renderFullList();renderMealResults(houseMeals(""));refreshCurrent()
 })();
 </script>
 </body>
