@@ -1,4 +1,0 @@
-<resources>
-    <color name="brand_ink">#10231C</color>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar"/>
-</resources>

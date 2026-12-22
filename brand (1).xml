@@ -1,6 +1,0 @@
-<resources>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowSplashScreenBackground">@color/brand_ink</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mark</item>
-    </style>
-</resources>
