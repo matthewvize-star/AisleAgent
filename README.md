@@ -103,3 +103,11 @@ items. The aisle guide groups items using name-based estimates and can read
 reminders using the device's voice. The camera currently provides a preview
 only; it does not yet recognise products. Store selection, product lookups,
 maps and recipes remain planned.
+
+## AisleMate update
+
+- New brand: logo files in `branding/`, adaptive launcher icon and splash screen.
+- Handwriting: PP-OCRv5 mobile (Apache-2.0) on ONNX Runtime Web (MIT), offline. Barcodes: ZXing (Apache-2.0); unknown codes are looked up on Open Food Facts.
+- The build workflow downloads pinned, checksum-verified copies into `ocr/`.
+
+To test handwriting: More → New list from handwriting, check the text, then Add to current list.
