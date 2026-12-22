@@ -1,113 +1,140 @@
+
 # AisleMate
 
-AisleMate is an offline-first, cross-platform shopping app built with React
-Native, TypeScript, and Expo. The first milestone establishes local list
-creation and editing, isolated list aggregates, and a versioned SQLite schema.
+**Your shopping list, organised around the supermarket.**
 
-## Test on a phone or tablet without a computer
+AisleMate is an Android shopping companion designed to make creating shopping lists, organising items and navigating the supermarket easier.
 
-The easiest route is an Android APK built by Expo's cloud service, using
-GitHub Codespaces as the browser-based terminal:
+Built around offline-first functionality, on-device data storage and practical shopping tools.
 
-1. Open this repository on GitHub in your phone/tablet browser and choose
-   **Code → Codespaces → Create codespace on main**.
-2. In the Codespaces terminal, sign in to Expo and link the project once:
+## Features
 
-   ```sh
-   npx eas-cli login
-   npx eas-cli init
-   ```
+### Shopping Lists
+- Create and manage multiple shopping lists.
+- Add, edit and remove shopping items.
+- Store lists locally on the device.
+- Preserve existing data through versioned SQLite database migrations.
+- Deleting a list removes only its associated items.
 
-3. Build a directly installable Android preview APK:
+### Aisle Guide
+- Automatically groups shopping items into estimated supermarket aisles.
+- Uses product names and category-based estimates.
+- Provides an organised view of items to help plan shopping trips.
 
-   ```sh
-   npx eas-cli build --platform android --profile preview
-   ```
+*Store-specific aisle layouts are not yet implemented.*
 
-4. Open the finished build link on the Android phone/tablet and install the APK.
-   Android may ask you to allow installation from the browser.
+### Handwriting Recognition
+- Create shopping lists from handwritten notes.
+- Powered by PP-OCRv5 mobile.
+- Runs locally using ONNX Runtime Web.
+- Review and correct recognised text before adding items.
+- Designed to work offline without a cloud OCR service.
 
-The preview APK is a standalone app build, so it opens AisleMate directly. It
-does not show the Expo development-server connection screen.
+**How to test handwriting recognition:**
 
-The first build asks Expo to create an EAS project and may prompt you to
-configure Android signing; choose the generated Expo credentials. EAS currently
-offers a free build allowance, subject to its account limits. Codespaces also
-has separate usage limits.
+1. Open **More**.
+2. Select **New list from handwriting**.
+3. Capture or provide your handwritten list.
+4. Review and correct the recognised text.
+5. Select **Add to current list**.
 
-iOS device installation has additional Apple provisioning requirements and
-generally requires a paid Apple Developer account. The same `preview` profile
-can be used with `--platform ios` after configuring Apple credentials.
+### Barcode Scanning
+- Barcode scanning powered by ZXing.
+- Unknown barcodes can be looked up using Open Food Facts.
+- Product information depends on available database entries.
+- Internet access is required for external product lookups.
 
-For code changes, reopen the Codespace, edit the app, and run another cloud
-build. Expo Go is not used because AisleMate uses a development-client/native
-app setup.
+### Voice Reminders
+- Uses the device's built-in text-to-speech capabilities.
+- Can read shopping reminders aloud.
 
-## Local checks
+### Camera
+- Provides a live camera preview.
+- Product recognition through the camera is not yet implemented.
 
-```sh
-npm run typecheck
-npm test
-node --test tests/*.test.js
-```
+## Technology Stack
 
-### Shop Guide product search
+| Component | Technology |
+|---|---|
+| Platform | Android |
+| Database | SQLite |
+| Database file | `aislemate.db` |
+| OCR | PP-OCRv5 mobile |
+| OCR runtime | ONNX Runtime Web |
+| Barcode scanning | ZXing |
+| Product lookup | Open Food Facts |
+| Voice | Device text-to-speech |
 
-The web app and Shop Guide WebView APK search saved products as you type; select
-**Search online** to query Open Food Facts without requiring a supermarket tag.
-Names and brands are ranked with typo-tolerant matching, and store tags are only
-a hint. Equivalent valid UPC/EAN barcodes are deduplicated without merging
-different pack sizes. Results are not live stock. Successful searches add
-products to an IndexedDB catalog on the device, so previously found products can
-also be searched offline. The catalog grows with use; it is not a full offline
-copy of Open Food Facts. The manual form saves a product and its aisle to that
-same local database and adds it to the active list. It is not shared or synced;
-clearing site/app data removes it. Bundled offline examples are illustrative
-and do not indicate availability. If device storage is unavailable or full,
-the app reports the failure.
+## Offline Functionality
 
-### Lists from photos
+AisleMate is designed around offline-first principles.
 
-Choose **Handwritten** or **Printed**, then **New list from photo** on the
-Lists screen. Handwriting recognition runs on the device using the English
-TrOCR model. Its first use needs an internet connection and a large model
-download (around 70 MB or more), free storage, and a compatible browser or
-Android WebView; subsequent use depends on the browser retaining its model
-cache. No photo is sent to the model host. Printed recognition uses Tesseract
-and also downloads its reader on first use.
+Core shopping list functionality, local storage, aisle grouping and on-device OCR are designed to work without an internet connection.
 
-For best results, photograph a straight, well-lit single-column list with one
-item per line, without background clutter. Accuracy varies with handwriting,
-lighting and layout; review and edit every line before creating the list.
-Unmatched lines offer possible matches from saved products and bundled examples;
-search those suggestions or edit a line manually. If recognition or the model
-download fails, the text box remains available for manual entry.
+External product lookups require connectivity.
 
-## Tesco Shop Guide WebView APK
+## Database and Data Safety
 
-The separate `shopguide-android` project packages the web app. With Java 17,
-Gradle 8.10.2, Android SDK platform 35 and build-tools 35.0.0 installed, set
-`ANDROID_HOME`, `SHOPGUIDE_STORE_PASSWORD`, `SHOPGUIDE_KEY_ALIAS` and
-`SHOPGUIDE_KEY_PASSWORD`, then run `./build-apk.sh`. The keystore defaults to
-`$HOME/shopguide.jks`; override it with `SHOPGUIDE_KEYSTORE`. The verified output
-is `dist/ShopGuide.apk`. Use the original signing key to update an existing
-installation.
+Shopping data is stored locally on the device in `aislemate.db`.
 
-The manually triggered **Build signed Shop Guide APK** workflow requires
-`SHOPGUIDE_KEYSTORE_BASE64` (base64-encoded keystore), `SHOPGUIDE_STORE_PASSWORD`,
-`SHOPGUIDE_KEY_ALIAS` and `SHOPGUIDE_KEY_PASSWORD` as repository Actions secrets.
+Database changes use versioned migrations to preserve existing records when the application is updated.
 
-The SQLite database is stored on the device as `aislemate.db`. Versioned
-migrations preserve existing records; deleting a list cascades only to its own
-items. The aisle guide groups items using name-based estimates and can read
-reminders using the device's voice. The camera currently provides a preview
-only; it does not yet recognise products. Store selection, product lookups,
-maps and recipes remain planned.
+Deleting a shopping list cascades only to the items belonging to that list. Other lists and their items remain unaffected.
 
-## AisleMate update
+## Branding
 
-- New brand: logo files in `branding/`, adaptive launcher icon and splash screen.
-- Handwriting: PP-OCRv5 mobile (Apache-2.0) on ONNX Runtime Web (MIT), offline. Barcodes: ZXing (Apache-2.0); unknown codes are looked up on Open Food Facts.
-- The build workflow downloads pinned, checksum-verified copies into `ocr/`.
+Application branding is maintained in the `branding/` directory.
 
-To test handwriting: More → New list from handwriting, check the text, then Add to current list.
+This includes:
+- Application logo assets.
+- Adaptive launcher icon.
+- Splash screen assets.
+
+## OCR Model Management
+
+PP-OCRv5 mobile model files are maintained in the `ocr/` directory.
+
+The build workflow downloads pinned, checksum-verified copies of the required model files.
+
+### Third-Party Dependencies
+
+| Dependency | Licence |
+|---|---|
+| PP-OCRv5 mobile | Apache-2.0 |
+| ONNX Runtime Web | MIT |
+| ZXing | Apache-2.0 |
+
+Third-party licence notices should be retained alongside their respective dependencies.
+
+## Testing Checklist
+
+Before releasing a new version, test:
+
+- [ ] Creating, editing and deleting shopping lists.
+- [ ] Database migrations using an existing database.
+- [ ] List deletion and item isolation.
+- [ ] Aisle grouping.
+- [ ] Handwriting recognition.
+- [ ] Reviewing and correcting recognised text.
+- [ ] Adding recognised handwriting to an existing list.
+- [ ] Barcode scanning.
+- [ ] Offline operation.
+- [ ] External product lookups.
+- [ ] Launcher icon and splash screen.
+
+## Planned Features
+
+The following features are not yet implemented:
+
+- Supermarket and store selection.
+- Store-specific aisle layouts.
+- Product identification through the camera.
+- Expanded product search and information.
+- Map integration.
+- Recipe discovery and ingredient importing.
+
+These features should not be considered available until implemented and tested.
+
+---
+
+**AisleMate is an independently developed Android application.**
