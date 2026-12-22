@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const OUT_JSON = 'recipe-catalog.json';
 const OUT_JS = 'recipe-catalog.js';
@@ -24,7 +27,7 @@ const recipe = ({ id, name, thumbnail = '', ingredients = [], servings = 4, cuis
   id: String(id), name: clean(name), thumbnail: clean(thumbnail), emoji: '🍽️',
   ingredients: ingredients.map((item) => typeof item === 'string' ? splitIngredient(item) : item).filter((item) => item.name),
   servings: asNumber(servings, 4), cuisine: clean(cuisine), method: clean(method),
-  instructions: clean(instructions), video: clean(video), sourceUrl: clean(sourceUrl),
+  instructions: String(instructions ?? '').trim(), video: clean(video), sourceUrl: clean(sourceUrl),
   attribution: { provider, url: clean(sourceUrl), license }
 });
 
@@ -124,7 +127,36 @@ async function spoonacular() {
   return [...found.values()];
 }
 
-const collected = [...await theMealDb(), ...await edamam(), ...await spoonacular()];
+// Public-domain recipes from the open based.cooking collection
+async function basedCooking() {
+  try {
+    const dir = await mkdtemp(join(tmpdir(), 'based-'));
+    const response = await fetch('https://codeload.github.com/LukeSmithxyz/based.cooking/tar.gz/refs/heads/master');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    await writeFile(join(dir, 'b.tgz'), Buffer.from(await response.arrayBuffer()));
+    execFileSync('tar', ['xzf', join(dir, 'b.tgz'), '-C', dir, '--strip-components=1']);
+    const found = [];
+    for (const file of await readdir(join(dir, 'content'))) {
+      if (!file.endsWith('.md') || file.startsWith('_')) continue;
+      const text = await readFile(join(dir, 'content', file), 'utf8');
+      const section = (names) => text.split(/^##\s+/m).find((part) => names.test(part.split('\n')[0]))?.split('\n').slice(1) || [];
+      const items = (lines) => lines.map((line) => line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.+)/)?.[1])
+        .filter(Boolean).map((line) => line.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\.$/, ''));
+      const ingredients = items(section(/ingredient/i));
+      const steps = items(section(/direction|instruction|method|preparation/i));
+      const name = text.match(/^title:\s*["']?(.+?)["']?\s*$/m)?.[1];
+      if (!name || ingredients.length < 3 || !steps.length) continue;
+      found.push(recipe({ id: `bc-${file.slice(0, -3)}`, name, ingredients, instructions: steps.join('\n'),
+        sourceUrl: `https://based.cooking/${file.slice(0, -3)}/`, provider: 'Based Cooking', license: 'Public domain' }));
+    }
+    return found;
+  } catch (error) {
+    console.warn(`Based Cooking: ${error.message}`);
+    return [];
+  }
+}
+
+const collected = [...await theMealDb(), ...await edamam(), ...await spoonacular(), ...await basedCooking()];
 const deduped = new Map();
 for (const item of collected) {
   if (!item.name || !item.ingredients.length) continue;
@@ -135,6 +167,9 @@ for (const item of collected) {
 const recipes = [...deduped.values()].sort((a, b) => a.name.localeCompare(b.name));
 const catalog = { generatedAt: new Date().toISOString(), recipeCount: recipes.length, recipes };
 
+if (!collected.some((item) => item.attribution.provider === 'TheMealDB')) {
+  if (!process.env.ALLOW_PARTIAL) throw new Error('TheMealDB returned nothing; keeping the existing catalogue.');
+}
 await mkdir('output', { recursive: true });
 await writeFile(OUT_JSON, JSON.stringify(catalog, null, 2) + '\n');
 await writeFile(OUT_JS, `window.RECIPE_CATALOG=${JSON.stringify(catalog)};\n`);
