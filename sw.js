@@ -1,4 +1,4 @@
-const CACHE = "aislemate-v27";
+const CACHE = "aislemate-v28";
 const EXTERNAL_CACHE = "shoppinghelper-network-v1";
 const ASSETS = ["./", "./index.html", "./c.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./manifest.json", "./logo.svg", "./assets/hero-aisles.jpg", "./assets/icon.png"];
 const CACHED_EXTERNAL_HOSTS = new Set([
@@ -46,6 +46,14 @@ self.addEventListener("fetch", event => {
       }
     })());
     return
+  }
+  if (
+    requestUrl.pathname === "/tts" ||
+    requestUrl.pathname === "/tts-voices" ||
+    requestUrl.pathname === "/off-search" ||
+    requestUrl.pathname.startsWith("/off-product/")
+  ) {
+    return;
   }
   event.respondWith(
     fetch(event.request).catch(async () => {

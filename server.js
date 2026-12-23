@@ -43,29 +43,38 @@ app.get("/tts-voices", (_req, res) => {
   res.json({ voices: NEURAL_VOICES });
 });
 
-app.get("/tts", async (req, res) => {
-  const rawVoice = typeof req.query.voice === "string" ? req.query.voice.trim() : "";
-  const voice = NEURAL_VOICE_IDS.has(rawVoice) ? rawVoice : "en-GB-LibbyNeural";
-  const rawText = typeof req.query.text === "string" ? req.query.text : "";
-  const text = rawText.replace(/\s+/g, " ").trim().slice(0, 320);
-  if (!text) {
-    return res.status(400).json({ error: "Empty text" });
+function sendAudioBuffer(req, res, buffer, voice) {
+  const total = buffer.length;
+  res.setHeader("Content-Type", "audio/mpeg");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.setHeader("Accept-Ranges", "bytes");
+  res.setHeader("X-TTS-Voice", voice);
+
+  const range = typeof req.headers.range === "string" ? req.headers.range : "";
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if (match) {
+    const start = match[1] ? Number(match[1]) : 0;
+    const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+    if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < total) {
+      const slice = buffer.subarray(start, end + 1);
+      res.status(206);
+      res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+      res.setHeader("Content-Length", String(slice.length));
+      return res.send(slice);
+    }
+    res.setHeader("Content-Range", `bytes */${total}`);
+    return res.status(416).end();
   }
 
-  const cacheKey = `${voice}|${text}`;
-  const cached = ttsCache.get(cacheKey);
-  if (cached) {
-    ttsCache.delete(cacheKey);
-    ttsCache.set(cacheKey, cached);
-    res.setHeader("Content-Type", "audio/mpeg");
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    return res.send(cached);
-  }
+  res.setHeader("Content-Length", String(total));
+  return res.send(buffer);
+}
 
+async function synthesizeNeural(voice, text) {
   const tts = new MsEdgeTTS();
   let timer;
   try {
-    const audioBuffer = await Promise.race([
+    return await Promise.race([
       (async () => {
         await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
         const { audioStream } = tts.toStream(text);
@@ -83,22 +92,45 @@ app.get("/tts", async (req, res) => {
         timer = setTimeout(() => reject(new Error("TTS timeout")), 8000);
       }),
     ]);
-
-    ttsCache.set(cacheKey, audioBuffer);
-    if (ttsCache.size > TTS_CACHE_LIMIT) {
-      const oldestKey = ttsCache.keys().next().value;
-      if (oldestKey !== undefined) ttsCache.delete(oldestKey);
-    }
-
-    res.setHeader("Content-Type", "audio/mpeg");
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    return res.send(audioBuffer);
-  } catch {
-    return res.status(502).json({ error: "Voice temporarily unavailable" });
   } finally {
     clearTimeout(timer);
     try { tts.close(); } catch {}
   }
+}
+
+app.get("/tts", async (req, res) => {
+  const rawVoice = typeof req.query.voice === "string" ? req.query.voice.trim() : "";
+  const voice = NEURAL_VOICE_IDS.has(rawVoice) ? rawVoice : "en-GB-LibbyNeural";
+  const rawText = typeof req.query.text === "string" ? req.query.text : "";
+  const text = rawText.replace(/\s+/g, " ").trim().slice(0, 320);
+  if (!text) {
+    return res.status(400).json({ error: "Empty text" });
+  }
+
+  const cacheKey = `${voice}|${text}`;
+  const cached = ttsCache.get(cacheKey);
+  if (cached) {
+    ttsCache.delete(cacheKey);
+    ttsCache.set(cacheKey, cached);
+    return sendAudioBuffer(req, res, cached, voice);
+  }
+
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const audioBuffer = await synthesizeNeural(voice, text);
+      ttsCache.set(cacheKey, audioBuffer);
+      if (ttsCache.size > TTS_CACHE_LIMIT) {
+        const oldestKey = ttsCache.keys().next().value;
+        if (oldestKey !== undefined) ttsCache.delete(oldestKey);
+      }
+      return sendAudioBuffer(req, res, audioBuffer, voice);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  console.error(`[TTS] Failed for ${voice}:`, lastErr && lastErr.message ? lastErr.message : lastErr);
+  return res.status(502).json({ error: "Voice temporarily unavailable" });
 });
 
 app.get("/off-search", async (req, res) => {

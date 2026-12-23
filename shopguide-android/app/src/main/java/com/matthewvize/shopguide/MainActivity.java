@@ -10,6 +10,9 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ServiceWorkerClient;
@@ -46,7 +49,7 @@ public class MainActivity extends Activity {
     private PermissionRequest audioRequest;
     private WebView webView;
     private TextToSpeech speech;
-    private boolean speechReady;
+    private volatile boolean speechReady;
 
     private class NativeTts {
         @JavascriptInterface public void buzz() {
@@ -59,10 +62,49 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share")));
         }
-        @JavascriptInterface public void speak(String text) {
+        @JavascriptInterface public String getVoicesJson() {
+            JSONArray out = new JSONArray();
+            if (!speechReady || speech == null) return out.toString();
+            try {
+                Set<Voice> voices = speech.getVoices();
+                if (voices == null) return out.toString();
+                for (Voice v : voices) {
+                    if (v == null || v.getLocale() == null) continue;
+                    String lang = v.getLocale().toLanguageTag();
+                    if (!lang.toLowerCase(Locale.ROOT).startsWith("en")) continue;
+                    JSONObject obj = new JSONObject();
+                    obj.put("voiceURI", v.getName());
+                    obj.put("name", v.getName());
+                    obj.put("lang", lang);
+                    obj.put("localService", !v.isNetworkConnectionRequired());
+                    out.put(obj);
+                }
+            } catch (Exception ignored) {}
+            return out.toString();
+        }
+        @JavascriptInterface public void speakVoice(String text, String voiceName) {
             runOnUiThread(() -> {
-                if (speechReady) speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shopguide");
+                if (!speechReady || speech == null) return;
+                try {
+                    if (voiceName != null && !voiceName.isEmpty()) {
+                        Set<Voice> voices = speech.getVoices();
+                        if (voices != null) {
+                            for (Voice v : voices) {
+                                if (v != null && voiceName.equals(v.getName())) {
+                                    speech.setVoice(v);
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        speech.setLanguage(Locale.UK);
+                    }
+                    speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shopguide");
+                } catch (Exception ignored) {}
             });
+        }
+        @JavascriptInterface public void speak(String text) {
+            speakVoice(text, "");
         }
         @JavascriptInterface public void stop() {
             runOnUiThread(() -> { if (speechReady) speech.stop(); });
@@ -184,6 +226,12 @@ public class MainActivity extends Activity {
             if (status == TextToSpeech.SUCCESS) {
                 speechReady = true;
                 speech.setLanguage(Locale.UK);
+                if (webView != null) {
+                    webView.post(() -> webView.evaluateJavascript(
+                        "window.speechSynthesis&&window.speechSynthesis._fireVoicesChanged&&window.speechSynthesis._fireVoicesChanged()",
+                        null
+                    ));
+                }
             }
         });
         webView.addJavascriptInterface(new NativeTts(), "NativeTts");

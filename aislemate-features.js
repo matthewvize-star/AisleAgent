@@ -569,6 +569,9 @@
       .am-voice-toggle{min-height:2.25rem;padding:.35rem .95rem;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font-weight:800;font-size:.82rem;cursor:pointer;white-space:nowrap}
       .am-voice-toggle.on{background:var(--primary-btn);border-color:var(--primary-btn);color:var(--primary-btn-fg)}
       .am-voice-sub{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4}
+      .am-voice-status{margin:0;padding:.42rem .68rem;border-radius:10px;background:var(--paper);border:1px solid var(--line);font-size:.76rem;font-weight:650;color:var(--primary)}
+      .am-voice-status.warn{color:var(--amber);border-color:var(--amber)}
+      .am-voice-status:empty{display:none}
       .am-voice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
       .am-voice-card{display:flex;align-items:center;justify-content:space-between;gap:.4rem;padding:.6rem .65rem;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left;cursor:pointer;min-width:0}
       .am-voice-card.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
@@ -1979,6 +1982,13 @@
         hdGrid.append(card);
       }
 
+      const statusEl = make("p", { className: "am-voice-status", id: "amVoiceStatus", role: "status", ariaLive: "polite" });
+      const applyStatus = (st) => {
+        statusEl.textContent = st && st.message ? st.message : "";
+        statusEl.classList.toggle("warn", Boolean(st && st.kind === "fallback"));
+      };
+      applyStatus(voiceApi.getStatus ? voiceApi.getStatus() : null);
+
       const children = [
         make("div", { className: "am-voice-head" },
           make("h3", { textContent: "Voice guide" }),
@@ -1990,6 +2000,7 @@
             ? "Free HD natural voices (no API key). Tap any voice to pick and hear a sample. Falls back to your phone voice automatically if signal drops."
             : "Uses voices installed on your device. Automatic picks the clearest British English voice available.",
         }),
+        statusEl,
         autoBtn,
       ];
 
@@ -2043,6 +2054,13 @@
 
     renderVoicePanel();
     window.addEventListener("aislemate-voices-updated", renderVoicePanel);
+    window.addEventListener("aislemate-voice-status", (e) => {
+      const el = $("#amVoiceStatus");
+      if (!el) return;
+      const st = e.detail;
+      el.textContent = st && st.message ? st.message : "";
+      el.classList.toggle("warn", Boolean(st && st.kind === "fallback"));
+    });
     viewLists.append(voicePanel);
   }
 

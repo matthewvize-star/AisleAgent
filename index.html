@@ -476,7 +476,7 @@ input:checked::after{font-size:.8rem}
 <div id="scanMatches"></div>
 </section>
 <div id="shout" role="status" aria-live="assertive"></div>
-<script>if(!window.speechSynthesis&&window.NativeTts){window.SpeechSynthesisUtterance=function(t){this.text=t};window.speechSynthesis={getVoices:()=>[{lang:"en-GB",name:"Phone voice",voiceURI:"phone"}],speak:u=>NativeTts.speak(u.text),cancel:()=>NativeTts.stop(),addEventListener(){}}}</script>
+<script>if(!window.speechSynthesis&&window.NativeTts){const _amNativeListeners=[];window.SpeechSynthesisUtterance=function(t){this.text=t;this.lang="en-GB";this.rate=1;this.pitch=1;this.voice=null;this.voiceURI=""};window.speechSynthesis={getVoices:()=>{try{if(NativeTts.getVoicesJson){const list=JSON.parse(NativeTts.getVoicesJson()||"[]");if(Array.isArray(list)&&list.length)return list}}catch{}return[{lang:"en-GB",name:"Phone voice",voiceURI:"phone",localService:true}]},speak:u=>{const id=(u.voice&&u.voice.voiceURI)||u.voiceURI||"";if(NativeTts.speakVoice)NativeTts.speakVoice(String(u.text||""),String(id));else NativeTts.speak(String(u.text||""))},cancel:()=>NativeTts.stop(),addEventListener:(ev,fn)=>{if(ev==="voiceschanged"&&typeof fn==="function")_amNativeListeners.push(fn)},removeEventListener:(ev,fn)=>{const i=_amNativeListeners.indexOf(fn);if(i>=0)_amNativeListeners.splice(i,1)},_fireVoicesChanged:()=>_amNativeListeners.slice().forEach(fn=>{try{fn()}catch{}})}}</script>
 <script src="recipe-catalog.js"></script>
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
