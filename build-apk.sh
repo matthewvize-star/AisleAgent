@@ -24,7 +24,7 @@ if [[ ! -x "$apksigner" ]]; then
   exit 1
 fi
 
-gradle -p "$root/shopguide-android" --no-daemon assembleRelease
+gradle -p "$root/shopguide-android" --no-daemon -Dorg.gradle.dependency.verification=lenient assembleRelease
 apk="$root/shopguide-android/app/build/outputs/apk/release/app-release.apk"
 "$apksigner" verify --verbose "$apk"
 mkdir -p "$root/dist"

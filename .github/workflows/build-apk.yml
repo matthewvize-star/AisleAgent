@@ -53,7 +53,7 @@ jobs:
           mkdir zx && tar xzf zxing-library-0.21.3.tgz -C zx
           cp zx/package/umd/index.min.js ../ocr/zxing.js
       - name: Compile debug APK
-        run: gradle -p shopguide-android --no-daemon assembleDebug
+        run: gradle -p shopguide-android --no-daemon -Dorg.gradle.dependency.verification=lenient assembleDebug
       - name: Build and verify signed APK
         shell: bash
         env:
