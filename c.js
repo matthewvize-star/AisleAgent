@@ -787,9 +787,7 @@ async function searchMeals(){
   if(query.length<2){
     const saved=cachedMealSuggestions();
     renderMealResults([...houseMeals(""),...saved]);
-    mealStatus.textContent=query?"Enter at least 2 characters to search.":saved.length
-      ?"Saved TheMealDB recipes · sorted by ingredient count."
-      :"Complete meals work offline. Search for more online.";
+    mealStatus.textContent=query?"Type 1 more letter to search.":"";
     mealRetry.hidden=true;return
   }
   const cached=readQueryCache(MEAL_CACHE_KEY,normalized);
@@ -933,7 +931,7 @@ function renderProductResults(products){
   const ranked=ProductCatalog.rank(named,query,productStoreMatches);
   const matches=ranked.length?ranked:named;
   if(!matches.length){
-    productStatus.textContent=`No matching products. Try fewer words, or use Quick add above.`;
+    productStatus.textContent=`No matching products. Try fewer words, or use Add items manually below.`;
     return
   }
   const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
@@ -1011,7 +1009,7 @@ async function searchProducts(){
   if(productSearchAbort)productSearchAbort.abort();
   const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
   if(query.length<2){
-    clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${storeLabel}.`);
+    clearProductResults(query?"Type 1 more letter to search.":"");
     return
   }
   const cacheKey=`uk3:${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
@@ -1031,7 +1029,7 @@ async function searchProducts(){
     productStatus.textContent=cached
       ?`Offline · showing ${fallback.length} saved result${fallback.length===1?"":"s"}.`
       :fallback.length?`Offline catalog · showing ${fallback.length} bundled UK staple${fallback.length===1?"":"s"}.`
-      :"No saved or bundled matches. Retry when online or try Quick add above.";
+      :"No saved or bundled matches. Retry when online or try Add items manually below.";
     productRetry.hidden=false;
     return
   }
@@ -1076,7 +1074,7 @@ async function searchProducts(){
     productStatus.textContent=cached
       ?`Offline or unavailable · showing saved results from ${new Date(cached.savedAt).toLocaleDateString()}. Not live stock.`
       :fallback.length?`Offline catalog · showing ${fallback.length} bundled UK staple${fallback.length===1?"":"s"}.`
-      :"No saved or bundled matches. Retry when online or try Quick add above.";
+      :"No saved or bundled matches. Retry when online or try Add items manually below.";
     productRetry.hidden=false
   }finally{clearTimeout(timeout)}
 }

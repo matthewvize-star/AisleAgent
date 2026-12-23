@@ -662,10 +662,13 @@
       .am-route-top strong{color:var(--ink)}
       .am-route-top button{padding:.3rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.76rem;font-weight:750;cursor:pointer;white-space:nowrap}
 
-      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:.85rem 1rem;margin-bottom:.75rem;display:grid;gap:.45rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
+      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:.72rem .9rem;margin-bottom:.6rem;display:grid;gap:.35rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
       .am-hero-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
       .am-hero-top strong{font-size:1.12rem;letter-spacing:-.015em;color:var(--ink)}
-      .am-hero-top small{color:var(--muted);font-size:.76rem;display:block;margin-top:.08rem}
+      .am-hero-top small{color:var(--muted);font-size:.76rem;display:block;margin-top:.06rem}
+      .am-price-row{display:flex;align-items:center;gap:.15rem}
+      .am-info-btn{width:2.35rem;height:2.35rem;min-height:2.35rem;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--primary);font-weight:800;font-size:.88rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none}
+      .am-info-btn.sm{width:1.45rem;height:1.45rem;min-height:1.45rem;font-size:.74rem;margin-left:.32rem}
       .am-hero-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
       .am-store-pill{display:inline-flex;align-items:center;gap:.3rem;min-height:2.4rem;padding:.35rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:750;cursor:pointer;white-space:nowrap}
       .am-add-toggle{display:inline-flex;align-items:center;gap:.25rem;min-height:2.4rem;padding:.35rem .9rem;border-radius:999px;border:1.5px solid transparent;background:var(--primary-btn);color:var(--primary-btn-fg);font-size:.82rem;font-weight:800;cursor:pointer;white-space:nowrap}
@@ -680,20 +683,33 @@
       .am-budget-edit button{min-height:2.5rem;padding:0 .9rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.8rem;cursor:pointer}
       .am-budget-edit button.ghost{background:var(--paper);color:var(--ink)}
 
-      .am-add-drawer{display:grid;gap:.7rem;margin-bottom:.8rem}
+      .am-add-drawer{display:grid;gap:.55rem;margin-bottom:.65rem}
       .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important}
-      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:.85rem;margin-bottom:.75rem;display:grid;gap:.6rem;box-shadow:var(--shadow)}
+      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:.72rem .9rem;margin-bottom:.65rem;display:grid;gap:.5rem;box-shadow:var(--shadow)}
+      .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+      .am-add-hub-head h3{margin:0;font-size:.96rem;font-weight:800;color:var(--ink)}
       .am-quick-add{display:flex;gap:.45rem;align-items:center;margin:0}
-      .am-quick-add input{flex:1;min-height:2.85rem;padding:.45rem .85rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.95rem!important}
-      .am-quick-add button{min-height:2.85rem;padding:0 1.15rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer}
-      .am-toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.38rem;margin:0}
-      .am-toolbar button{min-height:2.6rem;padding:.35rem .2rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.78rem;cursor:pointer;white-space:nowrap}
+      .am-quick-add input{flex:1;min-height:2.75rem;padding:.4rem .8rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.94rem!important}
+      .am-quick-add button{min-height:2.75rem;padding:0 1.1rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer}
+      .am-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin:0}
+      @media(min-width:560px){.am-toolbar{grid-template-columns:repeat(4,minmax(0,1fr))}}
+      .am-toolbar button{min-height:2.65rem;padding:.35rem .55rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.82rem;cursor:pointer;white-space:nowrap}
       .am-toolbar button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
       .am-toolbar button.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
-      .am-hub-details{border-top:1px solid var(--line);padding-top:.65rem}
+      #app .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.42rem;align-items:center;margin-bottom:.25rem}
+      #app #productSearch{grid-column:1/-1;width:100%;min-height:2.65rem;padding:.4rem .8rem;font-size:.94rem}
+      #app #supermarketSelect{grid-column:1;width:100%;min-height:2.35rem;padding:.25rem .6rem;font-size:.84rem}
+      #app .catalog-quantity{grid-column:2;display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:700;color:var(--muted);margin:0}
+      #app #productQty{width:3.4rem;min-height:2.35rem;padding:.2rem .35rem;text-align:center;font-size:.88rem}
+      .catalog-status:empty{display:none!important;margin:0!important}
+      .am-browse-fallback{margin-top:.45rem;padding:.45rem .72rem;border-radius:12px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+      .am-info-list{display:grid;gap:.5rem;margin:.55rem 0}
+      .am-info-row{padding:.55rem .72rem;border-radius:12px;background:var(--paper);border:1px solid var(--line);font-size:.84rem;line-height:1.4;color:var(--ink)}
+      .am-info-row strong{display:block;font-size:.86rem;color:var(--primary);margin-bottom:.1rem}
+      .am-hub-details{border-top:1px solid var(--line);padding-top:.55rem}
       .am-hub-details[hidden]{display:none}
       .am-hub-details .add-panel{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:none!important}
-      .am-offline-bar{margin:0 0 .7rem;padding:.55rem .85rem;border-radius:12px;border:1px solid var(--amber);background:var(--amber-soft);color:var(--ink);font-size:.8rem;font-weight:650;text-align:center}
+      .am-offline-bar{margin:0 0 .6rem;padding:.5rem .85rem;border-radius:12px;border:1px solid var(--amber);background:var(--amber-soft);color:var(--ink);font-size:.8rem;font-weight:650;text-align:center}
       .am-offline-bar[hidden]{display:none}
       .am-review-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.35rem 0 .15rem;font-size:.78rem;color:var(--muted)}
       .am-tour-toprow{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin-bottom:.7rem;flex-wrap:wrap}
@@ -706,12 +722,12 @@
       .am-route-empty-actions button{min-height:2.6rem;padding:0 1rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:750;font-size:.85rem;cursor:pointer}
       .am-route-empty-actions button.primary{background:var(--primary-btn);color:#fff;border-color:transparent}
 
-      .am-usuals-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:.8rem .95rem;margin-bottom:.75rem;display:grid;gap:.5rem;box-shadow:var(--shadow)}
+      .am-usuals-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:.72rem .9rem;margin-bottom:.65rem;display:grid;gap:.45rem;box-shadow:var(--shadow)}
       .am-usuals-card[hidden]{display:none}
       .am-usuals-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
-      .am-usuals-head h3{margin:0;font-size:.9rem;font-weight:750;color:var(--ink)}
-      .am-usual-chips{display:flex;flex-wrap:wrap;gap:.38rem}
-      .am-usual-chip{min-height:2.3rem;padding:.3rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.82rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:.32rem}
+      .am-usuals-head h3{margin:0;font-size:.94rem;font-weight:800;color:var(--ink)}
+      .am-usual-chips{display:flex;flex-wrap:wrap;gap:.36rem}
+      .am-usual-chip{min-height:2.2rem;padding:.28rem .72rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.81rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:.32rem}
       .am-usual-chip.due{border-color:color-mix(in srgb,var(--amber) 55%,var(--line));background:var(--amber-soft);color:var(--on-amber-soft)}
       .am-usual-low{font-size:.68rem;font-weight:800;color:var(--amber);text-transform:uppercase;letter-spacing:.04em}
       .am-usual-chip.due .am-usual-low{color:var(--on-amber-soft);opacity:.88}
@@ -762,12 +778,12 @@
       body.am-compact .item-note{display:none}
       body.am-compact .section-card{padding:.55rem .9rem .65rem!important;margin-bottom:.55rem!important}
 
-      details.am-collapse{background:var(--card);border:1px solid var(--line);border-radius:20px;margin-bottom:.75rem;overflow:hidden}
-      details.am-collapse>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:.95rem 1.1rem;font-weight:750;font-size:1rem;color:var(--ink);cursor:pointer}
+      #app details.am-collapse{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important;margin-bottom:0!important;overflow:hidden}
+      details.am-collapse>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:.72rem .9rem;font-weight:800;font-size:.96rem;color:var(--ink);cursor:pointer}
       details.am-collapse>summary::-webkit-details-marker{display:none}
       details.am-collapse>summary::after{content:"▾";color:var(--muted);font-size:.95rem;transition:transform .2s}
       details.am-collapse:not([open])>summary::after{transform:rotate(-90deg)}
-      details.am-collapse>.add-panel{margin:0;padding:0 1.1rem 1.1rem!important;border-radius:0;border:0!important;box-shadow:none!important}
+      #app details.am-collapse>.add-panel{margin:0!important;padding:0 .9rem .8rem!important;border-radius:0!important;border:0!important;box-shadow:none!important;background:transparent!important}
 
       .am-dialog{width:calc(100% - 1.4rem);max-width:30rem;max-height:88vh;overflow:auto;padding:1.15rem;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.28)}
       .am-dialog::backdrop{background:rgba(10,18,14,.58)}
@@ -1652,11 +1668,37 @@
   shopSwitchDialog.setAttribute("aria-labelledby", "amShopSwitchTitle");
   document.body.append(shopSwitchDialog);
 
+  const infoDialog = make("dialog", { id: "amInfoDialog", className: "am-dialog" });
+  infoDialog.setAttribute("aria-labelledby", "amInfoTitle");
+  document.body.append(infoDialog);
+  function openPriceInfo() {
+    infoDialog.replaceChildren(
+      make("h3", { id: "amInfoTitle", textContent: "Prices & product search" }),
+      make("div", { className: "am-info-list" },
+        make("div", { className: "am-info-row" },
+          make("strong", { textContent: "Live UK shelf prices" }),
+          "When online, product search looks up real crowd-sourced GBP reports from Open Prices."
+        ),
+        make("div", { className: "am-info-row" },
+          make("strong", { textContent: "Global product catalog" }),
+          "Powered by Open Food Facts, prioritising matches tagged for your selected UK supermarket."
+        ),
+        make("div", { className: "am-info-row" },
+          make("strong", { textContent: "Offline & custom prices" }),
+          "Items without a live price fall back to ~est. UK guides. Tap ✎ on any item or More details to save your own price."
+        )
+      ),
+      make("div", { className: "am-actions" },
+        btn("Got it", () => infoDialog.close(), "add-btn")
+      )
+    );
+    infoDialog.showModal();
+  }
+
   function openShopSwitcher() {
     const sid = activeStoreId();
     shopSwitchDialog.replaceChildren(
       make("h3", { id: "amShopSwitchTitle", textContent: "Choose your shop" }),
-      make("p", { className: "catalog-status", textContent: "Each shop keeps its own aisle order and remembered item positions." }),
       make("div", { className: "am-edit-grid" },
         ...allStores().map((s) => {
           const defs = getStoreAisles(s.id);
@@ -1701,7 +1743,7 @@
     const drawerVisible = isAddDrawerVisible();
     const subtitle = count === 0
       ? "List is empty"
-      : (customCount ? `${count} item${count === 1 ? "" : "s"} · ${customCount} custom price${customCount === 1 ? "" : "s"}` : `${count} item${count === 1 ? "" : "s"} · est. UK prices`);
+      : (customCount ? `${count} item${count === 1 ? "" : "s"} · ${customCount} custom` : `${count} item${count === 1 ? "" : "s"}`);
 
     const actions = [
       btn(`${activeStoreName(sid)} ▾`, openShopSwitcher, "am-store-pill", { "aria-label": "Change shop" }),
@@ -1712,7 +1754,10 @@
           addPanelOpen = !drawerVisible;
           syncAddDrawer();
           renderBudgetBar();
-          if (addPanelOpen) setTimeout(() => quickAddInput.focus(), 30);
+          if (addPanelOpen) {
+            if (browseWrap) browseWrap.open = true;
+            setTimeout(() => (productSearch || quickAddInput)?.focus(), 30);
+          }
         }, `am-add-toggle${drawerVisible ? " open" : ""}`, { "aria-expanded": String(drawerVisible) })
       );
     }
@@ -1720,7 +1765,17 @@
     const parts = [
       make("div", { className: "am-hero-top" },
         make("div", {},
-          make("strong", { textContent: `Est. £${total.toFixed(2)}${budget > 0 ? ` / £${budget.toFixed(2)}` : ""}` }),
+          make("div", { className: "am-price-row" },
+            make("strong", { textContent: `Est. £${total.toFixed(2)}${budget > 0 ? ` / £${budget.toFixed(2)}` : ""}` }),
+            make("button", {
+              type: "button",
+              className: "am-info-btn sm",
+              textContent: "i",
+              ariaLabel: "How UK prices work",
+              title: "How UK prices work",
+              onclick: openPriceInfo,
+            })
+          ),
           make("small", { textContent: subtitle })
         ),
         make("div", { className: "am-hero-actions" }, ...actions)
@@ -1771,11 +1826,11 @@
     budgetBox.replaceChildren(...parts);
   }
 
-  // Super-fast single-row Quick Add (type "2 milk" or "bananas" + Enter)
+  // Add items manually (type "2 milk" or "bananas" + Enter, or use tools / full details)
   const quickAddInput = make("input", {
     type: "text",
-    placeholder: "Quick add (e.g. milk, 2 tins beans)…",
-    ariaLabel: "Quick add item",
+    placeholder: "Add items manually (e.g. milk, 2 tins beans)…",
+    ariaLabel: "Add items manually",
     autocomplete: "off",
   });
   quickAddInput.setAttribute("list", "usualNames");
@@ -1800,12 +1855,13 @@
     toast(items.length === 1 ? `Added ${items[0].name} → ${aisleTitleFor(firstAisle)}` : `Added ${items.length} items`);
   });
 
-  const detailsToggleBtn = btn("Details", () => {
+  const detailsToggleBtn = btn("More details", () => {
     if (!hubDetails) return;
     hubDetails.hidden = !hubDetails.hidden;
     detailsToggleBtn.classList.toggle("active", !hubDetails.hidden);
+    detailsToggleBtn.setAttribute("aria-expanded", String(!hubDetails.hidden));
     if (!hubDetails.hidden) $("#manualName")?.focus();
-  }, "");
+  }, "", { "aria-expanded": "false" });
   const quickToolbar = make("div", { className: "am-toolbar" },
     btn("Barcode", openBarcodeScanner, "primary"),
     btn("Say items", openVoiceEntry, "", { "aria-label": "Add items by speaking" }),
@@ -1943,10 +1999,30 @@
     return raw.filter((it) => it && it.name && !on.has(ShoppingCore.normalizeName(it.name)));
   }
 
+  const STARTER_USUALS = [
+    "Semi-skimmed milk",
+    "Bread",
+    "Eggs",
+    "Butter",
+    "Bananas",
+    "Cheddar cheese",
+    "Baked beans",
+    "Tea bags",
+    "Chicken breasts",
+    "Toilet roll",
+  ];
   const usualsCard = make("div", { className: "am-usuals-card", id: "amUsualsCard", hidden: true });
   function renderUsualsCard() {
-    const items = getRankedUsuals(8);
+    const learned = getRankedUsuals(8);
     const repeatItems = getRepeatLastShopItems();
+    const onList = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
+    const usingStarter = !learned.length && !repeatItems.length;
+    const items = usingStarter
+      ? STARTER_USUALS
+        .filter((name) => !onList.has(ShoppingCore.normalizeName(name)))
+        .slice(0, 8)
+        .map((name) => ({ name, due: false, starter: true }))
+      : learned;
     const hasDue = items.some((i) => i.due);
     if (!items.length && !repeatItems.length) {
       usualsCard.hidden = true;
@@ -1988,7 +2064,10 @@
         return chip;
       })
     );
-    usualsCard.replaceChildren(head, ...(items.length ? [chips] : []));
+    usualsCard.replaceChildren(
+      head,
+      ...(items.length ? [chips] : [])
+    );
   }
 
   // Remove duplicate legacy panels ("Your usuals", "Often bought", and top #reset) so c.js never re-reveals them
@@ -2002,7 +2081,13 @@
   }
   if (resetBtn) resetBtn.remove();
 
-  // Unified Add-item hub: type, barcode, voice, photo, and details in one calm card
+  const manualNameIn = $("#manualName");
+  const manualQtyIn = $("#manualQty");
+  const manualUnitIn = $("#manualUnit");
+  const manualAisleIn = $("#manualAisle");
+  const manualNoteIn = $("#manualNote");
+  const manualSubmitBtn = $("#manualSubmit");
+
   let hubDetails = null;
   let pendingManualPrice;
   if (manualPanel) {
@@ -2010,14 +2095,14 @@
     const manualLookupResults = make("div", { className: "am-price-lookup" });
     const manualLookupStatus = make("p", { className: "catalog-status", style: "margin:.25rem 0 0" });
     const manualCheckBtn = btn("Check live UK prices", async () => {
-      const q = ($("#manualName")?.value || "").trim();
+      const q = (manualNameIn?.value || "").trim();
       if (q.length < 2) {
-        manualLookupStatus.textContent = "Type at least 2 characters in Item name first.";
-        $("#manualName")?.focus();
+        manualLookupStatus.textContent = "Type item name above first.";
+        manualNameIn?.focus();
         return;
       }
       if (!navigator.onLine) {
-        manualLookupStatus.textContent = "Offline — using local UK price estimates right now.";
+        manualLookupStatus.textContent = "Offline — using local UK price estimates.";
         return;
       }
       const sid = activeStoreId();
@@ -2029,7 +2114,7 @@
         return;
       }
       manualLookupStatus.textContent = summary
-        ? `${matches.length} UK report${matches.length === 1 ? "" : "s"} · median £${summary.medianPrice.toFixed(2)} (£${summary.minPrice.toFixed(2)}–£${summary.maxPrice.toFixed(2)}). Tap one to apply price when adding:`
+        ? `${matches.length} UK report${matches.length === 1 ? "" : "s"} · median £${summary.medianPrice.toFixed(2)}. Tap to apply:`
         : `${matches.length} live UK price report${matches.length === 1 ? "" : "s"}. Tap to apply:`;
       manualLookupResults.replaceChildren(
         ...matches.slice(0, 5).map((m) => {
@@ -2040,9 +2125,8 @@
               pendingManualPrice = m.price;
               manualLookupResults.querySelectorAll(".am-price-pick").forEach((b) => b.classList.remove("picked"));
               rowBtn.classList.add("picked");
-              const noteIn = $("#manualNote");
-              if (noteIn && !noteIn.value.trim()) {
-                noteIn.value = [m.store, m.quantity].filter(Boolean).join(" · ");
+              if (manualNoteIn && !manualNoteIn.value.trim()) {
+                manualNoteIn.value = [m.store, m.quantity].filter(Boolean).join(" · ");
               }
               toast(`Will save live price £${m.price.toFixed(2)} (${m.store})`);
             },
@@ -2060,21 +2144,17 @@
     manualPanel.append(manualCheckBtn, manualLookupStatus, manualLookupResults);
     hubDetails = make("div", { className: "am-hub-details", hidden: true }, manualPanel);
   }
+
   const addHub = make("div", { className: "am-add-hub", id: "amAddHub" },
+    make("div", { className: "am-add-hub-head" },
+      make("h3", { textContent: "Add items manually" })
+    ),
     quickAddForm,
     quickToolbar,
     ...(hubDetails ? [hubDetails] : [])
   );
 
-  const browseWrap = browsePanel ? make("details", { className: "am-collapse" },
-    make("summary", { textContent: "Browse products & live UK prices" }),
-    browsePanel
-  ) : null;
-  if (browsePanel?.querySelector("h3")) browsePanel.querySelector("h3").remove();
-  if (browsePanel?.querySelector(".catalog-note")) {
-    browsePanel.querySelector(".catalog-note").textContent =
-      "Searches UK products on Open Food Facts and looks up live crowd-sourced GBP shelf prices via Open Prices when online. Items without a live report fall back to an estimated UK price (~est.).";
-  }
+  if (browsePanel) browsePanel.remove();
 
   // Clean list footer actions: Clear ticked items (with Undo) + Untick everything (with confirm + Undo)
   const clearTickedBtn = btn("Clear ticked", () => {
@@ -2138,11 +2218,55 @@
     listFooterActions.hidden = totalN === 0;
   }
 
+  const jumpToManualAdd = (prefill = "") => {
+    const term = String(prefill || productSearch?.value || "").trim();
+    if (term && !quickAddInput.value.trim()) quickAddInput.value = term;
+    addHub.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => quickAddInput.focus(), 80);
+  };
+  const browseWrap = browsePanel ? make("details", { className: "am-collapse", id: "amBrowseWrap", open: true },
+    make("summary", { textContent: "Global product search" }),
+    browsePanel
+  ) : null;
+  if (browsePanel?.querySelector("h3")) browsePanel.querySelector("h3").remove();
+  if (browsePanel) {
+    browsePanel.querySelector(".catalog-note")?.remove();
+    const controls = browsePanel.querySelector(".catalog-controls");
+    if (controls && productSearch && supermarketSelect) {
+      const qtyBox = controls.querySelector(".catalog-quantity");
+      const qtyLabel = qtyBox?.querySelector("label");
+      if (qtyLabel) qtyLabel.textContent = "Qty";
+      const browseInfoBtn = make("button", {
+        type: "button",
+        className: "am-info-btn",
+        textContent: "i",
+        ariaLabel: "How product search and live UK prices work",
+        title: "Prices & search info",
+        onclick: openPriceInfo,
+      });
+      controls.replaceChildren(
+        productSearch,
+        supermarketSelect,
+        ...(qtyBox ? [qtyBox] : []),
+        browseInfoBtn
+      );
+    }
+    const fallbackBar = make("div", { className: "am-browse-fallback", hidden: true },
+      make("span", { textContent: "Can’t find it?" }),
+      btn("Add items manually ↓", () => jumpToManualAdd(), "am-link-btn")
+    );
+    const syncBrowseFallback = () => {
+      fallbackBar.hidden = (productSearch?.value || "").trim().length < 2;
+    };
+    productSearch?.addEventListener("input", syncBrowseFallback);
+    browsePanel.append(fallbackBar);
+  }
+
   addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
-    addHub,
-    favBox,
+    ...(browseWrap ? [browseWrap] : []),
     usualsCard,
-    ...(browseWrap ? [browseWrap] : [])
+    favBox,
+    addHub
   );
   syncAddDrawer();
 
@@ -2537,7 +2661,10 @@
           recordAisleOrder(curSec, activeStoreId());
           playTrolleyTone("aisle_clear");
           hapticTick("aisle_clear");
-          setGuide("🎉 Aisle cleared! Moving to next aisle…");
+          const hasRemainingElsewhere = secs.some((s) => s.id !== curSec.id && remainingIn(s).length > 0);
+          setGuide(hasRemainingElsewhere
+            ? "🎉 Aisle cleared! Back to your aisle map…"
+            : "🎉 All items ticked off! Heading to the tills…");
           clearAutoSkip();
           autoSkipTimer = setTimeout(() => {
             autoSkipTimer = null;
@@ -2545,7 +2672,7 @@
             const latestSecs = sections();
             const cur = latestSecs[aisleIndex];
             if (!cur || remainingIn(cur).length > 0) return;
-            advanceToNextOpenAisle(latestSecs, aisleIndex, true);
+            returnToMapOrFinish(latestSecs, cur.id, true);
           }, 420);
         } else if (remainingIn(sec).length === 0) {
           recordAisleOrder(sec, activeStoreId());
@@ -2582,17 +2709,20 @@
     return row;
   };
 
-  function advanceToNextOpenAisle(secs, fromIdx, speakAnnouncement = true) {
-    const afterIdx = secs.findIndex((s, i) => i > fromIdx && remainingIn(s).length > 0);
-    const beforeIdx = secs.findIndex((s, i) => i < fromIdx && remainingIn(s).length > 0);
-    const targetIdx = afterIdx >= 0 ? afterIdx : (beforeIdx >= 0 ? beforeIdx : secs.length);
-    aisleIndex = targetIdx;
-    if (targetIdx < secs.length) {
-      const targetSec = secs[targetIdx];
-      const msg = `Done here. Next: ${targetSec.title}.`;
+  function returnToMapOrFinish(secs, clearedSecId, speakAnnouncement = true) {
+    const clearedSec = secs.find((s) => s.id === clearedSecId);
+    const hasRemainingElsewhere = secs.some((s) => s.id !== clearedSecId && remainingIn(s).length > 0);
+    if (hasRemainingElsewhere) {
+      aisleIndex = -1;
+      const msg = clearedSec
+        ? `🎉 ${clearedSec.title} cleared! Pick your next aisle from the map.`
+        : "Aisle cleared! Pick your next aisle from the map.";
       setGuide(msg);
       if (speakAnnouncement) window.AisleMateVoice?.speakOnce(msg);
+      refreshCurrent();
+      return;
     }
+    aisleIndex = secs.length;
     refreshCurrent();
   }
 
@@ -2654,7 +2784,6 @@
       );
       card.append(head);
       if (!isClosed) {
-        if (sec.tip) card.append(make("div", { className: "aisle-meta", textContent: sec.tip }));
         const orderBar = !listFilterQuery && !showOnlyRemaining ? makeOrderBar(sec) : null;
         if (orderBar) card.append(orderBar);
         for (const it of items) card.append(renderItemRow(sec, it));
@@ -2668,7 +2797,7 @@
         ? `No items on your list match “${listFilterQuery}”.`
         : (showOnlyRemaining && totalCount > 0)
           ? "Everything on this list is ticked off."
-          : "Your list is empty. Add your first item above using Quick add, Barcode, Say items, or Photo.";
+          : "Your list is empty. Search products above or add items manually below.";
       const emptyBox = make("div", { className: "add-panel" },
         make("p", { className: "catalog-status", textContent: msg }),
         ...(showOnlyRemaining && totalCount > 0 ? [
@@ -2769,7 +2898,6 @@
 
     forgotDialog.replaceChildren(
       make("h3", { id: "amForgotTitle", textContent: "Forgot something?" }),
-      make("p", { className: "catalog-status", style: "margin:0 0 .55rem", textContent: "Add it straight into your route without leaving this aisle." }),
       form,
       addedNote,
       make("div", { className: "am-forgot-tools" },
@@ -2848,7 +2976,59 @@
       }, "")
     );
 
+    const runStats = window.ShoppingCore?.calculateShoppingRunStats?.({
+      doneCount: tickedCount,
+      totalCount: allItems.length,
+      estimatedTotal: total,
+      budget,
+    });
+    const trophyNode = runStats && allItems.length > 0
+      ? (() => {
+          const icon = runStats.badge.match(/[\u{1F300}-\u{1FAFF}]/u)?.[0] || "🛒";
+          const chips = [
+            make("span", { className: "am-trophy-chip", textContent: `✨ ${runStats.points} pts` }),
+            make("span", { className: "am-trophy-chip", textContent: `${runStats.percent}% complete` }),
+          ];
+          if (budget > 0) {
+            chips.push(make("span", {
+              className: `am-trophy-chip ${over ? "over" : "under"}`,
+              textContent: over
+                ? `£${(total - budget).toFixed(2)} over budget`
+                : `£${runStats.savings.toFixed(2)} under budget`,
+            }));
+          }
+          const shareBtn = btn("Share trolley trophy", async () => {
+            try {
+              if (navigator.share) {
+                await navigator.share({ text: runStats.shareText });
+                return;
+              }
+            } catch {}
+            try {
+              if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(runStats.shareText);
+                toast("Trolley summary copied!");
+                return;
+              }
+            } catch {}
+            toast(runStats.shareText);
+          }, "am-trophy-share");
+          return make("div", { className: "am-trophy-card", id: "amTrophyCard" },
+            make("div", { className: "am-trophy-head" },
+              make("span", { className: "am-trophy-icon", textContent: icon, ariaHidden: "true" }),
+              make("div", { className: "am-trophy-info" },
+                make("h3", { textContent: runStats.badgeTitle }),
+                make("p", { textContent: `${runStats.doneCount} of ${runStats.totalCount} items collected` })
+              )
+            ),
+            make("div", { className: "am-trophy-stats" }, ...chips),
+            shareBtn
+          );
+        })()
+      : null;
+
     const summary = make("div", { className: "am-summary" },
+      ...(trophyNode ? [trophyNode] : []),
       make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
       make("div", { className: "am-summary-stats" },
         make("div", { className: "am-summary-stat" },
@@ -2916,7 +3096,10 @@
             onChange: () => {
               const still = remainingIn(sec);
               if (!still.length) {
-                setGuide("Aisle cleared. Heading to the next one…");
+                const hasOther = sections().some((s) => s.id !== sec.id && remainingIn(s).length > 0);
+                setGuide(hasOther
+                  ? "🎉 Aisle cleared! Back to your aisle map…"
+                  : "🎉 All items ticked off! Heading to the tills…");
               } else if (still.length <= 2) {
                 setGuide(`Nearly there — left: ${still.map((i) => i.name).join(", ")}.`);
               }
@@ -2988,7 +3171,6 @@
       ) : null);
       const body = make("div", { className: "am-route-body" },
         topBar,
-        make("div", { className: "am-route-tagline", textContent: "Plan · Find · Shop Smarter" }),
         ...(big ? [big] : []),
         ...(sub ? [sub] : []),
         ...(emptyActions ? [emptyActions] : [])
@@ -3188,7 +3370,7 @@
           const inActiveTourAisle = !viewTour.hidden && aisleIndex >= 0 && sections()[aisleIndex]?.id === sec.id;
           if (inActiveTourAisle && remainingIn(sec).length === 0 && (changedAisle || sec.items.length === 0)) {
             editDialog.close();
-            advanceToNextOpenAisle(sections(), aisleIndex, true);
+            returnToMapOrFinish(sections(), sec.id, true);
           } else {
             redrawAll();
             editDialog.close();

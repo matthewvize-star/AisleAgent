@@ -41,3 +41,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# verification & logs
+.playwright-cli/
+*.log
