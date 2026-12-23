@@ -18,6 +18,8 @@ def defaultAdmobRewardedId = 'ca-app-pub-7997044317239968/8480727722'
 def admobAppId = (System.getenv('SHOPGUIDE_ADMOB_APP_ID') ?: findProperty('admobAppId') ?: defaultAdmobAppId).toString().trim()
 def admobBannerUnitId = (System.getenv('SHOPGUIDE_ADMOB_BANNER_ID') ?: findProperty('admobBannerUnitId') ?: defaultAdmobBannerId).toString().trim()
 def admobRewardedUnitId = (System.getenv('SHOPGUIDE_ADMOB_REWARDED_ID') ?: findProperty('admobRewardedUnitId') ?: defaultAdmobRewardedId).toString().trim()
+def defaultAdmobInterstitialId = 'ca-app-pub-7997044317239968/4596187565'
+def admobInterstitialUnitId = (System.getenv('SHOPGUIDE_ADMOB_INTERSTITIAL_ID') ?: findProperty('admobInterstitialUnitId') ?: defaultAdmobInterstitialId).toString().trim()
 def removeAdsProductId = (System.getenv('SHOPGUIDE_REMOVE_ADS_ID') ?: findProperty('removeAdsProductId') ?: 'remove_ads').toString().trim()
 def isTestAds = admobBannerUnitId == testAdmobBannerId
 
@@ -43,6 +45,7 @@ android {
         manifestPlaceholders = [admobAppId: admobAppId]
         buildConfigField 'String', 'ADMOB_BANNER_UNIT_ID', "\"${admobBannerUnitId}\""
         buildConfigField 'String', 'REWARDED_AD_UNIT_ID', "\"${admobRewardedUnitId}\""
+        buildConfigField 'String', 'INTERSTITIAL_AD_UNIT_ID', "\"${admobInterstitialUnitId}\""
         buildConfigField 'String', 'REMOVE_ADS_PRODUCT_ID', "\"${removeAdsProductId}\""
         buildConfigField 'boolean', 'IS_TEST_ADS', "${isTestAds}"
     }
