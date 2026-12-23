@@ -47,7 +47,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private static final String PREFS_NAME = "aislemate_monetization";
     private static final String KEY_AD_FREE_CACHE = "ad_free_cache";
     private static final String KEY_REWARD_UNTIL = "reward_until";
-    private static final long REWARD_MS = 24L * 60 * 60 * 1000;
+    private static final long REWARD_MS = 15L * 60 * 1000;
 
     interface Listener {
         void onStateChanged();
@@ -373,7 +373,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     }
 
     private void syncBannerVisibility() {
-        if (adFree || rewardActive() || !bannerAllowed || adView == null || !canShowAds()) {
+        if (adFree || !bannerAllowed || adView == null || !canShowAds()) {
             adContainer.setVisibility(View.GONE);
             return;
         }
