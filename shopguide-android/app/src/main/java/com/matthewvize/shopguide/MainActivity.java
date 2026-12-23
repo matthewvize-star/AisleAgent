@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -160,7 +161,9 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         webView = new WebView(this);
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
-        frame.setBackgroundColor(0xFFFFFFFF);
+        boolean darkMode = (getResources().getConfiguration().uiMode
+            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        frame.setBackgroundColor(darkMode ? 0xFF0E1612 : 0xFFFBFDFA);
         frame.addView(webView);
         setContentView(frame);
         // Keep the page clear of the status bar, navigation bar and keyboard
@@ -172,7 +175,10 @@ public class MainActivity extends Activity {
                 return android.view.WindowInsets.CONSUMED;
             });
             int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
-            getWindow().getInsetsController().setSystemBarsAppearance(light, light);
+            android.view.WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsAppearance(darkMode ? 0 : light, light);
+            }
         }
         speech = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
