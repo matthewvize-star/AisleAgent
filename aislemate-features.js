@@ -850,13 +850,21 @@
       body.am-compact .item-note{display:none}
       body.am-compact .section-card{padding:.65rem .9rem!important;margin-bottom:.6rem!important}
 
-      #app details.am-collapse,#app details.lists-panel{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important;margin-bottom:.75rem!important;padding:0!important;overflow:hidden}
-      #app details.am-collapse>summary,#app details.lists-panel>summary{padding:.9rem 1rem!important;font-size:1rem!important;font-weight:800!important}
-      #app details.am-collapse>.add-panel{margin:0!important;padding:.1rem 1rem 1rem!important;border-radius:0!important;border:0!important;box-shadow:none!important;background:transparent!important}
+      #app details.am-collapse,#app details.lists-panel{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:18px!important;box-shadow:var(--shadow)!important;margin-bottom:.65rem!important;padding:0!important;overflow:hidden}
+      #app details.am-setting-card{scroll-margin-top:4.75rem}
+      #app details.am-collapse>summary,#app details.lists-panel>summary{padding:.85rem 1rem!important;min-height:3.65rem;font-size:.98rem!important;font-weight:750!important;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.75rem;cursor:pointer;transition:background-color .14s ease}
+      #app details.am-collapse>summary:active,#app details.lists-panel>summary:active{background:var(--paper)}
+      #app details.am-setting-card[open]>summary{border-bottom:1px solid var(--line)}
+      #app details.am-setting-card>.am-setting-body,#app details.am-collapse>.add-panel{margin:0!important;padding:.85rem 1rem 1rem!important;border-radius:0!important;border:0!important;box-shadow:none!important;background:transparent!important}
+      #app details.am-setting-card>.am-setting-body>.add-panel,#app details.am-setting-card>.am-setting-body>.lists-panel{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
+      #app details.am-setting-card>.am-setting-body>.lists-panel>h3,#app details.am-setting-card>.am-setting-body>.add-panel>h3{display:none!important}
+      #app details.am-setting-card .am-setting-copy{display:grid;gap:.12rem;min-width:0;flex:1}
+      #app details.am-setting-card .am-setting-copy strong{font-size:.98rem;font-weight:750;color:var(--ink);line-height:1.25}
+      #app details.am-setting-card .am-setting-copy small{font-size:.77rem;font-weight:500;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #app details.lists-panel>:not(summary){margin-left:1rem!important;margin-right:1rem!important}
       #app details.lists-panel>:last-child{margin-bottom:1rem!important}
-      #app details.lists-panel>input.preference-search{width:calc(100% - 2rem)!important}
-      #app details.lists-panel>.catalog-note{margin-top:0!important;margin-bottom:.6rem!important}
+      #app details.lists-panel>input.preference-search{width:calc(100% - 2rem)!important;margin-top:.85rem!important}
+      #app details.lists-panel>.catalog-note{margin-top:.85rem!important;margin-bottom:.6rem!important}
 
       .am-dialog{width:calc(100% - 1.4rem);max-width:30rem;max-height:88vh;overflow:auto;padding:1.15rem;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.28)}
       .am-dialog::backdrop{background:rgba(10,18,14,.58)}
@@ -931,36 +939,53 @@
       .am-recipe-hidden{display:none!important}
       .photo-actions{flex-wrap:wrap}
 
-      .am-voice-panel{display:grid;gap:.65rem}
-      .am-voice-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
-      .am-voice-head h3{margin:0!important}
-      .am-voice-toggle{min-height:2.25rem;padding:.35rem .95rem;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font-weight:800;font-size:.82rem;cursor:pointer;white-space:nowrap}
-      .am-voice-toggle.on{background:var(--primary-btn);border-color:var(--primary-btn);color:var(--primary-btn-fg)}
-      .am-voice-sub{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4}
-      .am-voice-status{margin:0;padding:.42rem .68rem;border-radius:10px;background:var(--paper);border:1px solid var(--line);font-size:.76rem;font-weight:650;color:var(--primary)}
-      .am-voice-status.warn{color:var(--amber);border-color:var(--amber)}
+      .am-voice-panel{display:grid;gap:.7rem}
+      .am-voice-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.1rem 0 .15rem}
+      .am-voice-head-copy{min-width:0;display:grid;gap:.08rem}
+      .am-voice-head-copy strong{font-size:.92rem;font-weight:700;color:var(--ink)}
+      .am-voice-head-copy small{font-size:.76rem;color:var(--muted)}
+      .am-voice-switch{position:relative;flex:none;width:3rem;height:1.75rem;border:0;border-radius:999px;background:var(--line);padding:0;cursor:pointer;transition:background-color .18s ease}
+      .am-voice-switch::after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.35rem;height:1.35rem;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .18s cubic-bezier(.16,1,.3,1)}
+      .am-voice-switch.on{background:var(--primary-btn)}
+      .am-voice-switch.on::after{transform:translateX(1.25rem)}
+      .am-voice-status{margin:0;padding:.45rem .7rem;border-radius:11px;background:var(--paper);border:1px solid var(--line);font-size:.76rem;font-weight:650;color:var(--primary)}
+      .am-voice-status.warn{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
       .am-voice-status:empty{display:none}
-      .am-voice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-      .am-voice-card{display:flex;align-items:center;justify-content:space-between;gap:.4rem;padding:.58rem .65rem;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left;cursor:pointer;min-width:0}
+      .am-voice-group{border:1px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden}
+      .am-voice-radio{flex:none;width:1.18rem;height:1.18rem;border-radius:50%;border:2px solid var(--muted);display:grid;place-content:center;background:transparent;transition:border-color .14s ease,background-color .14s ease}
+      .am-voice-radio::after{content:"";width:.45rem;height:.45rem;border-radius:50%;background:#fff;transform:scale(0);transition:transform .14s ease}
+      .active .am-voice-radio{border-color:var(--primary-btn);background:var(--primary-btn)}
+      .active .am-voice-radio::after{transform:scale(1)}
+      .am-voice-auto{width:100%;display:flex;align-items:center;gap:.7rem;padding:.72rem .85rem;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer;transition:background-color .14s ease}
+      .am-voice-auto.active{background:color-mix(in srgb,var(--mint) 68%,var(--paper));color:var(--on-mint)}
+      .am-voice-auto-copy{min-width:0;flex:1;display:grid;gap:.08rem}
+      .am-voice-auto-copy strong{font-size:.9rem;font-weight:700}
+      .am-voice-auto-copy small{font-size:.74rem;color:var(--muted)}
+      .am-voice-auto.active .am-voice-auto-copy small{color:var(--on-mint);opacity:.82}
+      .am-voice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+      .am-voice-card{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.6rem .68rem;border-radius:13px;border:1px solid var(--line);background:var(--paper);color:var(--ink);text-align:left;cursor:pointer;min-width:0;transition:border-color .14s ease,background-color .14s ease}
       .am-voice-card.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
       .am-voice-meta{min-width:0;flex:1}
-      .am-voice-name{display:flex;align-items:center;gap:.32rem;font-weight:800;font-size:.88rem;line-height:1.2}
-      .am-voice-accent{display:inline-block;padding:.06rem .32rem;border-radius:6px;background:var(--card);color:var(--primary);font-size:.6rem;font-weight:800;letter-spacing:.03em;border:1px solid var(--line)}
-      .am-voice-card.active .am-voice-accent{background:var(--primary-btn);color:#fff;border-color:transparent}
-      .am-voice-tag{display:block;font-size:.7rem;color:var(--muted);margin-top:.12rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .am-voice-card.active .am-voice-tag{color:var(--on-mint);opacity:.86}
-      .am-voice-play{flex:none;width:2rem;height:2rem;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font-size:.76rem;display:grid;place-content:center;cursor:pointer}
-      .am-voice-card.active .am-voice-play{background:var(--primary-btn);color:#fff;border-color:transparent}
-      .am-voice-auto{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.6rem .8rem;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font-weight:750;font-size:.86rem;cursor:pointer;flex-wrap:wrap}
-      .am-voice-auto.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
-      .am-voice-auto small{font-weight:600;color:var(--muted);font-size:.73rem}
-      .am-voice-auto.active small{color:var(--on-mint);opacity:.86}
-      details.am-voice-offline{border-top:1px solid var(--line);padding-top:.55rem}
-      details.am-voice-offline>summary{font-size:.82rem;font-weight:700;color:var(--muted)}
-      .am-voice-offline-list{display:grid;gap:.35rem;margin-top:.5rem}
-      .am-voice-row{display:flex;align-items:center;gap:.4rem;padding:.45rem .6rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.82rem;font-weight:650;cursor:pointer}
-      .am-voice-row.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
-      .am-voice-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .am-voice-name{display:flex;align-items:baseline;gap:.3rem;font-weight:700;font-size:.86rem;line-height:1.2}
+      .am-voice-accent{font-size:.66rem;font-weight:650;color:var(--muted)}
+      .am-voice-card.active .am-voice-accent{color:var(--on-mint);opacity:.82}
+      .am-voice-tag{display:block;font-size:.71rem;color:var(--muted);margin-top:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .am-voice-card.active .am-voice-tag{color:var(--on-mint);opacity:.84}
+      .am-voice-play{flex:none;width:2rem;height:2rem;padding:0;border-radius:999px;border:0;background:color-mix(in srgb,var(--primary) 11%,transparent);color:var(--primary);font-size:.7rem;display:grid;place-content:center;cursor:pointer;transition:transform .12s ease,background-color .14s ease}
+      .am-voice-play:active{transform:scale(.92)}
+      .active .am-voice-play{background:var(--primary-btn);color:#fff}
+      details.am-voice-offline{border:1px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden}
+      details.am-voice-offline>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.72rem .85rem;font-size:.86rem;font-weight:700;color:var(--ink);cursor:pointer}
+      details.am-voice-offline[open]>summary{border-bottom:1px solid var(--line)}
+      .am-voice-offline-list{display:grid}
+      .am-voice-row{display:flex;align-items:center;gap:.68rem;padding:.62rem .85rem;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;text-align:left;transition:background-color .14s ease}
+      .am-voice-row:first-child{border-top:0}
+      .am-voice-row.active{background:color-mix(in srgb,var(--mint) 68%,var(--paper));color:var(--on-mint)}
+      .am-voice-row-copy{flex:1;min-width:0;display:flex;align-items:baseline;gap:.38rem}
+      .am-voice-row-title{font-size:.86rem;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .am-voice-row.active .am-voice-row-title{font-weight:750}
+      .am-voice-row-meta{flex:none;font-size:.7rem;font-weight:600;color:var(--muted)}
+      .am-voice-row.active .am-voice-row-meta{color:var(--on-mint);opacity:.82}
 
       .am-live-price{color:var(--primary)!important;font-weight:750!important;opacity:1!important;font-variant-numeric:tabular-nums}
       .am-price-inline{display:flex;gap:.4rem;align-items:center}
@@ -2027,7 +2052,9 @@
         btn("Edit shops & aisles", () => {
           shopSwitchDialog.close();
           showView("lists");
-          setTimeout(() => storePanel.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+          const sd = $("#amStoreDetails");
+          if (sd) sd.open = true;
+          setTimeout(() => (sd || storePanel).scrollIntoView({ behavior: "smooth", block: "start" }), 60);
         }, "list-btn"),
         make("span", { className: "spacer" }),
         btn("Close", () => shopSwitchDialog.close(), "list-btn")
@@ -4395,33 +4422,147 @@
     };
   }
 
-  viewLists.prepend(storePanel);
+  // Wrap all More tab settings sections into uniform collapsible cards (all closed by default)
+  // Order: Your lists → Shops & aisles → Voice guide → Food preferences → Dietary requirements → Share & back up
+  function makeSettingSummary(title, subtitle = "") {
+    const titleEl = make("strong", { textContent: title });
+    const subEl = make("small", { textContent: subtitle, hidden: !subtitle });
+    const sum = make("summary", {}, make("span", { className: "am-setting-copy" }, titleEl, subEl));
+    sum._setSub = (txt) => {
+      subEl.textContent = txt || "";
+      subEl.hidden = !txt;
+    };
+    return sum;
+  }
 
-  // Clean, curated Voice Guide panel in More tab (free HD neural + readable offline fallback)
+  function makeSettingCard(id, title, subtitle, bodyContent) {
+    const sum = makeSettingSummary(title, subtitle);
+    const body = make("div", { className: "am-setting-body" }, bodyContent);
+    const det = make("details", { className: "am-collapse am-setting-card", id }, sum, body);
+    det._setSub = sum._setSub;
+    return det;
+  }
+
+  function upgradeExistingSettingDetails(det, title, subtitle) {
+    if (!det || det.classList.contains("am-setting-card")) return det;
+    det.classList.add("am-setting-card");
+    const oldSum = det.querySelector(":scope > summary");
+    const newSum = makeSettingSummary(title, subtitle);
+    if (oldSum) oldSum.replaceWith(newSum);
+    else det.prepend(newSum);
+    det._setSub = newSum._setSub;
+    return det;
+  }
+
+  function listsSummaryText() {
+    const n = store.lists.length;
+    const cur = activeList()?.name || "Shopping list";
+    return `${cur} · ${n} list${n === 1 ? "" : "s"}`;
+  }
+
+  function storeSummaryText() {
+    const sid = activeStoreId();
+    const sName = activeStoreName(sid);
+    const count = getStoreAisles(sid).length;
+    return hasCustomStoreOrder(sid) ? `${sName} · Custom order` : `${sName} · ${count} aisles`;
+  }
+
+  function prefSummaryText() {
+    const p = store.preferences || {};
+    const total =
+      Object.keys(p.ingredients || {}).length +
+      Object.keys(p.cuisines || {}).length +
+      Object.keys(p.methods || {}).length;
+    return total ? `${total} saved` : "Taste, cuisines & cooking style";
+  }
+
+  function dietarySummaryText() {
+    const n = Array.isArray(store.dietaryRequirements) ? store.dietaryRequirements.length : 0;
+    return n ? `${n} active` : "Allergies & dietary filters";
+  }
+
+  const listsPanelEl = viewLists.querySelector(":scope > .lists-panel:not(details)");
+  const listsDetails = listsPanelEl
+    ? makeSettingCard("amListsDetails", "Your lists", listsSummaryText(), listsPanelEl)
+    : null;
+  const storeDetails = makeSettingCard("amStoreDetails", "Shops & aisles", storeSummaryText(), storePanel);
+
+  // Sync dynamic subtitles whenever lists or stores change
+  const syncSettingSubtitles = () => {
+    listsDetails?._setSub?.(listsSummaryText());
+    storeDetails?._setSub?.(storeSummaryText());
+    prefDetailsEl?._setSub?.(prefSummaryText());
+    dietDetailsEl?._setSub?.(dietarySummaryText());
+  };
+
+  const baseRenderStorePanelForSub = renderStorePanel;
+  renderStorePanel = () => {
+    baseRenderStorePanelForSub();
+    storeDetails._setSub?.(storeSummaryText());
+  };
+
+  const origRenderListsWithSub = renderListsManager;
+  renderListsManager = () => {
+    origRenderListsWithSub();
+    listsDetails?._setSub?.(listsSummaryText());
+  };
+
+  // Clean, curated Voice Guide panel in More tab (collapsed by default, clean grouped picker)
   const voiceApi = window.AisleMateVoice;
+  let voiceDetails = null;
+  let voiceOfflineOpen = false;
   if (voiceApi) {
     const legacyVoiceDetails = $("#voiceSettings");
     const legacyVoiceBtn = $("#btnVoice");
     if (legacyVoiceDetails) legacyVoiceDetails.hidden = true;
     if (legacyVoiceBtn) legacyVoiceBtn.hidden = true;
 
-    const voicePanel = make("div", { className: "add-panel am-voice-panel", id: "amVoicePanel" });
+    const splitVoiceLabel = (raw) => {
+      const s = String(raw || "").trim();
+      const m = s.match(/^(.*?)\s*\((HD|Offline|Online|Local)\)\s*$/i);
+      const base = (m ? m[1] : s).replace(/\s*[—–-]\s*/g, " · ").trim();
+      const meta = m ? m[2] : "";
+      return { base: base || s, meta };
+    };
+
+    const activeVoiceSummary = () => {
+      if (!voiceApi.isEnabled()) return "Off";
+      const selected = voiceApi.getSelected();
+      if (!selected) return "On · Automatic";
+      if (selected.startsWith("neural:")) {
+        const hit = voiceApi.getNeuralVoices().find((v) => `neural:${v.id}` === selected);
+        return hit ? `On · ${hit.name}` : "On · HD voice";
+      }
+      const dv = voiceApi.getDeviceVoices().find((v) => v.voiceURI === selected);
+      if (dv) {
+        const { base } = splitVoiceLabel(voiceApi.prettyVoiceLabel(dv));
+        return `On · ${base}`;
+      }
+      return "On · Automatic";
+    };
+
+    const voicePanel = make("div", { className: "am-voice-panel", id: "amVoicePanel" });
+    voiceDetails = makeSettingCard("amVoiceDetails", "Voice guide", activeVoiceSummary(), voicePanel);
+
     const renderVoicePanel = () => {
       const enabled = voiceApi.isEnabled();
       const selected = voiceApi.getSelected();
       const neural = voiceApi.getNeuralVoices();
       const hdReady = voiceApi.isNeuralAvailable();
       const deviceVoices = voiceApi.getDeviceVoices();
+      voiceDetails._setSub?.(activeVoiceSummary());
 
-      const toggleBtn = make("button", {
+      const switchBtn = make("button", {
         type: "button",
-        className: `am-voice-toggle${enabled ? " on" : ""}`,
-        textContent: enabled ? "Voice on" : "Voice off",
+        className: `am-voice-switch${enabled ? " on" : ""}`,
+        role: "switch",
+        ariaLabel: "Toggle voice guidance",
         onclick: () => {
           voiceApi.setEnabled(!enabled);
           if (!enabled) voiceApi.speak("Voice guidance is on. Ready when you are.", { force: true });
         },
       });
+      switchBtn.setAttribute("aria-checked", String(enabled));
 
       const autoBtn = make("button", {
         type: "button",
@@ -4431,46 +4572,12 @@
           voiceApi.speak("Automatic voice selected. I'll guide you aisle by aisle.", { force: true, voiceOverride: "" });
         },
       },
-        make("span", { textContent: "Automatic" }),
-        make("small", { textContent: hdReady ? "HD voice · Offline fallback" : "Best phone voice" })
+        make("span", { className: "am-voice-radio", ariaHidden: "true" }),
+        make("span", { className: "am-voice-auto-copy" },
+          make("strong", { textContent: "Automatic" }),
+          make("small", { textContent: hdReady ? "Best British HD voice · offline fallback" : "Best British voice on your device" })
+        )
       );
-
-      const hdGrid = make("div", { className: "am-voice-grid" });
-      for (const v of neural) {
-        const uri = `neural:${v.id}`;
-        const active = selected === uri;
-        const card = make("div", {
-          className: `am-voice-card${active ? " active" : ""}`,
-          role: "button",
-          tabIndex: 0,
-          onclick: () => {
-            voiceApi.select(uri);
-            voiceApi.speak(`Hi, I'm ${v.name}. I'll guide you through your list, one aisle at a time.`, { force: true, voiceOverride: uri });
-          },
-          onkeydown: (e) => {
-            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); card.click(); }
-          },
-        },
-          make("div", { className: "am-voice-meta" },
-            make("span", { className: "am-voice-name" },
-              v.name,
-              make("span", { className: "am-voice-accent", textContent: v.accent })
-            ),
-            make("span", { className: "am-voice-tag", textContent: v.tag })
-          ),
-          make("button", {
-            type: "button",
-            className: "am-voice-play",
-            ariaLabel: `Preview ${v.name}`,
-            textContent: "▶",
-            onclick: (e) => {
-              e.stopPropagation();
-              voiceApi.speak(`Hi, I'm ${v.name}. Let's get your shopping sorted.`, { force: true, voiceOverride: uri });
-            },
-          })
-        );
-        hdGrid.append(card);
-      }
 
       const statusEl = make("p", { className: "am-voice-status", id: "amVoiceStatus", role: "status", ariaLive: "polite" });
       const applyStatus = (st) => {
@@ -4481,20 +4588,53 @@
 
       const children = [
         make("div", { className: "am-voice-head" },
-          make("h3", { textContent: "Voice guide" }),
-          toggleBtn
+          make("div", { className: "am-voice-head-copy" },
+            make("strong", { textContent: enabled ? "Voice guidance on" : "Voice guidance off" }),
+            make("small", { textContent: "Reads out your next aisle as you shop" })
+          ),
+          switchBtn
         ),
-        make("p", {
-          className: "am-voice-sub",
-          textContent: hdReady
-            ? "Free HD natural voices (no API key). Tap any voice to pick and hear a sample. Falls back to your phone voice automatically if signal drops."
-            : "Uses voices installed on your device. Automatic picks the clearest British English voice available.",
-        }),
         statusEl,
-        autoBtn,
+        make("div", { className: "am-voice-group" }, autoBtn),
       ];
 
       if (hdReady && neural.length) {
+        const hdGrid = make("div", { className: "am-voice-grid" });
+        for (const v of neural) {
+          const uri = `neural:${v.id}`;
+          const active = selected === uri;
+          const card = make("div", {
+            className: `am-voice-card${active ? " active" : ""}`,
+            role: "button",
+            tabIndex: 0,
+            onclick: () => {
+              voiceApi.select(uri);
+              voiceApi.speak(`Hi, I'm ${v.name}. I'll guide you through your list, one aisle at a time.`, { force: true, voiceOverride: uri });
+            },
+            onkeydown: (e) => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); card.click(); }
+            },
+          },
+            make("div", { className: "am-voice-meta" },
+              make("span", { className: "am-voice-name" },
+                v.name,
+                make("span", { className: "am-voice-accent", textContent: v.accent })
+              ),
+              make("span", { className: "am-voice-tag", textContent: v.tag })
+            ),
+            make("button", {
+              type: "button",
+              className: "am-voice-play",
+              ariaLabel: `Preview ${v.name}`,
+              textContent: "▶",
+              onclick: (e) => {
+                e.stopPropagation();
+                voiceApi.speak(`Hi, I'm ${v.name}. Let's get your shopping sorted.`, { force: true, voiceOverride: uri });
+              },
+            })
+          );
+          hdGrid.append(card);
+        }
         children.push(hdGrid);
       }
 
@@ -4502,7 +4642,7 @@
         const offlineList = make("div", { className: "am-voice-offline-list" });
         for (const dv of deviceVoices.slice(0, 12)) {
           const active = selected === dv.voiceURI;
-          const label = voiceApi.prettyVoiceLabel(dv);
+          const { base, meta } = splitVoiceLabel(voiceApi.prettyVoiceLabel(dv));
           const row = make("div", {
             className: `am-voice-row${active ? " active" : ""}`,
             role: "button",
@@ -4515,11 +4655,15 @@
               if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.click(); }
             },
           },
-            make("span", { textContent: label }),
+            make("span", { className: "am-voice-radio", ariaHidden: "true" }),
+            make("span", { className: "am-voice-row-copy" },
+              make("span", { className: "am-voice-row-title", textContent: base }),
+              meta ? make("span", { className: "am-voice-row-meta", textContent: meta }) : null
+            ),
             make("button", {
               type: "button",
               className: "am-voice-play",
-              ariaLabel: `Preview ${label}`,
+              ariaLabel: `Preview ${base}`,
               textContent: "▶",
               onclick: (e) => {
                 e.stopPropagation();
@@ -4531,11 +4675,12 @@
         }
         const details = make("details", {
           className: "am-voice-offline",
-          open: Boolean(!hdReady || (selected && !selected.startsWith("neural:"))),
+          open: voiceOfflineOpen,
         },
           make("summary", { textContent: `Phone & offline voices (${Math.min(deviceVoices.length, 12)})` }),
           offlineList
         );
+        details.addEventListener("toggle", () => { voiceOfflineOpen = details.open; });
         children.push(details);
       }
 
@@ -4551,21 +4696,49 @@
       el.textContent = st && st.message ? st.message : "";
       el.classList.toggle("warn", Boolean(st && st.kind === "fallback"));
     });
-    viewLists.prepend(voicePanel);
   }
 
-  // Tidy Share & back up into a collapsible card on More so Voice guide & Shops stay front-and-centre
+  // Upgrade existing collapsible sections so every row on More looks identical
+  const prefDetailsEl = upgradeExistingSettingDetails(
+    $("#preferenceDetails"),
+    "Food preferences",
+    prefSummaryText()
+  );
+  const dietDetailsEl = upgradeExistingSettingDetails(
+    viewLists.querySelector("details.am-dietary-panel"),
+    "Dietary requirements",
+    dietarySummaryText()
+  );
+  prefDetailsEl?.addEventListener("toggle", () => prefDetailsEl._setSub?.(prefSummaryText()));
+  dietDetailsEl?.addEventListener("toggle", () => dietDetailsEl._setSub?.(dietarySummaryText()));
+
+  // Tidy Share & back up into the same collapsible settings card style
   const shareBtn = $("#shareList");
   const backupPanel = shareBtn?.closest(".add-panel");
+  let backupWrap = null;
   if (backupPanel && !backupPanel.closest("details")) {
     const backupHeading = backupPanel.querySelector("h3");
     if (backupHeading) backupHeading.remove();
-    const backupWrap = make("details", { className: "am-collapse" },
-      make("summary", { textContent: "Share & back up" }),
+    backupWrap = makeSettingCard(
+      "amBackupDetails",
+      "Share & back up",
+      "Share, export or restore your lists",
       backupPanel
     );
-    viewLists.append(backupWrap);
   }
+
+  // Assemble More tab in the requested order: Your lists first!
+  const orderedMore = [
+    listsDetails,
+    storeDetails,
+    voiceDetails,
+    prefDetailsEl,
+    dietDetailsEl,
+    backupWrap,
+  ].filter(Boolean);
+  viewLists.prepend(...orderedMore.filter((el) => el !== backupWrap));
+  if (backupWrap) viewLists.append(backupWrap);
+  syncSettingSubtitles();
 
   // Put a subtle one-tap offline strip at top of #app only when offline
   const offlineBar = make("div", {
