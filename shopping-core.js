@@ -752,6 +752,128 @@
     chilled:{zone:"perimeter",zoneLabel:"Chilled Side",x:86,y:12,w:23,h:12,side:"Back right"},
     frozen:{zone:"perimeter",zoneLabel:"Freezer Row",x:109,y:49,w:16,h:46,side:"Right wall"}
   };
+  const STORE_BLUEPRINT_OVERRIDES={
+    lidl:{
+      bakery:{zone:"perimeter",zoneLabel:"Bakery First",x:11,y:69,w:16,h:28,side:"Entrance left"},
+      fruit:{zone:"perimeter",zoneLabel:"Fresh Produce",x:11,y:38,w:16,h:24,side:"Left wall"}
+    },
+    morrisons:{
+      fruit:{zone:"perimeter",zoneLabel:"Market Street",x:11,y:69,w:16,h:28,side:"Market Street"},
+      meat:{zone:"perimeter",zoneLabel:"Market Street",x:11,y:38,w:16,h:24,side:"Butcher & fish"},
+      bakery:{zone:"perimeter",zoneLabel:"Market Street",x:34,y:12,w:23,h:12,side:"In-store bakery"},
+      chilled:{zone:"perimeter",zoneLabel:"Market Street",x:60,y:12,w:23,h:12,side:"Deli & pizza"},
+      dairy:{zone:"perimeter",zoneLabel:"Chilled Wall",x:86,y:12,w:23,h:12,side:"Back right"}
+    }
+  };
+  const STORE_DEFAULT_LAYOUTS={
+    tesco:{
+      summary:"Fresh & bakery → dairy → frozen",
+      order:["fruit","bakery","chilled","meat","dairy","hotdrinks","breakfast","cupboard","treats","drinks","alcohol","house","pets","health","baby","frozen","other"],
+      tips:{
+        fruit:"First section inside the entrance.",
+        bakery:"Fresh loaves & cakes near the front.",
+        chilled:"Meal deals, deli & ready meals.",
+        dairy:"Usually along the back chiller wall.",
+        frozen:"Near the rear before the tills."
+      }
+    },
+    asda:{
+      summary:"Fresh & pizza → pharmacy → frozen",
+      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","pets","house","health","baby","frozen","other"],
+      tips:{
+        fruit:"Wide front entrance produce aisle.",
+        chilled:"Fresh pizza counter, deli & ready meals.",
+        dairy:"Back chiller wall behind fresh meat.",
+        health:"Often beside pharmacy & toiletries side.",
+        frozen:"Last bank before checkouts."
+      }
+    },
+    sainsburys:{
+      summary:"Produce → chilled → wine → frozen",
+      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","alcohol","drinks","treats","house","pets","health","baby","frozen","other"],
+      tips:{
+        fruit:"Fresh produce right at entry.",
+        bakery:"In-store bakery near front perimeter.",
+        dairy:"Back chiller wall.",
+        alcohol:"Prominent wine & spirits aisle.",
+        frozen:"Final bank before tills."
+      }
+    },
+    morrisons:{
+      summary:"Market Street → grocery → frozen",
+      order:["fruit","meat","bakery","chilled","dairy","hotdrinks","breakfast","cupboard","treats","drinks","alcohol","house","pets","health","baby","frozen","other"],
+      tips:{
+        fruit:"Start of Market Street fresh zone.",
+        meat:"Market Street butcher & fishmonger.",
+        bakery:"Market Street oven-fresh bakery.",
+        chilled:"Market Street deli, pizza & ready meals.",
+        frozen:"Rear aisle before the tills."
+      }
+    },
+    aldi:{
+      summary:"Super 6 veg → Specialbuys → frozen",
+      order:["fruit","bakery","meat","chilled","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","other","house","health","baby","pets","frozen"],
+      tips:{
+        fruit:"Super 6 produce right by the entrance.",
+        bakery:"Packaged bread & baked goods next to veg.",
+        other:"Specialbuys middle aisle or unmatched items.",
+        frozen:"Final freezer run before the tills."
+      }
+    },
+    lidl:{
+      summary:"Bakery → Middle of Lidl → frozen",
+      order:["bakery","fruit","meat","chilled","dairy","cupboard","breakfast","hotdrinks","other","treats","drinks","alcohol","house","health","baby","pets","frozen"],
+      tips:{
+        bakery:"In-store bakery right at the entrance.",
+        fruit:"Fresh veg directly after the bakery.",
+        other:"Middle of Lidl aisle or unmatched items.",
+        frozen:"Last bank of freezers before checkouts."
+      }
+    },
+    waitrose:{
+      summary:"Produce & deli → wine → frozen",
+      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","alcohol","drinks","treats","health","baby","house","pets","frozen","other"],
+      tips:{
+        fruit:"Seasonal produce at the entrance.",
+        bakery:"Artisan breads & patisserie counter.",
+        chilled:"Deli, antipasti & chilled ready meals.",
+        alcohol:"Dedicated wine & cellar aisle.",
+        frozen:"Near the rear before checkouts."
+      }
+    }
+  };
+  function getDefaultStoreAisles(storeId="",template=[]){
+    const src=Array.isArray(template)?template:[];
+    if(!src.length)return[];
+    const preset=STORE_DEFAULT_LAYOUTS[String(storeId||"").toLowerCase()];
+    const byId=new Map(src.map(a=>[a.id,a]));
+    if(!preset){
+      return src.map(a=>({id:a.id,title:a.title,tip:a.tip||""}));
+    }
+    const ordered=[];
+    const seen=new Set();
+    for(const id of preset.order){
+      const base=byId.get(id);
+      if(!base||seen.has(id))continue;
+      seen.add(id);
+      ordered.push({
+        id:base.id,
+        title:base.title,
+        tip:(preset.tips&&preset.tips[id])||base.tip||""
+      });
+    }
+    for(const base of src){
+      if(!seen.has(base.id)){
+        seen.add(base.id);
+        ordered.push({id:base.id,title:base.title,tip:base.tip||""});
+      }
+    }
+    return ordered;
+  }
+  function getStoreLayoutSummary(storeId=""){
+    const preset=STORE_DEFAULT_LAYOUTS[String(storeId||"").toLowerCase()];
+    return preset?preset.summary:"";
+  }
   const SHELF_HEURISTICS=[
     {rx:/\b(milk|cream|butter|yoghurt|yogurt|cheeses?|cheddar|mozzarella|eggs?|bacon|ham|gammon|chicken|beef|mince|steak|pork|salmon|cod|pizzas?|hummus|dips?|ready meals?)\b/i,bay:"Chiller Bay",level:"Middle–Eye level",side:"Wall chiller",aisles:["meat","dairy","chilled","other"]},
     {rx:/\b(ice cream|loll(?:y|ies)|frozen|chips|peas|pastry|roasters|yorkshires?|fish fingers?|gyozas?)\b/i,bay:"Freezer Door",level:"Chest / Glass door",side:"Freezer row",aisles:["frozen","other"]},
@@ -817,14 +939,15 @@
     const activeAisleId=options.activeAisleId||"";
     const highlightQuery=normalizeName(options.highlightQuery||"");
     const list=Array.isArray(sections)?sections:[];
-    const centerList=list.filter(s=>!AISLE_BLUEPRINT_SLOTS[s.id]);
+    const slotMap={...AISLE_BLUEPRINT_SLOTS,...(STORE_BLUEPRINT_OVERRIDES[String(storeId||"").toLowerCase()]||{})};
+    const centerList=list.filter(s=>!slotMap[s.id]);
     const centerCols=Math.max(3,Math.min(4,Math.ceil(Math.max(1,centerList.length)/3)));
     const centerIdxMap=new Map(centerList.map((s,i)=>[s.id,i]));
     const bays=[];
     const itemDots=[];
     let totalRemaining=0;
     list.forEach((sec,index)=>{
-      const slot=AISLE_BLUEPRINT_SLOTS[sec.id];
+      const slot=slotMap[sec.id];
       let x,y,w,h,zone,zoneLabel;
       if(slot){
         ({x,y,w,h,zone,zoneLabel}=slot);
@@ -1121,6 +1244,6 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary}
 });
 

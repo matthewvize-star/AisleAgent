@@ -532,18 +532,24 @@ function cachedMealSuggestions(){
     return ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes(meals),store.preferences,store.dietaryRequirements)
   }catch(error){console.warn("Saved recipes could not be loaded",error);return []}
 }
+function isValidMealImage(url){
+  const s=String(url||"").trim();
+  return s.startsWith("https://")||s.startsWith("./")||s.startsWith("/");
+}
 function renderMealResults(meals){
   mealResults.replaceChildren();
   for(const meal of [...new Map(meals.map(m=>[m.id,m])).values()].slice(0,40)){
     const card=document.createElement("article");card.className="meal-card";
     card.dataset.recipeId=meal.id;
-    if(meal.thumbnail&&meal.thumbnail.startsWith("https://")){
-      const image=document.createElement("img");image.src=meal.thumbnail;image.alt="";image.loading="lazy";
-      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";image.replaceWith(placeholder)};
-      card.append(image)
+    const media=document.createElement("div");media.className="meal-card-media";
+    if(isValidMealImage(meal.thumbnail)){
+      const image=document.createElement("img");image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";image.referrerPolicy="no-referrer";
+      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";media.replaceChildren(placeholder)};
+      media.append(image)
     }else{
-      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";card.append(placeholder)
+      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";media.append(placeholder)
     }
+    const body=document.createElement("div");body.className="meal-card-body";
     const copy=document.createElement("div");copy.className="meal-card-copy";
     const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;copy.append(name);
     const meta=document.createElement("div");meta.className="meal-card-meta";
@@ -553,13 +559,16 @@ function renderMealResults(meals){
       const explanation=document.createElement("div");explanation.className="meal-card-meta";
       explanation.textContent=meal.preferenceExplanation.join(" · ");copy.append(explanation)
     }
+    const actions=document.createElement("div");actions.className="meal-card-actions";
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add meal ${meal.name}`);
     add.addEventListener("click",()=>addMealToList(meal));
     const view=document.createElement("button");view.type="button";view.className="list-btn";view.textContent="View";
     view.setAttribute("aria-label",`View recipe ${meal.name}`);
     view.addEventListener("click",()=>openRecipe(meal));
-    card.append(copy,view,add);mealResults.append(card)
+    actions.append(view,add);
+    body.append(copy,actions);
+    card.append(media,body);mealResults.append(card)
   }
   updateMealSelectionIndicators()
 }
@@ -635,6 +644,32 @@ const PAIRINGS=[
 ];
 const GENERAL_SIDES=["Side salad:fruit","Crusty bread:bakery","Green beans:fruit","Potatoes:fruit"];
 // Complete meals: name, cuisine, ingredients, method, sides
+const HOUSE_MEAL_PHOTOS={
+  "Spaghetti bolognese":"./assets/meals/spaghetti-bolognese.jpg",
+  "Chicken curry and rice":"./assets/meals/chicken-curry-and-rice.jpg",
+  "Roast chicken dinner":"./assets/meals/roast-chicken-dinner.jpg",
+  "Sausage and mash":"./assets/meals/sausage-and-mash.jpg",
+  "Chilli con carne":"./assets/meals/chilli-con-carne.jpg",
+  "Chicken fajitas":"./assets/meals/chicken-fajitas.jpg",
+  "Cottage pie":"./assets/meals/cottage-pie.jpg",
+  "Fish and chips tea":"./assets/meals/fish-and-chips.jpg",
+  "Chicken stir fry":"./assets/meals/chicken-stir-fry.jpg",
+  "Macaroni cheese":"./assets/meals/macaroni-cheese.jpg",
+  "Full English breakfast":"./assets/meals/full-english-breakfast.jpg",
+  "Pizza night":"./assets/meals/pizza-night.jpg",
+  "Toad in the hole":"./assets/meals/toad-in-the-hole.jpg",
+  "Shepherd's pie":"./assets/meals/shepherds-pie.jpg",
+  "Lasagne":"./assets/meals/lasagne.jpg",
+  "Chicken tikka masala":"./assets/meals/chicken-tikka-masala.jpg",
+  "Sweet and sour chicken":"./assets/meals/sweet-and-sour-chicken.jpg",
+  "Beef stew and dumplings":"./assets/meals/beef-stew-and-dumplings.jpg",
+  "Chicken and leek pie":"./assets/meals/chicken-and-leek-pie.jpg",
+  "Carbonara":"./assets/meals/carbonara.jpg",
+  "Burgers and chips":"./assets/meals/burgers-and-chips.jpg",
+  "Jacket potatoes":"./assets/meals/jacket-potatoes.jpg",
+  "Tuna pasta bake":"./assets/meals/tuna-pasta-bake.jpg",
+  "Beef tacos":"./assets/meals/beef-tacos.jpg"
+};
 const HOUSE_MEALS=[
 ["Spaghetti bolognese","Italian","500g beef mince|400g spaghetti|2 chopped tomatoes|1 tomato puree|1 onion|2 carrots|1 garlic|1 parmesan","Brown the mince with onion, carrot and garlic.\nAdd tomatoes and puree; simmer 30 minutes.\nBoil the spaghetti and serve with parmesan.","Garlic bread:bakery|Side salad:fruit"],
 ["Chicken curry and rice","Indian","600g chicken breast|1 curry sauce|1 onion|1 pepper|300g basmati rice|4 naan bread","Fry chicken, onion and pepper.\nAdd sauce and simmer 20 minutes.\nCook the rice and warm the naans.","Poppadoms:cupboard|Mango chutney:cupboard"],
@@ -660,7 +695,7 @@ const HOUSE_MEALS=[
 ["Jacket potatoes","British","4 baking potatoes|2 baked beans|1 cheese|1 butter|1 salad","Bake potatoes about 1 hour at 200°C.\nFill with butter, hot beans and cheese.","Tuna:cupboard"],
 ["Tuna pasta bake","British","400g pasta|2 tuna|1 sweetcorn|1 pasta bake sauce|1 cheese","Boil pasta.\nMix with tuna, corn and sauce; top with cheese.\nBake 20 minutes.","Side salad:fruit"],
 ["Beef tacos","Mexican","500g beef mince|1 taco kit|1 lettuce|2 tomatoes|1 cheese","Brown mince with the seasoning.\nFill the shells.","Guacamole:chilled|Sour cream:chilled"],
-].map(([name,cuisine,ingredients,instructions,sides],n)=>({id:`am-${n+1}`,name,cuisine,method:"Complete meal",thumbnail:"",emoji:"🍽️",servings:4,instructions,sides:sides.split("|"),
+].map(([name,cuisine,ingredients,instructions,sides],n)=>({id:`am-${n+1}`,name,cuisine,method:"Complete meal",thumbnail:HOUSE_MEAL_PHOTOS[name]||"",emoji:"🍽️",servings:4,instructions,sides:sides.split("|"),
   ingredients:ingredients.split("|").map(text=>{const p=ShoppingCore.parseIngredient(text);return{name:p.name,qty:p.qty,unit:p.unit,display:text}})}));
 function houseMeals(query){
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -838,8 +873,8 @@ function showRecipe(meal){
   $("#recipeTitle").textContent=meal.name;
   $("#recipeMeta").textContent=[meal.cuisine,meal.method,`${meal.ingredients.length} ingredients`].filter(Boolean).join(" · ");
   const image=$("#recipeImage");
-  image.hidden=!meal.thumbnail?.startsWith("https://");
-  if(!image.hidden)image.src=meal.thumbnail;
+  image.hidden=!isValidMealImage(meal.thumbnail);
+  if(!image.hidden){image.referrerPolicy="no-referrer";image.src=meal.thumbnail;image.alt=meal.name}
   $("#recipeIngredients").replaceChildren(...meal.ingredients.map(item=>{
     const li=document.createElement("li");
     li.textContent=item.display||`${item.qty} ${item.unit==="each"?"":item.unit} ${item.name}`;

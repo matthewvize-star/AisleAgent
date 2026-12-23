@@ -367,7 +367,7 @@ input:checked::after{font-size:.8rem}
         <button type="button" id="mealRetry" class="retry-btn" hidden>Retry</button>
       </div>
       <p class="catalog-status" id="mealStatus" aria-live="polite"></p>
-      <p class="catalog-note">Shows up to 20 real recipes, with fewer ingredients first as a rough ease guide—not an official ranking.</p>
+      <p class="catalog-note">Fewer-ingredient meals shown first.</p>
       <div id="mealResults"></div>
       <div id="plannedMeals" hidden>
         <h4>Meals on this list</h4>
@@ -413,7 +413,7 @@ input:checked::after{font-size:.8rem}
           <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric">
         </div>
       </div>
-      <p class="catalog-note">UK products are searched in Open Food Facts, with those tagged for your store shown first. Aisles are inferred from product names, then categories; unmatched items go to Other. Catalog coverage may be incomplete or out of date, and is not live supermarket stock.</p>
+      <p class="catalog-note">Powered by Open Food Facts · store matches shown first (not live stock).</p>
       <p class="catalog-status" id="productStatus" aria-live="polite"></p>
       <button type="button" id="productRetry" class="retry-btn" hidden>Retry product search</button>
       <div id="productResults" aria-label="Product search results"></div>
@@ -428,18 +428,20 @@ input:checked::after{font-size:.8rem}
         <input type="text" id="newListName" placeholder="New list name" autocomplete="off">
         <button type="button" class="list-btn primary" id="btnNewList">Create</button>
       </div>
-      <button type="button" class="list-btn" id="btnPhotoList" style="margin-top:.65rem">New list from photo</button>
-      <button type="button" class="list-btn" id="btnHandwriting" style="margin-top:.65rem">New list from handwriting</button>
+      <div class="am-photo-list-actions">
+        <button type="button" class="list-btn" id="btnPhotoList">From photo</button>
+        <button type="button" class="list-btn" id="btnHandwriting">From handwriting</button>
+      </div>
       <input type="file" accept="image/*" id="photoInput" hidden>
     </div>
     <details class="lists-panel preference-panel" id="preferenceDetails">
-      <summary><h3 style="display:inline">Food preferences</h3></summary>
+      <summary>Food preferences</summary>
       <input type="search" class="preference-search" id="preferenceSearch" placeholder="Search ingredients, cuisines or methods">
       <div id="preferenceCategories"></div>
     </details>
-    <details class="lists-panel">
-      <summary><h3 style="display:inline">Dietary requirements</h3></summary>
-      <p class="catalog-note">Mandatory restrictions are checked first. Unknown ingredients are never assumed allergy-safe.</p>
+    <details class="lists-panel am-dietary-panel">
+      <summary>Dietary requirements</summary>
+      <p class="catalog-note">Checked first · always verify packet labels.</p>
       <div id="dietaryRequirements" class="dietary-grid"></div>
     </details>
   </div>
@@ -519,9 +521,9 @@ body:has(#viewTour[hidden]) .utility-bar{display:none}#app .camera-btn{backgroun
 #route .big{font-size:4.5rem;font-weight:850;letter-spacing:-.06em;line-height:.9;color:var(--primary)}#route p{margin:.4rem 0 1.2rem;font-size:1.05rem;color:var(--hero-muted)}
 #route button{position:relative;display:flex;align-items:center;gap:.9rem;width:100%;background:none;border:0;color:var(--hero-fg);font-size:1.02rem;font-weight:650;padding:.75rem 0;text-align:left}
 #route button i{flex:none;width:14px;height:14px;border-radius:50%;border:3px solid var(--amber);z-index:1;background:var(--hero-bg)}
-#route button:not(:last-child)::after{content:"";position:absolute;left:9px;top:50%;height:100%;width:2px;background:var(--line)}
+#route button:not(:last-child)::after{content:"";position:absolute;left:6px;top:50%;height:100%;width:2px;background:var(--line)}
 #route button span{flex:1}#route button small{color:var(--muted);font-size:.9rem}#route button.done i{background:var(--primary);border-color:var(--primary)}#route button.done span{color:var(--muted);text-decoration:line-through}
-body:not(.in-aisle) #viewTour .section-card{display:none}#secTitle{font-size:2rem;font-weight:850;letter-spacing:-.035em}
+body:not(.in-aisle) #viewTour .section-card{display:none}#secTitle{font-size:1.5rem;line-height:1.2;font-weight:800;letter-spacing:-.025em;margin:.15rem 0 .2rem}
 body:not(.in-aisle) #btnPrev{display:none}body:not(.in-aisle) #btnNext{flex:1}
 #app label.item{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;padding:.72rem 0;margin:0;min-height:3.5rem}#app label.item:last-child{border:0}
 label.item input[type=checkbox]{accent-color:var(--primary);width:1.4rem;height:1.4rem}.item-name{font-weight:600;font-size:1.02rem}
@@ -655,7 +657,9 @@ renderMealResults=found=>{meals(found);const byName=new Map(found.map(m=>[m.name
   document.querySelectorAll("#mealResults .meal-card").forEach(card=>{
     const meal=byName.get(card.querySelector(".meal-card-name")?.firstChild?.textContent);if(!meal)return;
     const total=meal.ingredients.reduce((t,i)=>t+priceFor(ShoppingCore.shoppingIngredient(i).name).price,0);
-    const line=document.createElement("div");line.className="meal-card-meta";line.textContent=`About £${total.toFixed(2)} if you buy every ingredient`;card.querySelector(".meal-card-copy").append(line)})};
+    const meta=card.querySelector(".meal-card-meta");
+    if(meta){meta.textContent=`${meta.textContent} · ~£${total.toFixed(2)} est.`}
+  })};
 updateHeader();renderFullList();renderMealResults(houseMeals(""));refreshCurrent()
 })();
 </script>

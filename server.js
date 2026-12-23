@@ -34,7 +34,7 @@ const NEURAL_VOICES = [
   { id: "en-GB-OliverNeural", name: "Oliver", accent: "UK", gender: "Male", tag: "Friendly & steady" },
   { id: "en-IE-EmilyNeural", name: "Emily", accent: "IE", gender: "Female", tag: "Warm Irish" },
   { id: "en-AU-NatashaNeural", name: "Natasha", accent: "AU", gender: "Female", tag: "Easy-going Aussie" },
-  { id: "en-US-AvaNeural", name: "Ava", accent: "US", gender: "Female", tag: "Expressive & smooth" },
+  { id: "en-US-AvaNeural", name: "Ava", accent: "US", gender: "Female", tag: "Warm & smooth" },
 ];
 const NEURAL_VOICE_IDS = new Set(NEURAL_VOICES.map((v) => v.id));
 const ttsCache = new Map();

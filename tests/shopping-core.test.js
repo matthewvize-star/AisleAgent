@@ -219,4 +219,80 @@ test("matchLiveVisionSignals fuses barcodes, off-list discovery, OCR text, and C
   assert.equal(res.offListProducts[0].code,"5010029000016");
 });
 
+test("getDefaultStoreAisles gives all 7 UK supermarkets distinct real-world walking orders with consistent names",()=>{
+  const template=[
+    {id:"health",title:"Health & beauty",tip:"Toiletries."},
+    {id:"baby",title:"Baby & toddler",tip:"Nappies."},
+    {id:"cupboard",title:"World foods, tins & pasta",tip:"Tins."},
+    {id:"breakfast",title:"Jam, sugar & baking",tip:"Jam."},
+    {id:"fruit",title:"Fruit & veg",tip:"Produce."},
+    {id:"meat",title:"Meat & fish",tip:"Fresh."},
+    {id:"dairy",title:"Cheese, milk & eggs",tip:"Chilled."},
+    {id:"chilled",title:"Deli, ready meals & pizza",tip:"Deli."},
+    {id:"bakery",title:"Bakery, bread & cakes",tip:"Bread."},
+    {id:"hotdrinks",title:"Cereal, tea & coffee",tip:"Hot drinks."},
+    {id:"treats",title:"Crisps, biscuits & chocolate",tip:"Snacks."},
+    {id:"alcohol",title:"Beer, wine & spirits",tip:"ID needed."},
+    {id:"drinks",title:"Soft drinks & juice",tip:"Juice."},
+    {id:"frozen",title:"Frozen",tip:"Last stop."},
+    {id:"house",title:"Household",tip:"Cleaning."},
+    {id:"pets",title:"Pets",tip:"Pet food."},
+    {id:"other",title:"Other",tip:"Other."}
+  ];
+  const ids=["tesco","asda","sainsburys","morrisons","aldi","lidl","waitrose"];
+  const titleById=new Map(template.map(a=>[a.id,a.title]));
+  const signatures=new Set();
+
+  for(const sid of ids){
+    const layout=core.getDefaultStoreAisles(sid,template);
+    assert.equal(layout.length,17,`${sid} should keep all 17 aisles`);
+    assert.equal(new Set(layout.map(a=>a.id)).size,17,`${sid} should have no duplicate IDs`);
+    for(const a of layout){
+      assert.equal(a.title,titleById.get(a.id),`${sid} keeps consistent aisle title for ${a.id}`);
+    }
+    signatures.add(layout.map(a=>a.id).join(","));
+    assert.ok(core.getStoreLayoutSummary(sid).length>10,`${sid} should expose a short layout summary`);
+  }
+  assert.equal(signatures.size,7,"All 7 built-in UK shops must have distinct default walking orders");
+
+  const lidl=core.getDefaultStoreAisles("lidl",template);
+  assert.equal(lidl[0].id,"bakery");
+  assert.equal(lidl[1].id,"fruit");
+  assert.equal(lidl.at(-1).id,"frozen");
+  assert.match(lidl.find(a=>a.id==="other").tip,/Middle of Lidl/i);
+
+  const aldi=core.getDefaultStoreAisles("aldi",template);
+  assert.equal(aldi[0].id,"fruit");
+  assert.equal(aldi.at(-1).id,"frozen");
+  assert.match(aldi.find(a=>a.id==="other").tip,/Specialbuys/i);
+  assert.ok(aldi.findIndex(a=>a.id==="other")>aldi.findIndex(a=>a.id==="alcohol"));
+
+  const morrisons=core.getDefaultStoreAisles("morrisons",template);
+  assert.deepEqual(morrisons.slice(0,4).map(a=>a.id),["fruit","meat","bakery","chilled"]);
+  assert.match(morrisons.find(a=>a.id==="meat").tip,/Market Street/i);
+
+  const waitrose=core.getDefaultStoreAisles("waitrose",template);
+  assert.ok(waitrose.findIndex(a=>a.id==="alcohol")<waitrose.findIndex(a=>a.id==="drinks"));
+
+  const custom=core.getDefaultStoreAisles("custom-farm-shop",template);
+  assert.deepEqual(custom.map(a=>a.id),template.map(a=>a.id));
+  assert.equal(core.getStoreLayoutSummary("custom-farm-shop"),"");
+});
+
+test("buildStoreFsdPlan adapts perimeter floorplan slots for Lidl and Morrisons",()=>{
+  const secs=[
+    {id:"bakery",title:"Bakery",items:[{name:"Sourdough",qty:1}]},
+    {id:"fruit",title:"Fruit & veg",items:[{name:"Apples",qty:1}]},
+    {id:"meat",title:"Meat & fish",items:[{name:"Chicken",qty:1}]}
+  ];
+  const lidlPlan=core.buildStoreFsdPlan(secs,[],"lidl");
+  const lidlBakery=lidlPlan.bays.find(b=>b.id==="bakery");
+  const lidlFruit=lidlPlan.bays.find(b=>b.id==="fruit");
+  assert.equal(lidlBakery.zoneLabel,"Bakery First");
+  assert.ok(lidlBakery.y>lidlFruit.y,"Lidl bakery sits closer to the front entrance than veg");
+
+  const morrisonsPlan=core.buildStoreFsdPlan(secs,[],"morrisons");
+  assert.equal(morrisonsPlan.bays.find(b=>b.id==="meat").zoneLabel,"Market Street");
+});
+
 
