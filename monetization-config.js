@@ -23,6 +23,6 @@ window.AisleMateMonetizationConfig = {
   // Must match the one-time in-app product ID configured in Google Play Console.
   removeAdsProductId: "remove_ads",
 
-  // Optional AdMob Interstitial Ad Unit ID for Android full-screen ads.
-  admobInterstitialUnitId: "ca-app-pub-7997044317239968/4596187565",
+  // AdMob Rewarded Interstitial Ad Unit ID (the Android build reads its own copy in app/build.gradle).
+  admobRewardedUnitId: "ca-app-pub-7997044317239968/8480727722",
 };
