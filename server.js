@@ -22,6 +22,7 @@ const ALLOWED_FILES = new Set([
   "/paddle-ocr.js",
   "/cloud-ocr.js",
   "/manifest.json",
+  "/monetization-config.js",
   "/sw.js",
   "/logo.svg",
 ]);

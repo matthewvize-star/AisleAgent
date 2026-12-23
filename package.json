@@ -23,8 +23,8 @@
   },
   "scripts": {
     "dev": "node server.js",
-    "build": "node --check server.js && node --check c.js && node --check live-scan.js && node --check aislemate-features.js && node --check shopping-core.js && node --check offline-data.js && node --check product-catalog.js && node --check recipe-catalog.js && node --check prices.js && node --check photo-ocr.js && node --check paddle-ocr.js && node --check sw.js",
-    "lint": "node --check server.js && node --check c.js && node --check live-scan.js && node --check aislemate-features.js && node --check shopping-core.js && node --check offline-data.js && node --check product-catalog.js && node --check recipe-catalog.js && node --check prices.js && node --check photo-ocr.js && node --check paddle-ocr.js && node --check sw.js",
+    "build": "node --check server.js && node --check c.js && node --check live-scan.js && node --check aislemate-features.js && node --check shopping-core.js && node --check offline-data.js && node --check product-catalog.js && node --check recipe-catalog.js && node --check prices.js && node --check photo-ocr.js && node --check paddle-ocr.js && node --check monetization-config.js && node --check sw.js",
+    "lint": "node --check server.js && node --check c.js && node --check live-scan.js && node --check aislemate-features.js && node --check shopping-core.js && node --check offline-data.js && node --check product-catalog.js && node --check recipe-catalog.js && node --check prices.js && node --check photo-ocr.js && node --check paddle-ocr.js && node --check monetization-config.js && node --check sw.js",
     "start": "node server.js",
     "android": "expo run:android",
     "ios": "expo run:ios",

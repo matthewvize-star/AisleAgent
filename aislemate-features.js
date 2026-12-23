@@ -1146,6 +1146,44 @@
       #route .am-fsd-shell .am-map-step b{flex:none;font-size:.7rem;padding:.08rem .44rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-variant-numeric:tabular-nums}
       .am-spot-chip{display:inline-block;margin-left:.38rem;padding:.05rem .42rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.68rem;font-weight:700;vertical-align:middle}
       body.am-compact .am-spot-chip{display:none}
+      /* Discreet quiet-tab ad banner (List, Recipes, More only; never on Shop/tour) */
+      .am-ad-slot{position:fixed;left:0;right:0;bottom:calc(4.45rem + env(safe-area-inset-bottom,0px));z-index:25;min-height:54px;display:flex;align-items:center;justify-content:center;padding:4px 10px;background:var(--card);border-top:1px solid var(--line);box-sizing:border-box}
+      .am-ad-slot[hidden]{display:none!important}
+      .am-ad-slot .adsbygoogle{display:block;width:100%;max-width:728px;height:50px;overflow:hidden}
+      .am-ad-preview{width:100%;max-width:34rem;height:44px;padding:0 .65rem 0 .8rem;border-radius:11px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.6rem;color:var(--muted);font-size:.76rem;box-sizing:border-box}
+      .am-ad-preview-copy{display:flex;align-items:center;gap:.45rem;min-width:0;overflow:hidden;white-space:nowrap}
+      .am-ad-preview-copy>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .am-ad-preview-tag{flex:none;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.14rem .42rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+      .am-ad-preview-link{flex:none;min-height:1.85rem;padding:0 .65rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font-size:.72rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      .am-ad-preview-link:hover,.am-ad-preview-link:focus-visible{background:var(--mint);color:var(--on-mint);border-color:transparent;outline:none}
+      body.am-has-ad-banner #app{padding-bottom:9.85rem!important}
+      .am-pro-panel{display:grid;gap:.68rem}
+      .am-pro-note{margin:0;font-size:.86rem;line-height:1.45;color:var(--muted)}
+      .am-pro-status{margin:0;padding:.52rem .72rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-size:.8rem;font-weight:650;color:var(--ink)}
+      .am-pro-status.active{border-color:color-mix(in srgb,var(--primary) 42%,var(--line));background:var(--mint);color:var(--on-mint)}
+      .am-pro-status:empty{display:none}
+      .am-pro-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+      .am-pro-actions .add-btn,.am-pro-actions .list-btn{min-height:2.7rem!important;padding:.45rem .95rem!important;font-size:.85rem!important;white-space:nowrap;min-width:0}
+      .am-pro-actions .add-btn{flex:1 1 auto}
+      .am-pro-actions .list-btn{flex:0 0 auto}
+      .am-pro-actions .add-btn:disabled{opacity:.55;cursor:not-allowed}
+      .am-pro-privacy{align-self:flex-start;padding:0;border:0;background:none;color:var(--primary);font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+      .am-pro-privacy[hidden]{display:none!important}
+      .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
+      .am-interstitial-card{width:100%;max-width:32rem;background:var(--card);border:2px solid var(--primary);border-radius:28px;padding:2rem 1.75rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1rem;text-align:center}
+      .am-interstitial-badge{justify-self:center;font-size:.7rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:.22rem .7rem;border-radius:999px;background:var(--primary);color:var(--primary-ink)}
+      .am-interstitial-title{margin:0;font-size:1.5rem;font-weight:900;color:var(--ink);letter-spacing:-.03em}
+      .am-interstitial-desc{margin:0;font-size:.88rem;line-height:1.45;color:var(--muted)}
+      .am-interstitial-ad-box{width:100%;min-height:220px;background:var(--paper);border:1px dashed var(--line);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem;box-sizing:border-box;overflow:hidden;position:relative;gap:.4rem}
+      .am-interstitial-ad-box .adsbygoogle{width:100%;height:220px;display:block}
+      .am-interstitial-ad-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;width:100%;text-align:center;color:var(--muted);font-size:.82rem}
+      .am-interstitial-ad-fallback .am-ad-tag{font-size:.65rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--card);padding:.15rem .5rem;border-radius:999px;border:1px solid var(--line);margin-bottom:.2rem}
+      .am-interstitial-ad-fallback strong{display:block;color:var(--ink);font-size:.95rem;line-height:1.3}
+      .am-interstitial-ad-fallback span{display:block;color:var(--muted);font-size:.82rem;line-height:1.4}
+      .am-interstitial-address{font-size:.72rem;color:var(--muted);line-height:1.35;margin-top:-.2rem}
+      .am-interstitial-actions{display:grid;gap:.5rem;margin-top:.2rem}
+      .am-interstitial-btn{min-height:3.2rem;border-radius:14px;background:var(--primary);color:var(--primary-ink);font-weight:900;font-size:1rem;cursor:pointer;border:0;box-shadow:0 4px 16px color-mix(in srgb,var(--primary) 35%,transparent)}
+      .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.82rem;font-weight:700;cursor:pointer;padding:.3rem}
     `,
   });
   document.head.append(style);
@@ -5384,7 +5422,233 @@
     );
   }
 
-  // Assemble More tab in the requested order: Your lists first!
+  // ---------- 7a. DISCREET QUIET-TAB ADS & £5 AD-FREE UPGRADE ----------
+  const monetizationCfg = window.AisleMateMonetizationConfig || {};
+  const QUIET_AD_TABS = new Set(Array.isArray(monetizationCfg.quietTabs) ? monetizationCfg.quietTabs : ["list", "recipes", "lists"]);
+  const FALLBACK_PRICE_LABEL = String(monetizationCfg.adFreePriceLabel || "£5");
+  const nativeMon = window.NativeMonetization || null;
+  let currentMonTab = "tour";
+  let adsenseInjected = false;
+  let adsensePushed = false;
+  let localMonStatus = "";
+
+  function readMonState() {
+    if (nativeMon && typeof nativeMon.getStateJson === "function") {
+      try {
+        const parsed = JSON.parse(nativeMon.getStateJson() || "{}");
+        return {
+          native: true,
+          adFree: Boolean(parsed.adFree),
+          priceLabel: String(parsed.priceLabel || FALLBACK_PRICE_LABEL),
+          billingReady: Boolean(parsed.billingReady),
+          billingBusy: Boolean(parsed.billingBusy),
+          statusMessage: String(parsed.statusMessage || ""),
+          privacyOptionsRequired: Boolean(parsed.privacyOptionsRequired),
+          isTestAds: Boolean(parsed.isTestAds),
+        };
+      } catch {}
+    }
+    return {
+      native: false,
+      adFree: false,
+      priceLabel: FALLBACK_PRICE_LABEL,
+      billingReady: false,
+      billingBusy: false,
+      statusMessage: localMonStatus,
+      privacyOptionsRequired: false,
+      isTestAds: true,
+    };
+  }
+
+  function isRealPublicWebHost() {
+    const proto = String(location.protocol || "");
+    const host = String(location.hostname || "").toLowerCase();
+    if (proto !== "https:") return false;
+    if (!host || host === "localhost" || host === "127.0.0.1" || host === "appassets.androidplatform.net") return false;
+    if (host.endsWith(".local")) return false;
+    return true;
+  }
+
+  function hasLiveAdSenseConfig() {
+    const client = String(monetizationCfg.adsenseClientId || "").trim();
+    const slot = String(monetizationCfg.adsenseSlotId || "").trim();
+    return /^ca-pub-\d{10,}$/.test(client) && /^\d{6,}$/.test(slot) && isRealPublicWebHost();
+  }
+
+  function hasOpenBlockingDialog() {
+    if (document.querySelector("dialog[open]")) return true;
+    const photoDlg = $("#photoDialog");
+    if (photoDlg && !photoDlg.hidden) return true;
+    const shoutOv = document.querySelector(".am-shout-overlay");
+    if (shoutOv && !shoutOv.hidden) return true;
+    return false;
+  }
+
+  function openAdFreeCard() {
+    showView("lists");
+    if (adFreeDetails) {
+      adFreeDetails.open = true;
+      setTimeout(() => adFreeDetails.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    }
+  }
+
+  const webAdSlot = make("aside", {
+    className: "am-ad-slot",
+    id: "amAdSlot",
+    hidden: true,
+    ariaLabel: "Advertisement",
+  });
+  document.body.append(webAdSlot);
+
+  function ensureWebAdContent() {
+    if (webAdSlot.dataset.ready === "1") return;
+    if (hasLiveAdSenseConfig()) {
+      const client = String(monetizationCfg.adsenseClientId).trim();
+      const slot = String(monetizationCfg.adsenseSlotId).trim();
+      const ins = document.createElement("ins");
+      ins.className = "adsbygoogle";
+      ins.setAttribute("data-ad-client", client);
+      ins.setAttribute("data-ad-slot", slot);
+      ins.setAttribute("data-ad-format", "horizontal");
+      ins.setAttribute("data-full-width-responsive", "false");
+      webAdSlot.replaceChildren(ins);
+      if (!adsenseInjected) {
+        adsenseInjected = true;
+        const s = document.createElement("script");
+        s.async = true;
+        s.crossOrigin = "anonymous";
+        s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+        document.head.append(s);
+      }
+      if (!adsensePushed) {
+        adsensePushed = true;
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {}
+      }
+      webAdSlot.dataset.ready = "1";
+      return;
+    }
+    if (monetizationCfg.showWebPreviewBanner !== false) {
+      const removeBtn = make("button", {
+        type: "button",
+        className: "am-ad-preview-link",
+        textContent: `Remove ads · ${FALLBACK_PRICE_LABEL}`,
+        onclick: openAdFreeCard,
+      });
+      const preview = make("div", { className: "am-ad-preview" },
+        make("span", { className: "am-ad-preview-copy" },
+          make("span", { className: "am-ad-preview-tag", textContent: "Ad preview" }),
+          make("span", { textContent: "Quiet tabs only" })
+        ),
+        removeBtn
+      );
+      webAdSlot.replaceChildren(preview);
+      webAdSlot.dataset.ready = "1";
+    }
+  }
+
+  function syncAdBanner() {
+    const st = readMonState();
+    const shouldShow = QUIET_AD_TABS.has(currentMonTab) && navigator.onLine && !st.adFree && !hasOpenBlockingDialog();
+    if (nativeMon && typeof nativeMon.setAdBannerVisible === "function") {
+      if (!webAdSlot.hidden) webAdSlot.hidden = true;
+      document.body.classList.remove("am-has-ad-banner");
+      try { nativeMon.setAdBannerVisible(Boolean(shouldShow)); } catch {}
+      return;
+    }
+    const wantVisible = shouldShow && (hasLiveAdSenseConfig() || monetizationCfg.showWebPreviewBanner !== false);
+    if (wantVisible) {
+      ensureWebAdContent();
+      if (webAdSlot.hidden) webAdSlot.hidden = false;
+      document.body.classList.add("am-has-ad-banner");
+    } else {
+      if (!webAdSlot.hidden) webAdSlot.hidden = true;
+      document.body.classList.remove("am-has-ad-banner");
+    }
+  }
+
+  const proStatusEl = make("p", { className: "am-pro-status" });
+  const proNoteEl = make("p", { className: "am-pro-note" });
+  const proBuyBtn = make("button", { type: "button", className: "add-btn" });
+  const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore purchase" });
+  const proPrivacyBtn = make("button", { type: "button", className: "am-pro-privacy", textContent: "Privacy & ad choices", hidden: true });
+  const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn);
+  const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proPrivacyBtn);
+  const adFreeDetails = makeSettingCard(
+    "amAdFreeDetails",
+    "Ad-free version",
+    `${FALLBACK_PRICE_LABEL} one-time · removes banner ads`,
+    proPanel
+  );
+
+  proBuyBtn.addEventListener("click", () => {
+    const st = readMonState();
+    if (st.adFree) return;
+    if (nativeMon && typeof nativeMon.purchaseRemoveAds === "function") {
+      localMonStatus = "";
+      try { nativeMon.purchaseRemoveAds(); } catch { localMonStatus = "Could not open Google Play right now."; renderAdFreeCard(); }
+      return;
+    }
+    const checkoutUrl = String(monetizationCfg.webCheckoutUrl || "").trim();
+    if (checkoutUrl && /^https:\/\//i.test(checkoutUrl)) {
+      window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    localMonStatus = "In-app purchase runs through Google Play in the Android app.";
+    renderAdFreeCard();
+  });
+
+  proRestoreBtn.addEventListener("click", () => {
+    if (nativeMon && typeof nativeMon.restorePurchases === "function") {
+      localMonStatus = "";
+      try { nativeMon.restorePurchases(); } catch { localMonStatus = "Could not check Google Play right now."; renderAdFreeCard(); }
+      return;
+    }
+    localMonStatus = "Restore purchase works in the Android app via Google Play.";
+    renderAdFreeCard();
+  });
+
+  proPrivacyBtn.addEventListener("click", () => {
+    if (nativeMon && typeof nativeMon.showPrivacyOptions === "function") {
+      try { nativeMon.showPrivacyOptions(); } catch {}
+    }
+  });
+
+  function renderAdFreeCard() {
+    const st = readMonState();
+    const price = st.priceLabel || FALLBACK_PRICE_LABEL;
+    if (st.adFree) {
+      adFreeDetails._setSub?.("Active · ads removed");
+      proStatusEl.className = "am-pro-status active";
+      proStatusEl.textContent = "Ad-free unlocked — thank you for supporting AisleMate.";
+      proNoteEl.textContent = "Banner ads stay hidden across every tab on this Google Play account.";
+      proActionsEl.hidden = true;
+    } else {
+      adFreeDetails._setSub?.(`${price} one-time · removes banner ads`);
+      const msg = st.statusMessage || localMonStatus;
+      proStatusEl.className = "am-pro-status";
+      proStatusEl.textContent = msg;
+      proNoteEl.textContent = st.native
+        ? "One-time purchase via Google Play (no subscription). Removes the discreet banners on List, Recipes, and More. Ads never show while walking the aisles."
+        : "One-time purchase on Android via Google Play (no subscription). Removes the discreet banners on List, Recipes, and More. Ads never show while walking the aisles.";
+      proActionsEl.hidden = false;
+      const checkoutUrl = String(monetizationCfg.webCheckoutUrl || "").trim();
+      if (st.native) {
+        proBuyBtn.disabled = st.billingBusy || !st.billingReady;
+        proBuyBtn.textContent = st.billingBusy ? "Opening Google Play…" : `Remove ads · ${price}`;
+      } else if (checkoutUrl && /^https:\/\//i.test(checkoutUrl)) {
+        proBuyBtn.disabled = false;
+        proBuyBtn.textContent = `Remove ads · ${price}`;
+      } else {
+        proBuyBtn.disabled = false;
+        proBuyBtn.textContent = `Remove ads · ${price}`;
+      }
+      proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
+    }
+    proPrivacyBtn.hidden = !(st.native && st.privacyOptionsRequired);
+    syncAdBanner();
+  }
+
+  // Assemble More tab in the requested order: Your lists first, Ad-free at the bottom!
   const orderedMore = [
     listsDetails,
     storeDetails,
@@ -5392,10 +5656,109 @@
     prefDetailsEl,
     dietDetailsEl,
     backupWrap,
+    adFreeDetails,
   ].filter(Boolean);
-  viewLists.prepend(...orderedMore.filter((el) => el !== backupWrap));
+  viewLists.prepend(...orderedMore.filter((el) => el !== backupWrap && el !== adFreeDetails));
   if (backupWrap) viewLists.append(backupWrap);
+  viewLists.append(adFreeDetails);
   syncSettingSubtitles();
+  renderAdFreeCard();
+
+  function showInterstitialUpgrade(onProceed) {
+    const st = readMonState();
+    if (st.adFree) {
+      onProceed();
+      return;
+    }
+    const price = st.priceLabel || FALLBACK_PRICE_LABEL;
+    const adBox = make("div", { className: "am-interstitial-ad-box" });
+    if (hasLiveAdSenseConfig() && monetizationCfg.adsenseClientId) {
+      const ins = make("ins", {
+        className: "adsbygoogle",
+        dataset: {
+          adClient: monetizationCfg.adsenseClientId,
+          adSlot: monetizationCfg.adsenseSlotId || "1234567890",
+          adFormat: "auto",
+          fullWidthResponsive: "true",
+        }
+      });
+      adBox.append(ins);
+      setTimeout(() => {
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {}
+      }, 50);
+    } else {
+      adBox.append(
+        make("div", { className: "am-interstitial-ad-fallback" },
+          make("span", { className: "am-ad-tag", textContent: "Sponsored Ad" }),
+          make("strong", { textContent: "Discover Smart Shopping Deals & Groceries" }),
+          make("span", { textContent: "Support AisleMate development or upgrade to remove all ads instantly." })
+        )
+      );
+    }
+
+    const overlay = make("div", { className: "am-interstitial-overlay" },
+      make("div", { className: "am-interstitial-card" },
+        make("span", { className: "am-interstitial-badge", textContent: "Sponsored & Pro Upgrade" }),
+        make("h3", { className: "am-interstitial-title", textContent: "Unlock Meal Search & Support Us" }),
+        make("p", { className: "am-interstitial-desc", textContent: `Recipe AI search and meal planning are sponsored by partner ads. Upgrade once for just ${price} to remove ads permanently.` }),
+        adBox,
+        make("div", { className: "am-interstitial-address", textContent: "AisleMate Ltd · 71-75 Shelton Street, Covent Garden, London WC2H 9JQ" }),
+        make("div", { className: "am-interstitial-actions" },
+          make("button", {
+            type: "button",
+            className: "am-interstitial-btn",
+            textContent: `Remove ads & unlock · ${price}`,
+            onclick: () => {
+              overlay.remove();
+              showView("more");
+              const d = document.getElementById("amAdFreeDetails");
+              if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); }
+            }
+          }),
+          make("button", {
+            type: "button",
+            className: "am-interstitial-skip",
+            textContent: "Continue with ads",
+            onclick: () => {
+              overlay.remove();
+              onProceed();
+            }
+          })
+        )
+      )
+    );
+    document.body.append(overlay);
+  }
+
+  if (typeof showView === "function") {
+    const baseMonShowView = showView;
+    showView = (which) => {
+      currentMonTab = String(which || "tour");
+      if ((which === "recipes" || which === "lists") && !readMonState().adFree) {
+        showInterstitialUpgrade(() => {
+          baseMonShowView(which);
+          syncAdBanner();
+        });
+        return;
+      }
+      baseMonShowView(which);
+      syncAdBanner();
+    };
+  }
+  window.addEventListener("online", syncAdBanner);
+  window.addEventListener("offline", syncAdBanner);
+  window.addEventListener("aislemate-monetization-updated", renderAdFreeCard);
+  try {
+    const dlgObserver = new MutationObserver((mutations) => {
+      const relevant = mutations.some((m) => {
+        const el = m.target;
+        if (!el || el === webAdSlot || webAdSlot.contains(el)) return false;
+        return el.tagName === "DIALOG" || el.id === "photoDialog" || el.classList?.contains("am-shout-overlay");
+      });
+      if (relevant) syncAdBanner();
+    });
+    dlgObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open", "hidden"] });
+  } catch {}
 
   // Put a subtle one-tap offline strip at top of #app only when offline
   const offlineBar = make("div", {

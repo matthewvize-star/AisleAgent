@@ -4,14 +4,30 @@ plugins {
 
 def webAssets = tasks.register('copyWebAssets', Copy) {
     from(rootProject.projectDir.parentFile) {
-        include 'index.html', 'c.js', 'live-scan.js', 'aislemate-features.js', 'shopping-core.js', 'offline-data.js', 'product-catalog.js', 'recipe-catalog.js', 'prices.js', 'photo-ocr.js', 'paddle-ocr.js', 'cloud-ocr.js', 'logo.svg', 'assets/**', 'ocr/**', 'manifest.json', 'sw.js'
+        include 'index.html', 'c.js', 'live-scan.js', 'aislemate-features.js', 'shopping-core.js', 'offline-data.js', 'product-catalog.js', 'recipe-catalog.js', 'prices.js', 'photo-ocr.js', 'paddle-ocr.js', 'cloud-ocr.js', 'monetization-config.js', 'logo.svg', 'assets/**', 'ocr/**', 'manifest.json', 'sw.js'
     }
     into layout.buildDirectory.dir('generated/webAssets')
 }
 
+// Default AdMob IDs (user production IDs).
+// Override via env vars (SHOPGUIDE_ADMOB_APP_ID / SHOPGUIDE_ADMOB_BANNER_ID) or Gradle properties if needed.
+def testAdmobBannerId = 'ca-app-pub-3940256099942544/6300978111'
+def defaultAdmobAppId = 'ca-app-pub-7997044317239968~3048649676'
+def defaultAdmobBannerId = 'ca-app-pub-7997044317239968/1896862871'
+def defaultAdmobInterstitialId = 'ca-app-pub-7997044317239968/4596187565'
+def admobAppId = (System.getenv('SHOPGUIDE_ADMOB_APP_ID') ?: findProperty('admobAppId') ?: defaultAdmobAppId).toString().trim()
+def admobBannerUnitId = (System.getenv('SHOPGUIDE_ADMOB_BANNER_ID') ?: findProperty('admobBannerUnitId') ?: defaultAdmobBannerId).toString().trim()
+def admobInterstitialUnitId = (System.getenv('SHOPGUIDE_ADMOB_INTERSTITIAL_ID') ?: findProperty('admobInterstitialUnitId') ?: defaultAdmobInterstitialId).toString().trim()
+def removeAdsProductId = (System.getenv('SHOPGUIDE_REMOVE_ADS_ID') ?: findProperty('removeAdsProductId') ?: 'remove_ads').toString().trim()
+def isTestAds = admobBannerUnitId == testAdmobBannerId
+
 android {
     namespace 'com.matthewvize.shopguide'
     compileSdk 35
+
+    buildFeatures {
+        buildConfig true
+    }
 
     defaultConfig {
         applicationId 'com.matthewvize.shopguide'
@@ -19,6 +35,11 @@ android {
         targetSdk 35
         versionCode 2
         versionName '1.1'
+        manifestPlaceholders = [admobAppId: admobAppId]
+        buildConfigField 'String', 'ADMOB_BANNER_UNIT_ID', "\"${admobBannerUnitId}\""
+        buildConfigField 'String', 'INTERSTITIAL_AD_UNIT_ID', "\"${admobInterstitialUnitId}\""
+        buildConfigField 'String', 'REMOVE_ADS_PRODUCT_ID', "\"${removeAdsProductId}\""
+        buildConfigField 'boolean', 'IS_TEST_ADS', "${isTestAds}"
     }
 
     signingConfigs {
@@ -36,6 +57,12 @@ android {
         }
     }
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/webAssets')
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:23.6.0'
+    implementation 'com.android.billingclient:billing:7.1.1'
+    implementation 'com.google.android.ump:user-messaging-platform:3.1.0'
 }
 
 tasks.named('preBuild').configure { dependsOn webAssets }

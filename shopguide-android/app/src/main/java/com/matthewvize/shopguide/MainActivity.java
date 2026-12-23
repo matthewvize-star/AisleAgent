@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     private static final int LOCATION_PERMISSION = 44;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "manifest.json", "sw.js", "logo.svg"
+        "index.html", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private Uri pendingCameraUri;
@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private String geoOrigin;
     private WebView webView;
     private TextToSpeech speech;
+    private MonetizationManager monetization;
     private volatile boolean speechReady;
 
     private class NativeTts {
@@ -120,6 +121,24 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void exitApp() {
             runOnUiThread(MainActivity.this::finish);
+        }
+    }
+
+    private class NativeMonetization {
+        @JavascriptInterface public String getStateJson() {
+            return monetization == null ? "{}" : monetization.getStateJson();
+        }
+        @JavascriptInterface public void setAdBannerVisible(boolean visible) {
+            if (monetization != null) monetization.setBannerVisible(visible);
+        }
+        @JavascriptInterface public void purchaseRemoveAds() {
+            if (monetization != null) monetization.purchaseRemoveAds();
+        }
+        @JavascriptInterface public void restorePurchases() {
+            if (monetization != null) monetization.restorePurchases();
+        }
+        @JavascriptInterface public void showPrivacyOptions() {
+            if (monetization != null) monetization.showPrivacyOptions();
         }
     }
 
@@ -272,15 +291,26 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         webView = new WebView(this);
-        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
         boolean darkMode = (getResources().getConfiguration().uiMode
             & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        frame.setBackgroundColor(darkMode ? 0xFF0E1612 : 0xFFFBFDFA);
-        frame.addView(webView);
-        setContentView(frame);
-        // Keep the page clear of the status bar, navigation bar and keyboard
+        root.setBackgroundColor(darkMode ? 0xFF0E1612 : 0xFFFBFDFA);
+        android.widget.LinearLayout.LayoutParams webParams = new android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        root.addView(webView, webParams);
+        android.widget.FrameLayout adContainer = new android.widget.FrameLayout(this);
+        adContainer.setBackgroundColor(darkMode ? 0xFF16211C : 0xFFFFFFFF);
+        adContainer.setVisibility(android.view.View.GONE);
+        int adPadV = Math.round(getResources().getDisplayMetrics().density * 4f);
+        adContainer.setPadding(0, adPadV, 0, adPadV);
+        root.addView(adContainer, new android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+        setContentView(root);
+        // Keep the page and banner clear of the status bar, navigation bar and keyboard
         if (android.os.Build.VERSION.SDK_INT >= 30) {
-            frame.setOnApplyWindowInsetsListener((view, insets) -> {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(
                     android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
@@ -305,6 +335,16 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(new NativeTts(), "NativeTts");
+        monetization = new MonetizationManager(this, adContainer, () -> {
+            if (webView != null) {
+                webView.post(() -> webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('aislemate-monetization-updated'))",
+                    null
+                ));
+            }
+        });
+        webView.addJavascriptInterface(new NativeMonetization(), "NativeMonetization");
+        monetization.start();
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setGeolocationEnabled(true);
@@ -574,7 +614,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (monetization != null) monetization.onResume();
+    }
+
+    @Override protected void onPause() {
+        if (monetization != null) monetization.onPause();
+        super.onPause();
+    }
+
     @Override protected void onDestroy() {
+        if (monetization != null) {
+            monetization.onDestroy();
+            monetization = null;
+        }
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (cameraRequest != null) cameraRequest.deny();
         if (audioRequest != null) audioRequest.deny();
