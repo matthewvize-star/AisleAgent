@@ -1250,7 +1250,8 @@ function stopCamera(){
  clearScan();$("#scanPanel").hidden=true;
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
  pip.classList.remove("active","scanning","hit","miss");$("#btnCam").classList.remove("active");
- $("#btnCam").innerHTML='<span aria-hidden="true">◉</span> Start camera';camVideo.srcObject=null
+ const scanIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg>';
+ $("#btnCam").innerHTML=scanIcon+'<span>Live scan</span>';camVideo.srcObject=null
 }
 async function toggleCamera(){
   if(cameraStream){stopCamera();setGuide("Camera off.");return}
@@ -1258,7 +1259,7 @@ async function toggleCamera(){
   hostTip.hidden=true;
   try{
     cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:1600}},audio:false});
-    camVideo.srcObject=cameraStream;$("#scanPanel").hidden=true;pip.classList.add("active","scanning");$("#btnCam").classList.add("active");$("#btnCam").innerHTML='<span aria-hidden="true">◉</span> Camera on';
+    camVideo.srcObject=cameraStream;$("#scanPanel").hidden=true;pip.classList.add("active","scanning");$("#btnCam").classList.add("active");$("#btnCam").innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg><span>Camera on</span>';
     camVideo.play().catch(error=>console.warn("Camera preview could not start",error));
     detectLoop();
     requestAnimationFrame(()=>{if(!pip.style.left)placePipDefault()});

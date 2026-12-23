@@ -692,8 +692,15 @@
       .am-shout-all{border:1.5px solid color-mix(in srgb,var(--red) 45%,transparent);background:var(--card);color:var(--ink)}
       @media(prefers-color-scheme:dark){.am-shout-dismiss{color:#2A0605}}
       #route{background:var(--hero-bg)!important;color:var(--hero-fg)!important;border:1px solid var(--hero-border)!important;box-shadow:var(--shadow)!important;padding:0 0 1rem!important;overflow:hidden;border-radius:20px!important}
+      body:not(.in-aisle) #route{margin-bottom:4.6rem!important}
       body:not(.in-aisle) #viewTour .nav-row{position:sticky;bottom:calc(5.1rem + env(safe-area-inset-bottom,0px))!important;margin:.75rem 0 0!important;box-shadow:0 6px 20px rgba(17,30,23,.16)!important}
+      body.in-aisle #viewTour{padding-bottom:1.25rem}
       body.in-aisle:not(:has(#viewTour[hidden])) #guide{padding:.52rem .85rem!important;margin:0 0 .65rem!important;border-radius:14px!important}
+      body.in-aisle:not(:has(#viewTour[hidden])) #guide[data-redundant="1"]:not(.shout):not(.gentle){display:none!important}
+      #app .camera-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:.42rem}
+      #app .camera-btn svg{width:1.05rem;height:1.05rem;flex:none;color:var(--primary)}
+      #app .camera-btn.active{border-color:var(--primary)!important;background:var(--mint)!important;color:var(--on-mint)!important}
+      #app .camera-btn.active svg{color:var(--on-mint)}
       .am-route-hero{position:relative;width:100%;aspect-ratio:16/8.2;overflow:hidden;background:var(--paper);border-bottom:1px solid var(--line)}
       .am-route-hero img{width:100%;height:100%;object-fit:cover;display:block}
       @media(prefers-color-scheme:dark){.am-route-hero img{opacity:.82;filter:saturate(.9) brightness(.86)}}
@@ -795,7 +802,8 @@
       .am-offline-bar[hidden]{display:none}
       .am-review-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.35rem 0 .15rem;font-size:.78rem;color:var(--muted)}
       .am-tour-toprow{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin-bottom:.65rem;flex-wrap:wrap}
-      .am-tour-toprow .list-btn{margin:0!important;min-height:2.4rem;padding:.35rem .8rem;font-size:.82rem}
+      .am-tour-toprow .list-btn{margin:0!important;min-height:2.4rem;padding:.35rem .8rem;font-size:.82rem;display:inline-flex;align-items:center;gap:.36rem}
+      .am-tour-toprow .list-btn svg{width:1rem;height:1rem;flex:none}
       .am-tour-top-right{display:flex;align-items:center;gap:.35rem}
       .am-forgot-bar{display:flex;gap:.45rem;margin-top:.8rem;padding-top:.75rem;border-top:1px solid var(--line)}
       .am-forgot-btn{flex:1;min-height:2.75rem;padding:.45rem .9rem;border-radius:999px;border:1.5px solid var(--line);background:var(--mint);color:var(--on-mint);font-weight:750;font-size:.88rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.35rem}
@@ -851,15 +859,24 @@
       details.am-aisle-drawer>summary,
       details.am-collapse>summary,
       #app details.lists-panel>summary,
-      details.am-voice-offline>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-weight:750;color:var(--ink);cursor:pointer;line-height:1.3}
-      :is(details.am-aisle-drawer,details.am-collapse,#app details.lists-panel,details.am-voice-offline)>summary::-webkit-details-marker{display:none}
-      :is(details.am-aisle-drawer,details.am-collapse,#app details.lists-panel,details.am-voice-offline)>summary::after{content:"";flex:none;width:.95rem;height:.95rem;background:var(--muted);transition:transform .18s ease;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
-      :is(details.am-aisle-drawer,details.am-collapse,#app details.lists-panel,details.am-voice-offline):not([open])>summary::after{transform:rotate(-90deg)}
+      details.am-voice-offline>summary,
+      details.preference-category>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-weight:750;color:var(--ink);cursor:pointer;line-height:1.3}
+      :is(details.am-aisle-drawer,details.am-collapse,#app details.lists-panel,details.am-voice-offline,details.preference-category)>summary::-webkit-details-marker{display:none}
+      :is(details.am-aisle-drawer,details.am-collapse,#app details.lists-panel,details.am-voice-offline,details.preference-category)>summary::after{content:"";flex:none;width:.95rem;height:.95rem;background:var(--muted);transition:transform .18s ease;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+      :is(details.am-aisle-drawer,details.am-collapse,#app details.lists-panel,details.am-voice-offline,details.preference-category):not([open])>summary::after{transform:rotate(-90deg)}
       details.am-aisle-drawer>summary{padding:.3rem 0;font-size:.94rem}
 
       .am-aisle-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%;border:0;background:none;padding:.25rem 0;text-align:left;cursor:pointer;color:var(--ink)}
       .am-aisle-head h2{margin:0;font-size:1.04rem;font-weight:750}
-      .am-aisle-head span{font-size:.76rem;color:var(--muted);font-weight:700;white-space:nowrap}
+      .am-aisle-head-meta{display:inline-flex;align-items:center;gap:.38rem;flex:none;font-size:.76rem;color:var(--muted);font-weight:700;white-space:nowrap}
+      .am-chev{display:inline-block;flex:none;width:.92rem;height:.92rem;background:currentColor;opacity:.75;transition:transform .18s ease;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+      .am-chev.closed{transform:rotate(-90deg)}
+      .am-store-pill{display:inline-flex!important;align-items:center;gap:.3rem}
+      .am-store-pill svg{width:.92rem;height:.92rem;flex:none}
+      .chips:has(#shareList){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+      .chips:has(#shareList) button{width:100%;padding:.55rem .35rem!important;font-size:.84rem;white-space:nowrap;text-align:center}
+      .dietary-grid label{gap:.5rem;align-items:center;line-height:1.25}
+      .dietary-grid input[type=checkbox]{flex:none;margin:0}
       body.am-compact label.item{min-height:2.45rem!important;padding:.22rem 0!important}
       body.am-compact .item-note{display:none}
       body.am-compact .section-card{padding:.65rem .9rem!important;margin-bottom:.6rem!important}
@@ -909,6 +926,27 @@
       .am-photo-option-copy strong{font-size:.94rem;font-weight:750;line-height:1.2}
       .am-photo-option-copy small{font-size:.77rem;color:var(--muted);line-height:1.25}
       .am-photo-option.primary .am-photo-option-copy small{color:var(--on-mint);opacity:.82}
+      .am-item-photo-dialog[open]{display:grid;gap:.8rem}
+      .am-item-photo-dialog h3{margin:0}
+      .am-item-photo-preview{position:relative;width:100%;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#0d1713;border:1px solid var(--line)}
+      .am-item-photo-preview img{width:100%;height:100%;object-fit:cover;display:block}
+      .am-item-photo-scrim{position:absolute;inset:0;background:rgba(10,18,14,.56);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.45rem;font-size:.86rem;font-weight:700;padding:1rem;text-align:center}
+      .am-item-photo-scrim[hidden]{display:none}
+      .am-spinner{width:1.65rem;height:1.65rem;border-radius:50%;border:2.5px solid rgba(255,255,255,.32);border-top-color:#fff;animation:amSpin .8s linear infinite}
+      @keyframes amSpin{to{transform:rotate(360deg)}}
+      @media(prefers-reduced-motion:reduce){.am-spinner{animation:none!important}}
+      .am-item-photo-status{margin:0;font-size:.83rem;color:var(--muted);line-height:1.35}
+      .am-item-photo-status strong{color:var(--primary)}
+      .am-item-photo-guesses{display:flex;flex-wrap:wrap;gap:.4rem}
+      .am-item-photo-guesses:empty{display:none}
+      .am-guess-btn{min-height:2.25rem;padding:.35rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.82rem;font-weight:700;cursor:pointer;transition:background-color .14s ease,border-color .14s ease}
+      .am-guess-btn.active{background:var(--mint);color:var(--on-mint);border-color:var(--primary)}
+      .am-item-photo-form{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.55rem}
+      .am-item-photo-form .full{grid-column:span 6}
+      .am-item-photo-form .qty{grid-column:span 2}
+      .am-item-photo-form .unit{grid-column:span 4}
+      .am-item-photo-actions{display:grid;grid-template-columns:auto 1fr auto;gap:.5rem;align-items:center}
+      .am-item-photo-actions button{min-height:2.75rem;margin:0!important;white-space:nowrap}
       .am-video-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#0d1713;border-radius:16px;overflow:hidden;margin:.6rem 0}
       .am-video-wrap video{width:100%;height:100%;object-fit:cover;display:block}
       .am-reticle{position:absolute;inset:25% 12%;border:2px solid var(--amber);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
@@ -923,6 +961,7 @@
       .am-voice-dialog h3{margin:0}
       .am-voice-stage{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:1.2rem 1rem 1rem;border-radius:18px;border:1.5px solid var(--line);background:var(--paper);text-align:center;transition:border-color .2s ease,background-color .2s ease}
       .am-voice-stage.recording{border-color:#c62828;background:color-mix(in srgb,#d93025 8%,var(--paper))}
+      @media(prefers-color-scheme:dark){.am-voice-stage.recording{border-color:var(--red)}}
       .am-voice-state-row{display:inline-flex;align-items:center;gap:.45rem;font-size:.9rem;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums;min-height:1.3rem}
       .am-voice-stage.recording .am-voice-state-row{color:#b31b12}
       @media(prefers-color-scheme:dark){.am-voice-stage.recording .am-voice-state-row{color:#ff8a80}}
@@ -978,7 +1017,8 @@
       .am-edit-grid{display:grid;gap:.55rem;margin:.6rem 0}
       .am-edit-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
       .am-edit-grid label{display:grid;gap:.22rem;font-size:.78rem;font-weight:700;color:var(--muted)}
-      .am-checkline{display:flex;align-items:center;gap:.5rem;font-size:.88rem;font-weight:650;color:var(--ink);margin:.2rem 0}
+      .am-checkline,.am-edit-grid label.am-checkline{display:flex;flex-direction:row;align-items:center;gap:.65rem;font-size:.88rem;font-weight:650;color:var(--ink);margin:.18rem 0;line-height:1.3;cursor:pointer}
+      .am-checkline input[type=checkbox]{flex:none;margin:0}
       .am-actions{display:flex;gap:.45rem;flex-wrap:wrap;justify-content:flex-end;margin-top:.85rem}
       .am-actions .spacer{flex:1}
       .am-exit-actions{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1rem}
@@ -1082,7 +1122,8 @@
       .am-fsd-shell[hidden]{display:none!important}
       .am-fsd-bar{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
       .am-fsd-bar-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
-      #route .am-fsd-near-btn{min-height:2.05rem;padding:.3rem .7rem;border-radius:999px;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.75rem;font-weight:700;cursor:pointer;white-space:nowrap}
+      #route .am-fsd-near-btn{min-height:2.15rem;padding:.32rem .75rem;border-radius:999px;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.76rem;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex!important;align-items:center;justify-content:center;gap:.34rem;width:auto!important}
+      #route .am-fsd-near-btn svg{width:.95rem;height:.95rem;flex:none;color:var(--primary)}
       #route .am-fsd-near-btn.active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:var(--primary)!important}
       .am-fsd-find-wrap{position:relative;display:flex;align-items:center}
       .am-fsd-find{width:100%;min-height:2.45rem!important;padding:.35rem 2.5rem .35rem .9rem!important;border-radius:999px!important;border:1.5px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.86rem!important;outline:none!important}
@@ -1097,11 +1138,12 @@
       #route .am-fsd-finder-btns button.list-btn{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
       .am-map-tools{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
       .am-map-meta{font-size:.75rem;color:var(--muted);line-height:1.35}
-      .am-map-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.2rem,1fr));gap:.35rem}
-      #route .am-map-step{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.35rem!important;padding:.42rem .62rem!important;border-radius:10px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.76rem!important;font-weight:650!important;text-align:left!important;width:100%!important}
-      #route .am-map-step.done{opacity:.55;text-decoration:line-through}
-      #route .am-map-step.has{border-color:color-mix(in srgb,var(--primary) 38%,var(--line))!important}
-      #route .am-map-step b{font-size:.7rem;padding:.05rem .36rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-variant-numeric:tabular-nums}
+      .am-map-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.38rem}
+      #route .am-fsd-shell .am-map-step{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.45rem!important;min-height:2.4rem;padding:.46rem .72rem!important;border-radius:11px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.82rem!important;font-weight:650!important;text-align:left!important;width:100%!important;min-width:0}
+      #route .am-fsd-shell .am-map-step span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+      #route .am-fsd-shell .am-map-step.done{opacity:.55;text-decoration:line-through}
+      #route .am-fsd-shell .am-map-step.has{border-color:color-mix(in srgb,var(--primary) 38%,var(--line))!important}
+      #route .am-fsd-shell .am-map-step b{flex:none;font-size:.7rem;padding:.08rem .44rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-variant-numeric:tabular-nums}
       .am-spot-chip{display:inline-block;margin-left:.38rem;padding:.05rem .42rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.68rem;font-weight:700;vertical-align:middle}
       body.am-compact .am-spot-chip{display:none}
     `,
@@ -2006,46 +2048,442 @@
     if (!speechSupported) setTimeout(() => voiceTranscript.focus(), 40);
   }
 
-  // ---------- 2b. PHOTO SOURCE CHOOSER (Camera by default or gallery/files) ----------
+  // ---------- 2b. PHOTO SOURCE CHOOSER & SINGLE-ITEM PHOTO RECOGNITION ----------
   const photoChoiceDialog = make("dialog", { id: "amPhotoChoiceDialog", className: "am-dialog am-photo-sheet" });
   photoChoiceDialog.setAttribute("aria-labelledby", "amPhotoChoiceTitle");
   const photoTakeIcon = make("span", { className: "am-photo-option-icon", ariaHidden: "true" });
   photoTakeIcon.innerHTML = CAMERA_ICON_SVG;
   const photoPickIcon = make("span", { className: "am-photo-option-icon", ariaHidden: "true" });
   photoPickIcon.innerHTML = FOLDER_ICON_SVG;
-  const photoCameraInput = $("#photoCameraInput");
-  if (photoCameraInput) {
-    photoCameraInput.addEventListener("change", () => {
-      const file = photoCameraInput.files?.[0];
-      photoCameraInput.value = "";
-      const target = $("#photoInput");
-      if (!file || !target) return;
-      try {
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        target.files = dt.files;
-        target.dispatchEvent(new Event("change"));
-      } catch {
-        toast("Could not open that photo. Please try choosing it from files.");
-      }
+  const itemPhotoCameraInput = $("#itemPhotoCameraInput");
+  const itemPhotoFileInput = $("#itemPhotoFileInput");
+
+  const itemPhotoDialog = make("dialog", { id: "amItemPhotoDialog", className: "am-dialog am-item-photo-dialog" });
+  itemPhotoDialog.setAttribute("aria-labelledby", "amItemPhotoTitle");
+  const itemPhotoImg = make("img", { alt: "Captured grocery item" });
+  const itemPhotoScrimText = make("span", { textContent: "Checking photo…" });
+  const itemPhotoScrim = make("div", { className: "am-item-photo-scrim" },
+    make("span", { className: "am-spinner", ariaHidden: "true" }),
+    itemPhotoScrimText
+  );
+  const itemPhotoStatus = make("p", { className: "am-item-photo-status" });
+  const itemPhotoGuesses = make("div", { className: "am-item-photo-guesses" });
+  const itemPhotoName = make("input", { type: "text", className: "full", placeholder: "Item name, e.g. Heinz baked beans", ariaLabel: "Item name", autocomplete: "off" });
+  const itemPhotoQty = make("input", { type: "number", className: "qty", min: "0.1", step: "any", value: "1", ariaLabel: "Quantity" });
+  const itemPhotoUnit = make("select", { className: "unit", ariaLabel: "Unit" }, ...UNITS.map((u) => new Option(u, u)));
+  const itemPhotoAisle = make("select", { className: "full", ariaLabel: "Aisle" });
+  const itemPhotoAddBtn = btn("Add to list", () => {
+    const cleanName = itemPhotoName.value.trim();
+    if (!cleanName) {
+      itemPhotoName.focus();
+      toast("Enter an item name first.");
+      return;
+    }
+    const qtyVal = Math.max(0.1, Number(itemPhotoQty.value) || 1);
+    const aisleId = itemPhotoAisle.value || resolveAisle(cleanName, itemPhotoMeta.categories || [], activeStoreId()).aisleId;
+    addSmartItems([{
+      name: cleanName,
+      qty: qtyVal,
+      unit: itemPhotoUnit.value || "each",
+      aisleId,
+      verified: true,
+      productCode: itemPhotoMeta.code || undefined,
+      source: { type: "photo", label: "Photo check", qty: qtyVal, unit: itemPhotoUnit.value || "each" },
+    }]);
+    itemPhotoDialog.close();
+    toast(`Added ${cleanName} → ${aisleTitleFor(aisleId)}`);
+  }, "add-btn");
+
+  let itemPhotoObjectUrl = "";
+  let itemPhotoRunId = 0;
+  let itemPhotoMeta = { code: "", categories: [] };
+  let itemPhotoCocoModel = null;
+  let itemPhotoOcrWorker = null;
+  let itemPhotoZxing = null;
+
+  function loadOnceScript(src) {
+    if (document.querySelector(`script[src="${src}"]`)) {
+      return Promise.resolve();
+    }
+    return new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = () => { s.remove(); fail(new Error(src)); };
+      document.head.append(s);
     });
   }
+
+  function syncItemPhotoAisles(selectedId) {
+    const sid = activeStoreId();
+    const defs = getStoreAisles(sid);
+    itemPhotoAisle.replaceChildren(...defs.map((a) => new Option(a.title, a.id)));
+    itemPhotoAisle.value = defs.some((a) => a.id === selectedId) ? selectedId : (defs[0]?.id || "other");
+  }
+
+  function syncItemPhotoAddState() {
+    itemPhotoAddBtn.disabled = !itemPhotoName.value.trim();
+  }
+
+  itemPhotoName.addEventListener("input", () => {
+    syncItemPhotoAddState();
+    const val = itemPhotoName.value.trim();
+    if (val.length >= 2) {
+      const res = resolveAisle(val, itemPhotoMeta.categories || [], activeStoreId());
+      if (res.aisleId && itemPhotoAisle.querySelector(`option[value="${res.aisleId}"]`)) {
+        itemPhotoAisle.value = res.aisleId;
+      }
+    }
+  });
+
+  function clearItemPhotoUrl() {
+    if (itemPhotoObjectUrl) {
+      URL.revokeObjectURL(itemPhotoObjectUrl);
+      itemPhotoObjectUrl = "";
+    }
+    itemPhotoImg.removeAttribute("src");
+  }
+
+  itemPhotoDialog.addEventListener("close", () => {
+    itemPhotoRunId++;
+    clearItemPhotoUrl();
+  });
+
+  itemPhotoDialog.append(
+    make("h3", { id: "amItemPhotoTitle", textContent: "Verify item" }),
+    make("div", { className: "am-item-photo-preview" }, itemPhotoImg, itemPhotoScrim),
+    itemPhotoStatus,
+    itemPhotoGuesses,
+    make("div", { className: "am-item-photo-form" },
+      itemPhotoName,
+      itemPhotoQty,
+      itemPhotoUnit,
+      itemPhotoAisle
+    ),
+    make("div", { className: "am-item-photo-actions" },
+      btn("Retake", () => { itemPhotoDialog.close(); openPhotoChoice(); }, "list-btn"),
+      btn("Cancel", () => itemPhotoDialog.close(), "list-btn"),
+      itemPhotoAddBtn
+    )
+  );
+  document.body.append(itemPhotoDialog);
+
+  const ITEM_OBJECT_NAMES = {
+    banana: { name: "Bananas", aisleId: "fruit" },
+    apple: { name: "Apples", aisleId: "fruit" },
+    orange: { name: "Oranges", aisleId: "fruit" },
+    broccoli: { name: "Broccoli", aisleId: "fruit" },
+    carrot: { name: "Carrots", aisleId: "fruit" },
+    pizza: { name: "Pizza", aisleId: "chilled" },
+    "hot dog": { name: "Sausages", aisleId: "meat" },
+    donut: { name: "Doughnuts", aisleId: "bakery" },
+    cake: { name: "Cake", aisleId: "bakery" },
+    sandwich: { name: "Sandwich", aisleId: "chilled" },
+    "wine glass": { name: "Wine", aisleId: "alcohol" },
+    bottle: { name: "Bottle (check label)", aisleId: "drinks" },
+    cup: { name: "Yoghurt or drink", aisleId: "dairy" },
+    "potted plant": { name: "Fresh herbs", aisleId: "fruit" },
+    toothbrush: { name: "Toothbrush", aisleId: "health" },
+    book: { name: "Boxed item", aisleId: "cupboard" },
+  };
+
+  function cleanOcrProductQuery(rawText) {
+    const noise = /\b(ingredients|nutrition|energy|kcal|saturates|protein|carbohydrate|allergen|allergy|advice|storage|store in|cool dry|best before|use by|typical values|per 100g|recycle|recyclable|copyright|ltd|plc|www\.|http|serving|reference intake|contains)\b/i;
+    const lines = String(rawText || "")
+      .split(/\r?\n/)
+      .map((l) => l.replace(/[^A-Za-z0-9'& -]/g, " ").replace(/\s+/g, " ").trim())
+      .filter((l) => l.length >= 3 && l.length <= 42 && !noise.test(l) && /[A-Za-z]{3,}/.test(l));
+    // Prefer short bold-like product lines near the top of the packet
+    const scored = lines.map((line, idx) => {
+      const words = line.split(" ").filter((w) => /[A-Za-z]{2,}/.test(w));
+      const digitPenalty = (line.match(/\d/g) || []).length * 1.5;
+      const lenScore = words.length >= 1 && words.length <= 4 ? 8 : Math.max(0, 6 - words.length);
+      return { line, score: lenScore + Math.max(0, 6 - idx) - digitPenalty };
+    }).sort((a, b) => b.score - a.score);
+    return scored.slice(0, 3).map((s) => s.line);
+  }
+
+  function applyItemPhotoGuess(guess) {
+    itemPhotoName.value = guess.name || "";
+    itemPhotoMeta = { code: guess.code || "", categories: guess.categories || [] };
+    const sid = activeStoreId();
+    const resolved = guess.aisleId
+      ? guess.aisleId
+      : resolveAisle(guess.name || "", guess.categories || [], sid).aisleId;
+    syncItemPhotoAisles(resolved);
+    syncItemPhotoAddState();
+    itemPhotoGuesses.querySelectorAll(".am-guess-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.guessName === guess.name);
+    });
+    if (guess.reason) {
+      itemPhotoStatus.replaceChildren(
+        make("strong", { textContent: guess.reason }),
+        " · Edit if needed, then add to your list."
+      );
+    }
+  }
+
+  function renderItemPhotoGuesses(guesses) {
+    if (guesses.length <= 1) {
+      itemPhotoGuesses.replaceChildren();
+      return;
+    }
+    itemPhotoGuesses.replaceChildren(
+      ...guesses.slice(0, 4).map((g) => {
+        const b = make("button", {
+          type: "button",
+          className: `am-guess-btn${itemPhotoName.value === g.name ? " active" : ""}`,
+          textContent: g.name,
+          onclick: () => applyItemPhotoGuess(g),
+        });
+        b.dataset.guessName = g.name;
+        return b;
+      })
+    );
+  }
+
+  async function identifyItemFromPhoto(file) {
+    if (!file) return;
+    const runId = ++itemPhotoRunId;
+    clearItemPhotoUrl();
+    itemPhotoObjectUrl = URL.createObjectURL(file);
+    itemPhotoImg.src = itemPhotoObjectUrl;
+    itemPhotoName.value = "";
+    itemPhotoQty.value = "1";
+    itemPhotoUnit.value = "each";
+    itemPhotoMeta = { code: "", categories: [] };
+    syncItemPhotoAisles("other");
+    syncItemPhotoAddState();
+    itemPhotoGuesses.replaceChildren();
+    itemPhotoScrim.hidden = false;
+    itemPhotoScrimText.textContent = "Checking item…";
+    itemPhotoStatus.textContent = "Looking for a barcode, label text, or familiar item…";
+    if (!itemPhotoDialog.open) itemPhotoDialog.showModal();
+
+    const guesses = [];
+    const seenNames = new Set();
+    const addGuess = (g) => {
+      const clean = String(g?.name || "").trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seenNames.has(key)) return;
+      seenNames.add(key);
+      guesses.push({ ...g, name: clean });
+    };
+
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      if (runId !== itemPhotoRunId) { bitmap.close?.(); return; }
+      const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d", { alpha: false });
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+
+      // 1. Check for a barcode in the photo first
+      let barcodeCode = "";
+      if ("BarcodeDetector" in window) {
+        try {
+          const det = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] });
+          const hits = await det.detect(canvas);
+          if (hits?.[0]?.rawValue) barcodeCode = hits[0].rawValue.trim();
+        } catch {}
+      }
+      if (!barcodeCode) {
+        try {
+          if (!window.ZXing) {
+            try { await loadOnceScript("/ocr/zxing.js"); }
+            catch { await loadOnceScript("https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"); }
+          }
+          if (window.ZXing && !itemPhotoZxing) {
+            itemPhotoZxing = new window.ZXing.BrowserMultiFormatReader();
+          }
+          if (itemPhotoZxing) {
+            const res = itemPhotoZxing.decodeFromCanvas
+              ? await itemPhotoZxing.decodeFromCanvas(canvas)
+              : await itemPhotoZxing.decodeFromImageUrl(canvas.toDataURL("image/jpeg", 0.85));
+            if (res?.getText) barcodeCode = String(res.getText()).trim();
+          }
+        } catch {}
+      }
+      if (runId !== itemPhotoRunId) return;
+      if (barcodeCode) {
+        itemPhotoScrimText.textContent = "Looking up barcode…";
+        const product = await lookupBarcodeProduct(barcodeCode);
+        if (runId !== itemPhotoRunId) return;
+        if (product?.name) {
+          addGuess({
+            name: product.name,
+            code: barcodeCode,
+            categories: product.categories || [],
+            reason: "Barcode match",
+          });
+          applyItemPhotoGuess(guesses[0]);
+          renderItemPhotoGuesses(guesses);
+          itemPhotoScrim.hidden = true;
+          return;
+        }
+      }
+
+      // 2. Run on-device visual object recognition for fruit, veg, packets & bottles
+      itemPhotoScrimText.textContent = "Spotting the item…";
+      const visualTask = (async () => {
+        try {
+          if (!window.tf) await loadOnceScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js");
+          if (!window.cocoSsd) await loadOnceScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+          if (window.cocoSsd && !itemPhotoCocoModel) {
+            itemPhotoCocoModel = await window.cocoSsd.load({ base: "lite_mobilenet_v2" });
+          }
+          if (!itemPhotoCocoModel) return [];
+          const preds = await itemPhotoCocoModel.detect(canvas, 5, 0.36);
+          return preds
+            .filter((p) => ITEM_OBJECT_NAMES[String(p.class || "").toLowerCase()])
+            .sort((a, b) => (b.score || 0) - (a.score || 0));
+        } catch {
+          return [];
+        }
+      })();
+
+      // 3. Read label text with OCR
+      const ocrTask = (async () => {
+        try {
+          if (!window.Tesseract) await loadOnceScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+          if (!window.Tesseract) return "";
+          if (!itemPhotoOcrWorker) {
+            itemPhotoOcrWorker = await window.Tesseract.createWorker("eng");
+            await itemPhotoOcrWorker.setParameters({ tessedit_pageseg_mode: "11" });
+          }
+          const res = await itemPhotoOcrWorker.recognize(canvas);
+          return String(res?.data?.text || "").trim();
+        } catch {
+          return "";
+        }
+      })();
+
+      const [preds, ocrText] = await Promise.all([visualTask, ocrTask]);
+      if (runId !== itemPhotoRunId) return;
+
+      const labelLines = cleanOcrProductQuery(ocrText);
+      const topLine = labelLines[0] || "";
+
+      // Check local product catalog / user usuals first
+      if (topLine && window.ProductCatalog) {
+        try {
+          const saved = await window.ProductCatalog.readAll().catch(() => []);
+          const bundled = Array.isArray(window.OfflineData?.products) ? window.OfflineData.products : [];
+          const hits = window.ProductCatalog.rank([...saved, ...bundled], topLine);
+          if (hits?.[0]) {
+            const p = hits[0];
+            const label = [String(p.brands || "").split(",")[0].trim(), p.product_name || p.product_name_en].filter(Boolean).join(" ").trim();
+            if (label) {
+              addGuess({
+                name: label,
+                code: p.code || "",
+                categories: p.categories_tags || [],
+                reason: "Matched saved product",
+              });
+            }
+          }
+        } catch {}
+      }
+
+      // Query Open Food Facts if online and OCR spotted readable packaging words
+      if (topLine && navigator.onLine) {
+        itemPhotoScrimText.textContent = "Checking product match…";
+        try {
+          const controller = new AbortController();
+          const t = setTimeout(() => controller.abort(), 4500);
+          const url = `/off-search?q=${encodeURIComponent(labelLines.slice(0, 2).join(" "))}&store=${encodeURIComponent(activeStoreId())}`;
+          const res = await fetch(url, { signal: controller.signal });
+          clearTimeout(t);
+          if (res.ok && runId === itemPhotoRunId) {
+            const data = await res.json();
+            const hits = Array.isArray(data?.hits) ? data.hits : [];
+            for (const h of hits.slice(0, 2)) {
+              const pn = String(h.product_name_en || h.product_name || "").trim();
+              if (!pn) continue;
+              const br = String(h.brands || "").split(",")[0].trim();
+              const full = [br, pn].filter(Boolean).join(" ").trim();
+              addGuess({
+                name: full,
+                code: h.code || "",
+                reason: "Product label match",
+              });
+            }
+          }
+        } catch {}
+      }
+      if (runId !== itemPhotoRunId) return;
+
+      // Add high-confidence visual object guesses (especially strong for loose fruit/veg)
+      for (const pred of preds.slice(0, 3)) {
+        const cls = String(pred.class || "").toLowerCase();
+        const mapped = ITEM_OBJECT_NAMES[cls];
+        if (!mapped) continue;
+        // Prefer loose produce visual guess ahead of generic packaging text
+        const isProduce = ["banana", "apple", "orange", "broccoli", "carrot", "pizza", "cake", "donut"].includes(cls);
+        const entry = {
+          name: mapped.name,
+          aisleId: mapped.aisleId,
+          reason: `Visual guess (${Math.round((pred.score || 0) * 100)}%)`,
+        };
+        if (isProduce && (pred.score || 0) >= 0.52 && !guesses.some((g) => g.reason === "Barcode match")) {
+          const key = entry.name.toLowerCase();
+          if (!seenNames.has(key)) {
+            seenNames.add(key);
+            guesses.unshift(entry);
+          }
+        } else {
+          addGuess(entry);
+        }
+      }
+
+      // Include raw readable OCR lines as fallback guesses
+      for (const line of labelLines.slice(0, 2)) {
+        addGuess({ name: line, reason: "Label text" });
+      }
+
+      itemPhotoScrim.hidden = true;
+      if (guesses.length) {
+        applyItemPhotoGuess(guesses[0]);
+        renderItemPhotoGuesses(guesses);
+      } else {
+        itemPhotoStatus.textContent = "Couldn’t make a clear guess from this photo. Type the item name below to add it.";
+        itemPhotoName.focus();
+      }
+    } catch {
+      if (runId !== itemPhotoRunId) return;
+      itemPhotoScrim.hidden = true;
+      itemPhotoStatus.textContent = "Couldn’t read that photo. Type the item name below or retake.";
+      itemPhotoName.focus();
+    }
+  }
+
+  for (const inp of [itemPhotoCameraInput, itemPhotoFileInput]) {
+    if (!inp) continue;
+    inp.addEventListener("change", () => {
+      const file = inp.files?.[0];
+      inp.value = "";
+      if (file) identifyItemFromPhoto(file);
+    });
+  }
+
   photoChoiceDialog.append(
-    make("h3", { id: "amPhotoChoiceTitle", textContent: "Add from photo" }),
+    make("h3", { id: "amPhotoChoiceTitle", textContent: "Add item from photo" }),
     make("button", {
       type: "button",
       className: "am-photo-option primary",
       onclick: () => {
         photoChoiceDialog.close();
-        if (typeof window._amSetPhotoHandwriting === "function") window._amSetPhotoHandwriting(true);
-        if (photoCameraInput) photoCameraInput.click();
-        else $("#btnHandwriting")?.click();
+        if (itemPhotoCameraInput) itemPhotoCameraInput.click();
       },
     },
       photoTakeIcon,
       make("span", { className: "am-photo-option-copy" },
         make("strong", { textContent: "Take photo" }),
-        make("small", { textContent: "Open your camera to snap a list" })
+        make("small", { textContent: "Snap an item, packet, or fruit to identify it" })
       )
     ),
     make("button", {
@@ -2053,8 +2491,7 @@
       className: "am-photo-option",
       onclick: () => {
         photoChoiceDialog.close();
-        if (typeof window._amSetPhotoHandwriting === "function") window._amSetPhotoHandwriting(true);
-        $("#photoInput")?.click();
+        if (itemPhotoFileInput) itemPhotoFileInput.click();
       },
     },
       photoPickIcon,
@@ -2268,9 +2705,15 @@
       ? "List is empty"
       : (customCount ? `${count} item${count === 1 ? "" : "s"} · ${customCount} custom` : `${count} item${count === 1 ? "" : "s"}`);
 
-    const actions = [
-      btn(`${activeStoreName(sid)} ▾`, openShopSwitcher, "am-store-pill", { "aria-label": "Change shop" }),
-    ];
+    const storePillBtn = make("button", {
+      type: "button",
+      className: "am-store-pill",
+      ariaLabel: "Change shop",
+      onclick: openShopSwitcher,
+    });
+    storePillBtn.innerHTML = `<span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    storePillBtn.firstElementChild.textContent = activeStoreName(sid);
+    const actions = [storePillBtn];
     if (count > 0) {
       actions.push(
         btn(drawerVisible ? "Done adding" : "+ Add items", () => {
@@ -3323,12 +3766,14 @@
         },
       },
         make("h2", { textContent: sec.title }),
-        make("span", {
-          className: isCleared ? "am-aisle-cleared-badge" : "",
-          textContent: isCleared
-            ? `✓ Done (${items.length}) ${isClosed ? "▸" : "▾"}`
-            : `${remaining}/${items.length} left ${isClosed ? "▸" : "▾"}`
-        })
+        make("span", { className: `am-aisle-head-meta${isCleared ? " am-aisle-cleared-badge" : ""}` },
+          make("span", {
+            textContent: isCleared
+              ? `✓ Done (${items.length})`
+              : `${remaining}/${items.length} left`
+          }),
+          make("i", { className: `am-chev${isClosed ? " closed" : ""}`, ariaHidden: "true" })
+        )
       );
       card.append(head);
       if (!isClosed) {
@@ -3766,13 +4211,19 @@
       const nearStatusEl = make("div", { className: "am-map-meta", hidden: true });
       const stepsWrap = make("div", { className: "am-map-steps" });
 
-      const nearMeBtn = btn("📍 Nearest shop", async () => {
+      const nearMeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`;
+      const setNearMeLabel = (label, busy = false) => {
+        nearMeBtn.disabled = busy;
+        nearMeBtn.innerHTML = busy ? label : `${nearMeIcon}<span>${label}</span>`;
+      };
+      const nearMeBtn = make("button", { type: "button", className: "am-fsd-near-btn" });
+      setNearMeLabel("Nearest shop");
+      nearMeBtn.addEventListener("click", async () => {
         if (!navigator.geolocation) {
           toast("Location not supported here — use Change shop instead.");
           return;
         }
-        nearMeBtn.disabled = true;
-        nearMeBtn.textContent = "Locating…";
+        setNearMeLabel("Locating…", true);
         navigator.geolocation.getCurrentPosition(async (pos) => {
           try {
             const { latitude, longitude } = pos.coords;
@@ -3805,15 +4256,13 @@
           } catch {
             toast("Could not look up nearby shops right now.");
           } finally {
-            nearMeBtn.disabled = false;
-            nearMeBtn.textContent = "📍 Nearest shop";
+            setNearMeLabel("Nearest shop");
           }
         }, () => {
-          nearMeBtn.disabled = false;
-          nearMeBtn.textContent = "📍 Nearest shop";
+          setNearMeLabel("Nearest shop");
           toast("Location permission skipped — pick your shop manually.");
         }, { timeout: 6000, maximumAge: 60000 });
-      }, "am-fsd-near-btn");
+      });
 
       const editOrderBtn = btn(`Edit ${activeStoreName(sid)} layout`, () => {
         aisleEditorOpen = true;
@@ -4970,14 +5419,21 @@
       const rightGroup = make("div", { className: "am-tour-top-right" });
 
       if (voiceApi) {
-        const miniVoice = btn(voiceApi.isEnabled() ? "🔊 Audio on" : "🔇 Audio off", () => {
-          const next = !voiceApi.isEnabled();
-          voiceApi.setEnabled(next);
-          if (next) voiceApi.speak("Spoken guide on.", { force: true });
-        }, "list-btn", { "aria-label": "Toggle spoken aisle guidance" });
+        const audioOnIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+        const audioOffIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>`;
+        const miniVoice = make("button", {
+          type: "button",
+          className: "list-btn",
+          ariaLabel: "Toggle spoken aisle guidance",
+          onclick: () => {
+            const next = !voiceApi.isEnabled();
+            voiceApi.setEnabled(next);
+            if (next) voiceApi.speak("Spoken guide on.", { force: true });
+          },
+        });
         const syncMiniVoice = () => {
           const on = voiceApi.isEnabled();
-          miniVoice.textContent = on ? "🔊 Audio on" : "🔇 Audio off";
+          miniVoice.innerHTML = `${on ? audioOnIcon : audioOffIcon}<span>${on ? "Audio on" : "Audio off"}</span>`;
           miniVoice.setAttribute("aria-pressed", String(on));
         };
         syncMiniVoice();
@@ -5052,13 +5508,21 @@
   if (typeof setGuide === "function") {
     const baseSetGuide = setGuide;
     setGuide = (msg, opts = {}) => {
+      const guideBox = $("#guide");
       if (opts && opts.shout) {
-        const guideBox = $("#guide");
-        if (guideBox) guideBox.classList.remove("shout", "gentle");
+        if (guideBox) {
+          guideBox.classList.remove("shout", "gentle");
+          delete guideBox.dataset.redundant;
+        }
         showShoutOverlay(msg);
         return;
       }
       baseSetGuide(msg, opts);
+      if (guideBox) {
+        const isRedundant = !opts?.gentle && /^\d+ items? left in this aisle\.$/i.test(String(msg || "").trim());
+        if (isRedundant) guideBox.dataset.redundant = "1";
+        else delete guideBox.dataset.redundant;
+      }
     };
   }
 

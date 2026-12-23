@@ -323,7 +323,7 @@ input:checked::after{font-size:.8rem}
     <button type="button" id="btnLists">Lists</button>
   </nav>
   <div class="utility-bar">
-    <button type="button" id="btnCam" class="utility-btn camera-btn"><span aria-hidden="true">◉</span> Live scan</button>
+    <button type="button" id="btnCam" class="utility-btn camera-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg><span>Live scan</span></button>
     <button type="button" id="btnVoice" class="utility-btn">Voice off</button>
   </div>
   <details id="voiceSettings">
@@ -434,10 +434,12 @@ input:checked::after{font-size:.8rem}
       </div>
       <input type="file" accept="image/*" id="photoInput" hidden>
       <input type="file" accept="image/*" capture="environment" id="photoCameraInput" hidden>
+      <input type="file" accept="image/*" id="itemPhotoFileInput" hidden>
+      <input type="file" accept="image/*" capture="environment" id="itemPhotoCameraInput" hidden>
     </div>
     <details class="lists-panel preference-panel" id="preferenceDetails">
       <summary>Food preferences</summary>
-      <input type="search" class="preference-search" id="preferenceSearch" placeholder="Search ingredients, cuisines or methods">
+      <input type="search" class="preference-search" id="preferenceSearch" placeholder="Search ingredients or cuisines…">
       <div id="preferenceCategories"></div>
     </details>
     <details class="lists-panel am-dietary-panel">
@@ -590,7 +592,8 @@ refreshCurrent()
 #week{width:calc(100% - 1.4rem);max-width:30rem;border:1px solid var(--line);border-radius:20px;padding:1.1rem;background:var(--card);color:var(--ink)}
 #week h3{margin:0 0 .45rem}
 .am-week-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.85rem;flex-wrap:wrap}
-#planWeek{width:100%;min-height:2.95rem;padding:.7rem 1rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--on-mint);font:750 .95rem inherit;cursor:pointer}
+#planWeek{width:100%;min-height:2.95rem;padding:.7rem 1rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--on-mint);font:750 .95rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem}
+#planWeek svg{width:1.05rem;height:1.05rem;flex:none}
 </style>
 <dialog id="week"><h3>Your dinners</h3><div id="weekList"></div><div class="am-week-actions"><button type="button" class="list-btn" id="weekClose">Cancel</button><button type="button" class="add-btn" id="weekAdd">Add all to my list</button></div></dialog>
 <script>
@@ -610,7 +613,7 @@ function draw(){
   $("#weekAdd").disabled=!picks.length;
   if(!picks.length)$("#weekList").textContent="No new dinners fit this list and your dietary settings."
 }
-const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.textContent="✨ Plan 5 dinners for me";
+const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg><span>Plan 5 dinners for me</span>';
 $(".meal-panel").before(plan);
 plan.onclick=()=>{picks=[];picks=pool().slice(0,5);draw();$("#week").showModal()};
 $("#weekClose").onclick=()=>$("#week").close();
