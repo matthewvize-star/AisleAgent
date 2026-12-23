@@ -9,10 +9,12 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ServiceWorkerClient;
@@ -27,6 +29,7 @@ import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -40,13 +43,19 @@ public class MainActivity extends Activity {
     private static final int PICK_PHOTO = 41;
     private static final int CAMERA_PERMISSION = 42;
     private static final int AUDIO_PERMISSION = 43;
+    private static final int LOCATION_PERMISSION = 44;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
         "index.html", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "manifest.json", "sw.js", "logo.svg"
     ));
     private ValueCallback<Uri[]> fileCallback;
+    private Uri pendingCameraUri;
+    private File pendingCameraFile;
+    private boolean pendingCameraCapture;
     private PermissionRequest cameraRequest;
     private PermissionRequest audioRequest;
+    private GeolocationPermissions.Callback geoCallback;
+    private String geoOrigin;
     private WebView webView;
     private TextToSpeech speech;
     private volatile boolean speechReady;
@@ -120,7 +129,7 @@ public class MainActivity extends Activity {
         if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"), uri.getQueryParameter("store"));
         if (path != null && path.startsWith("/off-product/")) return productByBarcode(path.substring("/off-product/".length()));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
-        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+") && !name.matches("assets/[A-Za-z0-9._-]+")) {
+        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+") && !name.matches("assets/(?:meals/)?[A-Za-z0-9._-]+")) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
         }
         String mime = name.endsWith(".js") || name.endsWith(".mjs") ? "application/javascript"
@@ -298,6 +307,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new NativeTts(), "NativeTts");
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setGeolocationEnabled(true);
         webView.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return localAsset(request.getUrl());
@@ -355,17 +365,53 @@ public class MainActivity extends Activity {
                 if (cameraRequest == request) cameraRequest = null;
                 if (audioRequest == request) audioRequest = null;
             }
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                runOnUiThread(() -> {
+                    Uri parsed = origin == null ? null : Uri.parse(origin);
+                    if (parsed == null || !"https".equals(parsed.getScheme()) || !HOST.equals(parsed.getHost())) {
+                        callback.invoke(origin, false, false);
+                        return;
+                    }
+                    if (hasLocationPermission()) {
+                        callback.invoke(origin, true, false);
+                        return;
+                    }
+                    if (geoCallback != null && geoOrigin != null) {
+                        geoCallback.invoke(geoOrigin, false, false);
+                    }
+                    geoCallback = callback;
+                    geoOrigin = origin;
+                    requestPermissions(new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    }, LOCATION_PERMISSION);
+                });
+            }
+            @Override public void onGeolocationPermissionsHidePrompt() {
+                if (geoCallback != null && geoOrigin != null) {
+                    geoCallback.invoke(geoOrigin, false, false);
+                }
+                geoCallback = null;
+                geoOrigin = null;
+            }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
-                try {
-                    startActivityForResult(params.createIntent(), PICK_PHOTO);
-                } catch (ActivityNotFoundException e) {
-                    fileCallback.onReceiveValue(null);
-                    fileCallback = null;
-                    Toast.makeText(MainActivity.this, "No file picker available", Toast.LENGTH_SHORT).show();
+                pendingCameraUri = null;
+                pendingCameraFile = null;
+                pendingCameraCapture = false;
+                boolean captureRequested = params != null && params.isCaptureEnabled();
+                if (captureRequested) {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        launchCameraCapture();
+                    } else {
+                        pendingCameraCapture = true;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+                    }
+                    return true;
                 }
+                launchPhotoChooser(params);
                 return true;
             }
         });
@@ -399,13 +445,93 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean hasLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private Intent buildCameraIntent() {
+        try {
+            File dir = PhotoProvider.photoDir(this);
+            File photo = File.createTempFile("capture_", ".jpg", dir);
+            Uri uri = new Uri.Builder()
+                .scheme("content")
+                .authority(PhotoProvider.AUTHORITY)
+                .appendPath(photo.getName())
+                .build();
+            Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            camera.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+            camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            camera.setClipData(android.content.ClipData.newRawUri("photo", uri));
+            if (camera.resolveActivity(getPackageManager()) != null) {
+                pendingCameraUri = uri;
+                pendingCameraFile = photo;
+                return camera;
+            }
+            photo.delete();
+        } catch (IOException ignored) {}
+        return null;
+    }
+
+    private void launchCameraCapture() {
+        Intent camera = buildCameraIntent();
+        if (camera == null) {
+            Toast.makeText(MainActivity.this, "No camera app available — choose from files", Toast.LENGTH_SHORT).show();
+            launchPhotoChooser(null);
+            return;
+        }
+        try {
+            startActivityForResult(camera, PICK_PHOTO);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            pendingCameraUri = null;
+            pendingCameraFile = null;
+            Toast.makeText(MainActivity.this, "Could not open camera", Toast.LENGTH_SHORT).show();
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(null);
+                fileCallback = null;
+            }
+        }
+    }
+
+    private void launchPhotoChooser(WebChromeClient.FileChooserParams params) {
+        Intent picker = params != null ? params.createIntent()
+            : new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        Intent chooser = Intent.createChooser(picker, "Add from photo");
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            Intent camera = buildCameraIntent();
+            if (camera != null) {
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+            }
+        }
+        try {
+            startActivityForResult(chooser, PICK_PHOTO);
+        } catch (ActivityNotFoundException e) {
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(null);
+                fileCallback = null;
+            }
+            Toast.makeText(MainActivity.this, "No file picker available", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == CAMERA_PERMISSION && cameraRequest != null) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) grantCamera();
-            else {
-                cameraRequest.deny();
-                cameraRequest = null;
+        if (requestCode == CAMERA_PERMISSION) {
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (pendingCameraCapture) {
+                pendingCameraCapture = false;
+                if (granted) launchCameraCapture();
+                else if (fileCallback != null) {
+                    Toast.makeText(MainActivity.this, "Camera permission denied — choose a photo from files", Toast.LENGTH_SHORT).show();
+                    launchPhotoChooser(null);
+                }
+            }
+            if (cameraRequest != null) {
+                if (granted) grantCamera();
+                else {
+                    cameraRequest.deny();
+                    cameraRequest = null;
+                }
             }
         } else if (requestCode == AUDIO_PERMISSION && audioRequest != null) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) grantAudio();
@@ -413,14 +539,38 @@ public class MainActivity extends Activity {
                 audioRequest.deny();
                 audioRequest = null;
             }
+        } else if (requestCode == LOCATION_PERMISSION && geoCallback != null) {
+            boolean granted = false;
+            for (int r : results) {
+                if (r == PackageManager.PERMISSION_GRANTED) {
+                    granted = true;
+                    break;
+                }
+            }
+            geoCallback.invoke(geoOrigin, granted, false);
+            geoCallback = null;
+            geoOrigin = null;
         }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_PHOTO && fileCallback != null) {
-            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if ((result == null || result.length == 0)
+                && resultCode == RESULT_OK
+                && pendingCameraUri != null
+                && pendingCameraFile != null
+                && pendingCameraFile.exists()
+                && pendingCameraFile.length() > 0) {
+                result = new Uri[]{pendingCameraUri};
+            } else if (pendingCameraFile != null && (result == null || result.length == 0)) {
+                pendingCameraFile.delete();
+            }
+            fileCallback.onReceiveValue(result);
             fileCallback = null;
+            pendingCameraUri = null;
+            pendingCameraFile = null;
         }
     }
 
@@ -428,6 +578,11 @@ public class MainActivity extends Activity {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (cameraRequest != null) cameraRequest.deny();
         if (audioRequest != null) audioRequest.deny();
+        if (geoCallback != null && geoOrigin != null) {
+            geoCallback.invoke(geoOrigin, false, false);
+            geoCallback = null;
+            geoOrigin = null;
+        }
         if (webView != null) webView.destroy();
         if (speech != null) speech.shutdown();
         super.onDestroy();

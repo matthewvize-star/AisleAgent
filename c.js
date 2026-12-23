@@ -1360,6 +1360,7 @@ function photoLinesToEntries(text){
 window.photoLinesToEntries=photoLinesToEntries;
 let photoWorker=null,photoCancelVersion=0;
 let handwriting=false;
+window._amSetPhotoHandwriting=v=>{handwriting=Boolean(v)};
 $("#btnPhotoList").addEventListener("click",()=>{handwriting=false;$("#photoInput").click()});
 $("#btnHandwriting").addEventListener("click",()=>{handwriting=true;$("#photoInput").click()});
 $("#photoCancel").addEventListener("click",()=>{
@@ -1661,7 +1662,6 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   // usuals: learned from what you tick off
   store.usage||={};store.trips||=[];
   const names=document.createElement("datalist");names.id="usualNames";document.body.append(names);
-  $("#manualName").setAttribute("list","usualNames");
   function renderUsuals(){
     const on=new Set(sections().flatMap(s=>s.items.map(i=>ShoppingCore.normalizeName(i.name))));
     const top=Object.entries(store.usage).sort((a,b)=>b[1].count-a[1].count);

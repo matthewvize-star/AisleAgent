@@ -753,15 +753,27 @@
 
       .am-add-drawer{display:grid;gap:.75rem;margin-bottom:.75rem}
       .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important}
-      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1rem;margin-bottom:.75rem;display:grid;gap:.6rem;box-shadow:var(--shadow)}
-      .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1rem;margin-bottom:.75rem;display:grid;gap:.7rem;box-shadow:var(--shadow);scroll-margin-top:4.75rem}
+      .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;gap:.65rem}
       .am-add-hub-head h3{margin:0!important;font-size:1.02rem!important;font-weight:800;color:var(--ink)}
+      .am-details-toggle{display:inline-flex;align-items:center;gap:.3rem;min-height:2rem;padding:.2rem .45rem;margin:-.2rem -.35rem -.2rem 0;border:0;border-radius:8px;background:transparent;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;white-space:nowrap;flex:none;transition:background-color .16s ease,color .16s ease}
+      .am-details-toggle:hover,.am-details-toggle:focus-visible{background:color-mix(in srgb,var(--mint) 65%,transparent);outline:none}
+      .am-details-toggle svg{width:.95rem;height:.95rem;transition:transform .2s cubic-bezier(.16,1,.3,1)}
+      .am-details-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
       .am-quick-add{display:flex;gap:.5rem;align-items:center;margin:0}
-      .am-quick-add input{flex:1;min-height:2.75rem!important;padding:.45rem .85rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.94rem!important}
-      .am-quick-add button{min-height:2.75rem;padding:0 1.15rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer}
-      .am-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:0}
+      .am-quick-add input{flex:1;min-width:0;min-height:2.85rem!important;padding:.45rem .85rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.94rem!important}
+      .am-quick-add button{min-height:2.85rem;padding:0 1.2rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer;transition:transform .14s ease,opacity .14s ease}
+      .am-quick-add button:active{transform:scale(.97)}
+      .am-capture-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:0}
+      .am-capture-btn{min-height:3.3rem;padding:.5rem .45rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.76rem;line-height:1.1;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.28rem;transition:transform .14s ease,background-color .16s ease,border-color .16s ease;white-space:nowrap}
+      .am-capture-btn svg{width:1.3rem;height:1.3rem;flex:none;color:var(--primary)}
+      .am-capture-btn:hover,.am-capture-btn:focus-visible{border-color:color-mix(in srgb,var(--primary) 45%,var(--line));background:color-mix(in srgb,var(--mint) 38%,var(--paper));outline:none}
+      .am-capture-btn:active{transform:scale(.96)}
+      .am-capture-btn.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
+      .am-capture-btn.primary svg{color:var(--on-mint)}
+      .am-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;margin:0}
       @media(min-width:560px){.am-toolbar{grid-template-columns:repeat(4,minmax(0,1fr))}}
-      .am-toolbar button{min-height:2.6rem;padding:.35rem .55rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.82rem;cursor:pointer;white-space:nowrap}
+      .am-toolbar button{min-height:2.75rem;padding:.4rem .65rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.84rem;cursor:pointer;white-space:nowrap}
       .am-toolbar button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
       .am-toolbar button.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
       #app .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.5rem;align-items:center;margin-bottom:.25rem}
@@ -774,9 +786,11 @@
       .am-info-list{display:grid;gap:.5rem;margin:.55rem 0}
       .am-info-row{padding:.55rem .72rem;border-radius:12px;background:var(--paper);border:1px solid var(--line);font-size:.84rem;line-height:1.4;color:var(--ink)}
       .am-info-row strong{display:block;font-size:.86rem;color:var(--primary);margin-bottom:.1rem}
-      .am-hub-details{border-top:1px solid var(--line);padding-top:.65rem}
+      .am-hub-details{border-top:1px solid var(--line);padding-top:.85rem}
       .am-hub-details[hidden]{display:none}
-      .am-hub-details .add-panel{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:none!important}
+      #app .am-hub-details>.add-panel{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;border-radius:0!important}
+      #app .am-hub-details #manualForm{margin-top:0!important}
+      #app .am-hub-details .add-panel>.list-btn{width:100%!important;margin-top:.55rem!important}
       .am-offline-bar{margin:0 0 .6rem;padding:.5rem .85rem;border-radius:12px;border:1px solid var(--amber);background:var(--amber-soft);color:var(--ink);font-size:.8rem;font-weight:650;text-align:center}
       .am-offline-bar[hidden]{display:none}
       .am-review-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.35rem 0 .15rem;font-size:.78rem;color:var(--muted)}
@@ -866,43 +880,84 @@
       #app details.lists-panel>input.preference-search{width:calc(100% - 2rem)!important;margin-top:.85rem!important}
       #app details.lists-panel>.catalog-note{margin-top:.85rem!important;margin-bottom:.6rem!important}
 
-      .am-dialog{width:calc(100% - 1.4rem);max-width:30rem;max-height:88vh;overflow:auto;padding:1.15rem;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.28)}
+      .am-dialog{width:calc(100% - 1.4rem);max-width:30rem;max-height:88vh;overflow:auto;padding:1.2rem;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.28)}
       .am-dialog::backdrop{background:rgba(10,18,14,.58)}
       .am-dialog h3{margin:0 0 .35rem;font-size:1.18rem;font-weight:800;color:var(--ink)}
-      .am-dialog input:not([type=checkbox]),.am-dialog select,.am-dialog textarea{width:100%;min-height:2.65rem;padding:.45rem .7rem;border-radius:11px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.95rem}
+      .am-dialog input:not([type=checkbox]),.am-dialog select,.am-dialog textarea{width:100%;min-height:2.75rem;padding:.5rem .75rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.95rem}
+      .am-dialog .catalog-status{margin:0;line-height:1.35}
+      .am-barcode-dialog[open]{display:grid;gap:.85rem}
+      .am-barcode-dialog h3{margin:0}
+      .am-barcode-dialog .am-video-wrap{margin:0}
+      .am-barcode-actions{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:0}
+      .am-barcode-actions button{min-height:2.75rem;margin:0!important;white-space:nowrap}
+      .am-barcode-actions:has(> button[hidden]){grid-template-columns:1fr}
+      .am-barcode-divider{display:flex;align-items:center;gap:.65rem;font-size:.76rem;font-weight:650;color:var(--muted);margin:.1rem 0 -.2rem}
+      .am-barcode-divider::before,.am-barcode-divider::after{content:"";flex:1;height:1px;background:var(--line)}
+      .am-barcode-manual{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;align-items:stretch}
+      .am-barcode-manual input{margin:0;min-width:0}
+      .am-barcode-manual .add-btn{min-height:2.75rem;padding:0 1.15rem;margin:0!important;white-space:nowrap;border-radius:12px}
+      .am-photo-sheet[open]{display:grid;gap:.65rem}
+      .am-photo-sheet h3{margin:0 0 .1rem}
+      .am-photo-option{width:100%;min-height:3.65rem;padding:.7rem .9rem;border:1px solid var(--line);border-radius:15px;background:var(--paper);color:var(--ink);text-align:left;cursor:pointer;display:flex;align-items:center;gap:.8rem;transition:transform .14s ease,border-color .16s ease,background-color .16s ease}
+      .am-photo-option:active{transform:scale(.98)}
+      .am-photo-option.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
+      .am-photo-option-icon{width:2.45rem;height:2.45rem;border-radius:12px;display:grid;place-content:center;flex:none;background:var(--card);color:var(--primary)}
+      .am-photo-option-icon svg{width:1.3rem;height:1.3rem;display:block}
+      .am-photo-option.primary .am-photo-option-icon{background:rgba(255,255,255,.78);color:var(--on-mint)}
+      @media(prefers-color-scheme:dark){.am-photo-option.primary .am-photo-option-icon{background:rgba(0,0,0,.2);color:var(--on-mint)}}
+      .am-photo-option-copy{min-width:0;display:grid;gap:.1rem}
+      .am-photo-option-copy strong{font-size:.94rem;font-weight:750;line-height:1.2}
+      .am-photo-option-copy small{font-size:.77rem;color:var(--muted);line-height:1.25}
+      .am-photo-option.primary .am-photo-option-copy small{color:var(--on-mint);opacity:.82}
       .am-video-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#0d1713;border-radius:16px;overflow:hidden;margin:.6rem 0}
       .am-video-wrap video{width:100%;height:100%;object-fit:cover;display:block}
       .am-reticle{position:absolute;inset:25% 12%;border:2px solid var(--amber);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
-      .am-review-list{display:grid;gap:.45rem;margin:.6rem 0}
+      .am-review-list{display:grid;gap:.45rem;margin:.2rem 0}
       .am-review-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.82rem;font-weight:700;color:var(--muted)}
       .am-review-row{display:grid;grid-template-columns:auto 1fr auto;gap:.38rem .5rem;align-items:center;padding:.55rem .65rem;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
       .am-review-row.uncertain{border-color:var(--amber);background:var(--amber-soft)}
       .am-review-fields{display:grid;grid-template-columns:minmax(0,1fr) 4.1rem 5.4rem;gap:.35rem;grid-column:1/4;margin-top:.12rem}
       .am-review-fields input,.am-review-fields select{min-height:2.2rem!important;padding:.25rem .45rem!important;border-radius:9px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.84rem!important;width:100%!important;min-width:0}
       .am-review-fields .aisle{grid-column:1/4}
-      .am-voice-banner{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.58rem .75rem;margin:.3rem 0 .55rem;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);transition:border-color .2s,background .2s}
-      .am-voice-banner.recording{border-color:#d93025;background:color-mix(in srgb,#d93025 9%,var(--paper))}
-      .am-voice-banner-left{display:flex;align-items:center;gap:.5rem;min-width:0;flex:1}
-      .am-rec-dot{width:.68rem;height:.68rem;border-radius:50%;flex:none;background:var(--muted);opacity:.45}
-      .am-voice-banner.recording .am-rec-dot{background:#d93025;opacity:1;box-shadow:0 0 0 4px rgba(217,48,37,.22);animation:amRecPulse 1.1s ease-in-out infinite}
-      @keyframes amRecPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,48,37,.45)}50%{transform:scale(1.18);box-shadow:0 0 0 6px rgba(217,48,37,0)}}
-      .am-voice-banner-copy{min-width:0}
-      .am-voice-banner-copy strong{display:block;font-size:.86rem;line-height:1.25;color:var(--ink)}
-      .am-voice-banner.recording .am-voice-banner-copy strong{color:#b31b12}
-      @media(prefers-color-scheme:dark){.am-voice-banner.recording .am-voice-banner-copy strong{color:#ff8a80}}
-      .am-voice-banner-copy small{display:block;font-size:.74rem;color:var(--muted);line-height:1.3}
-      .am-voice-waves{display:flex;align-items:center;gap:3px;height:20px;flex:none}
-      .am-voice-waves i{display:block;width:3px;height:5px;border-radius:999px;background:var(--muted);opacity:.35;transition:height .09s ease}
-      .am-voice-banner.recording .am-voice-waves i{background:#d93025;opacity:1}
-      .am-voice-banner.recording .am-voice-waves.fallback i{animation:amWaveBar .85s ease-in-out infinite}
-      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(2){animation-delay:.12s}
-      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(3){animation-delay:.24s}
-      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(4){animation-delay:.36s}
-      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(5){animation-delay:.48s}
-      @keyframes amWaveBar{0%,100%{height:5px}50%{height:18px}}
-      .am-voice-interim{padding:.38rem .6rem;margin:.35rem 0 0;border-radius:10px;background:var(--mint);color:var(--on-mint);font-size:.8rem;font-style:italic}
-      .am-voice-btn-rec{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border:0!important;font-weight:800!important}
-      .am-voice-btn-rec.recording{background:#BA1A1A!important;color:#fff!important;animation:amRecPulse 1.4s ease-in-out infinite}
+      .am-voice-dialog[open]{display:grid;gap:.75rem}
+      .am-voice-dialog h3{margin:0}
+      .am-voice-stage{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:1.2rem 1rem 1rem;border-radius:18px;border:1.5px solid var(--line);background:var(--paper);text-align:center;transition:border-color .2s ease,background-color .2s ease}
+      .am-voice-stage.recording{border-color:#c62828;background:color-mix(in srgb,#d93025 8%,var(--paper))}
+      .am-voice-state-row{display:inline-flex;align-items:center;gap:.45rem;font-size:.9rem;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums;min-height:1.3rem}
+      .am-voice-stage.recording .am-voice-state-row{color:#b31b12}
+      @media(prefers-color-scheme:dark){.am-voice-stage.recording .am-voice-state-row{color:#ff8a80}}
+      .am-rec-dot{width:.58rem;height:.58rem;border-radius:50%;flex:none;background:var(--muted);opacity:.4;transition:background-color .2s ease,opacity .2s ease}
+      .am-voice-stage.recording .am-rec-dot{background:#d93025;opacity:1;animation:amDotBlink 1.15s ease-in-out infinite}
+      @keyframes amDotBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
+      .am-voice-orb-wrap{position:relative;width:7.2rem;height:7.2rem;display:grid;place-content:center;flex:none}
+      .am-voice-ring{position:absolute;inset:0;border-radius:50%;border:2px solid #d93025;opacity:0;pointer-events:none;transform:scale(.76)}
+      .am-voice-stage.recording .am-voice-ring.r1{animation:amSonar 1.9s cubic-bezier(.16,1,.3,1) infinite}
+      .am-voice-stage.recording .am-voice-ring.r2{animation:amSonar 1.9s cubic-bezier(.16,1,.3,1) .95s infinite}
+      @keyframes amSonar{0%{transform:scale(.74);opacity:.55}100%{transform:scale(1.18);opacity:0}}
+      .am-voice-orb{position:relative;z-index:1;width:5.25rem;height:5.25rem;border-radius:50%;border:0;background:var(--primary-btn);color:var(--primary-btn-fg);display:grid;place-content:center;cursor:pointer;box-shadow:0 8px 22px rgba(16,80,52,.22);transition:transform .16s cubic-bezier(.16,1,.3,1),background-color .18s ease,box-shadow .18s ease}
+      .am-voice-orb:active{transform:scale(.93)}
+      .am-voice-orb:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 50%,transparent);outline-offset:4px}
+      .am-voice-orb.recording{background:#c62828;color:#fff;box-shadow:0 8px 24px rgba(198,40,40,.34)}
+      .am-voice-orb.recording:focus-visible{outline-color:rgba(217,48,37,.45)}
+      .am-voice-orb svg{width:2rem;height:2rem;transition:transform .16s cubic-bezier(.16,1,.3,1)}
+      .am-voice-orb-label{font-size:.82rem;font-weight:750;color:var(--primary);margin-top:-.25rem}
+      .am-voice-stage.recording .am-voice-orb-label{color:#b31b12}
+      @media(prefers-color-scheme:dark){.am-voice-stage.recording .am-voice-orb-label{color:#ff8a80}}
+      .am-voice-waves{display:flex;align-items:center;justify-content:center;gap:4px;height:24px;width:100%}
+      .am-voice-waves i{display:block;width:4px;height:20px;border-radius:999px;background:var(--muted);opacity:.28;transform:scaleY(.22);transform-origin:center;transition:transform .11s ease,background-color .2s ease,opacity .2s ease}
+      .am-voice-stage.recording .am-voice-waves i{background:#d93025;opacity:.92}
+      .am-voice-stage.recording .am-voice-waves.fallback i{animation:amWaveScale .9s ease-in-out infinite}
+      .am-voice-stage.recording .am-voice-waves.fallback i:nth-child(2n){animation-duration:.72s;animation-delay:.12s}
+      .am-voice-stage.recording .am-voice-waves.fallback i:nth-child(3n){animation-duration:1.02s;animation-delay:.24s}
+      .am-voice-stage.recording .am-voice-waves.fallback i:nth-child(4n){animation-delay:.36s}
+      .am-voice-stage.recording .am-voice-waves.fallback i:nth-child(5n){animation-delay:.48s}
+      @keyframes amWaveScale{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(.95)}}
+      .am-voice-hint{margin:0;font-size:.78rem;color:var(--muted);line-height:1.35;max-width:22rem}
+      .am-voice-interim{padding:.45rem .72rem;border-radius:11px;background:var(--mint);color:var(--on-mint);font-size:.82rem;font-style:italic;width:100%;text-align:left}
+      .am-voice-edit-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:-.35rem}
+      .am-voice-edit-head span{font-size:.78rem;font-weight:700;color:var(--muted)}
+      .am-voice-edit-links{display:flex;align-items:center;gap:.65rem}
+      @media(prefers-reduced-motion:reduce){.am-voice-stage.recording .am-voice-ring,.am-voice-stage.recording .am-rec-dot,.am-voice-stage.recording .am-voice-waves.fallback i{animation:none!important}.am-voice-stage.recording .am-voice-waves.fallback i{transform:scaleY(.62)}.am-voice-orb,.am-details-toggle svg{transition:none!important}}
 
       .am-store-grid{display:flex;flex-wrap:wrap;gap:.45rem;margin:.55rem 0 .7rem}
       .am-store-chip{min-height:2.35rem;padding:.4rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.84rem;cursor:pointer}
@@ -1277,7 +1332,7 @@
   }
 
   // ---------- 1. LIVE CAMERA BARCODE SCANNER ----------
-  const barcodeDialog = make("dialog", { id: "liveBarcodeDialog", className: "am-dialog" });
+  const barcodeDialog = make("dialog", { id: "liveBarcodeDialog", className: "am-dialog am-barcode-dialog" });
   barcodeDialog.setAttribute("aria-labelledby", "barcodeDialogTitle");
   const barcodeVideo = make("video", { playsInline: true, muted: true, autoplay: true });
   const barcodeStatus = make("p", { className: "catalog-status", textContent: "Starting camera…" });
@@ -1302,12 +1357,13 @@
     make("h3", { id: "barcodeDialogTitle", textContent: "Scan barcode" }),
     barcodeStatus,
     make("div", { className: "am-video-wrap" }, barcodeVideo, make("div", { className: "am-reticle" })),
-    make("div", { className: "am-toolbar", style: "grid-template-columns:1fr 1fr" },
+    make("div", { className: "am-barcode-actions" },
       barcodeTorchBtn,
       btn("Close", closeBarcodeScanner, "list-btn")
     ),
-    make("div", { className: "am-search-row" },
-      make("div", { className: "am-search-wrap" }, barcodeManualInput),
+    make("div", { className: "am-barcode-divider", textContent: "Or enter barcode" }),
+    make("div", { className: "am-barcode-manual" },
+      barcodeManualInput,
       btn("Look up", () => {
         const code = barcodeManualInput.value.trim();
         if (code) handleScannedBarcode(code);
@@ -1552,24 +1608,46 @@
   }
 
   // ---------- 2. VOICE SHOPPING-LIST ENTRY ----------
-  const voiceDialog = make("dialog", { id: "voiceEntryDialog", className: "am-dialog" });
+  const MIC_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+  const STOP_ICON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
+  const CAMERA_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  const BARCODE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M11 8v8M14 8v8M17 8v8"/></svg>';
+  const FOLDER_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>';
+  const CHEVRON_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+  const voiceDialog = make("dialog", { id: "voiceEntryDialog", className: "am-dialog am-voice-dialog" });
   voiceDialog.setAttribute("aria-labelledby", "voiceEntryTitle");
   const voiceTranscript = make("textarea", {
-    placeholder: "Tap Start recording and say items, e.g. “Chicken, banana, 2 bottles of milk”",
+    placeholder: "Or type items, e.g. chicken, banana, 2 pints milk",
     ariaLabel: "Spoken shopping items",
-    style: "min-height:4.1rem",
+    style: "min-height:3.5rem",
   });
-  const voiceStatus = make("small", { textContent: "Say multiple items naturally — pause briefly between items or just list them." });
-  const voiceBannerTitle = make("strong", { textContent: "Ready to listen" });
+  const voiceStatus = make("p", { className: "am-voice-hint", textContent: "Say items naturally — they’ll split into separate cards below." });
+  const voiceBannerTitle = make("span", { textContent: "Ready to speak" });
   const voiceWaves = make("div", { className: "am-voice-waves fallback", ariaHidden: "true" },
-    make("i"), make("i"), make("i"), make("i"), make("i")
+    make("i"), make("i"), make("i"), make("i"), make("i"), make("i"), make("i"), make("i"), make("i")
   );
-  const voiceBanner = make("div", { className: "am-voice-banner", role: "status", ariaLive: "polite" },
-    make("div", { className: "am-voice-banner-left" },
+  const voiceOrb = make("button", {
+    type: "button",
+    className: "am-voice-orb",
+    ariaLabel: "Start recording",
+    ariaPressed: "false",
+  });
+  voiceOrb.innerHTML = MIC_ICON_SVG;
+  const voiceOrbLabel = make("span", { className: "am-voice-orb-label", textContent: "Tap to speak" });
+  const voiceStage = make("div", { className: "am-voice-stage", role: "status", ariaLive: "polite" },
+    make("div", { className: "am-voice-state-row" },
       make("span", { className: "am-rec-dot", ariaHidden: "true" }),
-      make("div", { className: "am-voice-banner-copy" }, voiceBannerTitle, voiceStatus)
+      voiceBannerTitle
     ),
-    voiceWaves
+    make("div", { className: "am-voice-orb-wrap" },
+      make("span", { className: "am-voice-ring r1", ariaHidden: "true" }),
+      make("span", { className: "am-voice-ring r2", ariaHidden: "true" }),
+      voiceOrb
+    ),
+    voiceOrbLabel,
+    voiceWaves,
+    voiceStatus
   );
   const voiceInterimEl = make("div", { className: "am-voice-interim", hidden: true });
   const voiceReviewBox = make("div", { className: "am-review-list" });
@@ -1579,6 +1657,39 @@
   let micVizStream = null;
   let micVizCtx = null;
   let micVizRaf = 0;
+  let voiceTimerId = 0;
+  let voiceStartedAt = 0;
+
+  function formatVoiceTimer(ms) {
+    const secs = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function stopVoiceTimer() {
+    if (voiceTimerId) {
+      clearInterval(voiceTimerId);
+      voiceTimerId = 0;
+    }
+    voiceStartedAt = 0;
+  }
+
+  function updateVoiceRecordingTitle() {
+    if (!isVoiceRecording) return;
+    const elapsed = formatVoiceTimer(Date.now() - voiceStartedAt);
+    const foundCount = parsedVoiceDraft.length;
+    voiceBannerTitle.textContent = foundCount
+      ? `Recording · ${elapsed} · ${foundCount} found`
+      : `Recording · ${elapsed}`;
+  }
+
+  function startVoiceTimer() {
+    stopVoiceTimer();
+    voiceStartedAt = Date.now();
+    updateVoiceRecordingTitle();
+    voiceTimerId = setInterval(updateVoiceRecordingTitle, 500);
+  }
 
   let voiceAddSelectedBtn = null;
   function syncVoiceAddBtn() {
@@ -1595,7 +1706,7 @@
     if (!parsedVoiceDraft.length) {
       voiceReviewBox.replaceChildren(
         voiceTranscript.value.trim()
-          ? make("p", { className: "catalog-status", textContent: "No items recognised yet — try saying items clearly or separating with commas." })
+          ? make("p", { className: "catalog-status", textContent: "No items recognised yet — try separating with commas." })
           : make("span")
       );
       syncVoiceAddBtn();
@@ -1650,7 +1761,6 @@
   }
 
   const speechSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-  const listenBtn = make("button", { type: "button", className: "am-voice-btn-rec" });
 
   function stopMicVisualizer() {
     if (micVizRaf) {
@@ -1666,7 +1776,7 @@
       micVizCtx = null;
     }
     voiceWaves.classList.add("fallback");
-    voiceWaves.querySelectorAll("i").forEach((bar) => { bar.style.height = ""; });
+    voiceWaves.querySelectorAll("i").forEach((bar) => { bar.style.transform = ""; });
   }
 
   async function startMicVisualizer() {
@@ -1692,9 +1802,10 @@
         if (!isVoiceRecording || !micVizCtx) return;
         analyser.getByteFrequencyData(data);
         bars.forEach((bar, idx) => {
-          const val = data[idx + 1] || 0;
-          const h = Math.max(5, Math.min(20, Math.round(5 + (val / 255) * 15)));
-          bar.style.height = `${h}px`;
+          const bin = Math.min(data.length - 1, Math.floor((idx / bars.length) * (data.length - 1)) + 1);
+          const val = data[bin] || 0;
+          const scale = Math.max(0.22, Math.min(1, 0.22 + (val / 255) * 0.78));
+          bar.style.transform = `scaleY(${scale.toFixed(2)})`;
         });
         micVizRaf = requestAnimationFrame(tick);
       };
@@ -1706,15 +1817,19 @@
 
   function setVoiceRecordingUI(recording, titleText, subText) {
     isVoiceRecording = recording;
-    voiceBanner.classList.toggle("recording", recording);
-    listenBtn.classList.toggle("recording", recording);
+    voiceStage.classList.toggle("recording", recording);
+    voiceOrb.classList.toggle("recording", recording);
+    voiceOrb.setAttribute("aria-pressed", String(recording));
     if (recording) {
-      listenBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="3" width="10" height="10" rx="2"/></svg>Stop recording';
-      listenBtn.setAttribute("aria-pressed", "true");
+      voiceOrb.innerHTML = STOP_ICON_SVG;
+      voiceOrb.setAttribute("aria-label", "Stop recording");
+      voiceOrbLabel.textContent = "Tap to stop";
+      startVoiceTimer();
     } else {
-      const label = speechSupported ? "Start recording" : "Keyboard mic";
-      listenBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>${label}`;
-      listenBtn.setAttribute("aria-pressed", "false");
+      stopVoiceTimer();
+      voiceOrb.innerHTML = MIC_ICON_SVG;
+      voiceOrb.setAttribute("aria-label", speechSupported ? "Start recording" : "Use keyboard mic");
+      voiceOrbLabel.textContent = speechSupported ? "Tap to speak" : "Keyboard mic";
       voiceInterimEl.hidden = true;
       voiceInterimEl.textContent = "";
     }
@@ -1722,16 +1837,25 @@
     if (subText) voiceStatus.textContent = subText;
   }
 
-  function stopListening() {
-    if (speechRec) {
-      try { speechRec.stop(); } catch {}
+  function detachSpeechRec() {
+    const rec = speechRec;
+    speechRec = null;
+    if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try { rec.stop(); } catch {}
     }
+  }
+
+  function stopListening() {
+    detachSpeechRec();
     stopMicVisualizer();
     const count = parsedVoiceDraft.length;
     setVoiceRecordingUI(
       false,
-      count ? `Caught ${count} item${count === 1 ? "" : "s"}` : "Ready to listen",
-      count ? "Review the split items below, then tap Add." : "Tap Start recording and say your items."
+      count ? `Caught ${count} item${count === 1 ? "" : "s"}` : "Ready to speak",
+      count ? "Review the items below, then tap Add." : "Tap the microphone and say your items."
     );
   }
 
@@ -1742,26 +1866,28 @@
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      setVoiceRecordingUI(false, "Use keyboard mic", "Tap the text box and press your keyboard microphone icon.");
+      setVoiceRecordingUI(false, "Use keyboard mic", "Tap the box below and press your keyboard microphone icon.");
       voiceTranscript.focus();
       return;
     }
     try {
-      if (speechRec) { try { speechRec.abort?.(); speechRec.stop(); } catch {} }
+      detachSpeechRec();
       const basePrefix = voiceTranscript.value.trim();
-      speechRec = new SR();
-      speechRec.lang = "en-GB";
-      speechRec.interimResults = true;
-      speechRec.continuous = true;
+      const rec = new SR();
+      speechRec = rec;
+      rec.lang = "en-GB";
+      rec.interimResults = true;
+      rec.continuous = true;
 
       setVoiceRecordingUI(
         true,
-        "Recording now…",
-        "Speak items naturally — pause briefly between them or say e.g. “chicken, banana”."
+        "Recording · 0:00",
+        "Listening — tap the red stop button anytime to finish."
       );
       startMicVisualizer();
 
-      speechRec.onresult = (e) => {
+      rec.onresult = (e) => {
+        if (speechRec !== rec) return;
         const finalParts = [];
         const interimParts = [];
         for (let i = 0; i < e.results.length; i++) {
@@ -1779,49 +1905,49 @@
         const interimText = interimParts.join(" ").trim();
         if (interimText) {
           voiceInterimEl.hidden = false;
-          voiceInterimEl.textContent = `Hearing: “${interimText}”`;
+          voiceInterimEl.textContent = `“${interimText}”`;
         } else {
           voiceInterimEl.hidden = true;
         }
         const combined = [basePrefix, ...finalParts, interimText].filter(Boolean).join(", ");
         voiceTranscript.value = combined;
         renderVoiceReview();
-        const foundCount = parsedVoiceDraft.length;
-        if (isVoiceRecording) {
-          voiceBannerTitle.textContent = foundCount
-            ? `Recording… (${foundCount} item${foundCount === 1 ? "" : "s"} spotted)`
-            : "Recording now…";
-        }
+        updateVoiceRecordingTitle();
       };
 
-      speechRec.onerror = (e) => {
+      rec.onerror = (e) => {
+        if (speechRec !== rec) return;
+        detachSpeechRec();
         stopMicVisualizer();
         const msg = e.error === "not-allowed"
-          ? "Microphone blocked. Allow mic access or tap the text box to use your keyboard mic."
+          ? "Microphone blocked. Allow mic access or tap the box below to use your keyboard mic."
           : e.error === "no-speech"
-            ? "Didn’t catch any words yet — tap Start recording and try again."
-            : `Mic stopped (${e.error}). You can keep typing or retry.`;
+            ? "Didn’t catch any words yet — tap the microphone and try again."
+            : `Mic stopped (${e.error}). Tap to retry or type below.`;
         setVoiceRecordingUI(false, "Recording paused", msg);
       };
 
-      speechRec.onend = () => {
+      rec.onend = () => {
+        if (speechRec !== rec) return;
+        speechRec = null;
         stopMicVisualizer();
         const count = parsedVoiceDraft.length;
         setVoiceRecordingUI(
           false,
-          count ? `Caught ${count} item${count === 1 ? "" : "s"}` : "Ready to listen",
-          count ? "Check each item below, then tap Add." : "Tap Start recording and list your items."
+          count ? `Caught ${count} item${count === 1 ? "" : "s"}` : "Ready to speak",
+          count ? "Check each item below, then tap Add." : "Tap the microphone and list your items."
         );
       };
 
-      speechRec.start();
+      rec.start();
     } catch {
+      detachSpeechRec();
       stopMicVisualizer();
       setVoiceRecordingUI(false, "Mic unavailable here", "Tap the box below and use your keyboard mic or type.");
     }
   }
 
-  listenBtn.addEventListener("click", startListening);
+  voiceOrb.addEventListener("click", startListening);
   voiceTranscript.addEventListener("input", renderVoiceReview);
   voiceAddSelectedBtn = btn("Add items", () => {
     stopListening();
@@ -1839,20 +1965,21 @@
 
   voiceDialog.append(
     make("h3", { id: "voiceEntryTitle", textContent: "Add items by voice" }),
-    voiceBanner,
-    voiceTranscript,
+    voiceStage,
     voiceInterimEl,
-    make("div", { className: "am-toolbar", style: "grid-template-columns:1.5fr .8fr .8fr;margin-top:.55rem" },
-      listenBtn,
-      btn("Split / Parse", renderVoiceReview, ""),
-      btn("Clear", () => {
-        stopListening();
-        voiceTranscript.value = "";
-        voiceBannerTitle.textContent = "Ready to listen";
-        voiceStatus.textContent = "Say items naturally — they’ll break into separate cards below.";
-        renderVoiceReview();
-      }, "")
+    make("div", { className: "am-voice-edit-head" },
+      make("span", { textContent: "Spoken text" }),
+      make("div", { className: "am-voice-edit-links" },
+        btn("Split", renderVoiceReview, "am-link-btn"),
+        btn("Clear", () => {
+          stopListening();
+          voiceTranscript.value = "";
+          setVoiceRecordingUI(false, "Ready to speak", "Say items naturally — they’ll split into separate cards below.");
+          renderVoiceReview();
+        }, "am-link-btn")
+      )
     ),
+    voiceTranscript,
     voiceReviewBox,
     make("div", { className: "am-actions" },
       btn("Cancel", () => { stopListening(); voiceDialog.close(); }, "list-btn"),
@@ -1860,25 +1987,87 @@
     )
   );
   voiceDialog.addEventListener("close", () => {
+    detachSpeechRec();
     stopMicVisualizer();
-    if (isVoiceRecording && speechRec) {
-      try { speechRec.stop(); } catch {}
-    }
-    setVoiceRecordingUI(false, "Ready to listen", "Say multiple items naturally — they’ll split into separate items.");
+    setVoiceRecordingUI(false, "Ready to speak", "Say items naturally — they’ll split into separate cards below.");
   });
   document.body.append(voiceDialog);
 
   function openVoiceEntry() {
     setVoiceRecordingUI(
       false,
-      speechSupported ? "Ready to listen" : "Use keyboard mic",
+      speechSupported ? "Ready to speak" : "Use keyboard mic",
       speechSupported
-        ? "Tap Start recording and say items like “chicken, banana, 2 pints of milk”."
-        : "Tap the box and use your keyboard mic, or type items separated by spaces or commas."
+        ? "Say items like “chicken, banana, 2 pints of milk”."
+        : "Tap the box below and use your keyboard mic, or type items separated by commas."
     );
     renderVoiceReview();
     voiceDialog.showModal();
     if (!speechSupported) setTimeout(() => voiceTranscript.focus(), 40);
+  }
+
+  // ---------- 2b. PHOTO SOURCE CHOOSER (Camera by default or gallery/files) ----------
+  const photoChoiceDialog = make("dialog", { id: "amPhotoChoiceDialog", className: "am-dialog am-photo-sheet" });
+  photoChoiceDialog.setAttribute("aria-labelledby", "amPhotoChoiceTitle");
+  const photoTakeIcon = make("span", { className: "am-photo-option-icon", ariaHidden: "true" });
+  photoTakeIcon.innerHTML = CAMERA_ICON_SVG;
+  const photoPickIcon = make("span", { className: "am-photo-option-icon", ariaHidden: "true" });
+  photoPickIcon.innerHTML = FOLDER_ICON_SVG;
+  const photoCameraInput = $("#photoCameraInput");
+  if (photoCameraInput) {
+    photoCameraInput.addEventListener("change", () => {
+      const file = photoCameraInput.files?.[0];
+      photoCameraInput.value = "";
+      const target = $("#photoInput");
+      if (!file || !target) return;
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        target.files = dt.files;
+        target.dispatchEvent(new Event("change"));
+      } catch {
+        toast("Could not open that photo. Please try choosing it from files.");
+      }
+    });
+  }
+  photoChoiceDialog.append(
+    make("h3", { id: "amPhotoChoiceTitle", textContent: "Add from photo" }),
+    make("button", {
+      type: "button",
+      className: "am-photo-option primary",
+      onclick: () => {
+        photoChoiceDialog.close();
+        if (typeof window._amSetPhotoHandwriting === "function") window._amSetPhotoHandwriting(true);
+        if (photoCameraInput) photoCameraInput.click();
+        else $("#btnHandwriting")?.click();
+      },
+    },
+      photoTakeIcon,
+      make("span", { className: "am-photo-option-copy" },
+        make("strong", { textContent: "Take photo" }),
+        make("small", { textContent: "Open your camera to snap a list" })
+      )
+    ),
+    make("button", {
+      type: "button",
+      className: "am-photo-option",
+      onclick: () => {
+        photoChoiceDialog.close();
+        if (typeof window._amSetPhotoHandwriting === "function") window._amSetPhotoHandwriting(true);
+        $("#photoInput")?.click();
+      },
+    },
+      photoPickIcon,
+      make("span", { className: "am-photo-option-copy" },
+        make("strong", { textContent: "Choose from files" }),
+        make("small", { textContent: "Pick a photo from your gallery or folder" })
+      )
+    ),
+    btn("Cancel", () => photoChoiceDialog.close(), "list-btn")
+  );
+  document.body.append(photoChoiceDialog);
+  function openPhotoChoice() {
+    photoChoiceDialog.showModal();
   }
 
   // ---------- 3. STRUCTURED HANDWRITING / PHOTO OCR REVIEW ----------
@@ -2167,7 +2356,6 @@
     ariaLabel: "Add items manually",
     autocomplete: "off",
   });
-  quickAddInput.setAttribute("list", "usualNames");
   const quickAddForm = make("form", { className: "am-quick-add" },
     quickAddInput,
     make("button", { type: "submit", textContent: "Add" })
@@ -2189,18 +2377,33 @@
     toast(items.length === 1 ? `Added ${items[0].name} → ${aisleTitleFor(firstAisle)}` : `Added ${items.length} items`);
   });
 
-  const detailsToggleBtn = btn("More details", () => {
-    if (!hubDetails) return;
-    hubDetails.hidden = !hubDetails.hidden;
-    detailsToggleBtn.classList.toggle("active", !hubDetails.hidden);
-    detailsToggleBtn.setAttribute("aria-expanded", String(!hubDetails.hidden));
-    if (!hubDetails.hidden) $("#manualName")?.focus();
-  }, "", { "aria-expanded": "false" });
-  const quickToolbar = make("div", { className: "am-toolbar" },
-    btn("Barcode", openBarcodeScanner, "primary"),
-    btn("Say items", openVoiceEntry, "", { "aria-label": "Add items by speaking" }),
-    btn("Photo", () => $("#btnHandwriting")?.click(), ""),
-    detailsToggleBtn
+  const detailsToggleBtn = make("button", {
+    type: "button",
+    className: "am-details-toggle",
+    ariaExpanded: "false",
+    onclick: () => {
+      if (!hubDetails) return;
+      hubDetails.hidden = !hubDetails.hidden;
+      detailsToggleBtn.setAttribute("aria-expanded", String(!hubDetails.hidden));
+      if (!hubDetails.hidden) $("#manualName")?.focus();
+    },
+  });
+  detailsToggleBtn.innerHTML = `More details${CHEVRON_ICON_SVG}`;
+
+  const captureBtn = (label, svg, ariaLabel, onclick, primary = false) => {
+    const b = make("button", {
+      type: "button",
+      className: `am-capture-btn${primary ? " primary" : ""}`,
+      ariaLabel,
+      onclick,
+    });
+    b.innerHTML = `${svg}<span>${label}</span>`;
+    return b;
+  };
+  const quickToolbar = make("div", { className: "am-capture-bar" },
+    captureBtn("Voice", MIC_ICON_SVG, "Add items by voice", openVoiceEntry),
+    captureBtn("Camera", CAMERA_ICON_SVG, "Take a photo or choose from files", openPhotoChoice),
+    captureBtn("Barcode", BARCODE_ICON_SVG, "Scan a barcode", openBarcodeScanner, true)
   );
 
   const searchInput = make("input", { type: "search", placeholder: "Filter list…", ariaLabel: "Filter list items" });
@@ -2481,7 +2684,8 @@
 
   const addHub = make("div", { className: "am-add-hub", id: "amAddHub" },
     make("div", { className: "am-add-hub-head" },
-      make("h3", { textContent: "Add items manually" })
+      make("h3", { textContent: "Add items manually" }),
+      detailsToggleBtn
     ),
     quickAddForm,
     quickToolbar,
@@ -3193,7 +3397,6 @@
       ariaLabel: "Forgot something item",
       autocomplete: "off",
     });
-    input.setAttribute("list", "usualNames");
     const form = make("form", { className: "am-quick-add" },
       input,
       make("button", { type: "submit", textContent: "Add" })
@@ -3613,7 +3816,12 @@
       }, "am-fsd-near-btn");
 
       const editOrderBtn = btn(`Edit ${activeStoreName(sid)} layout`, () => {
-        if (typeof openAisleEditor === "function") openAisleEditor();
+        aisleEditorOpen = true;
+        showView("lists");
+        const sd = $("#amStoreDetails");
+        if (sd) sd.open = true;
+        renderStorePanel();
+        setTimeout(() => (sd || storePanel).scrollIntoView({ behavior: "smooth", block: "start" }), 60);
       }, "am-fsd-near-btn");
 
       const renderFinderDrawer = () => {
