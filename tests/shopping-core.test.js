@@ -110,3 +110,41 @@ test("schema migration preserves old items, completion and adds provenance",()=>
   assert.deepEqual(migrated.lists[0].done,["fruit::onion"]);
   assert.ok(migrated.lists[0].sections.some(section=>section.id==="other"));
 });
+
+test("trolleyMilestone returns tiered progress milestones and unlocks completion",()=>{
+  assert.equal(core.trolleyMilestone(0,10).percent,0);
+  assert.equal(core.trolleyMilestone(0,10).milestone,null);
+
+  const quarter=core.trolleyMilestone(3,10);
+  assert.equal(quarter.percent,30);
+  assert.equal(quarter.milestone.id,"quarter");
+
+  const half=core.trolleyMilestone(5,10);
+  assert.equal(half.percent,50);
+  assert.equal(half.milestone.id,"halfway");
+
+  const threeQuarters=core.trolleyMilestone(8,10);
+  assert.equal(threeQuarters.percent,80);
+  assert.equal(threeQuarters.milestone.id,"final_stretch");
+
+  const finished=core.trolleyMilestone(10,10);
+  assert.equal(finished.percent,100);
+  assert.equal(finished.milestone.id,"complete");
+  assert.equal(finished.milestone.confetti,true);
+});
+
+test("calculateShoppingRunStats awards badges and points based on completion and budget without any timing",()=>{
+  const completeStats=core.calculateShoppingRunStats({
+    doneCount:20,
+    totalCount:20,
+    budget:50,
+    estimatedTotal:42.50
+  });
+  assert.equal(completeStats.percent,100);
+  assert.equal(completeStats.underBudget,true);
+  assert.equal(completeStats.savings,7.50);
+  assert.equal(completeStats.badgeTitle,"Budget & Trolley Ace");
+  assert.ok(completeStats.points > 200);
+  assert.ok(completeStats.shareText.includes("20/20"));
+});
+

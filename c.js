@@ -172,6 +172,7 @@ function stopSpeech(){
   if(ttsBlobAudio){try{ttsBlobAudio.onended=null;ttsBlobAudio.onerror=null;ttsBlobAudio.pause()}catch{}ttsBlobAudio=null}
   if(ttsBlobUrl){try{URL.revokeObjectURL(ttsBlobUrl)}catch{}ttsBlobUrl=""}
   if(window.speechSynthesis)try{speechSynthesis.cancel()}catch{}
+  if(window.NativeTts?.stop)try{window.NativeTts.stop()}catch{}
 }
 function prettyVoiceLabel(voice){
   const raw=String(voice.name||"").trim(),lang=String(voice.lang||"");
@@ -242,8 +243,16 @@ function scoreDeviceVoice(v){
   if(/compact|espeak|robot/i.test(name))s-=40;
   return s;
 }
+function getNativeAndroidVoices(){
+  if(!window.NativeTts?.getVoicesJson)return[];
+  try{
+    const parsed=JSON.parse(window.NativeTts.getVoicesJson()||"[]");
+    return Array.isArray(parsed)?parsed:[];
+  }catch{return[]}
+}
 function getRankedEnglishVoices(){
-  const voices=window.speechSynthesis?speechSynthesis.getVoices():[];
+  const webVoices=window.speechSynthesis?.getVoices?speechSynthesis.getVoices():[];
+  const voices=webVoices.length?webVoices:getNativeAndroidVoices();
   return voices.filter(v=>/^en([_-]|$)/i.test(v.lang)).sort((a,b)=>scoreDeviceVoice(b)-scoreDeviceVoice(a));
 }
 function syncVoiceBtn(){
@@ -278,9 +287,18 @@ function refreshVoiceOptions(){
   window.dispatchEvent(new CustomEvent("aislemate-voices-updated"));
 }
 function speakDevice(text,preferredURI="",isFallback=false){
-  if(!window.speechSynthesis)return;
   const english=getRankedEnglishVoices();
   const voice=english.find(v=>v.voiceURI===preferredURI)||english.find(v=>v.name===preferredURI)||english[0];
+  if(window.NativeTts?.speakVoice){
+    try{window.NativeTts.speakVoice(text,voice?voice.voiceURI:"")}catch{}
+    emitVoiceStatus(
+      isFallback?"fallback":"device",
+      isFallback?"HD voice unavailable — using phone voice.":(voice?`Playing ${prettyVoiceLabel(voice)}`:"Playing phone voice"),
+      voice?voice.voiceURI:""
+    );
+    return;
+  }
+  if(!window.speechSynthesis)return;
   const u=new SpeechSynthesisUtterance(text);u.rate=.96;u.pitch=1.0;
   if(voice){u.voice=voice;u.lang=voice.lang||"en-GB";u.voiceURI=voice.voiceURI||""}
   else{u.lang="en-GB"}
@@ -343,7 +361,7 @@ function speak(text,{force=false,voiceOverride}={}){
   stopSpeech();
   const seq=ttsReqSeq;
   const choice=voiceOverride!==undefined?voiceOverride:selectedVoiceURI;
-  const wantNeural=choice.startsWith("neural:")?choice.slice(7):choice===""?(neuralAvailable&&navigator.onLine?"en-GB-LibbyNeural":null):null;
+  const wantNeural=neuralAvailable&&choice.startsWith("neural:")?choice.slice(7):choice===""?(neuralAvailable&&navigator.onLine?"en-GB-LibbyNeural":null):null;
   if(wantNeural&&location.protocol!=="file:"&&navigator.onLine){
     ensureAudioCtx();
     const shortLine=line.slice(0,300);
@@ -382,6 +400,14 @@ function speak(text,{force=false,voiceOverride}={}){
     return;
   }
   speakDevice(line,choice.startsWith("neural:")?"":choice,false);
+}
+if(!window.speechSynthesis&&window.NativeTts){
+  window.speechSynthesis={
+    getVoices:getNativeAndroidVoices,
+    cancel:()=>{try{window.NativeTts.stop()}catch{}},
+    addEventListener:()=>{},
+    _fireVoicesChanged:refreshVoiceOptions,
+  };
 }
 window.AisleMateVoice={
   isEnabled:()=>voiceOn,
@@ -887,18 +913,34 @@ function productStoreMatches(product){
     return allowed.some(value=>normalized===value||normalized.startsWith(value+"-"))
   })
 }
+function cleanProductHit(hit){
+  const rawName=String(hit.product_name||hit.product_name_en||"").trim();
+  const product_name=rawName?rawName.charAt(0).toUpperCase()+rawName.slice(1):"";
+  return{
+    ...hit,
+    product_name,
+    product_name_en:String(hit.product_name_en||product_name||"").trim(),
+    brands:[].concat(hit.brands||[]).map(b=>String(b||"").replace(/^[a-z]{2}:/i,"").replace(/-/g," ").trim().replace(/\b[a-z]/g,c=>c.toUpperCase())).filter(Boolean).join(", "),
+    stores_tags:Array.isArray(hit.stores_tags)?hit.stores_tags:[].concat(hit.stores||[]),
+    categories_tags:Array.isArray(hit.categories_tags)?hit.categories_tags:[].concat(hit.categories||[]),
+  };
+}
 function renderProductResults(products){
   productResults.replaceChildren();
+  const query=productSearch.value.trim();
   // Best name match first (tolerates typos), then your supermarket; duplicates removed
   const named=products.filter(product=>String(product.product_name||product.product_name_en||"").trim());
-  const ranked=ProductCatalog.rank(named,productSearch.value.trim(),productStoreMatches);
+  const ranked=ProductCatalog.rank(named,query,productStoreMatches);
   const matches=ranked.length?ranked:named;
   if(!matches.length){
-    productStatus.textContent=`No matching products. Try fewer words, or use “Add your own item”.`;
+    productStatus.textContent=`No matching products. Try fewer words, or use Quick add above.`;
     return
   }
   const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
-  productStatus.textContent=`${matches.length} UK product${matches.length===1?"":"s"}. ${matches.filter(productStoreMatches).length} tagged for ${storeLabel}, shown first.`;
+  const storeTagged=matches.filter(productStoreMatches).length;
+  productStatus.textContent=storeTagged>0
+    ?`${matches.length} UK product${matches.length===1?"":"s"} · ${storeTagged} tagged for ${storeLabel}, shown first.`
+    :`${matches.length} UK product${matches.length===1?"":"s"} for “${query}”.`;
   for(const product of matches){
     const name=String(product.product_name||product.product_name_en).trim();
     const aisleId=productAisleId(product),aisle=aisleTitle(aisleId);
@@ -913,7 +955,6 @@ function renderProductResults(products){
     }
     const copy=document.createElement("div");copy.className="catalog-result-copy";
     const productName=document.createElement("div");productName.className="catalog-result-name";productName.textContent=name;copy.append(productName);
-    const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
     const details=[productStoreMatches(product)?`✓ ${storeLabel}`:"",aisle,product.brands,product.quantity].filter(Boolean).join(" · ");
     if(details){const meta=document.createElement("div");meta.className="catalog-result-meta";meta.textContent=details;copy.append(meta)}
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
@@ -921,6 +962,49 @@ function renderProductResults(products){
     add.addEventListener("click",()=>addProductToList(product,name));
     card.append(copy,add);productResults.append(card)
   }
+}
+async function fetchDirectOffProducts(query,storeId,signal){
+  const terms=query.replace(/[^\p{L}\p{N}' &-]/gu," ").trim();
+  if(!terms)return[];
+  const storeTag=(RETAILERS[storeId]?.tags||[])[0]||"";
+  const fields="code,product_name,product_name_en,brands,quantity,image_front_small_url,stores,categories";
+  const run=async(q,size)=>{
+    const u=`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=${size}&fields=${fields}`;
+    const r=await fetch(u,{signal,headers:{Accept:"application/json"}});
+    if(!r.ok)throw new Error(`HTTP ${r.status}`);
+    const j=await r.json();
+    return Array.isArray(j.hits)?j.hits:[];
+  };
+  const jobs=[run(`${terms} countries:"en:united-kingdom"`,35)];
+  if(storeTag)jobs.push(run(`${terms} countries:"en:united-kingdom" stores:"${storeTag}"`,20));
+  const settled=await Promise.allSettled(jobs);
+  const raw=[...(settled[1]?.status==="fulfilled"?settled[1].value:[]),...(settled[0]?.status==="fulfilled"?settled[0].value:[])];
+  if(settled.every(s=>s.status==="rejected"))throw settled[0].reason;
+  const out=[],seen=new Set();
+  for(const hit of raw){
+    const cleaned=cleanProductHit(hit);
+    const code=String(cleaned.code||"").trim();
+    if(code&&seen.has(code))continue;
+    if(code)seen.add(code);
+    if(cleaned.product_name)out.push(cleaned);
+  }
+  return out;
+}
+function offlineStapleFallback(query){
+  const priceItems=Object.entries(window.PRICES?.items||{}).map(([key,info],idx)=>{
+    const title=key.replace(/\b[a-z]/g,c=>c.toUpperCase());
+    return{
+      code:`price-${idx+1}`,
+      product_name:title,
+      brands:info.count>=2?"UK reported price":"UK guide",
+      quantity:"",
+      categories_tags:[],
+      stores_tags:[],
+      offlineExample:true,
+    };
+  });
+  const pool=[...OFFLINE_PRODUCTS,...priceItems];
+  return ProductCatalog.rank(pool,query,productStoreMatches);
 }
 async function searchProducts(){
   const query=productSearch.value.trim(),normalized=query.toLowerCase(),sequence=++productSearchSequence;
@@ -930,7 +1014,7 @@ async function searchProducts(){
     clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${storeLabel}.`);
     return
   }
-  const cacheKey=`uk2:${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
+  const cacheKey=`uk3:${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
   if(cached){
     renderProductResults(cached.items);
     productStatus.textContent=`Showing saved ${storeLabel} results while checking for updates…`
@@ -941,37 +1025,65 @@ async function searchProducts(){
   const local=ProductCatalog.rank(saved,query,productStoreMatches);
   if(!cached&&local.length)renderProductResults(local);
   productRetry.hidden=true;
+  if(!navigator.onLine){
+    const fallback=cached?.items?.length?cached.items:(local.length?local:offlineStapleFallback(query));
+    renderProductResults([...local.filter(p=>p.manual),...fallback]);
+    productStatus.textContent=cached
+      ?`Offline · showing ${fallback.length} saved result${fallback.length===1?"":"s"}.`
+      :fallback.length?`Offline catalog · showing ${fallback.length} bundled UK staple${fallback.length===1?"":"s"}.`
+      :"No saved or bundled matches. Retry when online or try Quick add above.";
+    productRetry.hidden=false;
+    return
+  }
   const controller=new AbortController();productSearchAbort=controller;
   if(!cached)productStatus.textContent=`Searching ${storeLabel} products…`;
-  const timeout=setTimeout(()=>controller.abort(),10000);
+  const timeout=setTimeout(()=>controller.abort(),11000);
   try{
-    // MainActivity.java fetches this from Open Food Facts (Search-a-licious), avoiding CORS
-    const response=await fetch(`/off-search?q=${encodeURIComponent(query)}`,{signal:controller.signal});
-    if(!response.ok)throw new Error(`Product catalog returned HTTP ${response.status}`);
-    const body=await response.json();
-    const data={products:Array.isArray(body.hits)?body.hits.map(hit=>({...hit,brands:[].concat(hit.brands||[]).join(", ")})):null};
+    let products=null;
+    try{
+      const response=await fetch(`/off-search?q=${encodeURIComponent(query)}&store=${encodeURIComponent(selectedSupermarket)}`,{signal:controller.signal});
+      if(response.ok){
+        const body=await response.json();
+        if(Array.isArray(body.hits))products=body.hits.map(cleanProductHit).filter(h=>h.product_name);
+      }
+    }catch(proxyErr){
+      if(proxyErr?.name==="AbortError")throw proxyErr;
+    }
     if(sequence!==productSearchSequence)return;
-    if(!Array.isArray(data.products))throw new Error("Product catalog returned an unexpected response");
-    if(data.products.length)writeQueryCache(PRODUCT_CACHE_KEY,cacheKey,data.products);
-    ProductCatalog.save(data.products).catch(error=>console.warn("Products not saved",error));
-    renderProductResults([...local.filter(product=>product.manual),...data.products]);
+    if(!Array.isArray(products)){
+      products=await fetchDirectOffProducts(query,selectedSupermarket,controller.signal);
+    }
+    if(sequence!==productSearchSequence)return;
+    if(products.length)writeQueryCache(PRODUCT_CACHE_KEY,cacheKey,products);
+    ProductCatalog.save(products).catch(error=>console.warn("Products not saved",error));
+    const combined=[...local.filter(product=>product.manual),...products];
+    if(combined.length){
+      renderProductResults(combined);
+    }else{
+      const staples=offlineStapleFallback(query);
+      const localOrStaples=local.length?local:staples;
+      renderProductResults(localOrStaples);
+      if(localOrStaples.length){
+        productStatus.textContent=`Showing ${localOrStaples.length} UK staple match${localOrStaples.length===1?"":"es"} for “${query}”.`;
+      }
+    }
   }catch(error){
     if(sequence!==productSearchSequence)return;
     console.warn("Product search failed",error);
     const known=[...local,...(cached?.items||[])];
-    const fallback=known.length?known:OFFLINE_PRODUCTS.filter(product=>productStoreMatches(product)&&`${product.product_name} ${product.brands}`.toLowerCase().includes(normalized));
+    const fallback=known.length?known:offlineStapleFallback(query);
     renderProductResults(fallback);
     productStatus.textContent=cached
       ?`Offline or unavailable · showing saved results from ${new Date(cached.savedAt).toLocaleDateString()}. Not live stock.`
-      :fallback.length?`Open Food Facts unavailable · showing bundled examples for ${storeLabel}. These are not verified stock.`
-      :"No saved or bundled matches. Retry when online or try another search.";
+      :fallback.length?`Offline catalog · showing ${fallback.length} bundled UK staple${fallback.length===1?"":"s"}.`
+      :"No saved or bundled matches. Retry when online or try Quick add above.";
     productRetry.hidden=false
   }finally{clearTimeout(timeout)}
 }
 function scheduleProductSearch(){
   clearTimeout(productSearchTimer);productSearchSequence++;
   if(productSearchAbort)productSearchAbort.abort();
-  productSearchTimer=setTimeout(searchProducts,900)
+  productSearchTimer=setTimeout(searchProducts,350)
 }
 function addProductToList(product,name){
   const list=activeList(),sid=list.storeId||selectedSupermarket||"tesco";
@@ -983,7 +1095,8 @@ function addProductToList(product,name){
     productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
   }
   const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
-  sec.items.push({name,qty,aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(product.manual?{}:{sourceSupermarket:selectedSupermarket})});
+  const note=[product.quantity,product.brands&&!/^(offline example|uk staple|uk reported price|uk guide)$/i.test(product.brands)?product.brands:""].filter(Boolean).join(" · ");
+  sec.items.push({name,qty,unit:"each",aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(note?{note}:{}),...(product.manual||product.offlineExample?{}:{sourceSupermarket:selectedSupermarket})});
   saveStore();updateHeader();renderFullList();
   productStatus.textContent=`Added “${name}” ×${qty} to ${sec.title}.`;
   setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})
@@ -998,6 +1111,7 @@ supermarketSelect.addEventListener("change",()=>{
   if(productSearch.value.trim())scheduleProductSearch()
 });
 productSearch.addEventListener("input",scheduleProductSearch);
+productSearch.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();clearTimeout(productSearchTimer);searchProducts()}});
 productRetry.addEventListener("click",searchProducts);
 function renderListsManager(){
   listsContainer.innerHTML="";
@@ -1218,13 +1332,15 @@ $("#btnHandwriting").addEventListener("click",()=>{handwriting=true;$("#photoInp
 $("#photoCancel").addEventListener("click",()=>{
   photoCancelVersion++;
   if(photoWorker){photoWorker.terminate();photoWorker=null}
+  const srcNote=$("#readerSource");if(srcNote)srcNote.textContent="";
   $("#photoDialog").hidden=true;$("#photoInput").value="";
 });
 $("#photoInput").addEventListener("change",async event=>{
   const file=event.target.files?.[0];if(!file)return;
   photoCancelVersion++;const version=photoCancelVersion;
   const dialog=$("#photoDialog"),progress=$("#photoProgress"),text=$("#photoText");
-  dialog.hidden=false;text.value="";text.disabled=true;progress.textContent="Preparing photo…";
+  const srcNote=$("#readerSource");if(srcNote)srcNote.textContent="";
+  dialog.hidden=false;text.value="";text.dispatchEvent(new Event("input"));text.disabled=true;progress.textContent="Preparing photo…";
   let worker=null;
   try{
     if(handwriting){
@@ -1259,19 +1375,21 @@ $("#photoInput").addEventListener("change",async event=>{
   }
 });
 $("#photoCreate").addEventListener("click",()=>{
-  const entries=photoLinesToEntries($("#photoText").value);
-  if(!entries.length){$("#photoProgress").textContent="Add at least one item before creating the list.";return}
+  const reviewed=typeof window._amGetReviewedPhotoItems==="function"?window._amGetReviewedPhotoItems():null;
+  const entries=(reviewed&&reviewed.length)?reviewed:photoLinesToEntries($("#photoText").value);
+  if(!entries.length){$("#photoProgress").textContent="Tick or add at least one item before creating the list.";return}
   $("#newListName").value=$("#newListName").value.trim()||"Photo list";
   $("#btnNewList").click();
   const list=activeList();
   const sid=list.storeId||selectedSupermarket||"tesco";
   const additions=entries.map((entry,index)=>{
-    const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(entry.name,[],sid):{aisleId:ShoppingCore.assignAisle(entry.name),verified:false};
-    return {...entry,aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty,unit:entry.unit}};
+    const res=entry.aisleId?{aisleId:entry.aisleId,verified:true}:(typeof window._amResolveAisle==="function"?window._amResolveAisle(entry.name,[],sid):{aisleId:ShoppingCore.assignAisle(entry.name),verified:false});
+    return {name:entry.name,qty:entry.qty||1,unit:entry.unit||"each",aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty||1,unit:entry.unit||"each"}};
   });
   mergeIntoList(list,additions);saveStore();updateHeader();showList();
   photoCancelVersion++;
   if(photoWorker){photoWorker.terminate();photoWorker=null}
+  const srcNote=$("#readerSource");if(srcNote)srcNote.textContent="";
   $("#photoDialog").hidden=true;$("#photoInput").value="";
 });
 let armed=0;
@@ -1573,15 +1691,20 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   }
   // share and backup
   const status=text=>$("#dataStatus").textContent=text;
-  const send=async text=>{
+  const send=async(text,allowNativeWebShare=false)=>{
     if(native.share)return native.share(text);
-    await navigator.clipboard?.writeText(text);status("Copied.")
+    if(allowNativeWebShare&&navigator.share){try{await navigator.share({text});status("Shared.");return}catch{}}
+    try{
+      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);status("Copied.");return}
+    }catch{}
+    const box=$("#restoreText");
+    if(box){box.value=text;box.focus();box.select?.();status("Placed in box below — copy from there.")}
   };
   $("#shareList").onclick=()=>send(sections().map(s=>{
     const left=remainingIn(s);
     return left.length?`${s.title}\n${left.map(i=>`• ${i.name}${i.qty>1?` ×${i.qty}`:""}`).join("\n")}`:""
-  }).filter(Boolean).join("\n\n")||"Nothing left to get.");
-  $("#backup").onclick=()=>{saveStore();send(localStorage.getItem(STORE_KEY))};
+  }).filter(Boolean).join("\n\n")||"Nothing left to get.",true);
+  $("#backup").onclick=()=>{saveStore();send(localStorage.getItem(STORE_KEY)||"")};
   $("#restore").onclick=()=>{
     try{
       const saved=JSON.parse($("#restoreText").value);
@@ -1693,9 +1816,14 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     add(items);$("#photoCancel").click();showView("list");toast(`Added ${items.length} items`)
   },"add-btn"),button("Rotate and re-read",async()=>{
     if(!photo)return;
-    const image=await createImageBitmap(photo,{imageOrientation:"from-image"}),c=make("canvas",{width:image.height,height:image.width}),g=c.getContext("2d");
-    g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(image,0,0);
-    c.toBlob(blob=>{$("#photoCancel").click();const files=new DataTransfer();files.items.add(new File([blob],"photo.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change"))},"image/jpeg",.92)
+    try{
+      const image=await createImageBitmap(photo,{imageOrientation:"from-image"}),c=make("canvas",{width:image.height,height:image.width}),g=c.getContext("2d");
+      g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(image,0,0);image.close?.();
+      c.toBlob(blob=>{
+        if(!blob){toast("Could not rotate that photo.");return}
+        $("#photoCancel").click();const files=new DataTransfer();files.items.add(new File([blob],"photo.jpg",{type:"image/jpeg"}));input.files=files.files;input.dispatchEvent(new Event("change"))
+      },"image/jpeg",.92);
+    }catch{toast("Could not rotate that photo.")}
   }));
   // barcode: photograph it, look it up, remember it for offline
   const camera=make("input",{type:"file",accept:"image/*",hidden:true});camera.setAttribute("capture","environment");
@@ -1705,14 +1833,23 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     const url=URL.createObjectURL(file);
     try{
       toast("Reading barcode…");
-      if(!window.ZXing)await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})));
+      if(!window.ZXing){
+        try{await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})))}
+        catch{await new Promise((ok,fail)=>document.head.append(make("script",{src:"https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",onload:ok,onerror:fail})))}
+      }
       const code=(await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url)).getText();
       let name=store.barcodes[code];
+      if(name&&typeof name==="object")name=name.name;
       if(!name){
-        const body=await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands`)).json();
-        const p=body.product;name=p?.product_name&&[String(p.brands||"").split(",")[0],p.product_name].filter(Boolean).join(" ")
+        for(const endpoint of [`/off-product/${encodeURIComponent(code)}`,`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands`]){
+          try{
+            const res=await fetch(endpoint);if(!res.ok)continue;
+            const body=await res.json(),p=body?.product;
+            if(p?.product_name){name=[String(p.brands||"").split(",")[0],p.product_name].filter(Boolean).join(" ").trim();break}
+          }catch{}
+        }
       }
-      if(!name){toast("Product not found. Type its name below.");$("#manualName").focus();return}
+      if(!name){toast(`Barcode ${code} not found — type its name below.`);$("#manualName").focus();return}
       store.barcodes[code]=name;add([{name}]);toast(`Added ${name}`)
     }catch{toast("Couldn’t read that. Fill the frame with the barcode, or check your signal.")}
     finally{URL.revokeObjectURL(url)}

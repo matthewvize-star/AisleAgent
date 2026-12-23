@@ -82,7 +82,15 @@ async function synthesizeNeural(voice, text) {
         await new Promise((resolve, reject) => {
           audioStream.on("data", (chunk) => chunks.push(chunk));
           audioStream.on("end", resolve);
-          audioStream.on("error", reject);
+          audioStream.on("error", (err) => {
+            // When Edge TTS finishes transmitting speech and drops the socket before turn.end,
+            // the accumulated chunks form valid MP3 frames that play cleanly.
+            if (chunks.length > 0 && /Stream closed before the synthesis completed/i.test(err && err.message ? err.message : "")) {
+              resolve();
+            } else {
+              reject(err);
+            }
+          });
         });
         const buf = Buffer.concat(chunks);
         if (!buf.length) throw new Error("Empty audio");
@@ -116,8 +124,11 @@ app.get("/tts", async (req, res) => {
   }
 
   let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, 120 * attempt));
+      }
       const audioBuffer = await synthesizeNeural(voice, text);
       ttsCache.set(cacheKey, audioBuffer);
       if (ttsCache.size > TTS_CACHE_LIMIT) {
@@ -129,7 +140,7 @@ app.get("/tts", async (req, res) => {
       lastErr = err;
     }
   }
-  console.error(`[TTS] Failed for ${voice}:`, lastErr && lastErr.message ? lastErr.message : lastErr);
+  console.warn(`[TTS] Synthesis unavailable for ${voice} (${lastErr?.message || lastErr})`);
   return res.status(502).json({ error: "Voice temporarily unavailable" });
 });
 
@@ -369,48 +380,91 @@ function scorePriceMatch(row, query, shopId) {
   return score;
 }
 
+const OFF_STORE_SEARCH_TAG = {
+  tesco: "tesco",
+  sainsburys: "sainsbury-s",
+  asda: "asda",
+  morrisons: "morrisons",
+  aldi: "aldi",
+  lidl: "lidl",
+  waitrose: "waitrose",
+  "marks-and-spencer": "marks-and-spencer",
+  coop: "co-op",
+  iceland: "iceland",
+  ocado: "ocado",
+};
+
+function formatOffHit(hit) {
+  const rawName = String(hit.product_name || hit.product_name_en || "").trim();
+  const product_name = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1) : "";
+  return {
+    ...hit,
+    product_name,
+    product_name_en: String(hit.product_name_en || product_name || "").trim(),
+    brands: [].concat(hit.brands || []).map(titleCaseTag).filter(Boolean).join(", "),
+    stores_tags: Array.isArray(hit.stores_tags) ? hit.stores_tags : [].concat(hit.stores || []),
+    categories_tags: Array.isArray(hit.categories_tags) ? hit.categories_tags : [].concat(hit.categories || []),
+  };
+}
+
+async function fetchOffSearchQuery(q, pageSize, timeoutMs = 8000) {
+  const target = new URL("https://search.openfoodfacts.org/search");
+  target.searchParams.set("q", q);
+  target.searchParams.set("page_size", String(pageSize));
+  target.searchParams.set(
+    "fields",
+    "code,product_name,product_name_en,brands,quantity,image_front_small_url,stores,categories"
+  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const upstream = await fetch(target, {
+      signal: controller.signal,
+      headers: { "User-Agent": OFF_UA, Accept: "application/json" },
+    });
+    if (!upstream.ok) {
+      throw new Error(`Open Food Facts returned HTTP ${upstream.status}`);
+    }
+    return await upstream.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 app.get("/off-search", async (req, res) => {
   const rawQuery = typeof req.query.q === "string" ? req.query.q : "";
   const terms = rawQuery.replace(/[^\p{L}\p{N}' &-]/gu, " ").trim();
   if (!terms) {
     return res.status(400).json({ error: "Empty search" });
   }
+  const storeParam = typeof req.query.store === "string" ? req.query.store.trim().toLowerCase() : "";
+  const offStore = OFF_STORE_SEARCH_TAG[storeParam] || "";
 
-  const target = new URL("https://search.openfoodfacts.org/search");
-  target.searchParams.set("q", `${terms} countries:"en:united-kingdom"`);
-  target.searchParams.set("page_size", "40");
-  target.searchParams.set(
-    "fields",
-    "code,product_name,product_name_en,brands,quantity,image_front_small_url,stores,categories"
-  );
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const upstream = await fetch(target, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": OFF_UA,
-        Accept: "application/json",
-      },
-    });
-    if (!upstream.ok) {
-      return res.status(502).json({ error: `Open Food Facts returned HTTP ${upstream.status}` });
+    const queries = [
+      fetchOffSearchQuery(`${terms} countries:"en:united-kingdom"`, 35),
+      ...(offStore
+        ? [fetchOffSearchQuery(`${terms} countries:"en:united-kingdom" stores:"${offStore}"`, 20)]
+        : []),
+    ];
+    const settled = await Promise.allSettled(queries);
+    const generalOk = settled[0].status === "fulfilled" ? settled[0].value : null;
+    const storeOk = settled[1] && settled[1].status === "fulfilled" ? settled[1].value : null;
+    if (!generalOk && !storeOk) {
+      return res.status(502).json({ error: "Product search temporarily unavailable" });
     }
-    const raw = await upstream.json();
-    const hits = Array.isArray(raw.hits)
-      ? raw.hits.map((hit) => ({
-          ...hit,
-          brands: [].concat(hit.brands || []).map(titleCaseTag).filter(Boolean).join(", "),
-          stores_tags: Array.isArray(hit.stores_tags) ? hit.stores_tags : [].concat(hit.stores || []),
-          categories_tags: Array.isArray(hit.categories_tags) ? hit.categories_tags : [].concat(hit.categories || []),
-        }))
-      : [];
-    return res.json({ ...raw, hits });
+    const merged = [];
+    const seenCodes = new Set();
+    for (const rawHit of [...(storeOk?.hits || []), ...(generalOk?.hits || [])]) {
+      const formatted = formatOffHit(rawHit);
+      const code = String(formatted.code || "").trim();
+      if (code && seenCodes.has(code)) continue;
+      if (code) seenCodes.add(code);
+      if (formatted.product_name) merged.push(formatted);
+    }
+    return res.json({ count: merged.length, hits: merged });
   } catch {
     return res.status(502).json({ error: "Product search temporarily unavailable" });
-  } finally {
-    clearTimeout(timeout);
   }
 });
 

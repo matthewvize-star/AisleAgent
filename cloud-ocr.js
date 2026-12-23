@@ -30,7 +30,7 @@ async function callModel(model,key,body,signal){
   return response.json()
 }
 async function cloudRead(file,key,progress){
-  progress("Reading your handwriting with Geminiâ€¦");
+  progress("Reading your handwriting with Gemini…");
   const body=JSON.stringify({contents:[{parts:[{inline_data:{mime_type:"image/jpeg",data:await toJpegBase64(file)}},{text:PROMPT}]}],generationConfig:{temperature:0}});
   const saved=localStorage.getItem(MODEL_KEY),models=saved?[saved,...MODELS.filter(m=>m!==saved)]:MODELS;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
@@ -39,12 +39,12 @@ async function cloudRead(file,key,progress){
     const attempts=[];for(const model of models)attempts.push(model,model);
     for(let i=0;i<attempts.length;i++){
       const model=attempts[i];
-      if(i>0&&attempts[i-1]===model){progress("Gemini is busy. Retryingâ€¦");await new Promise(r=>setTimeout(r,2500))}
+      if(i>0&&attempts[i-1]===model){progress("Gemini is busy. Retrying…");await new Promise(r=>setTimeout(r,2500))}
       try{
         const data=await callModel(model,key,body,controller.signal);
         const block=data.promptFeedback?.blockReason;if(block)throw new Error(`Blocked: ${block}`);
         const text=(data.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n");
-        const lines=text.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*â€¢]+|\d+[.)])\s*/,"").trim()).filter(Boolean);
+        const lines=text.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]+|\d+[.)])\s*/,"").trim()).filter(Boolean);
         if(!lines.length)throw new Error("Gemini returned no text");
         return{text:lines.join("\n"),model}
       }catch(error){
@@ -58,7 +58,7 @@ async function cloudRead(file,key,progress){
 }
 root.PhotoOCR.recognize=async(file,options={})=>{
   const progress=options.progress||(()=>{}),key=localStorage.getItem(KEY);
-  if(!key){sourceNote("On-device reader (low accuracy). Smart reader is off: set it up on the More screen.","bad");return onDevice(file,options)}
+  if(!key){sourceNote("On-device reader (low accuracy). Smart reader is off: tap “Set up smart handwriting reader” on the More tab.","bad");return onDevice(file,options)}
   try{
     const result=await cloudRead(file,key,progress);
     sourceNote(`Read by Gemini (${result.model}). Check each line.`,"good");
@@ -67,7 +67,7 @@ root.PhotoOCR.recognize=async(file,options={})=>{
     console.warn("Smart reader failed",error);
     const offline=typeof navigator!=="undefined"&&navigator.onLine===false;
     sourceNote(`Gemini failed (${offline?"no internet":error.message}). Showing the low-accuracy on-device reading instead.`,"bad");
-    progress("Smart reader failed. Using the on-device readerâ€¦");
+    progress("Smart reader failed. Using the on-device reader…");
     return onDevice(file,options)
   }
 };
@@ -92,7 +92,7 @@ function setup(){
   });
   dialog.querySelector("#smartReaderTest").addEventListener("click",async()=>{
     const value=input.value.trim();if(!value){status.textContent="Paste a key first.";return}
-    status.textContent="Testingâ€¦";
+    status.textContent="Testing…";
     try{
       const body=JSON.stringify({contents:[{parts:[{text:"Reply with the single word OK."}]}]});
       let ok=null,err;

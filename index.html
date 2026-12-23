@@ -308,9 +308,9 @@ input:checked::after{font-size:.8rem}
 </div>
 <header>
   <div class="header-inner">
-  <div class="brand-mark" aria-hidden="true">T</div>
+  <div class="brand-mark" aria-hidden="true">A</div>
   <div class="header-copy">
-    <h1>Shop guide</h1>
+    <h1>AisleMate</h1>
     <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
   </div>
   <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
@@ -612,7 +612,10 @@ $(".meal-panel").before(plan);
 plan.onclick=()=>{picks=[];picks=pool().slice(0,5);draw();$("#week").showModal()};
 $("#weekClose").onclick=()=>$("#week").close();
 $("#weekAdd").onclick=()=>{
-  picks.forEach(m=>{addMealToList(m);$("#pairingDialog").close()});
+  const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
+  if(dlg&&origShow)dlg.showModal=()=>{};
+  try{picks.forEach(m=>addMealToList(m))}
+  finally{if(dlg&&origShow)dlg.showModal=origShow}
   $("#week").close();aisleIndex=-1;showView("tour")
 };
 })();

@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
     private WebResourceResponse localAsset(Uri uri) {
         if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return null;
         String path = uri.getPath();
-        if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"));
+        if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"), uri.getQueryParameter("store"));
         if (path != null && path.startsWith("/off-product/")) return productByBarcode(path.substring("/off-product/".length()));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
         if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+") && !name.matches("assets/[A-Za-z0-9._-]+")) {
@@ -136,22 +136,37 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Runs on a WebView background thread, so a blocking request is safe here
-    private WebResourceResponse productSearch(String query) {
-        String terms = query == null ? "" : query.replaceAll("[^\\p{L}\\p{N}' &-]", " ").trim();
+    private String offStoreTag(String storeId) {
+        if (storeId == null) return "";
+        switch (storeId.trim().toLowerCase(Locale.UK)) {
+            case "tesco": return "tesco";
+            case "sainsburys": return "sainsbury-s";
+            case "asda": return "asda";
+            case "morrisons": return "morrisons";
+            case "aldi": return "aldi";
+            case "lidl": return "lidl";
+            case "waitrose": return "waitrose";
+            case "marks-and-spencer": return "marks-and-spencer";
+            case "coop": return "co-op";
+            case "iceland": return "iceland";
+            case "ocado": return "ocado";
+            default: return "";
+        }
+    }
+
+    private String fetchOffSearchRaw(String q, int pageSize) throws IOException {
         HttpURLConnection connection = null;
         try {
-            if (terms.isEmpty()) throw new IOException("Empty search");
             String url = Uri.parse("https://search.openfoodfacts.org/search").buildUpon()
-                .appendQueryParameter("q", terms + " countries_tags:\"en:united-kingdom\"")
-                .appendQueryParameter("page_size", "50")
+                .appendQueryParameter("q", q)
+                .appendQueryParameter("page_size", String.valueOf(pageSize))
                 .appendQueryParameter("fields",
-                    "code,product_name,brands,quantity,image_front_small_url,stores_tags,categories_tags")
+                    "code,product_name,product_name_en,brands,quantity,image_front_small_url,stores,categories")
                 .build().toString();
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(8000);
-            connection.setRequestProperty("User-Agent", "AisleMate/1.1 (Android)");
+            connection.setRequestProperty("User-Agent", "AisleMate/1.3 (Android)");
             if (connection.getResponseCode() != 200) {
                 throw new IOException("HTTP " + connection.getResponseCode());
             }
@@ -161,13 +176,59 @@ public class MainActivity extends Activity {
                 int read;
                 while ((read = in.read(buffer)) != -1) body.write(buffer, 0, read);
             }
-            return new WebResourceResponse("application/json", "UTF-8",
-                new ByteArrayInputStream(body.toByteArray()));
-        } catch (IOException e) {
-            return new WebResourceResponse("text/plain", "UTF-8", 502, "Bad Gateway", null,
-                new ByteArrayInputStream(new byte[0]));
+            return body.toString("UTF-8");
         } finally {
             if (connection != null) connection.disconnect();
+        }
+    }
+
+    // Runs on a WebView background thread, so a blocking request is safe here
+    private WebResourceResponse productSearch(String query, String storeId) {
+        String terms = query == null ? "" : query.replaceAll("[^\\p{L}\\p{N}' &-]", " ").trim();
+        try {
+            if (terms.isEmpty()) throw new IOException("Empty search");
+            String storeTag = offStoreTag(storeId);
+            org.json.JSONArray merged = new org.json.JSONArray();
+            java.util.HashSet<String> seenCodes = new java.util.HashSet<>();
+            if (!storeTag.isEmpty()) {
+                try {
+                    org.json.JSONObject storeObj = new org.json.JSONObject(
+                        fetchOffSearchRaw(terms + " countries:\"en:united-kingdom\" stores:\"" + storeTag + "\"", 20));
+                    org.json.JSONArray hits = storeObj.optJSONArray("hits");
+                    if (hits != null) {
+                        for (int i = 0; i < hits.length(); i++) {
+                            org.json.JSONObject hit = hits.optJSONObject(i);
+                            if (hit == null) continue;
+                            String code = hit.optString("code", "");
+                            if (!code.isEmpty()) seenCodes.add(code);
+                            merged.put(hit);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            try {
+                org.json.JSONObject ukObj = new org.json.JSONObject(
+                    fetchOffSearchRaw(terms + " countries:\"en:united-kingdom\"", 35));
+                org.json.JSONArray hits = ukObj.optJSONArray("hits");
+                if (hits != null) {
+                    for (int i = 0; i < hits.length(); i++) {
+                        org.json.JSONObject hit = hits.optJSONObject(i);
+                        if (hit == null) continue;
+                        String code = hit.optString("code", "");
+                        if (!code.isEmpty() && !seenCodes.add(code)) continue;
+                        merged.put(hit);
+                    }
+                }
+            } catch (Exception e) {
+                if (merged.length() == 0) throw new IOException(e);
+            }
+            org.json.JSONObject out = new org.json.JSONObject();
+            out.put("hits", merged);
+            return new WebResourceResponse("application/json", "UTF-8",
+                new ByteArrayInputStream(out.toString().getBytes("UTF-8")));
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain", "UTF-8", 502, "Bad Gateway", null,
+                new ByteArrayInputStream(new byte[0]));
         }
     }
 
@@ -175,7 +236,7 @@ public class MainActivity extends Activity {
         String code = rawCode == null ? "" : rawCode.replaceAll("[^0-9]", "");
         HttpURLConnection connection = null;
         try {
-            if (code.length() < 8 || code.length() > 14) throw new IOException("Invalid barcode");
+            if (code.length() < 6 || code.length() > 14) throw new IOException("Invalid barcode");
             String url = "https://world.openfoodfacts.org/api/v2/product/" + code
                 + ".json?fields=code,product_name,brands,quantity,categories_tags,image_front_small_url";
             connection = (HttpURLConnection) new URL(url).openConnection();

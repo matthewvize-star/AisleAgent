@@ -470,5 +470,57 @@
     if(storeMap&&storeMap[norm])return{aisleId:storeMap[norm],verified:true};
     return{aisleId:assignAisle(name,categories),verified:false}
   }
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
+  function trolleyMilestone(doneCount, totalCount){
+    const done=Math.max(0,Number(doneCount)||0);
+    const total=Math.max(0,Number(totalCount)||0);
+    if(total===0)return{percent:0,milestone:null};
+    const percent=Math.min(100,Math.round((done/total)*100));
+    let milestone=null;
+    if(percent===100){
+      milestone={id:"complete",title:"Trolley Master!",message:"All items collected! Ready for the tills 🏆",confetti:true,level:4};
+    }else if(percent>=75){
+      milestone={id:"final_stretch",title:"Final Stretch!",message:"Almost done! Just a few items to go 🚀",level:3};
+    }else if(percent>=50){
+      milestone={id:"halfway",title:"Halfway Hero!",message:"Half the shop bagged! Keep rolling 🛒",level:2};
+    }else if(percent>=25){
+      milestone={id:"quarter",title:"Rolling Strong!",message:"Great start! 25% collected ✨",level:1};
+    }
+    return{percent,milestone};
+  }
+  function calculateShoppingRunStats(options={}){
+    const doneCount=Math.max(0,Number(options.doneCount)||0);
+    const totalCount=Math.max(0,Number(options.totalCount)||0);
+    const estimatedTotal=Math.max(0,Number(options.estimatedTotal)||0);
+    const budget=Math.max(0,Number(options.budget)||0);
+    const isComplete=totalCount>0&&doneCount>=totalCount;
+    const underBudget=budget>0&&estimatedTotal<=budget;
+    const savings=budget>0?Math.max(0,budget-estimatedTotal):0;
+    let badge="Aisle Explorer 🛒";
+    let badgeTitle="Aisle Explorer";
+    if(isComplete&&underBudget&&savings>0){
+      badge="Budget Boss & Trolley Ace 🎯";
+      badgeTitle="Budget & Trolley Ace";
+    }else if(isComplete){
+      badge="Trolley Master 🏆";
+      badgeTitle="Trolley Master";
+    }else if(doneCount>=totalCount*0.75){
+      badge="Super Shopper ⭐";
+      badgeTitle="Super Shopper";
+    }
+    const points=Math.max(10,doneCount*15+(underBudget?50:0)+(isComplete?100:0));
+    return{
+      doneCount,
+      totalCount,
+      percent:totalCount>0?Math.round((doneCount/totalCount)*100):0,
+      estimatedTotal,
+      budget,
+      underBudget,
+      savings,
+      badge,
+      badgeTitle,
+      points,
+      shareText:`🛒 AisleMate: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
+    };
+  }
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
 });

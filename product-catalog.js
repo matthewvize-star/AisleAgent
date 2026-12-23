@@ -50,15 +50,27 @@
     }
     return 40+50*total/tokens.length
   }
+  function completeness(product){
+    let s=0;
+    if(String(product.brands||"").trim())s+=2;
+    if(String(product.quantity||"").trim())s+=2;
+    if(String(product.image_front_small_url||"").startsWith("https://"))s+=2;
+    if(Array.isArray(product.categories_tags)&&product.categories_tags.length)s+=1;
+    return s;
+  }
   function rank(products,query,storeMatches=()=>false){
-    const seen=new Set();
-    return products.map(product=>({product,score:score(product,query)}))
+    const seen=new Set(),seenVariant=new Set();
+    return products.map(product=>({product,score:score(product,query),info:completeness(product)}))
       .filter(entry=>entry.score>0)
-      .sort((a,b)=>b.score-a.score||Number(storeMatches(b.product))-Number(storeMatches(a.product))||String(a.product.product_name||a.product.product_name_en).localeCompare(String(b.product.product_name||b.product.product_name_en)))
+      .sort((a,b)=>b.score-a.score||Number(storeMatches(b.product))-Number(storeMatches(a.product))||b.info-a.info||String(a.product.product_name||a.product.product_name_en).localeCompare(String(b.product.product_name||b.product.product_name_en)))
       .filter(({product})=>{
         const key=product.code?productKey(product.code):`name:${normalize(product.product_name||product.product_name_en)}:${normalize(product.brands)}:${normalize(product.quantity)}`;
         if(seen.has(key))return false;
-        seen.add(key);return true
+        seen.add(key);
+        const variant=`${normalize(product.product_name||product.product_name_en)}|${normalize(product.brands)}|${normalize(product.quantity)}`;
+        if(product.code&&!String(product.code).startsWith("manual:")&&seenVariant.has(variant))return false;
+        seenVariant.add(variant);
+        return true
       }).map(entry=>entry.product)
   }
   function open(){

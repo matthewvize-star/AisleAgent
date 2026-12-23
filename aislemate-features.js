@@ -79,6 +79,8 @@
   let showOnlyRemaining = false;
   let aisleEditorOpen = false;
   let budgetEditing = false;
+  let addPanelOpen = false;
+  let addDrawer = null;
   let compactMode = localStorage.getItem("aislemate-compact") === "1";
   const collapsedAisles = new Set(
     (() => {
@@ -485,7 +487,15 @@
       .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
       .map((x) => x.it);
   }
+  function isAddDrawerVisible() {
+    return addPanelOpen || totalItems() === 0;
+  }
+  function syncAddDrawer() {
+    if (!addDrawer) return;
+    addDrawer.hidden = !isAddDrawerVisible();
+  }
   function addSmartItems(entries) {
+    if (!viewList.hidden && addDrawer && !addDrawer.hidden) addPanelOpen = true;
     const sid = activeStoreId();
     const defs = getStoreAisles(sid);
     const validIds = new Set(defs.map((a) => a.id));
@@ -509,6 +519,7 @@
   function redrawAll() {
     saveStore();
     updateHeader();
+    syncAddDrawer();
     renderBudgetBar();
     renderUsualsCard();
     renderFavouritesBar();
@@ -545,6 +556,7 @@
         }
       }
 
+      [hidden]{display:none!important}
       html body{background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
       header{background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
       header h1{color:var(--ink)!important}
@@ -606,8 +618,29 @@
       dialog::backdrop{background:rgba(10,18,14,.58)!important}
       #photoDialog textarea{background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
       #guide:not(.shout):not(.gentle){background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
-      #guide.shout{background:var(--danger-bg)!important;border:1.5px solid var(--red)!important;color:var(--red)!important}
+      #guide.shout{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)!important;animation:none!important}
       #guide.gentle{border-color:var(--amber)!important}
+      .am-shout-overlay{position:fixed;inset:0;z-index:65;display:grid;place-items:center;padding:1.1rem;background:rgba(10,18,14,.52);backdrop-filter:blur(3px)}
+      .am-shout-card{width:min(100%,26rem);padding:1.15rem 1.2rem;border-radius:22px;background:var(--danger-bg);border:2px solid var(--red);color:var(--ink);box-shadow:0 18px 50px rgba(0,0,0,.4);display:grid;gap:.75rem}
+      .am-shout-card.anim{animation:amShoutPopShake .48s cubic-bezier(.22,1,.36,1)}
+      @keyframes amShoutPopShake{
+        0%{opacity:0;transform:scale(.86) translateX(0)}
+        22%{opacity:1;transform:scale(1.03) translateX(-10px)}
+        42%{transform:scale(1.01) translateX(9px)}
+        62%{transform:scale(1) translateX(-6px)}
+        80%{transform:scale(1) translateX(4px)}
+        100%{opacity:1;transform:scale(1) translateX(0)}
+      }
+      @media(prefers-reduced-motion:reduce){.am-shout-card.anim{animation:none}}
+      .am-shout-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+      .am-shout-title{margin:0;font-size:1.08rem;font-weight:850;color:var(--red);line-height:1.25}
+      .am-shout-close{width:2.1rem;height:2.1rem;flex:none;border-radius:999px;border:1px solid color-mix(in srgb,var(--red) 45%,transparent);background:transparent;color:var(--red);font-size:1.25rem;line-height:1;display:grid;place-content:center;cursor:pointer}
+      .am-shout-msg{margin:0;font-size:.98rem;font-weight:700;color:var(--ink);line-height:1.4}
+      .am-shout-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.15rem}
+      .am-shout-actions button{flex:1;min-width:7.5rem;min-height:2.75rem;padding:.45rem .9rem;border-radius:999px;font-weight:800;font-size:.88rem;cursor:pointer}
+      .am-shout-dismiss{border:0;background:var(--red);color:#fff}
+      .am-shout-all{border:1.5px solid color-mix(in srgb,var(--red) 45%,transparent);background:var(--card);color:var(--ink)}
+      @media(prefers-color-scheme:dark){.am-shout-dismiss{color:#2A0605}}
       #route{background:var(--hero-bg)!important;color:var(--hero-fg)!important;border:1px solid var(--hero-border)!important;box-shadow:var(--shadow)!important;padding:0 0 .9rem!important;overflow:hidden;border-radius:24px!important}
       .am-route-hero{position:relative;width:100%;aspect-ratio:16/8.2;overflow:hidden;background:var(--paper);border-bottom:1px solid var(--line)}
       .am-route-hero img{width:100%;height:100%;object-fit:cover;display:block}
@@ -629,11 +662,14 @@
       .am-route-top strong{color:var(--ink)}
       .am-route-top button{padding:.3rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.76rem;font-weight:750;cursor:pointer;white-space:nowrap}
 
-      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:.95rem 1.05rem;margin-bottom:.75rem;display:grid;gap:.5rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
+      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:.85rem 1rem;margin-bottom:.75rem;display:grid;gap:.45rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
       .am-hero-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
       .am-hero-top strong{font-size:1.12rem;letter-spacing:-.015em;color:var(--ink)}
       .am-hero-top small{color:var(--muted);font-size:.76rem;display:block;margin-top:.08rem}
-      .am-store-pill{display:inline-flex;align-items:center;gap:.3rem;min-height:2.4rem;padding:.35rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      .am-hero-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+      .am-store-pill{display:inline-flex;align-items:center;gap:.3rem;min-height:2.4rem;padding:.35rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      .am-add-toggle{display:inline-flex;align-items:center;gap:.25rem;min-height:2.4rem;padding:.35rem .9rem;border-radius:999px;border:1.5px solid transparent;background:var(--primary-btn);color:var(--primary-btn-fg);font-size:.82rem;font-weight:800;cursor:pointer;white-space:nowrap}
+      .am-add-toggle.open{background:var(--card);color:var(--primary);border-color:var(--line)}
       .am-budget-bar{height:6px;border-radius:999px;background:var(--paper);overflow:hidden}
       .am-budget-bar>i{display:block;height:100%;background:var(--primary);transition:width .25s}
       .am-budget-bar.over>i{background:var(--amber)}
@@ -644,12 +680,14 @@
       .am-budget-edit button{min-height:2.5rem;padding:0 .9rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.8rem;cursor:pointer}
       .am-budget-edit button.ghost{background:var(--paper);color:var(--ink)}
 
+      .am-add-drawer{display:grid;gap:.7rem;margin-bottom:.8rem}
+      .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important}
       .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:.85rem;margin-bottom:.75rem;display:grid;gap:.6rem;box-shadow:var(--shadow)}
       .am-quick-add{display:flex;gap:.45rem;align-items:center;margin:0}
-      .am-quick-add input{flex:1;min-height:2.85rem;padding:.45rem .9rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.96rem!important}
+      .am-quick-add input{flex:1;min-height:2.85rem;padding:.45rem .85rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.95rem!important}
       .am-quick-add button{min-height:2.85rem;padding:0 1.15rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer}
-      .am-toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem;margin:0}
-      .am-toolbar button{min-height:2.65rem;padding:.35rem .3rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.8rem;cursor:pointer;white-space:nowrap}
+      .am-toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.38rem;margin:0}
+      .am-toolbar button{min-height:2.6rem;padding:.35rem .2rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.78rem;cursor:pointer;white-space:nowrap}
       .am-toolbar button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
       .am-toolbar button.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
       .am-hub-details{border-top:1px solid var(--line);padding-top:.65rem}
@@ -700,12 +738,13 @@
       .am-forgot-usuals{margin-top:.6rem;display:grid;gap:.38rem}
       .am-forgot-usuals small{font-size:.75rem;font-weight:700;color:var(--muted)}
 
-      .am-search-row{display:flex;gap:.35rem;align-items:center;margin-bottom:.75rem;flex-wrap:wrap}
-      .am-search-wrap{position:relative;flex:1;min-width:9.5rem;display:flex;align-items:center}
+      .am-search-row{display:grid;gap:.45rem;margin-bottom:.75rem}
+      .am-search-wrap{position:relative;width:100%;display:flex;align-items:center}
       .am-search-wrap input{width:100%;min-height:2.6rem;padding:.4rem 2.1rem .4rem .85rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
       .am-search-clear{position:absolute;right:.3rem;width:2rem;height:2rem;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.1rem;line-height:1;display:grid;place-content:center;cursor:pointer;padding:0!important}
-      .am-search-row>button{min-height:2.6rem;padding:0 .75rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.78rem;white-space:nowrap;cursor:pointer}
-      .am-search-row>button.active{background:var(--mint);color:var(--on-mint);border-color:var(--primary)}
+      .am-filter-btns{display:flex;gap:.4rem;width:100%}
+      .am-filter-btns>button{flex:1 1 0;min-width:0;min-height:2.45rem;padding:0 .5rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.8rem;white-space:nowrap;cursor:pointer}
+      .am-filter-btns>button.active{background:var(--mint);color:var(--on-mint);border-color:var(--primary)}
       .am-list-footer{display:flex;gap:.5rem;flex-wrap:wrap;margin:.45rem 0}
       .am-list-footer .ghost-btn{flex:1;min-width:9rem;margin:0}
       #route>button.next-up i{box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 24%,transparent)}
@@ -831,6 +870,19 @@
       .am-live-row-copy small{display:block;font-size:.74rem;color:var(--muted)}
       .am-live-row .add-btn{flex:none;min-height:2.25rem!important;padding:.35rem .75rem!important;font-size:.8rem!important}
       .am-list-search-bridge{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-top:.45rem;padding:.65rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:.85rem;font-weight:650;color:var(--ink)}
+      .am-item-popped{transform:scale(1.02);transition:transform .16s cubic-bezier(0.16,1,0.3,1)}
+      .am-aisle-cleared-badge{color:var(--primary);font-weight:700;font-size:.84rem;display:inline-flex;align-items:center;gap:.25rem}
+      .section-card.am-sec-cleared{border-color:var(--line);background:var(--card)}
+      .am-trophy-card{padding:1.15rem;border-radius:20px;border:1px solid var(--line);background:var(--card);margin-bottom:1rem;display:grid;gap:.8rem}
+      .am-trophy-head{display:flex;align-items:center;gap:.75rem}
+      .am-trophy-icon{font-size:2.2rem;line-height:1}
+      .am-trophy-info h3{font-size:1.15rem;font-weight:800;color:var(--primary);margin:0}
+      .am-trophy-info p{font-size:.82rem;color:var(--muted);margin:.15rem 0 0}
+      .am-trophy-stats{display:flex;flex-wrap:wrap;gap:.45rem}
+      .am-trophy-chip{display:inline-flex;align-items:center;padding:.32rem .65rem;border-radius:10px;background:var(--paper);font-size:.82rem;font-weight:700;color:var(--ink)}
+      .am-trophy-chip.under{background:var(--mint);color:var(--on-mint)}
+      .am-trophy-chip.over{background:var(--danger-bg);color:var(--red)}
+      .am-trophy-share{min-height:2.6rem;padding:.5rem 1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:750;cursor:pointer;width:100%}
     `,
   });
   document.head.append(style);
@@ -870,15 +922,95 @@
       const timer = setTimeout(() => controller.abort(), 7000);
       const res = await fetch(`/off-price/${encodeURIComponent(clean)}?store=${encodeURIComponent(shopId)}`, { signal: controller.signal });
       clearTimeout(timer);
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data && data.found) {
-        liveCodePriceCache.set(key, { savedAt: Date.now(), data });
-        return data;
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.found) {
+          liveCodePriceCache.set(key, { savedAt: Date.now(), data });
+          return data;
+        }
+        liveCodePriceCache.set(key, { savedAt: Date.now(), data: null });
+        return null;
       }
-      liveCodePriceCache.set(key, { savedAt: Date.now(), data: null });
+      if (res.status === 404) {
+        const direct = await fetch(`https://prices.openfoodfacts.org/api/v1/prices?currency=GBP&product_code=${encodeURIComponent(clean)}&size=10&order_by=-date`);
+        if (direct.ok) {
+          const j = await direct.json();
+          const items = (j.items || []).filter((r) => Number(r.price) > 0);
+          if (items.length) {
+            const pricesSorted = items.map((r) => Number(r.price)).sort((a, b) => a - b);
+            const first = items[0];
+            const data = {
+              code: clean,
+              found: true,
+              latestPrice: Math.round(Number(first.price) * 100) / 100,
+              medianPrice: Math.round(pricesSorted[Math.floor(pricesSorted.length / 2)] * 100) / 100,
+              store: first.location?.osm_brand || first.location?.osm_name || "UK shop",
+              date: String(first.date || "").slice(0, 10),
+              discounted: Boolean(first.price_is_discounted),
+              reports: items.length,
+              entries: items.slice(0, 5).map((r) => ({
+                price: Math.round(Number(r.price) * 100) / 100,
+                store: r.location?.osm_brand || r.location?.osm_name || "UK shop",
+                date: String(r.date || "").slice(0, 10),
+                discounted: Boolean(r.price_is_discounted),
+                productName: r.product?.product_name || r.product_name || "",
+              })),
+            };
+            liveCodePriceCache.set(key, { savedAt: Date.now(), data });
+            return data;
+          }
+        }
+      }
     } catch {}
     return null;
+  }
+
+  let clientUkPriceIndex = { loadedAt: 0, promise: null, rows: [] };
+  async function ensureClientUkPriceIndex() {
+    if (clientUkPriceIndex.rows.length && Date.now() - clientUkPriceIndex.loadedAt < LIVE_PRICE_TTL_MS) {
+      return clientUkPriceIndex.rows;
+    }
+    if (clientUkPriceIndex.promise) return clientUkPriceIndex.promise;
+    clientUkPriceIndex.promise = (async () => {
+      try {
+        const base = "https://prices.openfoodfacts.org/api/v1/prices?currency=GBP&size=100&order_by=-date";
+        const pages = await Promise.allSettled([1, 2, 3, 4, 5].map((p) =>
+          fetch(`${base}&page=${p}`).then((r) => (r.ok ? r.json() : null))
+        ));
+        const rows = [];
+        for (const res of pages) {
+          if (res.status !== "fulfilled" || !Array.isArray(res.value?.items)) continue;
+          for (const r of res.value.items) {
+            const p = Number(r?.price);
+            if (!(p > 0 && p < 500)) continue;
+            const prod = r.product && typeof r.product === "object" ? r.product : {};
+            const loc = r.location && typeof r.location === "object" ? r.location : {};
+            const code = String(r.product_code || prod.code || "").replace(/\D/g, "");
+            const name = String(prod.product_name || r.product_name || "").trim();
+            if (!name && !code) continue;
+            const qty = prod.product_quantity ? `${prod.product_quantity}${prod.product_quantity_unit || ""}`.trim() : "";
+            rows.push({
+              code,
+              name: name || `Product ${code}`,
+              quantity: qty,
+              price: Math.round(p * 100) / 100,
+              store: String(loc.osm_brand || loc.osm_name || "").trim() || "UK shop",
+              date: String(r.date || "").slice(0, 10),
+              discounted: Boolean(r.price_is_discounted),
+              categories: Array.isArray(prod.categories_tags) ? prod.categories_tags : [],
+            });
+          }
+        }
+        if (rows.length) {
+          clientUkPriceIndex.rows = rows;
+          clientUkPriceIndex.loadedAt = Date.now();
+        }
+      } catch {}
+      return clientUkPriceIndex.rows;
+    })().finally(() => {
+      clientUkPriceIndex.promise = null;
+    });
+    return clientUkPriceIndex.promise;
   }
 
   async function fetchLivePrices({ codes = [], query = "", shopId = activeStoreId() } = {}) {
@@ -898,21 +1030,84 @@
       const timer = setTimeout(() => controller.abort(), 11000);
       const res = await fetch(`/off-prices?${params.toString()}`, { signal: controller.signal });
       clearTimeout(timer);
-      if (!res.ok) return { prices: {}, matches: [], summary: null };
-      const data = await res.json();
-      const normalized = {
-        prices: data.prices && typeof data.prices === "object" ? data.prices : {},
-        matches: Array.isArray(data.matches) ? data.matches : [],
-        summary: data.summary || null,
-      };
-      for (const [c, p] of Object.entries(normalized.prices)) {
-        liveCodePriceCache.set(`${c}|${shopId}`, { savedAt: Date.now(), data: p });
+      if (res.ok) {
+        const data = await res.json();
+        const normalized = {
+          prices: data.prices && typeof data.prices === "object" ? data.prices : {},
+          matches: Array.isArray(data.matches) ? data.matches : [],
+          summary: data.summary || null,
+        };
+        for (const [c, p] of Object.entries(normalized.prices)) {
+          liveCodePriceCache.set(`${c}|${shopId}`, { savedAt: Date.now(), data: p });
+        }
+        liveQueryPriceCache.set(cacheKey, { savedAt: Date.now(), data: normalized });
+        return normalized;
       }
-      liveQueryPriceCache.set(cacheKey, { savedAt: Date.now(), data: normalized });
-      return normalized;
-    } catch {
-      return { prices: {}, matches: [], summary: null };
-    }
+      // Direct Open Prices fallback for Android APK / static hosting (no /off-prices backend)
+      const prices = {};
+      let matches = [];
+      let summary = null;
+      if (cleanCodes.length) {
+        const direct = await fetch(`https://prices.openfoodfacts.org/api/v1/prices?currency=GBP&product_code__in=${cleanCodes.join(",")}&size=60&order_by=-date`);
+        if (direct.ok) {
+          const j = await direct.json();
+          for (const r of j.items || []) {
+            const c = String(r.product_code || "").replace(/\D/g, "");
+            const p = Number(r.price);
+            if (!c || !(p > 0) || prices[c]) continue;
+            prices[c] = {
+              code: c,
+              found: true,
+              latestPrice: Math.round(p * 100) / 100,
+              medianPrice: Math.round(p * 100) / 100,
+              store: r.location?.osm_brand || r.location?.osm_name || "UK shop",
+              date: String(r.date || "").slice(0, 10),
+              discounted: Boolean(r.price_is_discounted),
+              reports: 1,
+            };
+          }
+        }
+      }
+      if (cleanQ.length >= 2) {
+        const tokens = cleanQ.toLowerCase().split(/\s+/).filter((t) => t.length >= 2);
+        const rows = await ensureClientUkPriceIndex();
+        const storeName = activeStoreName(shopId).toLowerCase();
+        const tokForms = (t) => t.length > 4 && t.endsWith("es") ? [t, t.slice(0, -2), t.slice(0, -1)]
+          : t.length > 3 && t.endsWith("s") ? [t, t.slice(0, -1)] : [t];
+        const scored = [];
+        for (const row of rows) {
+          const hay = `${row.name} ${row.categories.join(" ")}`.toLowerCase();
+          if (!tokens.every((t) => tokForms(t).some((f) => hay.includes(f)))) continue;
+          let sc = tokens.filter((t) => tokForms(t).some((f) => row.name.toLowerCase().includes(f))).length * 40;
+          if (row.store.toLowerCase().includes(storeName)) sc += 35;
+          if (sc > 0) scored.push({ row, sc });
+        }
+        scored.sort((a, b) => b.sc - a.sc || String(b.row.date).localeCompare(String(a.row.date)));
+        const dedup = new Set();
+        for (const { row } of scored) {
+          const k = `${row.code || row.name.toLowerCase()}|${row.store.toLowerCase()}`;
+          if (dedup.has(k)) continue;
+          dedup.add(k);
+          matches.push(row);
+          if (matches.length >= 12) break;
+        }
+        if (matches.length) {
+          const s = matches.map((m) => m.price).sort((a, b) => a - b);
+          summary = {
+            count: matches.length,
+            medianPrice: s[Math.floor(s.length / 2)],
+            minPrice: s[0],
+            maxPrice: s[s.length - 1],
+          };
+        }
+      }
+      const fallbackResult = { prices, matches, summary };
+      if (Object.keys(prices).length || matches.length) {
+        liveQueryPriceCache.set(cacheKey, { savedAt: Date.now(), data: fallbackResult });
+      }
+      return fallbackResult;
+    } catch {}
+    return { prices: {}, matches: [], summary: null };
   }
 
   // ---------- 1. LIVE CAMERA BARCODE SCANNER ----------
@@ -1140,17 +1335,22 @@
     }
     try {
       if (!window.ZXing) {
-        await new Promise((ok, fail) => {
-          const s = make("script", { src: "/ocr/zxing.js", onload: ok, onerror: fail });
-          document.head.append(s);
-        });
+        try {
+          await new Promise((ok, fail) => {
+            document.head.append(make("script", { src: "/ocr/zxing.js", onload: ok, onerror: fail }));
+          });
+        } catch {
+          await new Promise((ok, fail) => {
+            document.head.append(make("script", { src: "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js", onload: ok, onerror: fail }));
+          });
+        }
       }
       barcodeReader = new window.ZXing.BrowserMultiFormatReader();
       barcodeReader.decodeFromVideoElementContinuously(barcodeVideo, (result) => {
         if (barcodeActive && result?.getText) handleScannedBarcode(result.getText());
       });
     } catch {
-      barcodeStatus.textContent = "Live decoder unavailable in this browser. Type the barcode below or use the Android APK.";
+      barcodeStatus.textContent = "Live camera decoder unavailable. Type the barcode number below.";
     }
   }
 
@@ -1266,10 +1466,11 @@
     syncVoiceAddBtn();
   }
 
+  const speechSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   function startListening() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      voiceStatus.textContent = "Speech recognition isn’t available in this browser. Type your phrase below instead.";
+      voiceStatus.textContent = "In-app mic isn’t available here — tap below and use your keyboard mic, or type your list.";
       voiceTranscript.focus();
       return;
     }
@@ -1287,15 +1488,15 @@
       };
       speechRec.onerror = (e) => {
         voiceStatus.textContent = e.error === "not-allowed"
-          ? "Microphone permission denied. Allow microphone access or type below."
-          : `Could not listen (${e.error}). Type below instead.`;
+          ? "Microphone permission denied. Allow microphone access or use your keyboard mic below."
+          : `Could not listen (${e.error}). Use your keyboard mic or type below instead.`;
       };
       speechRec.onend = () => {
-        if (voiceTranscript.value.trim()) voiceStatus.textContent = "Review the items below, then tap Add selected.";
+        if (voiceTranscript.value.trim()) voiceStatus.textContent = "Review the items below, then tap Add.";
       };
       speechRec.start();
     } catch {
-      voiceStatus.textContent = "Speech recognition could not start. Type below instead.";
+      voiceStatus.textContent = "Speech recognition could not start. Tap below and use your keyboard mic or type.";
     }
   }
 
@@ -1313,12 +1514,13 @@
     voiceDialog.close();
   }, "add-btn");
 
+  const listenBtn = btn(speechSupported ? "Listen" : "Keyboard mic", startListening, "primary");
   voiceDialog.append(
     make("h3", { id: "voiceEntryTitle", textContent: "Add items by voice" }),
     voiceStatus,
     voiceTranscript,
     make("div", { className: "am-toolbar", style: "grid-template-columns:repeat(3,minmax(0,1fr));margin-top:.55rem" },
-      btn("Listen", startListening, "primary"),
+      listenBtn,
       btn("Parse", renderVoiceReview, ""),
       btn("Clear", () => { voiceTranscript.value = ""; renderVoiceReview(); }, "")
     ),
@@ -1331,8 +1533,12 @@
   document.body.append(voiceDialog);
 
   function openVoiceEntry() {
+    voiceStatus.textContent = speechSupported
+      ? "Tap Listen or type a phrase, then check the items before adding."
+      : "Tap the box and use your phone keyboard mic, or type items separated by commas or “and”.";
     renderVoiceReview();
     voiceDialog.showModal();
+    if (!speechSupported) setTimeout(() => voiceTranscript.focus(), 40);
   }
 
   // ---------- 3. STRUCTURED HANDWRITING / PHOTO OCR REVIEW ----------
@@ -1403,11 +1609,15 @@
       );
       syncOcrAddBtn();
     };
+    window._amGetReviewedPhotoItems = () => ocrReviewItems
+      .filter((i) => i.include && i.name)
+      .map((i) => ({ name: i.name, qty: i.qty || 1, unit: i.unit || "each", aisleId: i.aisleId }));
     photoText.after(photoReviewBox);
     photoText.addEventListener("input", syncPhotoReview);
     if (photoProgress) {
       new MutationObserver(() => {
         if (photoText.value.trim()) syncPhotoReview();
+        else { ocrReviewItems = []; photoReviewBox.replaceChildren(); syncOcrAddBtn(); }
       }).observe(photoProgress, { childList: true, characterData: true, subtree: true });
     }
     const actionsRow = photoDialog.querySelector(".photo-actions");
@@ -1477,23 +1687,43 @@
     shopSwitchDialog.showModal();
   }
 
-  // ---------- 5. LIST TAB — CLEAN HIERARCHY & QUICK ADD ----------
+  // ---------- 5. LIST TAB — LIST FIRST, CLEAN + ADD ITEMS TOGGLE ----------
   const budgetBox = make("div", { className: "am-hero-card", id: "amBudgetBox" });
   function renderBudgetBar() {
     const list = activeList();
     const sid = activeStoreId();
     const total = basketTotal();
+    const count = totalItems();
     const customCount = sections().flatMap((s) => s.items).filter((it) => typeof it.price === "number").length;
     const budget = Number(store.budgets?.[list.id]) || 0;
     const pct = budget > 0 ? Math.min(100, Math.round((total / budget) * 100)) : 0;
     const over = budget > 0 && total > budget;
+    const drawerVisible = isAddDrawerVisible();
+    const subtitle = count === 0
+      ? "List is empty"
+      : (customCount ? `${count} item${count === 1 ? "" : "s"} · ${customCount} custom price${customCount === 1 ? "" : "s"}` : `${count} item${count === 1 ? "" : "s"} · est. UK prices`);
+
+    const actions = [
+      btn(`${activeStoreName(sid)} ▾`, openShopSwitcher, "am-store-pill", { "aria-label": "Change shop" }),
+    ];
+    if (count > 0) {
+      actions.push(
+        btn(drawerVisible ? "Done adding" : "+ Add items", () => {
+          addPanelOpen = !drawerVisible;
+          syncAddDrawer();
+          renderBudgetBar();
+          if (addPanelOpen) setTimeout(() => quickAddInput.focus(), 30);
+        }, `am-add-toggle${drawerVisible ? " open" : ""}`, { "aria-expanded": String(drawerVisible) })
+      );
+    }
+
     const parts = [
       make("div", { className: "am-hero-top" },
         make("div", {},
           make("strong", { textContent: `Est. £${total.toFixed(2)}${budget > 0 ? ` / £${budget.toFixed(2)}` : ""}` }),
-          make("small", { textContent: customCount ? `${customCount} custom price${customCount === 1 ? "" : "s"} · rest est. UK` : "Estimated UK prices (not live)" })
+          make("small", { textContent: subtitle })
         ),
-        btn(`${activeStoreName(sid)} ▾`, openShopSwitcher, "am-store-pill", { "aria-label": "Change shop" })
+        make("div", { className: "am-hero-actions" }, ...actions)
       ),
     ];
     if (budget > 0) {
@@ -1526,7 +1756,7 @@
         )
       );
       setTimeout(() => budgetInput.focus(), 20);
-    } else {
+    } else if (budget > 0 || count > 0) {
       parts.push(
         make("div", { className: "am-budget-meta" },
           make("span", {
@@ -1544,7 +1774,7 @@
   // Super-fast single-row Quick Add (type "2 milk" or "bananas" + Enter)
   const quickAddInput = make("input", {
     type: "text",
-    placeholder: "Quick add (e.g. milk, 2 tins tomatoes)…",
+    placeholder: "Quick add (e.g. milk, 2 tins beans)…",
     ariaLabel: "Quick add item",
     autocomplete: "off",
   });
@@ -1578,7 +1808,7 @@
   }, "");
   const quickToolbar = make("div", { className: "am-toolbar" },
     btn("Barcode", openBarcodeScanner, "primary"),
-    btn("Voice", openVoiceEntry, ""),
+    btn("Say items", openVoiceEntry, "", { "aria-label": "Add items by speaking" }),
     btn("Photo", () => $("#btnHandwriting")?.click(), ""),
     detailsToggleBtn
   );
@@ -1627,9 +1857,11 @@
   }
   const searchBar = make("div", { className: "am-search-row" },
     make("div", { className: "am-search-wrap" }, searchInput, searchClearBtn),
-    remainingOnlyBtn,
-    compactToggle,
-    foldAllBtn
+    make("div", { className: "am-filter-btns" },
+      remainingOnlyBtn,
+      compactToggle,
+      foldAllBtn
+    )
   );
   searchInput.addEventListener("input", () => {
     listFilterQuery = searchInput.value.trim().toLowerCase();
@@ -1759,17 +1991,16 @@
     usualsCard.replaceChildren(head, ...(items.length ? [chips] : []));
   }
 
-  // Reorganise viewList so the actual shopping list is front and centre!
+  // Remove duplicate legacy panels ("Your usuals", "Often bought", and top #reset) so c.js never re-reveals them
   const manualPanel = $("#manualForm")?.closest(".add-panel");
   const browsePanel = $("#supermarketSelect")?.closest(".add-panel");
   const resetBtn = $("#reset");
-  const usualsPanel = [...viewList.querySelectorAll(".add-panel")].find((p) => p.querySelector("h3")?.textContent === "Your usuals");
-  const memoryPanel = [...viewList.querySelectorAll(".add-panel")].find(
-    (p) => !p.id && p !== manualPanel && p !== browsePanel && p !== usualsPanel && !p.classList.contains("meal-panel")
-  );
-  // Suppress duplicate legacy panels ("Your usuals" & "Often bought") replaced by usualsCard
-  if (usualsPanel) usualsPanel.hidden = true;
-  if (memoryPanel) { memoryPanel.hidden = true; memoryPanel.style.display = "none"; }
+  for (const panel of [...viewList.querySelectorAll(".add-panel")]) {
+    if (panel !== manualPanel && panel !== browsePanel && !panel.classList.contains("meal-panel")) {
+      panel.remove();
+    }
+  }
+  if (resetBtn) resetBtn.remove();
 
   // Unified Add-item hub: type, barcode, voice, photo, and details in one calm card
   let hubDetails = null;
@@ -1868,56 +2099,59 @@
   }, "ghost-btn");
   clearTickedBtn.hidden = true;
 
-  let safeResetBtn = null;
-  if (resetBtn) {
-    safeResetBtn = btn("Untick everything", () => {
-      const list = activeList();
-      const n = doneCount();
-      if (!n) { toast("Nothing is ticked off yet."); return; }
-      const before = JSON.stringify(list);
-      showConfirm(
-        "Untick everything?",
-        `Resets all ${n} ticked item${n === 1 ? "" : "s"} on “${list.name}” so you can shop this list again.`,
-        "Untick all",
-        () => {
-          doneSet().clear();
-          list.done = [];
-          lastSummaryListKey = "";
-          aisleIndex = -1;
-          persistDone();
+  const safeResetBtn = btn("Untick everything", () => {
+    const list = activeList();
+    const n = doneCount();
+    if (!n) { toast("Nothing is ticked off yet."); return; }
+    const before = JSON.stringify(list);
+    showConfirm(
+      "Untick everything?",
+      `Resets all ${n} ticked item${n === 1 ? "" : "s"} on “${list.name}” so you can shop this list again.`,
+      "Untick all",
+      () => {
+        doneSet().clear();
+        list.done = [];
+        lastSummaryListKey = "";
+        aisleIndex = -1;
+        persistDone();
+        redrawAll();
+        toast("Ticks cleared", () => {
+          Object.assign(list, JSON.parse(before));
+          list._done = null;
           redrawAll();
-          toast("Ticks cleared", () => {
-            Object.assign(list, JSON.parse(before));
-            list._done = null;
-            redrawAll();
-          });
-        }
-      );
-    }, "ghost-btn", { id: "amResetSafe" });
-    resetBtn.hidden = true;
-  }
+        });
+      }
+    );
+  }, "ghost-btn", { id: "amResetSafe" });
 
   const listFooterActions = make("div", { className: "am-list-footer" },
     clearTickedBtn,
-    ...(safeResetBtn ? [safeResetBtn] : [])
+    safeResetBtn
   );
 
   function syncListFooterActions() {
+    const totalN = totalItems();
     const doneN = doneCount();
     clearTickedBtn.hidden = doneN === 0;
     if (doneN > 0) clearTickedBtn.textContent = `Clear ticked (${doneN})`;
-    if (safeResetBtn) safeResetBtn.hidden = totalItems() === 0;
+    safeResetBtn.hidden = totalN === 0;
+    listFooterActions.hidden = totalN === 0;
   }
 
-  // Mount in clean, intuitive top-to-bottom order
+  addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
+    addHub,
+    favBox,
+    usualsCard,
+    ...(browseWrap ? [browseWrap] : [])
+  );
+  syncAddDrawer();
+
+  // Mount in clean, list-first order: summary card -> collapsible Add drawer -> filter bar -> full list -> footer
   viewList.append(
     budgetBox,
-    addHub,
-    usualsCard,
+    addDrawer,
     searchBar,
     fullList,
-    favBox,
-    ...(browseWrap ? [browseWrap] : []),
     listFooterActions
   );
 
@@ -1925,6 +2159,7 @@
   const manualForm = $("#manualForm");
   if (manualForm) {
     manualForm.addEventListener("submit", () => {
+      if (!viewList.hidden && addDrawer && !addDrawer.hidden) addPanelOpen = true;
       const addedName = ($("#manualName")?.value || "").trim();
       const chosenPrice = pendingManualPrice;
       pendingManualPrice = undefined;
@@ -1943,6 +2178,7 @@
         const manualBox = $("#manualForm")?.closest(".add-panel");
         manualBox?.querySelectorAll(".am-price-lookup").forEach((el) => el.replaceChildren());
         manualBox?.querySelectorAll(".catalog-status:not(#manualStatus)").forEach((el) => { el.textContent = ""; });
+        syncAddDrawer();
         renderBudgetBar();
         renderFavouritesBar();
         renderFullList();
@@ -1958,7 +2194,13 @@
     const baseAddProduct = typeof addProductToList === "function" ? addProductToList : null;
     if (baseAddProduct) {
       addProductToList = (product, name) => {
+        if (!viewList.hidden && addDrawer && !addDrawer.hidden) addPanelOpen = true;
+        const beforeCount = totalItems();
         baseAddProduct(product, name);
+        if (totalItems() === beforeCount) {
+          toast(`“${name}” is already on your list`);
+          return;
+        }
         if (typeof product?._livePrice === "number" && Number.isFinite(product._livePrice)) {
           const norm = ShoppingCore.normalizeName(name);
           for (const sec of activeList().sections) {
@@ -1966,12 +2208,14 @@
             if (it) {
               it.price = product._livePrice;
               saveStore();
-              renderBudgetBar();
               renderFullList();
               break;
             }
           }
         }
+        syncAddDrawer();
+        renderBudgetBar();
+        toast(`Added ${name}${typeof product?._livePrice === "number" ? ` (£${product._livePrice.toFixed(2)})` : ""}`);
       };
     }
 
@@ -1983,10 +2227,19 @@
       const shown = ranked.length ? ranked : named;
       const cards = [...productResults.children];
 
-      // Mark initial estimated prices cleanly so live prices visually stand apart
-      cards.forEach((card) => {
-        const pr = card.querySelector(".price");
-        if (pr && pr.textContent.startsWith("~")) {
+      // Ensure every product card displays a clear estimated UK price until a live report upgrades it
+      cards.forEach((card, idx) => {
+        let pr = card.querySelector(".price");
+        if (!pr && shown[idx]) {
+          const pName = String(shown[idx].product_name || shown[idx].product_name_en || "").trim();
+          const est = estimatePrice({ name: pName, aisleId: productAisleId(shown[idx]) });
+          pr = make("small", {
+            className: "price",
+            style: "opacity:.72;font-weight:600",
+            textContent: `~£${est.unit.toFixed(2)} est.`,
+          });
+          card.append(pr);
+        } else if (pr && pr.textContent.startsWith("~") && !pr.textContent.includes("est.")) {
           pr.textContent = `${pr.textContent} est.`;
         }
       });
@@ -2082,11 +2335,172 @@
         }
 
         const totalLive = liveCards + extraMatches.length;
-        if (totalLive > 0 && productStatus && !productStatus.textContent.includes("live UK price")) {
-          productStatus.textContent += ` · ${totalLive} live UK price${totalLive === 1 ? "" : "s"} found.`;
+        if (totalLive > 0 && productStatus) {
+          if (!shown.length || productStatus.textContent.startsWith("No saved or bundled")) {
+            productStatus.textContent = `${totalLive} live UK shelf price${totalLive === 1 ? "" : "s"} found for “${q}”.`;
+          } else if (!productStatus.textContent.includes("live UK price")) {
+            productStatus.textContent += ` · ${totalLive} live UK price${totalLive === 1 ? "" : "s"} found.`;
+          }
         }
       });
     };
+  }
+
+  // ---------- GAMIFICATION: AUDIO-HAPTIC FEEDBACK, CONFETTI & MILESTONES (NO TIMERS) ----------
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTrolleyTone(type = "ding") {
+    try {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      if (type === "ding") {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(587.33, t);
+        osc.frequency.exponentialRampToValueAtTime(880, t + 0.12);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.19);
+      } else if (type === "aisle_clear") {
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, t + idx * 0.06);
+          gain.gain.setValueAtTime(0.13, t + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.06 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t + idx * 0.06);
+          osc.stop(t + idx * 0.06 + 0.3);
+        });
+      } else if (type === "fanfare") {
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, t + idx * 0.08);
+          gain.gain.setValueAtTime(0.14, t + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.08 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t + idx * 0.08);
+          osc.stop(t + idx * 0.08 + 0.38);
+        });
+      } else if (type === "untick") {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(392, t);
+        osc.frequency.exponentialRampToValueAtTime(311.13, t + 0.08);
+        gain.gain.setValueAtTime(0.08, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.1);
+      }
+    } catch {}
+  }
+
+  function hapticTick(type = "tick") {
+    try {
+      if (!navigator.vibrate) return;
+      if (type === "tick") navigator.vibrate(15);
+      else if (type === "aisle_clear") navigator.vibrate([25, 35, 45]);
+      else if (type === "fanfare") navigator.vibrate([35, 30, 45, 30, 60]);
+    } catch {}
+  }
+
+  function launchConfetti() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    try {
+      if ($(".am-confetti-canvas")) return;
+      const canvas = document.createElement("canvas");
+      canvas.className = "am-confetti-canvas";
+      canvas.style.cssText = "position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;";
+      document.body.append(canvas);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { canvas.remove(); return; }
+      const width = (canvas.width = window.innerWidth);
+      const height = (canvas.height = window.innerHeight);
+      const colors = ["#146B46", "#7BD8AB", "#D2ECD9", "#B86800", "#F2B463", "#FFD700", "#FFFFFF"];
+      const particles = Array.from({ length: 48 }, () => ({
+        x: Math.random() * width,
+        y: -10 - Math.random() * 40,
+        w: 6 + Math.random() * 7,
+        h: 8 + Math.random() * 10,
+        vx: (Math.random() - 0.5) * 3.5,
+        vy: 2.2 + Math.random() * 3.2,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.18,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        opacity: 1,
+      }));
+      let start = null;
+      function step(now) {
+        if (!start) start = now;
+        const elapsed = now - start;
+        ctx.clearRect(0, 0, width, height);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          if (elapsed > 1600) p.opacity = Math.max(0, 1 - (elapsed - 1600) / 800);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = p.opacity;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        }
+        if (elapsed < 2400) {
+          requestAnimationFrame(step);
+        } else {
+          canvas.remove();
+        }
+      }
+      requestAnimationFrame(step);
+    } catch {}
+  }
+
+  const seenMilestonesByList = new Map();
+  function checkMilestone(listId, doneCount, totalCount) {
+    if (!totalCount || doneCount <= 0) return;
+    const core = window.ShoppingCore;
+    if (!core || typeof core.trolleyMilestone !== "function") return;
+    const res = core.trolleyMilestone(doneCount, totalCount);
+    if (!res || !res.milestone) return;
+    const key = `${listId}:${res.milestone.id}`;
+    let seen = seenMilestonesByList.get(listId);
+    if (!seen) { seen = new Set(); seenMilestonesByList.set(listId, seen); }
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    if (res.milestone.id === "complete") {
+      playTrolleyTone("fanfare");
+      hapticTick("fanfare");
+      launchConfetti();
+      toast(`🏆 ${res.milestone.title} ${res.milestone.message}`);
+    } else {
+      toast(`🛒 ${res.milestone.title} ${res.milestone.message}`);
+    }
   }
 
   // Override renderItemRow to show clean unboxed "Saved" status when remembered,
@@ -2103,10 +2517,27 @@
         const curSec = secs[aisleIndex];
         if (!cb.checked) {
           clearAutoSkip();
+          playTrolleyTone("untick");
           return;
         }
+
+        // Ticked!
+        playTrolleyTone("ding");
+        hapticTick("tick");
+        row.classList.add("am-item-popped");
+        setTimeout(() => row.classList.remove("am-item-popped"), 240);
+
+        const allItems = secs.flatMap((s) => s.items);
+        const done = doneSet();
+        const total = allItems.length;
+        const ticked = allItems.filter((i) => done.has(itemKey(i.aisleId || sec.id, i.name)) || (i.name === it.name && (i.aisleId || sec.id) === sec.id)).length;
+        checkMilestone(activeList().id, ticked, total);
+
         if (inTour && curSec && curSec.id === sec.id && remainingIn(curSec).length === 0) {
           recordAisleOrder(curSec, activeStoreId());
+          playTrolleyTone("aisle_clear");
+          hapticTick("aisle_clear");
+          setGuide("🎉 Aisle cleared! Moving to next aisle…");
           clearAutoSkip();
           autoSkipTimer = setTimeout(() => {
             autoSkipTimer = null;
@@ -2118,6 +2549,8 @@
           }, 420);
         } else if (remainingIn(sec).length === 0) {
           recordAisleOrder(sec, activeStoreId());
+          playTrolleyTone("aisle_clear");
+          hapticTick("aisle_clear");
         }
       });
     }
@@ -2195,9 +2628,10 @@
       });
       if (!items.length) continue;
       shownCount += items.length;
-      const card = make("div", { className: "section-card" });
-      const isClosed = !listFilterQuery && !showOnlyRemaining && collapsedAisles.has(sec.id);
       const remaining = items.filter((i) => !done.has(itemKey(sec.id, i.name))).length;
+      const isCleared = remaining === 0 && items.length > 0;
+      const card = make("div", { className: `section-card${isCleared ? " am-sec-cleared" : ""}` });
+      const isClosed = !listFilterQuery && !showOnlyRemaining && collapsedAisles.has(sec.id);
       const head = make("button", {
         type: "button",
         className: "am-aisle-head",
@@ -2211,7 +2645,12 @@
         },
       },
         make("h2", { textContent: sec.title }),
-        make("span", { textContent: `${remaining}/${items.length} left ${isClosed ? "▸" : "▾"}` })
+        make("span", {
+          className: isCleared ? "am-aisle-cleared-badge" : "",
+          textContent: isCleared
+            ? `✓ Done (${items.length}) ${isClosed ? "▸" : "▾"}`
+            : `${remaining}/${items.length} left ${isClosed ? "▸" : "▾"}`
+        })
       );
       card.append(head);
       if (!isClosed) {
@@ -2222,15 +2661,17 @@
       }
       target.append(card);
     }
+    const totalCount = totalItems();
+    searchBar.hidden = totalCount === 0;
     if (!shownCount) {
       const msg = listFilterQuery
         ? `No items on your list match “${listFilterQuery}”.`
-        : (showOnlyRemaining && totalItems() > 0)
+        : (showOnlyRemaining && totalCount > 0)
           ? "Everything on this list is ticked off."
-          : "Your list is empty. Type above to quick add, scan a barcode, use voice, or snap a photo.";
+          : "Your list is empty. Add your first item above using Quick add, Barcode, Say items, or Photo.";
       const emptyBox = make("div", { className: "add-panel" },
         make("p", { className: "catalog-status", textContent: msg }),
-        ...(showOnlyRemaining && totalItems() > 0 ? [
+        ...(showOnlyRemaining && totalCount > 0 ? [
           btn("Show all items", () => {
             showOnlyRemaining = false;
             remainingOnlyBtn.classList.remove("active");
@@ -2247,6 +2688,9 @@
         make("div", { className: "am-list-search-bridge" },
           make("span", { textContent: `Search UK shops & live prices for “${rawFilter}”?` }),
           btn("Look up live price", () => {
+            addPanelOpen = true;
+            syncAddDrawer();
+            renderBudgetBar();
             browseWrap.open = true;
             productSearch.value = rawFilter;
             if (typeof searchProducts === "function") searchProducts();
@@ -2255,6 +2699,7 @@
         )
       );
     }
+    syncAddDrawer();
     syncFoldBtn();
     syncListFooterActions();
     renderBudgetBar();
@@ -2328,7 +2773,7 @@
       form,
       addedNote,
       make("div", { className: "am-forgot-tools" },
-        btn("Voice", () => { forgotDialog.close(); openVoiceEntry(); }, "primary"),
+        btn("🎤 Say items", () => { forgotDialog.close(); openVoiceEntry(); }, "primary"),
         btn("Barcode", () => { forgotDialog.close(); openBarcodeScanner(); }, "")
       ),
       usualWrap,
@@ -2434,11 +2879,8 @@
   // Enhance Tour (#route) hero + in-aisle Forgot something / Mark done / Learned order
   const baseRefreshCurrent = refreshCurrent;
   refreshCurrent = () => {
-    const secs = sections();
-    const tourCard = $("#viewTour .section-card");
-    const markDoneBtn = $("#amMarkAisleDone");
     const forgotBar = $("#amForgotBar");
-
+    const secs = sections();
     const route = $("#route");
     if (aisleIndex >= secs.length && secs.length > 0) {
       updateHeader();
@@ -2446,7 +2888,6 @@
       if (route) route.hidden = true;
       btnPrev.textContent = "← Back to aisle";
       renderEndOfShopSummary(secs);
-      if (markDoneBtn) markDoneBtn.hidden = true;
       if (forgotBar) forgotBar.hidden = true;
       try { localStorage.setItem(window.AisleMateKeys?.AISLE_POS_KEY || "aislemate-aisle-pos", `${store.activeId}|${aisleIndex}`); } catch {}
       return;
@@ -2483,12 +2924,8 @@
           }))
         );
       }
-      if (markDoneBtn) {
-        markDoneBtn.hidden = remainingIn(sec).length === 0;
-      }
       if (forgotBar) forgotBar.hidden = false;
     } else {
-      if (markDoneBtn) markDoneBtn.hidden = true;
       if (forgotBar) forgotBar.hidden = true;
     }
 
@@ -2558,6 +2995,7 @@
       );
       route.prepend(hero, body);
     }
+    const tourCard = $("#viewTour .section-card");
     if (tourCard && aisleIndex < 0 && forgotBar) forgotBar.hidden = true;
   };
 
@@ -3418,54 +3856,23 @@
   window.addEventListener("online", syncOffline);
   window.addEventListener("offline", syncOffline);
 
-  // Add compact Voice on/off + Mark aisle done beside "← All aisles" and "Forgot something?" bar in Tour
+  // Add compact Voice on/off beside "← All aisles" and "Forgot something?" bar in Tour
   {
     const tourCard = $("#viewTour .section-card");
     const allAislesBtn = [...(tourCard?.querySelectorAll("button") || [])].find((b) => b.textContent.includes("All aisles"));
     if (allAislesBtn && tourCard && !tourCard.querySelector(".am-tour-toprow")) {
       allAislesBtn.addEventListener("click", clearAutoSkip);
       const rightGroup = make("div", { className: "am-tour-top-right" });
-      const markDoneBtn = btn("Tick all", () => {
-        const secs = sections();
-        const sec = secs[aisleIndex];
-        if (!sec) return;
-        const left = remainingIn(sec);
-        if (!left.length) return;
-        clearAutoSkip();
-        const done = doneSet();
-        const addedKeys = [];
-        for (const it of left) {
-          const k = itemKey(sec.id, it.name);
-          if (!done.has(k)) {
-            done.add(k);
-            addedKeys.push(k);
-            trackTickOrder(sec, it.name, true);
-          }
-        }
-        recordAisleOrder(sec, activeStoreId());
-        persistDone();
-        const fromIdx = aisleIndex;
-        advanceToNextOpenAisle(secs, fromIdx, true);
-        toast(`Ticked all in ${sec.title}`, () => {
-          const curDone = doneSet();
-          for (const k of addedKeys) curDone.delete(k);
-          aisleIndex = fromIdx;
-          persistDone();
-          redrawAll();
-        });
-      }, "list-btn", { id: "amMarkAisleDone" });
-      markDoneBtn.hidden = true;
-      rightGroup.append(markDoneBtn);
 
       if (voiceApi) {
-        const miniVoice = btn(voiceApi.isEnabled() ? "Voice on" : "Voice off", () => {
+        const miniVoice = btn(voiceApi.isEnabled() ? "🔊 Audio on" : "🔇 Audio off", () => {
           const next = !voiceApi.isEnabled();
           voiceApi.setEnabled(next);
-          if (next) voiceApi.speak("Voice on.", { force: true });
-        }, "list-btn");
+          if (next) voiceApi.speak("Spoken guide on.", { force: true });
+        }, "list-btn", { "aria-label": "Toggle spoken aisle guidance" });
         const syncMiniVoice = () => {
           const on = voiceApi.isEnabled();
-          miniVoice.textContent = on ? "Voice on" : "Voice off";
+          miniVoice.textContent = on ? "🔊 Audio on" : "🔇 Audio off";
           miniVoice.setAttribute("aria-pressed", String(on));
         };
         syncMiniVoice();
@@ -3478,14 +3885,76 @@
 
     if (tourCard && !$("#amForgotBar")) {
       const forgotBar = make("div", { className: "am-forgot-bar", id: "amForgotBar", hidden: true },
-        btn("+ Forgot something?", openForgotDialog, "am-forgot-btn"),
-        btn("Voice", () => { clearAutoSkip(); openVoiceEntry(); }, "am-forgot-btn quiet", { "aria-label": "Add by voice" })
+        btn("+ Forgot something?", openForgotDialog, "am-forgot-btn")
       );
       tourCard.append(forgotBar);
     }
 
     $("#btnPrev")?.addEventListener("click", clearAutoSkip);
     $("#btnNext")?.addEventListener("click", clearAutoSkip);
+  }
+
+  // ---------- 7b. POP & SHAKE AISLE-CHANGE OVERLAY TOAST ----------
+  const shoutMsgEl = make("p", { className: "am-shout-msg" });
+  const shoutDismissBtn = btn("Got it", () => hideShoutOverlay(), "am-shout-dismiss");
+  const shoutAllBtn = btn("All aisles", () => {
+    hideShoutOverlay();
+    clearAutoSkip();
+    aisleIndex = -1;
+    refreshCurrent();
+    window.scrollTo(0, 0);
+  }, "am-shout-all");
+  const shoutCard = make("div", { className: "am-shout-card", role: "alertdialog", ariaModal: "true", ariaLabelledby: "amShoutTitle" },
+    make("div", { className: "am-shout-head" },
+      make("h3", { id: "amShoutTitle", className: "am-shout-title", textContent: "Items still left here" }),
+      make("button", { type: "button", className: "am-shout-close", textContent: "×", ariaLabel: "Dismiss alert", onclick: () => hideShoutOverlay() })
+    ),
+    shoutMsgEl,
+    make("div", { className: "am-shout-actions" },
+      shoutAllBtn,
+      shoutDismissBtn
+    )
+  );
+  const shoutOverlay = make("div", { className: "am-shout-overlay", id: "amShoutOverlay", hidden: true }, shoutCard);
+  shoutOverlay.addEventListener("click", (e) => {
+    if (e.target === shoutOverlay) hideShoutOverlay();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !shoutOverlay.hidden) {
+      e.preventDefault();
+      hideShoutOverlay();
+    }
+  });
+  document.body.append(shoutOverlay);
+
+  function hideShoutOverlay() {
+    shoutOverlay.hidden = true;
+    shoutCard.classList.remove("anim");
+  }
+  function showShoutOverlay(msg) {
+    shoutMsgEl.textContent = msg;
+    shoutOverlay.hidden = false;
+    shoutCard.classList.remove("anim");
+    void shoutCard.offsetWidth;
+    shoutCard.classList.add("anim");
+    try {
+      navigator.vibrate?.([35, 35, 50]);
+      native.buzz?.();
+    } catch {}
+    setTimeout(() => { if (!shoutOverlay.hidden) shoutDismissBtn.focus?.(); }, 30);
+  }
+
+  if (typeof setGuide === "function") {
+    const baseSetGuide = setGuide;
+    setGuide = (msg, opts = {}) => {
+      if (opts && opts.shout) {
+        const guideBox = $("#guide");
+        if (guideBox) guideBox.classList.remove("shout", "gentle");
+        showShoutOverlay(msg);
+        return;
+      }
+      baseSetGuide(msg, opts);
+    };
   }
 
   syncStoreSelects();
@@ -3552,12 +4021,34 @@
     recipeAddBtn.onclick = () => {
       const chosen = draft.filter((d) => d.include);
       if (!chosen.length) { toast("Every ingredient is already on your list."); recipeDialog.close(); return; }
+      const list = activeList();
+      list.meals ||= [];
+      const mealId = `${meal.id}-${Date.now()}`;
+      if (!list.meals.some((existing) => existing.recipeId === meal.id)) {
+        const ingredients = (meal.ingredients || []).map((item) => ({ ...item }));
+        list.meals.push({
+          id: mealId,
+          recipeId: meal.id,
+          name: meal.name,
+          thumbnail: meal.thumbnail || "",
+          servings: Math.round((Number(meal.servings) || 4) * multiplier * 10) / 10,
+          ingredientCount: ingredients.length,
+          ingredients,
+          cuisine: meal.cuisine || "",
+          method: meal.method || "",
+          instructions: meal.instructions || "",
+          video: meal.video || "",
+          sourceUrl: meal.sourceUrl || meal.attribution?.url || "",
+        });
+      }
       addSmartItems(chosen.map((d) => ({
         name: d.name,
         qty: Math.round(d.qty * multiplier * 100) / 100,
         unit: d.unit,
-        source: { type: "recipe", label: meal.name, qty: Math.round(d.qty * multiplier * 100) / 100, unit: d.unit },
+        source: { id: `${mealId}:${d.name}`, type: "meal", mealId, mealName: meal.name, label: meal.name, qty: Math.round(d.qty * multiplier * 100) / 100, unit: d.unit },
       })));
+      renderPlannedMeals?.();
+      updateMealSelectionIndicators?.();
       toast(`Added ${chosen.length} ingredient${chosen.length === 1 ? "" : "s"} from ${meal.name}`);
       recipeDialog.close();
     };
@@ -3582,6 +4073,7 @@
 
   const prevAppBack = window.appBack;
   window.appBack = () => {
+    if (!shoutOverlay.hidden) { hideShoutOverlay(); return true; }
     if (confirmDialog.open) { confirmDialog.close(); return true; }
     if (forgotDialog.open) { forgotDialog.close(); return true; }
     if (barcodeDialog.open) { closeBarcodeScanner(); return true; }
@@ -3611,6 +4103,7 @@
   const prevShow = showView;
   showView = (which) => {
     clearAutoSkip();
+    hideShoutOverlay();
     prevShow(which);
     syncStoreSelects();
     syncAisleDropdowns();
@@ -3619,7 +4112,9 @@
       refreshCurrent();
     }
     if (which === "list") {
+      addPanelOpen = false;
       hydrateListSectionsForStore(activeList(), activeStoreId(), { reApplyOverrides: false });
+      syncAddDrawer();
       renderBudgetBar();
       renderUsualsCard();
       renderFavouritesBar();
@@ -3636,11 +4131,13 @@
   switchList = (id) => {
     clearAutoSkip();
     lastSummaryListKey = "";
+    addPanelOpen = false;
     prevSwitchList(id);
     const sid = activeStoreId();
     hydrateListSectionsForStore(activeList(), sid, { reApplyOverrides: true });
     syncStoreSelects();
     syncAisleDropdowns();
+    syncAddDrawer();
     renderBudgetBar();
     renderUsualsCard();
     renderFavouritesBar();
@@ -3652,9 +4149,11 @@
   window.addEventListener("aislemate-list-created", (e) => {
     const created = e?.detail?.list || activeList();
     const sid = created?.storeId || activeStoreId();
+    addPanelOpen = false;
     hydrateListSectionsForStore(created, sid, { reApplyOverrides: true });
     syncStoreSelects();
     syncAisleDropdowns();
+    syncAddDrawer();
     renderBudgetBar();
     renderUsualsCard();
     renderFavouritesBar();
@@ -3663,6 +4162,7 @@
   });
 
   // Initial render
+  syncAddDrawer();
   renderBudgetBar();
   renderUsualsCard();
   renderFavouritesBar();

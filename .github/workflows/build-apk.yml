@@ -9,16 +9,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
       - name: Install Android SDK
@@ -80,7 +80,7 @@ jobs:
           badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/ShopGuide.apk)"
           grep -q "application-label:'AisleMate'" <<< "$badging" || { echo "App name was not changed" >&2; exit 1; }
           cp dist/ShopGuide.apk dist/AisleMate.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: AisleMate-v1.1
           path: dist/AisleMate.apk
