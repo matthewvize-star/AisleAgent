@@ -5787,11 +5787,16 @@
   if (typeof showView === "function") {
     const baseMonShowView = showView;
     showView = (which) => {
+      const previousTab = currentMonTab;
       currentMonTab = String(which || "tour");
       baseMonShowView(which);
       syncAdBanner();
-      if (which === "recipes" || which === "lists") {
-        triggerInterstitial(false);
+      // Standard pop-up ad on each visit to Recipes or More.
+      if (previousTab !== currentMonTab && (which === "recipes" || which === "lists")) {
+        const st = readMonState();
+        if (!st.adFree && !st.rewardActive && !document.querySelector(".am-interstitial-overlay")) {
+          try { nativeMon?.showInterstitialAd?.(); } catch {}
+        }
       }
     };
   }
