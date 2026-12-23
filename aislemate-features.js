@@ -39,9 +39,28 @@
     { id: "waitrose", name: "Waitrose", tags: ["waitrose"], builtIn: true },
   ];
   const BASE_STORE_IDS = new Set(BASE_STORES.map((s) => s.id));
+  const SIMILAR_STOPWORDS = new Set([
+    "the", "and", "for", "with", "fresh", "organic", "large", "medium", "small", "big", "mini",
+    "pack", "packs", "tin", "tins", "tinned", "can", "cans", "canned", "bag", "bags", "bottle",
+    "bottles", "jar", "jars", "box", "boxes", "roll", "rolls", "free", "range", "semi", "skimmed",
+    "whole", "sliced", "diced", "chopped", "grated", "british", "uk", "extra", "low", "fat",
+    "reduced", "light", "dark", "white", "brown", "red", "green", "sweet", "salted", "unsalted",
+    "added", "sugar", "plain", "self", "raising", "raw", "frozen", "chilled", "dried", "smoked",
+    "lean", "baby", "new", "old", "best", "value", "own", "brand", "finest", "taste", "pure",
+    "natural", "original", "classic", "mixed", "soft", "hard", "strong", "ripe", "each", "bunch",
+  ]);
+  function extractSimilarKeyword(name) {
+    const tokens = ShoppingCore.normalizeName(name)
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !SIMILAR_STOPWORDS.has(w));
+    return tokens.length ? tokens[tokens.length - 1] : "";
+  }
 
   // Safe store extensions (never deletes existing user data)
   store.aisleOverrides = store.aisleOverrides && typeof store.aisleOverrides === "object" ? store.aisleOverrides : {};
+  store.aisleKeywordOverrides = store.aisleKeywordOverrides && typeof store.aisleKeywordOverrides === "object" ? store.aisleKeywordOverrides : {};
+  store.aisleItemOrder = store.aisleItemOrder && typeof store.aisleItemOrder === "object" ? store.aisleItemOrder : {};
+  store.useLearnedOrder = store.useLearnedOrder && typeof store.useLearnedOrder === "object" ? store.useLearnedOrder : {};
   store.storeLayouts = store.storeLayouts && typeof store.storeLayouts === "object" ? store.storeLayouts : {};
   store.storeAisles = store.storeAisles && typeof store.storeAisles === "object" ? store.storeAisles : {};
   store.customStores = Array.isArray(store.customStores) ? store.customStores : [];
@@ -49,7 +68,16 @@
   store.barcodes = store.barcodes && typeof store.barcodes === "object" ? store.barcodes : {};
   store.budgets = store.budgets && typeof store.budgets === "object" ? store.budgets : {};
 
+  let autoSkipTimer = null;
+  let lastSummaryListKey = "";
+  const tickSeqByList = new Map();
+  function clearAutoSkip() {
+    if (autoSkipTimer) { clearTimeout(autoSkipTimer); autoSkipTimer = null; }
+  }
+
   let listFilterQuery = "";
+  let showOnlyRemaining = false;
+  let aisleEditorOpen = false;
   let budgetEditing = false;
   let compactMode = localStorage.getItem("aislemate-compact") === "1";
   const collapsedAisles = new Set(
@@ -152,12 +180,24 @@
         let destId = sec.id;
         let verified = Boolean(it.aisleVerified);
         if (reApplyOverrides) {
-          const res = ShoppingCore.resolveAisleForStore(it.name, [], storeId, store.aisleOverrides);
-          if (res.verified && validIds.has(res.aisleId)) {
-            destId = res.aisleId;
+          const norm = ShoppingCore.normalizeName(it.name);
+          const exactId = store.aisleOverrides?.[storeId]?.[norm];
+          const kw = extractSimilarKeyword(it.name);
+          const kwId = kw ? store.aisleKeywordOverrides?.[storeId]?.[kw] : "";
+          if (exactId && validIds.has(exactId)) {
+            destId = exactId;
+            verified = true;
+          } else if (kwId && validIds.has(kwId)) {
+            destId = kwId;
             verified = true;
           } else {
-            verified = Boolean(store.aisleOverrides?.[storeId]?.[ShoppingCore.normalizeName(it.name)] && validIds.has(destId));
+            const res = ShoppingCore.resolveAisleForStore(it.name, [], storeId, store.aisleOverrides);
+            if (res.verified && validIds.has(res.aisleId)) {
+              destId = res.aisleId;
+              verified = true;
+            } else {
+              verified = Boolean(exactId && validIds.has(destId));
+            }
           }
         }
         if (!validIds.has(destId)) {
@@ -203,7 +243,7 @@
     const list = activeList();
     list.storeId = nextId;
     selectedSupermarket = nextId;
-    try { localStorage.setItem("tesco-supermarket", nextId); } catch {}
+    try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", nextId); } catch {}
     hydrateListSectionsForStore(list, nextId, { reApplyOverrides: true });
     syncStoreSelects();
     syncAisleDropdowns();
@@ -222,9 +262,9 @@
     syncAisleDropdowns();
   }
 
-  // Toast helper
+  // Toast helper (supports optional Undo or custom action button)
   let toastTimer;
-  function toast(text, undo) {
+  function toast(text, action, actionLabel = "Undo") {
     let box = $("#toast");
     if (!box) {
       box = make("div", { id: "toast", hidden: true, role: "status" });
@@ -232,11 +272,11 @@
     }
     box.replaceChildren(
       make("span", { textContent: text }),
-      ...(undo ? [btn("Undo", () => { undo(); box.hidden = true; }, "")] : [])
+      ...(action ? [btn(actionLabel, () => { action(); box.hidden = true; }, "")] : [])
     );
     box.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { box.hidden = true; }, 5200);
+    toastTimer = setTimeout(() => { box.hidden = true; }, action ? 6500 : 4800);
   }
 
   // Unified non-blocking confirmation modal (replaces all native browser confirm() popups)
@@ -343,14 +383,107 @@
   }
   function isAisleVerified(itemName, storeId = activeStoreId()) {
     const norm = ShoppingCore.normalizeName(itemName);
-    return Boolean(store.aisleOverrides?.[storeId]?.[norm]);
+    const defs = getStoreAisles(storeId);
+    const validIds = new Set(defs.map((a) => a.id));
+    const exactId = store.aisleOverrides?.[storeId]?.[norm];
+    if (exactId && validIds.has(exactId)) return true;
+    const kw = extractSimilarKeyword(itemName);
+    const kwId = kw ? store.aisleKeywordOverrides?.[storeId]?.[kw] : "";
+    return Boolean(kwId && validIds.has(kwId));
   }
   function resolveAisle(name, categories = [], storeId = activeStoreId()) {
-    const res = ShoppingCore.resolveAisleForStore(name, categories, storeId, store.aisleOverrides);
     const defs = getStoreAisles(storeId);
-    if (defs.some((a) => a.id === res.aisleId)) return res;
-    const fallback = defs.some((a) => a.id === "other") ? "other" : defs[defs.length - 1]?.id || "other";
+    const validIds = new Set(defs.map((a) => a.id));
+    const norm = ShoppingCore.normalizeName(name);
+    const exactId = store.aisleOverrides?.[storeId]?.[norm];
+    if (exactId && validIds.has(exactId)) return { aisleId: exactId, verified: true };
+    const kw = extractSimilarKeyword(name);
+    const kwId = kw ? store.aisleKeywordOverrides?.[storeId]?.[kw] : "";
+    if (kwId && validIds.has(kwId)) return { aisleId: kwId, verified: true };
+    const res = ShoppingCore.resolveAisleForStore(name, categories, storeId, store.aisleOverrides);
+    if (validIds.has(res.aisleId)) return res;
+    const fallback = validIds.has("other") ? "other" : defs[defs.length - 1]?.id || "other";
     return { aisleId: fallback, verified: false };
+  }
+  window._amResolveAisle = (name, cats, sid) => resolveAisle(name, cats, sid);
+  function applyKeywordToMatchingItems(keyword, destId, storeId) {
+    if (!keyword || !destId) return 0;
+    const list = activeList();
+    const dest = list.sections.find((s) => s.id === destId);
+    if (!dest) return 0;
+    const done = doneSet();
+    let moved = 0;
+    for (const sec of list.sections) {
+      if (sec.id === destId) continue;
+      const keep = [];
+      for (const it of sec.items) {
+        const norm = ShoppingCore.normalizeName(it.name);
+        const hasExact = Boolean(store.aisleOverrides?.[storeId]?.[norm]);
+        if (!hasExact && extractSimilarKeyword(it.name) === keyword) {
+          if (done.delete(itemKey(sec.id, it.name))) done.add(itemKey(destId, it.name));
+          dest.items.push({ ...it, aisleId: destId, aisleVerified: true });
+          moved++;
+        } else {
+          keep.push(it);
+        }
+      }
+      sec.items = keep;
+    }
+    if (moved) persistDone();
+    return moved;
+  }
+
+  // Quiet local learning of within-aisle ticking order (100% on-device)
+  function seqKeyFor(listId, aisleId) { return `${listId}:${aisleId}`; }
+  function trackTickOrder(sec, itemName, checked) {
+    const key = seqKeyFor(activeList().id, sec.id);
+    const seq = tickSeqByList.get(key) || [];
+    const norm = ShoppingCore.normalizeName(itemName);
+    const idx = seq.indexOf(norm);
+    if (checked) {
+      if (idx < 0) seq.push(norm);
+      else return;
+    } else if (idx >= 0) {
+      seq.splice(idx, 1);
+    }
+    tickSeqByList.set(key, seq);
+  }
+  function recordAisleOrder(sec, storeId = activeStoreId()) {
+    if (!sec || sec.items.length < 2) return;
+    const key = seqKeyFor(activeList().id, sec.id);
+    const seq = tickSeqByList.get(key);
+    if (!seq || seq.length < 2) return;
+    store.aisleItemOrder[storeId] = store.aisleItemOrder[storeId] || {};
+    const bucket = store.aisleItemOrder[storeId][sec.id] || {};
+    seq.forEach((norm, idx) => {
+      const prev = bucket[norm] || { avg: idx, count: 0 };
+      const count = prev.count + 1;
+      bucket[norm] = { avg: Math.round(((prev.avg * prev.count + idx) / count) * 100) / 100, count };
+    });
+    store.aisleItemOrder[storeId][sec.id] = bucket;
+    tickSeqByList.delete(key);
+    saveStore();
+  }
+  function hasLearnedOrderDiff(sec, storeId = activeStoreId()) {
+    const bucket = store.aisleItemOrder?.[storeId]?.[sec.id];
+    if (!bucket || sec.items.length < 2) return false;
+    const ranked = sec.items
+      .map((it, idx) => ({ idx, rec: bucket[ShoppingCore.normalizeName(it.name)] }))
+      .filter((x) => x.rec && x.rec.count >= 2);
+    if (ranked.length < 2) return false;
+    const sorted = [...ranked].sort((a, b) => a.rec.avg - b.rec.avg);
+    return sorted.some((x, i) => x.idx !== ranked[i].idx);
+  }
+  function orderedAisleItems(sec, storeId = activeStoreId()) {
+    if (!store.useLearnedOrder?.[storeId] || !hasLearnedOrderDiff(sec, storeId)) return sec.items;
+    const bucket = store.aisleItemOrder?.[storeId]?.[sec.id] || {};
+    return sec.items
+      .map((it, idx) => {
+        const rec = bucket[ShoppingCore.normalizeName(it.name)];
+        return { it, idx, rank: rec && rec.count >= 2 ? rec.avg : 1000 + idx };
+      })
+      .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+      .map((x) => x.it);
   }
   function addSmartItems(entries) {
     const sid = activeStoreId();
@@ -377,6 +510,7 @@
     saveStore();
     updateHeader();
     renderBudgetBar();
+    renderUsualsCard();
     renderFavouritesBar();
     renderFullList();
     refreshCurrent();
@@ -432,18 +566,36 @@
       label.item{border-color:var(--line)!important}
       input[type=checkbox]{border-color:var(--muted)!important;background:transparent}
       input:checked{border-color:var(--primary-btn)!important;background:var(--primary-btn)!important}
-      .catalog-result,.meal-card,.preference-category,.preference-ingredient button,.list-choice,#listChooser .list-choice{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
-      .catalog-image-placeholder,.meal-placeholder{background:var(--paper)!important;color:var(--muted)!important}
-      .preference-ingredient button.active{background:var(--primary-btn)!important;color:#fff!important;border-color:var(--primary-btn)!important}
+      .catalog-result,.meal-card,.preference-category{background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+      .meal-card,.catalog-result{display:grid;grid-template-columns:3.4rem minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:.45rem .72rem;padding:.82rem;border-radius:14px}
+      .meal-card>img,.meal-card>.meal-placeholder,.catalog-result>img,.catalog-result>.catalog-image-placeholder{grid-column:1;grid-row:1/3;align-self:start}
+      .meal-card-copy,.catalog-result-copy{grid-column:2/4;grid-row:1;min-width:0}
+      .meal-card-name,.catalog-result-name,.preference-category summary,.preference-ingredient label{color:var(--ink)!important}
+      .meal-card-meta,.catalog-result-meta{color:var(--muted)!important}
+      .meal-card>.list-btn{grid-column:2;grid-row:2;justify-self:end;margin-left:0}
+      .meal-card>.add-btn,.catalog-result>.add-btn{grid-column:3;grid-row:2;justify-self:end;margin-left:0}
+      .catalog-result>.price{grid-column:2;grid-row:2;justify-self:start;margin-left:0!important;font-size:.86rem}
+      .meal-card :is(.add-btn,.list-btn),.catalog-result .add-btn{min-height:2.55rem!important;padding:.4rem .95rem!important}
+      .catalog-image-placeholder,.meal-placeholder{background:var(--card)!important;color:var(--muted)!important}
+      #preferenceCategories{display:grid;gap:.45rem}
+      .preference-category{border-radius:12px;padding:.65rem .8rem}
+      .preference-ingredient{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.3rem;padding:.55rem 0}
+      .preference-ingredient label{grid-column:1/-1;font-size:.84rem}
+      .preference-ingredient button{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:8px;min-height:2.2rem;font-size:.7rem}
+      .preference-ingredient button.active{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:var(--primary-btn)!important}
+      .list-choice,#listChooser .list-choice{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
       #listChoices .list-choice.current{background:var(--mint)!important;border-color:var(--primary)!important;color:var(--on-mint)!important}
       #voiceSettings{background:var(--card)!important;border-color:var(--line)!important}
       .voice-controls button,.meal-search-row button,.retry-btn{background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
       .section-card h2{color:var(--ink)!important}
-      .am-badge{display:inline-flex;align-items:center;gap:.2rem;margin-left:.35rem;padding:.08rem .46rem;border-radius:999px;font-size:.66rem;font-weight:700;vertical-align:middle}
-      .am-badge.verified{background:var(--mint);color:var(--on-mint)}
-      .am-badge.est{background:var(--paper);color:var(--muted)}
-      .am-badge.warn{background:var(--amber-soft);color:var(--on-amber-soft)}
-      .am-badge.bad{background:var(--danger-bg);color:var(--red)}
+      .am-badge{display:inline-flex;align-items:center;gap:.2rem;margin-left:.4rem;font-size:.7rem;font-weight:700;vertical-align:baseline}
+      .am-badge.verified{color:var(--primary)}
+      .am-badge.est{color:var(--muted);font-weight:600}
+      .am-badge.warn{padding:.08rem .46rem;border-radius:999px;background:var(--amber-soft);color:var(--on-amber-soft)}
+      .am-badge.bad{padding:.08rem .46rem;border-radius:999px;background:var(--danger-bg);color:var(--red)}
+      #app .item-actions{gap:.28rem;flex:none}
+      #app .qty-btn{width:2.55rem!important;height:2.55rem!important;font-size:.98rem!important}
+      #toast{bottom:calc(5.2rem + env(safe-area-inset-bottom,0px))!important;max-width:38rem;margin:0 auto}
 
       #tabs{background:var(--card)!important;border-top:1px solid var(--line)!important}
       #tabs button{color:var(--muted)!important}
@@ -453,7 +605,9 @@
       dialog,#recipeDialog,#pairingDialog,.photo-dialog,#listChooser{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
       dialog::backdrop{background:rgba(10,18,14,.58)!important}
       #photoDialog textarea{background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
-      #guide{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
+      #guide:not(.shout):not(.gentle){background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
+      #guide.shout{background:var(--danger-bg)!important;border:1.5px solid var(--red)!important;color:var(--red)!important}
+      #guide.gentle{border-color:var(--amber)!important}
       #route{background:var(--hero-bg)!important;color:var(--hero-fg)!important;border:1px solid var(--hero-border)!important;box-shadow:var(--shadow)!important;padding:0 0 .9rem!important;overflow:hidden;border-radius:24px!important}
       .am-route-hero{position:relative;width:100%;aspect-ratio:16/8.2;overflow:hidden;background:var(--paper);border-bottom:1px solid var(--line)}
       .am-route-hero img{width:100%;height:100%;object-fit:cover;display:block}
@@ -475,33 +629,92 @@
       .am-route-top strong{color:var(--ink)}
       .am-route-top button{padding:.3rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.76rem;font-weight:750;cursor:pointer;white-space:nowrap}
 
-      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--primary);border-radius:20px;padding:.92rem 1rem;margin-bottom:.75rem;display:grid;gap:.5rem;box-shadow:var(--shadow)}
+      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:.95rem 1.05rem;margin-bottom:.75rem;display:grid;gap:.5rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
       .am-hero-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
       .am-hero-top strong{font-size:1.12rem;letter-spacing:-.015em;color:var(--ink)}
       .am-hero-top small{color:var(--muted);font-size:.76rem;display:block;margin-top:.08rem}
-      .am-store-pill{display:inline-flex;align-items:center;gap:.3rem;padding:.4rem .8rem;border-radius:999px;border:1px solid transparent;background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      .am-store-pill{display:inline-flex;align-items:center;gap:.3rem;min-height:2.4rem;padding:.35rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:750;cursor:pointer;white-space:nowrap}
       .am-budget-bar{height:6px;border-radius:999px;background:var(--paper);overflow:hidden}
       .am-budget-bar>i{display:block;height:100%;background:var(--primary);transition:width .25s}
       .am-budget-bar.over>i{background:var(--amber)}
-      .am-budget-meta{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}
-      .am-link-btn{background:none;border:0;color:var(--primary);font-weight:750;font-size:.78rem;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+      .am-budget-meta{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
+      .am-link-btn{background:none;border:0;color:var(--primary);font-weight:750;font-size:.8rem;padding:.2rem 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-budget-edit{display:flex;gap:.4rem;align-items:center;margin-top:.1rem}
-      .am-budget-edit input{flex:1;max-width:8rem;min-height:2.25rem;padding:.25rem .6rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)!important}
-      .am-budget-edit button{min-height:2.25rem;padding:0 .85rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.78rem;cursor:pointer}
+      .am-budget-edit input{flex:1;max-width:8.5rem;min-height:2.5rem;padding:.25rem .6rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)!important}
+      .am-budget-edit button{min-height:2.5rem;padding:0 .9rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.8rem;cursor:pointer}
       .am-budget-edit button.ghost{background:var(--paper);color:var(--ink)}
 
-      .am-quick-add{display:flex;gap:.45rem;align-items:center;margin-bottom:.6rem}
-      .am-quick-add input{flex:1;min-height:2.9rem;padding:.5rem .95rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important}
-      .am-quick-add button{min-height:2.9rem;padding:0 1.1rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer}
+      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:.85rem;margin-bottom:.75rem;display:grid;gap:.6rem;box-shadow:var(--shadow)}
+      .am-quick-add{display:flex;gap:.45rem;align-items:center;margin:0}
+      .am-quick-add input{flex:1;min-height:2.85rem;padding:.45rem .9rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important;font-size:.96rem!important}
+      .am-quick-add button{min-height:2.85rem;padding:0 1.15rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:750;font-size:.88rem;white-space:nowrap;cursor:pointer}
+      .am-toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem;margin:0}
+      .am-toolbar button{min-height:2.65rem;padding:.35rem .3rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.8rem;cursor:pointer;white-space:nowrap}
+      .am-toolbar button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
+      .am-toolbar button.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
+      .am-hub-details{border-top:1px solid var(--line);padding-top:.65rem}
+      .am-hub-details[hidden]{display:none}
+      .am-hub-details .add-panel{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:none!important}
+      .am-offline-bar{margin:0 0 .7rem;padding:.55rem .85rem;border-radius:12px;border:1px solid var(--amber);background:var(--amber-soft);color:var(--ink);font-size:.8rem;font-weight:650;text-align:center}
+      .am-offline-bar[hidden]{display:none}
+      .am-review-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.35rem 0 .15rem;font-size:.78rem;color:var(--muted)}
+      .am-tour-toprow{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin-bottom:.7rem;flex-wrap:wrap}
+      .am-tour-toprow .list-btn{margin:0!important;min-height:2.55rem;padding:.35rem .8rem;font-size:.82rem}
+      .am-tour-top-right{display:flex;align-items:center;gap:.35rem}
+      .am-forgot-bar{display:flex;gap:.45rem;margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--line)}
+      .am-forgot-btn{flex:1;min-height:2.75rem;padding:.45rem .9rem;border-radius:999px;border:1.5px solid var(--line);background:var(--mint);color:var(--on-mint);font-weight:750;font-size:.88rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.35rem}
+      .am-forgot-btn.quiet{flex:none;background:var(--paper);color:var(--ink);font-weight:700}
+      .am-route-empty-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.2rem 0 .7rem}
+      .am-route-empty-actions button{min-height:2.6rem;padding:0 1rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:750;font-size:.85rem;cursor:pointer}
+      .am-route-empty-actions button.primary{background:var(--primary-btn);color:#fff;border-color:transparent}
 
-      .am-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin-bottom:.6rem}
-      .am-toolbar button{min-height:2.6rem;padding:.45rem .5rem;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-weight:700;font-size:.84rem;cursor:pointer;white-space:nowrap}
-      .am-toolbar button.primary{background:var(--primary-btn);color:#fff;border-color:var(--primary-btn)}
-      .am-toolbar button.accent{background:var(--mint);color:var(--on-mint);border-color:transparent}
+      .am-usuals-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:.8rem .95rem;margin-bottom:.75rem;display:grid;gap:.5rem;box-shadow:var(--shadow)}
+      .am-usuals-card[hidden]{display:none}
+      .am-usuals-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+      .am-usuals-head h3{margin:0;font-size:.9rem;font-weight:750;color:var(--ink)}
+      .am-usual-chips{display:flex;flex-wrap:wrap;gap:.38rem}
+      .am-usual-chip{min-height:2.3rem;padding:.3rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.82rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:.32rem}
+      .am-usual-chip.due{border-color:color-mix(in srgb,var(--amber) 55%,var(--line));background:var(--amber-soft);color:var(--on-amber-soft)}
+      .am-usual-low{font-size:.68rem;font-weight:800;color:var(--amber);text-transform:uppercase;letter-spacing:.04em}
+      .am-usual-chip.due .am-usual-low{color:var(--on-amber-soft);opacity:.88}
 
-      .am-search-row{display:flex;gap:.4rem;align-items:center;margin-bottom:.75rem}
-      .am-search-row input{flex:1;min-height:2.55rem;padding:.4rem .85rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
-      .am-search-row button{min-height:2.55rem;padding:0 .75rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.78rem;white-space:nowrap;cursor:pointer}
+      .am-order-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.15rem 0 .45rem;font-size:.78rem;color:var(--muted)}
+      .am-order-bar button{background:none;border:0;color:var(--primary);font-weight:750;font-size:.78rem;padding:.2rem 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+
+      .am-summary{display:grid;gap:.75rem;font-variant-numeric:tabular-nums}
+      .am-summary-prompt{margin:0;font-size:1.05rem;font-weight:750;color:var(--ink)}
+      .am-summary-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+      .am-summary-stat{padding:.7rem .8rem;border-radius:14px;background:var(--paper);border:1px solid var(--line);display:grid;gap:.12rem}
+      .am-summary-stat small{font-size:.72rem;font-weight:700;color:var(--muted)}
+      .am-summary-stat strong{font-size:1.18rem;font-weight:800;color:var(--ink);letter-spacing:-.01em}
+      .am-summary-stat.over strong{color:var(--amber)}
+      .am-summary-leftovers{display:grid;gap:.35rem;border-top:1px solid var(--line);padding-top:.65rem}
+      .am-summary-leftovers h4{margin:0;font-size:.86rem;font-weight:750;color:var(--ink)}
+      .am-summary-actions{display:flex;gap:.45rem;flex-wrap:wrap;padding-top:.35rem}
+      .am-summary-actions button{flex:1;min-height:2.75rem;min-width:8.5rem;padding:.45rem .85rem;border-radius:999px;font-weight:750;font-size:.86rem;cursor:pointer;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+      .am-summary-actions button.primary{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:transparent}
+
+      .am-forgot-tools{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:.55rem 0}
+      .am-forgot-tools button{min-height:2.7rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:750;font-size:.88rem;cursor:pointer}
+      .am-forgot-tools button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
+      .am-forgot-usuals{margin-top:.6rem;display:grid;gap:.38rem}
+      .am-forgot-usuals small{font-size:.75rem;font-weight:700;color:var(--muted)}
+
+      .am-search-row{display:flex;gap:.35rem;align-items:center;margin-bottom:.75rem;flex-wrap:wrap}
+      .am-search-wrap{position:relative;flex:1;min-width:9.5rem;display:flex;align-items:center}
+      .am-search-wrap input{width:100%;min-height:2.6rem;padding:.4rem 2.1rem .4rem .85rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
+      .am-search-clear{position:absolute;right:.3rem;width:2rem;height:2rem;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.1rem;line-height:1;display:grid;place-content:center;cursor:pointer;padding:0!important}
+      .am-search-row>button{min-height:2.6rem;padding:0 .75rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.78rem;white-space:nowrap;cursor:pointer}
+      .am-search-row>button.active{background:var(--mint);color:var(--on-mint);border-color:var(--primary)}
+      .am-list-footer{display:flex;gap:.5rem;flex-wrap:wrap;margin:.45rem 0}
+      .am-list-footer .ghost-btn{flex:1;min-width:9rem;margin:0}
+      #route>button.next-up i{box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 24%,transparent)}
+      #route>button.next-up small{color:var(--primary)!important;font-weight:750}
+      details.am-aisle-drawer{margin-top:.75rem;border-top:1px solid var(--line);padding-top:.65rem}
+      details.am-aisle-drawer>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.35rem 0;font-weight:750;font-size:.94rem;color:var(--ink);cursor:pointer}
+      details.am-aisle-drawer>summary::-webkit-details-marker{display:none}
+      details.am-aisle-drawer>summary::after{content:"▾";color:var(--muted);font-size:.9rem;transition:transform .2s}
+      details.am-aisle-drawer:not([open])>summary::after{transform:rotate(-90deg)}
 
       .am-aisle-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%;border:0;background:none;padding:.35rem 0;text-align:left;cursor:pointer;color:var(--ink)}
       .am-aisle-head h2{margin:0;font-size:1.06rem;font-weight:750}
@@ -596,10 +809,111 @@
       .am-voice-row{display:flex;align-items:center;gap:.4rem;padding:.45rem .6rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.82rem;font-weight:650;cursor:pointer}
       .am-voice-row.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
       .am-voice-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+      .am-live-price{color:var(--primary)!important;font-weight:750!important;opacity:1!important;font-variant-numeric:tabular-nums}
+      .am-price-inline{display:flex;gap:.4rem;align-items:center}
+      .am-price-inline input{flex:1;min-width:0}
+      .am-price-inline button{flex:none;min-height:2.65rem!important;padding:0 .78rem!important;white-space:nowrap}
+      .am-price-lookup{display:grid;gap:.38rem;margin-top:.35rem}
+      .am-price-pick{display:flex;align-items:center;justify-content:space-between;gap:.6rem;width:100%;padding:.52rem .72rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);text-align:left;cursor:pointer;font-size:.82rem}
+      .am-price-pick:hover,.am-price-pick.picked{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
+      .am-price-pick-copy{flex:1;min-width:0}
+      .am-price-pick-copy strong{display:block;font-size:.83rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .am-price-pick-copy small{display:block;font-size:.73rem;color:var(--muted)}
+      .am-price-pick.picked small{color:var(--on-mint);opacity:.86}
+      .am-price-pick-val{flex:none;font-weight:800;font-size:.9rem;color:var(--primary);font-variant-numeric:tabular-nums}
+      .am-live-strip{display:grid;gap:.4rem;padding:.72rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.35rem}
+      .am-live-strip-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.82rem;font-weight:750;color:var(--ink)}
+      .am-live-strip-head small{font-weight:600;color:var(--muted)}
+      .am-live-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-top:1px solid var(--line)}
+      .am-live-row-copy{flex:1;min-width:0}
+      .am-live-row-copy strong{display:block;font-size:.84rem;color:var(--ink);line-height:1.25}
+      .am-live-row-copy small{display:block;font-size:.74rem;color:var(--muted)}
+      .am-live-row .add-btn{flex:none;min-height:2.25rem!important;padding:.35rem .75rem!important;font-size:.8rem!important}
+      .am-list-search-bridge{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-top:.45rem;padding:.65rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:.85rem;font-weight:650;color:var(--ink)}
     `,
   });
   document.head.append(style);
   if (compactMode) document.body.classList.add("am-compact");
+
+  // ---------- LIVE UK PRICE LOOKUP HELPERS (OPEN PRICES, OFFLINE-SAFE) ----------
+  const liveCodePriceCache = new Map();
+  const liveQueryPriceCache = new Map();
+  const LIVE_PRICE_TTL_MS = 10 * 60 * 1000;
+  let productLiveSeq = 0;
+
+  function shortUkDate(iso) {
+    const s = String(iso || "").trim();
+    if (!s) return "";
+    const dt = new Date(`${s}T12:00:00Z`);
+    if (Number.isNaN(dt.getTime())) return s;
+    return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" });
+  }
+
+  function formatLiveSource(info) {
+    if (!info) return "";
+    const parts = [info.store || "UK shop"];
+    const d = shortUkDate(info.date);
+    if (d) parts.push(d);
+    if (info.discounted) parts.push("promo");
+    return parts.join(" · ");
+  }
+
+  async function fetchLivePriceForCode(code, shopId = activeStoreId()) {
+    const clean = String(code || "").replace(/\D/g, "");
+    if (clean.length < 6 || !navigator.onLine) return null;
+    const key = `${clean}|${shopId}`;
+    const hit = liveCodePriceCache.get(key);
+    if (hit && Date.now() - hit.savedAt < LIVE_PRICE_TTL_MS) return hit.data;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      const res = await fetch(`/off-price/${encodeURIComponent(clean)}?store=${encodeURIComponent(shopId)}`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data && data.found) {
+        liveCodePriceCache.set(key, { savedAt: Date.now(), data });
+        return data;
+      }
+      liveCodePriceCache.set(key, { savedAt: Date.now(), data: null });
+    } catch {}
+    return null;
+  }
+
+  async function fetchLivePrices({ codes = [], query = "", shopId = activeStoreId() } = {}) {
+    if (!navigator.onLine) return { prices: {}, matches: [], summary: null };
+    const cleanCodes = [...new Set(codes.map((c) => String(c || "").replace(/\D/g, "")).filter((c) => c.length >= 6))].slice(0, 35);
+    const cleanQ = String(query || "").trim();
+    if (!cleanCodes.length && cleanQ.length < 2) return { prices: {}, matches: [], summary: null };
+    const cacheKey = `${shopId}|${cleanQ.toLowerCase()}|${cleanCodes.join(",")}`;
+    const cached = liveQueryPriceCache.get(cacheKey);
+    if (cached && Date.now() - cached.savedAt < LIVE_PRICE_TTL_MS) return cached.data;
+    try {
+      const params = new URLSearchParams();
+      if (shopId) params.set("store", shopId);
+      if (cleanCodes.length) params.set("codes", cleanCodes.join(","));
+      if (cleanQ.length >= 2) params.set("q", cleanQ);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 11000);
+      const res = await fetch(`/off-prices?${params.toString()}`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return { prices: {}, matches: [], summary: null };
+      const data = await res.json();
+      const normalized = {
+        prices: data.prices && typeof data.prices === "object" ? data.prices : {},
+        matches: Array.isArray(data.matches) ? data.matches : [],
+        summary: data.summary || null,
+      };
+      for (const [c, p] of Object.entries(normalized.prices)) {
+        liveCodePriceCache.set(`${c}|${shopId}`, { savedAt: Date.now(), data: p });
+      }
+      liveQueryPriceCache.set(cacheKey, { savedAt: Date.now(), data: normalized });
+      return normalized;
+    } catch {
+      return { prices: {}, matches: [], summary: null };
+    }
+  }
 
   // ---------- 1. LIVE CAMERA BARCODE SCANNER ----------
   const barcodeDialog = make("dialog", { id: "liveBarcodeDialog", className: "am-dialog" });
@@ -616,6 +930,13 @@
   let barcodeActive = false;
   let barcodeTorchOn = false;
 
+  barcodeManualInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const code = barcodeManualInput.value.trim();
+      if (code) handleScannedBarcode(code);
+    }
+  });
   barcodeDialog.append(
     make("h3", { id: "barcodeDialogTitle", textContent: "Scan barcode" }),
     barcodeStatus,
@@ -625,7 +946,7 @@
       btn("Close", closeBarcodeScanner, "list-btn")
     ),
     make("div", { className: "am-search-row" },
-      barcodeManualInput,
+      make("div", { className: "am-search-wrap" }, barcodeManualInput),
       btn("Look up", () => {
         const code = barcodeManualInput.value.trim();
         if (code) handleScannedBarcode(code);
@@ -716,10 +1037,13 @@
   async function handleScannedBarcode(code) {
     barcodeActive = false;
     native.buzz?.();
-    barcodeStatus.textContent = `Scanned ${code}. Looking up product…`;
+    barcodeStatus.textContent = `Scanned ${code}. Looking up product & live UK price…`;
     barcodeResultBox.replaceChildren();
-    const found = await lookupBarcodeProduct(code);
     const sid = activeStoreId();
+    const [found, livePrice] = await Promise.all([
+      lookupBarcodeProduct(code),
+      fetchLivePriceForCode(code, sid),
+    ]);
     if (found) {
       const resolved = found.aisleId && getStoreAisles(sid).some((a) => a.id === found.aisleId)
         ? { aisleId: found.aisleId, verified: Boolean(found.source === "manual" || isAisleVerified(found.name, sid)) }
@@ -727,12 +1051,21 @@
       barcodeStatus.textContent = found.fromCache
         ? `Found in offline cache (${code}).`
         : `Found on Open Food Facts & saved for offline (${code}).`;
+      const est = estimatePrice({ name: found.name, aisleId: resolved.aisleId });
+      const priceText = livePrice?.found
+        ? `Live price: £${livePrice.latestPrice.toFixed(2)} · ${formatLiveSource(livePrice)}${livePrice.reports > 1 ? ` (median £${livePrice.medianPrice.toFixed(2)} across ${livePrice.reports})` : ""}`
+        : `Estimated UK price: ~£${est.unit.toFixed(2)}`;
       barcodeResultBox.replaceChildren(
         make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
           make("strong", { textContent: found.name }),
           make("p", {
             className: "catalog-status",
             textContent: `${found.quantity ? found.quantity + " · " : ""}Aisle: ${aisleTitleFor(resolved.aisleId, sid)} (${resolved.verified ? "Verified" : "Est."})`,
+          }),
+          make("p", {
+            className: `catalog-status${livePrice?.found ? " am-live-price" : ""}`,
+            style: "margin-top:.15rem",
+            textContent: priceText,
           }),
           make("div", { className: "am-actions" },
             btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
@@ -745,8 +1078,9 @@
                 aisleId: resolved.aisleId,
                 verified: resolved.verified,
                 note: found.quantity || "",
+                ...(livePrice?.found ? { price: livePrice.latestPrice } : {}),
               }]);
-              toast(`Added ${found.name}`);
+              toast(`Added ${found.name}${livePrice?.found ? ` (£${livePrice.latestPrice.toFixed(2)})` : ""}`);
               closeBarcodeScanner();
             }, "add-btn")
           )
@@ -863,6 +1197,14 @@
   let speechRec = null;
   let parsedVoiceDraft = [];
 
+  let voiceAddSelectedBtn = null;
+  function syncVoiceAddBtn() {
+    if (!voiceAddSelectedBtn) return;
+    const count = parsedVoiceDraft.filter((i) => !i._skip && i.name).length;
+    voiceAddSelectedBtn.textContent = count ? `Add ${count} item${count === 1 ? "" : "s"}` : "Add items";
+    voiceAddSelectedBtn.disabled = count === 0;
+  }
+
   function renderVoiceReview() {
     const sid = activeStoreId();
     const defs = getStoreAisles(sid);
@@ -873,14 +1215,30 @@
           ? make("p", { className: "catalog-status", textContent: "No items recognised yet — try separating items with commas or “and”." })
           : make("span")
       );
+      syncVoiceAddBtn();
       return;
     }
+    const allChecked = () => parsedVoiceDraft.every((i) => !i._skip);
+    const toggleAllBtn = btn("Select none", () => {
+      const nextSkip = allChecked();
+      parsedVoiceDraft.forEach((i) => { i._skip = nextSkip; });
+      voiceReviewBox.querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = !nextSkip; });
+      toggleAllBtn.textContent = nextSkip ? "Select all" : "Select none";
+      syncVoiceAddBtn();
+    }, "am-link-btn");
+
     voiceReviewBox.replaceChildren(
+      make("div", { className: "am-review-head" },
+        make("span", { textContent: `${parsedVoiceDraft.length} item${parsedVoiceDraft.length === 1 ? "" : "s"} found` }),
+        toggleAllBtn
+      ),
       ...parsedVoiceDraft.map((item) => {
         const res = resolveAisle(item.name, [], sid);
         item.aisleId = res.aisleId;
         item.verified = res.verified;
         const cb = make("input", { type: "checkbox", checked: true, ariaLabel: `Include ${item.name}` });
+        const titleEl = make("strong", { textContent: item.name });
+        const badgeEl = make("span", { className: `am-badge ${res.verified ? "verified" : "est"}`, textContent: aisleTitleFor(item.aisleId, sid) });
         const nm = make("input", { className: "nm", type: "text", value: item.name, ariaLabel: "Item name" });
         const qt = make("input", { className: "qt", type: "number", min: 0.1, step: "any", value: item.qty, ariaLabel: "Quantity" });
         const un = make("select", { className: "un", ariaLabel: "Unit" }, ...UNITS.map((u) => new Option(u, u)));
@@ -888,19 +1246,24 @@
         un.value = item.unit;
         const ai = make("select", { ariaLabel: "Aisle" }, ...defs.map((a) => new Option(a.title, a.id)));
         ai.value = item.aisleId;
-        cb.onchange = () => { item._skip = !cb.checked; };
-        nm.oninput = () => { item.name = nm.value.trim(); };
+        cb.onchange = () => {
+          item._skip = !cb.checked;
+          toggleAllBtn.textContent = allChecked() ? "Select none" : "Select all";
+          syncVoiceAddBtn();
+        };
+        nm.oninput = () => { item.name = nm.value.trim(); titleEl.textContent = item.name || "Untitled"; syncVoiceAddBtn(); };
         qt.oninput = () => { item.qty = Number(qt.value) || 1; };
         un.onchange = () => { item.unit = un.value; };
-        ai.onchange = () => { item.aisleId = ai.value; };
+        ai.onchange = () => { item.aisleId = ai.value; badgeEl.textContent = aisleTitleFor(item.aisleId, sid); };
         return make("div", { className: "am-review-row" },
           cb,
-          make("strong", { textContent: item.name }),
-          make("span", { className: `am-badge ${res.verified ? "verified" : "est"}`, textContent: aisleTitleFor(item.aisleId, sid) }),
+          titleEl,
+          badgeEl,
           make("div", { className: "am-review-fields" }, nm, qt, un, ai)
         );
       })
     );
+    syncVoiceAddBtn();
   }
 
   function startListening() {
@@ -937,30 +1300,32 @@
   }
 
   voiceTranscript.addEventListener("input", renderVoiceReview);
+  voiceAddSelectedBtn = btn("Add items", () => {
+    const chosen = parsedVoiceDraft.filter((i) => !i._skip && i.name);
+    if (!chosen.length) { toast("Nothing selected to add."); return; }
+    addSmartItems(chosen.map((i) => ({
+      name: i.name, qty: i.qty, unit: i.unit, aisleId: i.aisleId, verified: isAisleVerified(i.name),
+      source: { type: "voice", label: "Voice entry", qty: i.qty, unit: i.unit },
+    })));
+    toast(`Added ${chosen.length} item${chosen.length === 1 ? "" : "s"}`);
+    voiceTranscript.value = "";
+    voiceReviewBox.replaceChildren();
+    voiceDialog.close();
+  }, "add-btn");
+
   voiceDialog.append(
     make("h3", { id: "voiceEntryTitle", textContent: "Add items by voice" }),
     voiceStatus,
     voiceTranscript,
-    make("div", { className: "am-toolbar", style: "margin-top:.55rem" },
+    make("div", { className: "am-toolbar", style: "grid-template-columns:repeat(3,minmax(0,1fr));margin-top:.55rem" },
       btn("Listen", startListening, "primary"),
-      btn("Parse", renderVoiceReview, "accent"),
-      btn("Clear", () => { voiceTranscript.value = ""; renderVoiceReview(); }, "list-btn")
+      btn("Parse", renderVoiceReview, ""),
+      btn("Clear", () => { voiceTranscript.value = ""; renderVoiceReview(); }, "")
     ),
     voiceReviewBox,
     make("div", { className: "am-actions" },
       btn("Cancel", () => { try { speechRec?.stop(); } catch {} voiceDialog.close(); }, "list-btn"),
-      btn("Add selected", () => {
-        const chosen = parsedVoiceDraft.filter((i) => !i._skip && i.name);
-        if (!chosen.length) { toast("Nothing selected to add."); return; }
-        addSmartItems(chosen.map((i) => ({
-          name: i.name, qty: i.qty, unit: i.unit, aisleId: i.aisleId, verified: isAisleVerified(i.name),
-          source: { type: "voice", label: "Voice entry", qty: i.qty, unit: i.unit },
-        })));
-        toast(`Added ${chosen.length} item${chosen.length === 1 ? "" : "s"}`);
-        voiceTranscript.value = "";
-        voiceReviewBox.replaceChildren();
-        voiceDialog.close();
-      }, "add-btn")
+      voiceAddSelectedBtn
     )
   );
   document.body.append(voiceDialog);
@@ -976,9 +1341,17 @@
   const photoProgress = $("#photoProgress");
   const photoReviewBox = make("div", { className: "am-review-list", id: "photoReviewChecklist" });
   let ocrReviewItems = [];
+  let ocrAddBtn = null;
+  function syncOcrAddBtn() {
+    if (!ocrAddBtn) return;
+    const n = ocrReviewItems.filter((i) => i.include && i.name).length;
+    ocrAddBtn.textContent = n ? `Add ${n} item${n === 1 ? "" : "s"}` : "Add ticked";
+    ocrAddBtn.disabled = n === 0;
+  }
   if (photoText && photoDialog) {
     const syncPhotoReview = () => {
       const sid = activeStoreId();
+      const defs = getStoreAisles(sid);
       const parsed = ShoppingCore.parseHandwritingLines(photoText.value);
       ocrReviewItems = parsed.map((p) => {
         const res = resolveAisle(p.name, [], sid);
@@ -986,29 +1359,49 @@
       });
       if (!ocrReviewItems.length) {
         photoReviewBox.replaceChildren();
+        syncOcrAddBtn();
         return;
       }
+      const allOn = () => ocrReviewItems.every((i) => i.include);
+      const toggleAll = btn(allOn() ? "Select none" : "Select all", () => {
+        const nextOn = !allOn();
+        ocrReviewItems.forEach((i) => { i.include = nextOn; });
+        photoReviewBox.querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = nextOn; });
+        toggleAll.textContent = nextOn ? "Select none" : "Select all";
+        syncOcrAddBtn();
+      }, "am-link-btn");
       photoReviewBox.replaceChildren(
-        make("p", { className: "catalog-status", textContent: "Check recognised items before adding. Uncertain lines start unticked:" }),
+        make("div", { className: "am-review-head" },
+          make("span", { textContent: "Check lines — uncertain ones start unticked" }),
+          toggleAll
+        ),
         ...ocrReviewItems.map((it) => {
           const cb = make("input", { type: "checkbox", checked: it.include, ariaLabel: `Include ${it.name}` });
+          const titleEl = make("strong", { textContent: it.name });
+          const badgeEl = it.uncertain
+            ? make("span", { className: "am-badge warn", textContent: "Check" })
+            : make("span", { className: "am-badge est", textContent: aisleTitleFor(it.aisleId, sid) });
           const nm = make("input", { className: "nm", type: "text", value: it.name, ariaLabel: "Recognised item" });
           const qt = make("input", { className: "qt", type: "number", min: 0.1, step: "any", value: it.qty, ariaLabel: "Quantity" });
           const un = make("select", { className: "un", ariaLabel: "Unit" }, ...UNITS.map((u) => new Option(u, u)));
           if (!UNITS.includes(it.unit)) un.add(new Option(it.unit, it.unit));
           un.value = it.unit;
-          cb.onchange = () => { it.include = cb.checked; };
-          nm.oninput = () => { it.name = nm.value.trim(); };
+          const ai = make("select", { ariaLabel: "Aisle" }, ...defs.map((a) => new Option(a.title, a.id)));
+          ai.value = it.aisleId;
+          cb.onchange = () => { it.include = cb.checked; toggleAll.textContent = allOn() ? "Select none" : "Select all"; syncOcrAddBtn(); };
+          nm.oninput = () => { it.name = nm.value.trim(); titleEl.textContent = it.name || "Untitled"; syncOcrAddBtn(); };
           qt.oninput = () => { it.qty = Number(qt.value) || 1; };
           un.onchange = () => { it.unit = un.value; };
+          ai.onchange = () => { it.aisleId = ai.value; badgeEl.className = "am-badge est"; badgeEl.textContent = aisleTitleFor(it.aisleId, sid); };
           return make("div", { className: `am-review-row${it.uncertain ? " uncertain" : ""}` },
             cb,
-            make("strong", { textContent: it.name }),
-            it.uncertain ? make("span", { className: "am-badge warn", textContent: "Check" }) : make("span", { className: "am-badge est", textContent: aisleTitleFor(it.aisleId, sid) }),
-            make("div", { className: "am-review-fields" }, nm, qt, un)
+            titleEl,
+            badgeEl,
+            make("div", { className: "am-review-fields" }, nm, qt, un, ai)
           );
         })
       );
+      syncOcrAddBtn();
     };
     photoText.after(photoReviewBox);
     photoText.addEventListener("input", syncPhotoReview);
@@ -1017,7 +1410,6 @@
         if (photoText.value.trim()) syncPhotoReview();
       }).observe(photoProgress, { childList: true, characterData: true, subtree: true });
     }
-    // Tidy up competing photo dialog buttons into one crisp action bar
     const actionsRow = photoDialog.querySelector(".photo-actions");
     if (actionsRow) {
       const legacyAddBtn = [...actionsRow.querySelectorAll("button")].find((b) => b.textContent === "Add to current list");
@@ -1029,18 +1421,19 @@
         createBtn.className = "list-btn";
         createBtn.textContent = "New list";
       }
-      const addTickedBtn = btn("Add ticked items", () => {
+      ocrAddBtn = btn("Add ticked", () => {
         const selected = ocrReviewItems.filter((i) => i.include && i.name);
-        if (!selected.length) { toast("Tick at least one verified item to add."); return; }
+        if (!selected.length) { toast("Tick at least one item to add."); return; }
         addSmartItems(selected.map((i) => ({
-          name: i.name, qty: i.qty, unit: i.unit,
+          name: i.name, qty: i.qty, unit: i.unit, aisleId: i.aisleId,
           source: { type: "ocr", label: "Handwriting scan", qty: i.qty, unit: i.unit },
         })));
         $("#photoCancel")?.click();
         showView("list");
         toast(`Added ${selected.length} item${selected.length === 1 ? "" : "s"}`);
       }, "add-btn");
-      actionsRow.append(addTickedBtn);
+      actionsRow.append(ocrAddBtn);
+      syncOcrAddBtn();
     }
   }
 
@@ -1113,17 +1506,22 @@
         type: "number", min: 0, step: "1",
         value: budget || "", placeholder: "e.g. 60", ariaLabel: "List budget in GBP",
       });
+      const saveBudget = () => {
+        const val = Number(budgetInput.value);
+        if (val > 0) store.budgets[list.id] = val;
+        else delete store.budgets[list.id];
+        budgetEditing = false;
+        saveStore();
+        renderBudgetBar();
+      };
+      budgetInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveBudget(); }
+        else if (e.key === "Escape") { budgetEditing = false; renderBudgetBar(); }
+      });
       parts.push(
         make("div", { className: "am-budget-edit" },
           budgetInput,
-          btn("Save £", () => {
-            const val = Number(budgetInput.value);
-            if (val > 0) store.budgets[list.id] = val;
-            else delete store.budgets[list.id];
-            budgetEditing = false;
-            saveStore();
-            renderBudgetBar();
-          }, ""),
+          btn("Save £", saveBudget, ""),
           btn("Cancel", () => { budgetEditing = false; renderBudgetBar(); }, "ghost")
         )
       );
@@ -1172,13 +1570,40 @@
     toast(items.length === 1 ? `Added ${items[0].name} → ${aisleTitleFor(firstAisle)}` : `Added ${items.length} items`);
   });
 
+  const detailsToggleBtn = btn("Details", () => {
+    if (!hubDetails) return;
+    hubDetails.hidden = !hubDetails.hidden;
+    detailsToggleBtn.classList.toggle("active", !hubDetails.hidden);
+    if (!hubDetails.hidden) $("#manualName")?.focus();
+  }, "");
   const quickToolbar = make("div", { className: "am-toolbar" },
-    btn("Scan barcode", openBarcodeScanner, "primary"),
-    btn("Voice add", openVoiceEntry, "accent"),
-    btn("Photo / OCR", () => $("#btnHandwriting")?.click(), "list-btn")
+    btn("Barcode", openBarcodeScanner, "primary"),
+    btn("Voice", openVoiceEntry, ""),
+    btn("Photo", () => $("#btnHandwriting")?.click(), ""),
+    detailsToggleBtn
   );
 
   const searchInput = make("input", { type: "search", placeholder: "Filter list…", ariaLabel: "Filter list items" });
+  const searchClearBtn = make("button", {
+    type: "button",
+    className: "am-search-clear",
+    textContent: "×",
+    ariaLabel: "Clear filter",
+    hidden: true,
+    onclick: () => {
+      searchInput.value = "";
+      listFilterQuery = "";
+      searchClearBtn.hidden = true;
+      renderFullList();
+      searchInput.focus();
+    },
+  });
+  const remainingOnlyBtn = btn("Remaining", () => {
+    showOnlyRemaining = !showOnlyRemaining;
+    remainingOnlyBtn.classList.toggle("active", showOnlyRemaining);
+    remainingOnlyBtn.setAttribute("aria-pressed", String(showOnlyRemaining));
+    renderFullList();
+  }, "list-btn", { "aria-pressed": "false", title: "Hide already-ticked items" });
   const compactToggle = btn(compactMode ? "Comfy" : "Compact", () => {
     compactMode = !compactMode;
     document.body.classList.toggle("am-compact", compactMode);
@@ -1200,9 +1625,15 @@
     foldAllBtn.textContent = allFolded ? "Expand" : "Fold all";
     foldAllBtn.hidden = nonEmpty.length < 2;
   }
-  const searchBar = make("div", { className: "am-search-row" }, searchInput, compactToggle, foldAllBtn);
+  const searchBar = make("div", { className: "am-search-row" },
+    make("div", { className: "am-search-wrap" }, searchInput, searchClearBtn),
+    remainingOnlyBtn,
+    compactToggle,
+    foldAllBtn
+  );
   searchInput.addEventListener("input", () => {
     listFilterQuery = searchInput.value.trim().toLowerCase();
+    searchClearBtn.hidden = !searchInput.value.length;
     renderFullList();
   });
 
@@ -1223,6 +1654,111 @@
     );
   }
 
+  // ---------- 5b. STRONGER "USUALS / RUNNING LOW" SURFACE ----------
+  function getRankedUsuals(limit = 10) {
+    const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
+    const byKey = new Map();
+    const now = Date.now();
+    for (const [k, u] of Object.entries(store.usage || {})) {
+      if (!u || !u.name) continue;
+      byKey.set(k, { key: k, name: u.name, aisleId: u.aisleId, count: Number(u.count) || 1, times: [], paired: 0 });
+    }
+    for (const trip of store.history || []) {
+      const t = Number(trip?.t) || 0;
+      const items = Array.isArray(trip?.items) && trip.items.length
+        ? trip.items
+        : (trip?.names || []).map((name) => ({ name }));
+      const shares = items.some((it) => it?.name && on.has(ShoppingCore.normalizeName(it.name)));
+      for (const it of items) {
+        if (!it?.name) continue;
+        const k = ShoppingCore.normalizeName(it.name);
+        const rec = byKey.get(k) || { key: k, name: it.name, aisleId: it.aisleId, count: 0, times: [], paired: 0 };
+        rec.count = Math.max(rec.count, 1);
+        if (t > 0) rec.times.push(t);
+        if (shares && !on.has(k)) rec.paired++;
+        if (!rec.aisleId && it.aisleId) rec.aisleId = it.aisleId;
+        byKey.set(k, rec);
+      }
+    }
+    const list = [];
+    for (const rec of byKey.values()) {
+      if (on.has(rec.key)) continue;
+      const times = [...rec.times].sort((a, b) => a - b);
+      let due = false;
+      if (times.length >= 2) {
+        const last = times[times.length - 1];
+        const avgGap = (last - times[0]) / (times.length - 1);
+        if (avgGap > 0 && now - last >= avgGap * 0.85) due = true;
+      }
+      list.push({ ...rec, due, lastSeen: times[times.length - 1] || 0 });
+    }
+    list.sort((a, b) => {
+      if (a.due !== b.due) return a.due ? -1 : 1;
+      const aScore = a.count + (a.paired >= 2 ? 2 : 0);
+      const bScore = b.count + (b.paired >= 2 ? 2 : 0);
+      if (bScore !== aScore) return bScore - aScore;
+      return a.lastSeen - b.lastSeen;
+    });
+    return list.slice(0, limit);
+  }
+  function getRepeatLastShopItems() {
+    const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
+    const last = (store.history || []).at(-1);
+    if (!last) return [];
+    const raw = Array.isArray(last.items) && last.items.length
+      ? last.items
+      : (last.names || []).map((name) => ({ name, qty: 1, unit: "each" }));
+    return raw.filter((it) => it && it.name && !on.has(ShoppingCore.normalizeName(it.name)));
+  }
+
+  const usualsCard = make("div", { className: "am-usuals-card", id: "amUsualsCard", hidden: true });
+  function renderUsualsCard() {
+    const items = getRankedUsuals(8);
+    const repeatItems = getRepeatLastShopItems();
+    const hasDue = items.some((i) => i.due);
+    if (!items.length && !repeatItems.length) {
+      usualsCard.hidden = true;
+      return;
+    }
+    usualsCard.hidden = false;
+    const head = make("div", { className: "am-usuals-head" },
+      make("h3", { textContent: hasDue ? "Running low & usuals" : "Usuals" }),
+      ...(repeatItems.length ? [btn(`Repeat last (${repeatItems.length})`, () => {
+        addSmartItems(repeatItems.map((it) => ({
+          name: it.name,
+          qty: it.qty || 1,
+          unit: it.unit || "each",
+          aisleId: it.aisleId,
+        })));
+        toast(`Re-added ${repeatItems.length} item${repeatItems.length === 1 ? "" : "s"}`);
+      }, "am-link-btn")] : [])
+    );
+    const chips = make("div", { className: "am-usual-chips" },
+      ...items.map((u) => {
+        const chip = make("button", {
+          type: "button",
+          className: `am-usual-chip${u.due ? " due" : ""}`,
+          onclick: () => {
+            const list = activeList();
+            const before = JSON.stringify(list);
+            addSmartItems([{ name: u.name, qty: 1, unit: "each", aisleId: u.aisleId }]);
+            const destId = resolveAisle(u.name, [], activeStoreId()).aisleId;
+            toast(`Added ${u.name} → ${aisleTitleFor(destId)}`, () => {
+              Object.assign(list, JSON.parse(before));
+              list._done = null;
+              redrawAll();
+            });
+          },
+        },
+          `+ ${u.name}`,
+          ...(u.due ? [make("span", { className: "am-usual-low", textContent: "low" })] : [])
+        );
+        return chip;
+      })
+    );
+    usualsCard.replaceChildren(head, ...(items.length ? [chips] : []));
+  }
+
   // Reorganise viewList so the actual shopping list is front and centre!
   const manualPanel = $("#manualForm")?.closest(".add-panel");
   const browsePanel = $("#supermarketSelect")?.closest(".add-panel");
@@ -1231,59 +1767,370 @@
   const memoryPanel = [...viewList.querySelectorAll(".add-panel")].find(
     (p) => !p.id && p !== manualPanel && p !== browsePanel && p !== usualsPanel && !p.classList.contains("meal-panel")
   );
+  // Suppress duplicate legacy panels ("Your usuals" & "Often bought") replaced by usualsCard
+  if (usualsPanel) usualsPanel.hidden = true;
+  if (memoryPanel) { memoryPanel.hidden = true; memoryPanel.style.display = "none"; }
 
-  // Wrap bulky secondary forms in crisp collapsible panels
-  const manualWrap = manualPanel ? make("details", { className: "am-collapse" },
-    make("summary", { textContent: "Add item with details (qty, unit, aisle, note)" }),
-    manualPanel
-  ) : null;
-  if (manualPanel?.querySelector("h3")) manualPanel.querySelector("h3").remove();
+  // Unified Add-item hub: type, barcode, voice, photo, and details in one calm card
+  let hubDetails = null;
+  let pendingManualPrice;
+  if (manualPanel) {
+    if (manualPanel.querySelector("h3")) manualPanel.querySelector("h3").remove();
+    const manualLookupResults = make("div", { className: "am-price-lookup" });
+    const manualLookupStatus = make("p", { className: "catalog-status", style: "margin:.25rem 0 0" });
+    const manualCheckBtn = btn("Check live UK prices", async () => {
+      const q = ($("#manualName")?.value || "").trim();
+      if (q.length < 2) {
+        manualLookupStatus.textContent = "Type at least 2 characters in Item name first.";
+        $("#manualName")?.focus();
+        return;
+      }
+      if (!navigator.onLine) {
+        manualLookupStatus.textContent = "Offline — using local UK price estimates right now.";
+        return;
+      }
+      const sid = activeStoreId();
+      manualLookupStatus.textContent = `Checking live UK prices for “${q}”…`;
+      manualLookupResults.replaceChildren();
+      const { matches, summary } = await fetchLivePrices({ query: q, shopId: sid });
+      if (!matches.length) {
+        manualLookupStatus.textContent = `No recent crowd-sourced UK reports for “${q}” yet.`;
+        return;
+      }
+      manualLookupStatus.textContent = summary
+        ? `${matches.length} UK report${matches.length === 1 ? "" : "s"} · median £${summary.medianPrice.toFixed(2)} (£${summary.minPrice.toFixed(2)}–£${summary.maxPrice.toFixed(2)}). Tap one to apply price when adding:`
+        : `${matches.length} live UK price report${matches.length === 1 ? "" : "s"}. Tap to apply:`;
+      manualLookupResults.replaceChildren(
+        ...matches.slice(0, 5).map((m) => {
+          const rowBtn = make("button", {
+            type: "button",
+            className: `am-price-pick${pendingManualPrice === m.price ? " picked" : ""}`,
+            onclick: () => {
+              pendingManualPrice = m.price;
+              manualLookupResults.querySelectorAll(".am-price-pick").forEach((b) => b.classList.remove("picked"));
+              rowBtn.classList.add("picked");
+              const noteIn = $("#manualNote");
+              if (noteIn && !noteIn.value.trim()) {
+                noteIn.value = [m.store, m.quantity].filter(Boolean).join(" · ");
+              }
+              toast(`Will save live price £${m.price.toFixed(2)} (${m.store})`);
+            },
+          },
+            make("span", { className: "am-price-pick-copy" },
+              make("strong", { textContent: m.name + (m.quantity ? ` (${m.quantity})` : "") }),
+              make("small", { textContent: formatLiveSource(m) })
+            ),
+            make("span", { className: "am-price-pick-val", textContent: `£${m.price.toFixed(2)}` })
+          );
+          return rowBtn;
+        })
+      );
+    }, "list-btn", { style: "margin-top:.45rem" });
+    manualPanel.append(manualCheckBtn, manualLookupStatus, manualLookupResults);
+    hubDetails = make("div", { className: "am-hub-details", hidden: true }, manualPanel);
+  }
+  const addHub = make("div", { className: "am-add-hub", id: "amAddHub" },
+    quickAddForm,
+    quickToolbar,
+    ...(hubDetails ? [hubDetails] : [])
+  );
 
   const browseWrap = browsePanel ? make("details", { className: "am-collapse" },
-    make("summary", { textContent: "Browse supermarket products" }),
+    make("summary", { textContent: "Browse products & live UK prices" }),
     browsePanel
   ) : null;
   if (browsePanel?.querySelector("h3")) browsePanel.querySelector("h3").remove();
+  if (browsePanel?.querySelector(".catalog-note")) {
+    browsePanel.querySelector(".catalog-note").textContent =
+      "Searches UK products on Open Food Facts and looks up live crowd-sourced GBP shelf prices via Open Prices when online. Items without a live report fall back to an estimated UK price (~est.).";
+  }
+
+  // Clean list footer actions: Clear ticked items (with Undo) + Untick everything (with confirm + Undo)
+  const clearTickedBtn = btn("Clear ticked", () => {
+    const list = activeList();
+    const done = doneSet();
+    const n = doneCount();
+    if (!n) return;
+    const before = JSON.stringify(list);
+    for (const sec of list.sections) {
+      sec.items = sec.items.filter((it) => !done.has(itemKey(sec.id, it.name)));
+    }
+    done.clear();
+    list.done = [];
+    aisleIndex = -1;
+    persistDone();
+    redrawAll();
+    toast(`Cleared ${n} ticked item${n === 1 ? "" : "s"}`, () => {
+      Object.assign(list, JSON.parse(before));
+      list._done = null;
+      redrawAll();
+    });
+  }, "ghost-btn");
+  clearTickedBtn.hidden = true;
+
+  let safeResetBtn = null;
+  if (resetBtn) {
+    safeResetBtn = btn("Untick everything", () => {
+      const list = activeList();
+      const n = doneCount();
+      if (!n) { toast("Nothing is ticked off yet."); return; }
+      const before = JSON.stringify(list);
+      showConfirm(
+        "Untick everything?",
+        `Resets all ${n} ticked item${n === 1 ? "" : "s"} on “${list.name}” so you can shop this list again.`,
+        "Untick all",
+        () => {
+          doneSet().clear();
+          list.done = [];
+          lastSummaryListKey = "";
+          aisleIndex = -1;
+          persistDone();
+          redrawAll();
+          toast("Ticks cleared", () => {
+            Object.assign(list, JSON.parse(before));
+            list._done = null;
+            redrawAll();
+          });
+        }
+      );
+    }, "ghost-btn", { id: "amResetSafe" });
+    resetBtn.hidden = true;
+  }
+
+  const listFooterActions = make("div", { className: "am-list-footer" },
+    clearTickedBtn,
+    ...(safeResetBtn ? [safeResetBtn] : [])
+  );
+
+  function syncListFooterActions() {
+    const doneN = doneCount();
+    clearTickedBtn.hidden = doneN === 0;
+    if (doneN > 0) clearTickedBtn.textContent = `Clear ticked (${doneN})`;
+    if (safeResetBtn) safeResetBtn.hidden = totalItems() === 0;
+  }
 
   // Mount in clean, intuitive top-to-bottom order
   viewList.append(
     budgetBox,
-    quickAddForm,
-    quickToolbar,
+    addHub,
+    usualsCard,
     searchBar,
     fullList,
     favBox,
-    ...(usualsPanel ? [usualsPanel] : []),
-    ...(memoryPanel ? [memoryPanel] : []),
-    ...(manualWrap ? [manualWrap] : []),
     ...(browseWrap ? [browseWrap] : []),
-    ...(resetBtn ? [resetBtn] : [])
+    listFooterActions
   );
 
-  // Also ensure manualForm uses our store-aware aisle resolution & refreshes budget/favourites
+  // Refresh budget/favourites/footer (and apply any chosen live price) when manualForm is submitted
   const manualForm = $("#manualForm");
   if (manualForm) {
     manualForm.addEventListener("submit", () => {
+      const addedName = ($("#manualName")?.value || "").trim();
+      const chosenPrice = pendingManualPrice;
+      pendingManualPrice = undefined;
       setTimeout(() => {
+        if (typeof chosenPrice === "number" && addedName) {
+          const norm = ShoppingCore.normalizeName(addedName);
+          for (const sec of activeList().sections) {
+            const match = sec.items.find((it) => ShoppingCore.normalizeName(it.name) === norm);
+            if (match) {
+              match.price = chosenPrice;
+              break;
+            }
+          }
+          saveStore();
+        }
+        const manualBox = $("#manualForm")?.closest(".add-panel");
+        manualBox?.querySelectorAll(".am-price-lookup").forEach((el) => el.replaceChildren());
+        manualBox?.querySelectorAll(".catalog-status:not(#manualStatus)").forEach((el) => { el.textContent = ""; });
         renderBudgetBar();
         renderFavouritesBar();
+        renderFullList();
         syncFoldBtn();
+        syncListFooterActions();
       }, 20);
-    });
+    }, { capture: true });
   }
 
-  // Override renderItemRow to show crisp Verified vs Est. badge & accurate GBP price
+  // ---------- LIVE UK PRICE INTEGRATION IN BROWSE PRODUCTS ----------
+  if (typeof renderProductResults === "function" && productResults) {
+    const baseRenderProducts = renderProductResults;
+    const baseAddProduct = typeof addProductToList === "function" ? addProductToList : null;
+    if (baseAddProduct) {
+      addProductToList = (product, name) => {
+        baseAddProduct(product, name);
+        if (typeof product?._livePrice === "number" && Number.isFinite(product._livePrice)) {
+          const norm = ShoppingCore.normalizeName(name);
+          for (const sec of activeList().sections) {
+            const it = sec.items.find((x) => ShoppingCore.normalizeName(x.name) === norm && (!product.code || x.productCode === String(product.code)));
+            if (it) {
+              it.price = product._livePrice;
+              saveStore();
+              renderBudgetBar();
+              renderFullList();
+              break;
+            }
+          }
+        }
+      };
+    }
+
+    renderProductResults = (list) => {
+      const seq = ++productLiveSeq;
+      baseRenderProducts(list);
+      const named = (list || []).filter((x) => String(x.product_name || x.product_name_en || "").trim());
+      const ranked = ProductCatalog.rank(named, productSearch.value.trim(), productStoreMatches);
+      const shown = ranked.length ? ranked : named;
+      const cards = [...productResults.children];
+
+      // Mark initial estimated prices cleanly so live prices visually stand apart
+      cards.forEach((card) => {
+        const pr = card.querySelector(".price");
+        if (pr && pr.textContent.startsWith("~")) {
+          pr.textContent = `${pr.textContent} est.`;
+        }
+      });
+
+      const applyLiveCardPrice = (card, product, info) => {
+        if (!card || !info) return;
+        product._livePrice = info.latestPrice;
+        product._livePriceInfo = info;
+        let pr = card.querySelector(".price");
+        if (!pr) {
+          pr = make("small", { className: "price" });
+          card.append(pr);
+        }
+        pr.className = "price am-live-price";
+        pr.textContent = `£${info.latestPrice.toFixed(2)}`;
+        const copy = card.querySelector(".catalog-result-copy");
+        let meta = copy?.querySelector(".catalog-result-meta");
+        const srcText = `Live · ${formatLiveSource(info)}`;
+        if (!meta && copy) {
+          meta = make("div", { className: "catalog-result-meta", textContent: srcText });
+          copy.append(meta);
+        } else if (meta && !meta.textContent.includes(srcText)) {
+          meta.textContent = meta.textContent ? `${meta.textContent} · ${srcText}` : srcText;
+        }
+      };
+
+      const sid = activeStoreId();
+      const codes = shown.map((p) => String(p.code || "").replace(/\D/g, "")).filter((c) => c.length >= 6);
+      const q = productSearch.value.trim();
+
+      // Apply any immediately cached barcode live prices before async round-trip
+      shown.forEach((p, idx) => {
+        const c = String(p.code || "").replace(/\D/g, "");
+        const hit = c ? liveCodePriceCache.get(`${c}|${sid}`)?.data : null;
+        if (hit) applyLiveCardPrice(cards[idx], p, hit);
+      });
+
+      if (!navigator.onLine || (!codes.length && q.length < 2)) return;
+      fetchLivePrices({ codes, query: q, shopId: sid }).then(({ prices, matches, summary }) => {
+        if (seq !== productLiveSeq) return;
+        let liveCards = 0;
+        const shownCodes = new Set();
+        shown.forEach((p, idx) => {
+          const c = String(p.code || "").replace(/\D/g, "");
+          if (c) shownCodes.add(c);
+          const info = c ? prices[c] : null;
+          if (info) {
+            applyLiveCardPrice(cards[idx], p, info);
+            liveCards++;
+          }
+        });
+
+        // Show reported live UK GBP matches for this search term when available
+        productResults.querySelector(".am-live-strip")?.remove();
+        const extraMatches = (matches || []).filter((m) => !m.code || !shownCodes.has(m.code) || !prices[m.code]);
+        if (extraMatches.length) {
+          const strip = make("div", { className: "am-live-strip" },
+            make("div", { className: "am-live-strip-head" },
+              make("span", { textContent: `Live UK prices reported for “${q}”` }),
+              ...(summary ? [make("small", { textContent: `Median £${summary.medianPrice.toFixed(2)} · Open Prices` })] : [])
+            ),
+            ...extraMatches.slice(0, 5).map((m) => {
+              const aisleId = resolveAisle(m.name, [], sid).aisleId;
+              const addBtn = make("button", {
+                type: "button",
+                className: "add-btn",
+                textContent: "Add",
+                ariaLabel: `Add ${m.name} at £${m.price.toFixed(2)}`,
+                onclick: () => {
+                  addSmartItems([{
+                    name: m.name,
+                    qty: Math.max(1, Math.min(99, parseInt(productQty?.value, 10) || 1)),
+                    unit: "each",
+                    aisleId,
+                    productCode: m.code || "",
+                    price: m.price,
+                    note: [m.quantity, m.store].filter(Boolean).join(" · "),
+                  }]);
+                  toast(`Added ${m.name} (£${m.price.toFixed(2)} · ${m.store})`);
+                },
+              });
+              return make("div", { className: "am-live-row" },
+                make("div", { className: "am-live-row-copy" },
+                  make("strong", { textContent: m.name + (m.quantity ? ` (${m.quantity})` : "") }),
+                  make("small", { textContent: `${formatLiveSource(m)} · ${aisleTitleFor(aisleId, sid)}` })
+                ),
+                make("span", { className: "am-live-price", textContent: `£${m.price.toFixed(2)}` }),
+                addBtn
+              );
+            })
+          );
+          productResults.prepend(strip);
+        }
+
+        const totalLive = liveCards + extraMatches.length;
+        if (totalLive > 0 && productStatus && !productStatus.textContent.includes("live UK price")) {
+          productStatus.textContent += ` · ${totalLive} live UK price${totalLive === 1 ? "" : "s"} found.`;
+        }
+      });
+    };
+  }
+
+  // Override renderItemRow to show clean unboxed "Saved" status when remembered,
+  // accurate GBP price, quiet within-aisle order tracking, and Smart Aisle Skip.
   const baseRenderItemRow = renderItemRow;
   renderItemRow = (sec, it, opts) => {
     const row = baseRenderItemRow(sec, it, opts);
+    const cb = row.querySelector("input[type=checkbox]");
+    if (cb) {
+      cb.addEventListener("change", () => {
+        trackTickOrder(sec, it.name, cb.checked);
+        const inTour = !viewTour.hidden && aisleIndex >= 0;
+        const secs = sections();
+        const curSec = secs[aisleIndex];
+        if (!cb.checked) {
+          clearAutoSkip();
+          return;
+        }
+        if (inTour && curSec && curSec.id === sec.id && remainingIn(curSec).length === 0) {
+          recordAisleOrder(curSec, activeStoreId());
+          clearAutoSkip();
+          autoSkipTimer = setTimeout(() => {
+            autoSkipTimer = null;
+            if (viewTour.hidden) return;
+            const latestSecs = sections();
+            const cur = latestSecs[aisleIndex];
+            if (!cur || remainingIn(cur).length > 0) return;
+            advanceToNextOpenAisle(latestSecs, aisleIndex, true);
+          }, 420);
+        } else if (remainingIn(sec).length === 0) {
+          recordAisleOrder(sec, activeStoreId());
+        }
+      });
+    }
     const nameEl = row.querySelector(".item-name");
     if (nameEl) {
       const verified = Boolean(it.aisleVerified || isAisleVerified(it.name));
-      nameEl.append(make("span", {
-        className: `am-badge ${verified ? "verified" : "est"}`,
-        textContent: verified ? "Verified" : "Est.",
-        title: verified ? `Saved for ${activeStoreName()}` : "Estimated aisle — tap ✎ to change",
-      }));
+      if (verified) {
+        nameEl.append(make("span", {
+          className: "am-badge verified",
+          textContent: "· saved",
+          title: `Remembered aisle for ${activeStoreName()}`,
+        }));
+      }
       const existingPrice = nameEl.querySelector(".price");
       const cost = itemTotalCost({ ...it, aisleId: sec.id });
       const label = `${cost.source === "estimate" ? "~" : ""}£${cost.total.toFixed(2)}`;
@@ -1292,7 +2139,8 @@
     }
     const editBtn = row.querySelector(".item-actions .qty-btn");
     if (editBtn && editBtn.textContent === "✎") {
-      editBtn.setAttribute("aria-label", `Edit ${it.name}`);
+      editBtn.setAttribute("aria-label", `Edit or move ${it.name}`);
+      editBtn.title = "Edit or move aisle";
       editBtn.onclick = (e) => {
         e.preventDefault();
         openEnhancedEdit(sec, it);
@@ -1301,21 +2149,55 @@
     return row;
   };
 
-  // Override renderFullList for live search filtering + collapsible customised aisles
+  function advanceToNextOpenAisle(secs, fromIdx, speakAnnouncement = true) {
+    const afterIdx = secs.findIndex((s, i) => i > fromIdx && remainingIn(s).length > 0);
+    const beforeIdx = secs.findIndex((s, i) => i < fromIdx && remainingIn(s).length > 0);
+    const targetIdx = afterIdx >= 0 ? afterIdx : (beforeIdx >= 0 ? beforeIdx : secs.length);
+    aisleIndex = targetIdx;
+    if (targetIdx < secs.length) {
+      const targetSec = secs[targetIdx];
+      const msg = `Done here. Next: ${targetSec.title}.`;
+      setGuide(msg);
+      if (speakAnnouncement) window.AisleMateVoice?.speakOnce(msg);
+    }
+    refreshCurrent();
+  }
+
+  function makeOrderBar(sec) {
+    const sid = activeStoreId();
+    if (!hasLearnedOrderDiff(sec, sid)) return null;
+    const active = Boolean(store.useLearnedOrder?.[sid]);
+    return make("div", { className: "am-order-bar" },
+      make("span", { textContent: active ? "Using your usual order" : "Order learned from past shops" }),
+      btn(active ? "Reset" : "Sort by usual order", () => {
+        store.useLearnedOrder[sid] = !active;
+        saveStore();
+        renderFullList();
+        refreshCurrent();
+      }, "")
+    );
+  }
+
+  // Override renderFullList for live search + Remaining filter + collapsible aisles + learned order
   renderFullList = () => {
     const target = fullList;
     target.replaceChildren();
     const list = activeList();
+    const sid = activeStoreId();
+    const done = doneSet();
     let shownCount = 0;
     for (const sec of list.sections) {
-      const items = listFilterQuery
-        ? sec.items.filter((i) => `${i.name} ${i.note || ""} ${sec.title}`.toLowerCase().includes(listFilterQuery))
-        : sec.items;
+      const baseItems = orderedAisleItems(sec, sid);
+      const items = baseItems.filter((i) => {
+        if (showOnlyRemaining && done.has(itemKey(sec.id, i.name))) return false;
+        if (listFilterQuery && !`${i.name} ${i.note || ""} ${sec.title}`.toLowerCase().includes(listFilterQuery)) return false;
+        return true;
+      });
       if (!items.length) continue;
       shownCount += items.length;
       const card = make("div", { className: "section-card" });
-      const isClosed = !listFilterQuery && collapsedAisles.has(sec.id);
-      const remaining = items.filter((i) => !doneSet().has(itemKey(sec.id, i.name))).length;
+      const isClosed = !listFilterQuery && !showOnlyRemaining && collapsedAisles.has(sec.id);
+      const remaining = items.filter((i) => !done.has(itemKey(sec.id, i.name))).length;
       const head = make("button", {
         type: "button",
         className: "am-aisle-head",
@@ -1334,30 +2216,282 @@
       card.append(head);
       if (!isClosed) {
         if (sec.tip) card.append(make("div", { className: "aisle-meta", textContent: sec.tip }));
+        const orderBar = !listFilterQuery && !showOnlyRemaining ? makeOrderBar(sec) : null;
+        if (orderBar) card.append(orderBar);
         for (const it of items) card.append(renderItemRow(sec, it));
       }
       target.append(card);
     }
     if (!shownCount) {
-      target.append(make("div", { className: "add-panel" },
-        make("p", {
-          className: "catalog-status",
-          textContent: listFilterQuery
-            ? `No items match “${listFilterQuery}”.`
-            : "Your list is empty. Type above to quick add, scan a barcode, use voice, or snap a photo.",
-        })
-      ));
+      const msg = listFilterQuery
+        ? `No items on your list match “${listFilterQuery}”.`
+        : (showOnlyRemaining && totalItems() > 0)
+          ? "Everything on this list is ticked off."
+          : "Your list is empty. Type above to quick add, scan a barcode, use voice, or snap a photo.";
+      const emptyBox = make("div", { className: "add-panel" },
+        make("p", { className: "catalog-status", textContent: msg }),
+        ...(showOnlyRemaining && totalItems() > 0 ? [
+          btn("Show all items", () => {
+            showOnlyRemaining = false;
+            remainingOnlyBtn.classList.remove("active");
+            remainingOnlyBtn.setAttribute("aria-pressed", "false");
+            renderFullList();
+          }, "list-btn"),
+        ] : [])
+      );
+      target.append(emptyBox);
+    }
+    if (listFilterQuery.length >= 2 && browseWrap && productSearch) {
+      const rawFilter = searchInput.value.trim();
+      target.append(
+        make("div", { className: "am-list-search-bridge" },
+          make("span", { textContent: `Search UK shops & live prices for “${rawFilter}”?` }),
+          btn("Look up live price", () => {
+            browseWrap.open = true;
+            productSearch.value = rawFilter;
+            if (typeof searchProducts === "function") searchProducts();
+            browseWrap.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, "list-btn")
+        )
+      );
     }
     syncFoldBtn();
+    syncListFooterActions();
     renderBudgetBar();
+    renderUsualsCard();
     renderFavouritesBar();
   };
 
-  // Enhance Tour (#route) hero with aisle-route illustration, tagline & quick shop switcher
+  // ---------- 5c. ONE-TAP "FORGOT SOMETHING?" QUICK-ADD SHEET ----------
+  const forgotDialog = make("dialog", { id: "amForgotDialog", className: "am-dialog" });
+  forgotDialog.setAttribute("aria-labelledby", "amForgotTitle");
+  document.body.append(forgotDialog);
+
+  function openForgotDialog() {
+    clearAutoSkip();
+    const input = make("input", {
+      type: "text",
+      placeholder: "e.g. butter, 2 tins beans…",
+      ariaLabel: "Forgot something item",
+      autocomplete: "off",
+    });
+    input.setAttribute("list", "usualNames");
+    const form = make("form", { className: "am-quick-add" },
+      input,
+      make("button", { type: "submit", textContent: "Add" })
+    );
+    const addedNote = make("p", { className: "catalog-status", style: "margin:.35rem 0 0;min-height:1.1rem;color:var(--primary)", textContent: "" });
+    const addOne = (entries) => {
+      addSmartItems(entries);
+      const first = entries[0];
+      if (first) {
+        const destId = resolveAisle(first.name, [], activeStoreId()).aisleId;
+        const msg = entries.length === 1
+          ? `Added ${first.name} → ${aisleTitleFor(destId)}`
+          : `Added ${entries.length} items`;
+        addedNote.textContent = msg;
+        toast(msg);
+      }
+      renderForgotUsuals();
+    };
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = input.value.trim();
+      if (!raw) return;
+      const parsed = ShoppingCore.parseVoiceInput(raw);
+      const items = parsed.length ? parsed : [{ name: raw, qty: 1, unit: "each" }];
+      addOne(items.map((it) => ({ name: it.name, qty: it.qty || 1, unit: it.unit || "each" })));
+      input.value = "";
+      input.focus();
+    });
+
+    const usualWrap = make("div", { className: "am-forgot-usuals" });
+    const renderForgotUsuals = () => {
+      const top = getRankedUsuals(6);
+      if (!top.length) { usualWrap.replaceChildren(); return; }
+      usualWrap.replaceChildren(
+        make("small", { textContent: top.some((u) => u.due) ? "Running low & usuals" : "Quick usuals" }),
+        make("div", { className: "am-usual-chips" },
+          ...top.map((u) => make("button", {
+            type: "button",
+            className: `am-usual-chip${u.due ? " due" : ""}`,
+            onclick: () => addOne([{ name: u.name, qty: 1, unit: "each", aisleId: u.aisleId }]),
+          }, `+ ${u.name}`, ...(u.due ? [make("span", { className: "am-usual-low", textContent: "low" })] : [])))
+        )
+      );
+    };
+    renderForgotUsuals();
+
+    forgotDialog.replaceChildren(
+      make("h3", { id: "amForgotTitle", textContent: "Forgot something?" }),
+      make("p", { className: "catalog-status", style: "margin:0 0 .55rem", textContent: "Add it straight into your route without leaving this aisle." }),
+      form,
+      addedNote,
+      make("div", { className: "am-forgot-tools" },
+        btn("Voice", () => { forgotDialog.close(); openVoiceEntry(); }, "primary"),
+        btn("Barcode", () => { forgotDialog.close(); openBarcodeScanner(); }, "")
+      ),
+      usualWrap,
+      make("div", { className: "am-actions" },
+        btn("Done", () => forgotDialog.close(), "add-btn")
+      )
+    );
+    forgotDialog.showModal();
+    setTimeout(() => input.focus(), 40);
+  }
+
+  // ---------- 5d. END-OF-SHOP SUMMARY, TOUR FORGOT BUTTON & LEARNED ORDER ----------
+  function renderEndOfShopSummary(secs) {
+    const list = activeList();
+    const total = basketTotal();
+    const budget = Number(store.budgets?.[list.id]) || 0;
+    const over = budget > 0 && total > budget;
+    const allItems = secs.flatMap((s) => s.items.map((it) => ({ sec: s, it })));
+    const done = doneSet();
+    const tickedCount = allItems.filter(({ sec, it }) => done.has(itemKey(sec.id, it.name))).length;
+    const leftovers = allItems.filter(({ sec, it }) => !done.has(itemKey(sec.id, it.name)));
+
+    secTitle.textContent = "Before the tills";
+    secMeta.textContent = leftovers.length
+      ? `${leftovers.length} item${leftovers.length === 1 ? "" : "s"} still unchecked across the shop.`
+      : `All ${allItems.length} items ticked off.`;
+    btnPrev.disabled = secs.length === 0;
+    btnNext.textContent = "Done";
+    btnNext.disabled = true;
+
+    const spendSub = budget > 0
+      ? (over ? `£${(total - budget).toFixed(2)} over £${budget.toFixed(2)}` : `£${(budget - total).toFixed(2)} under £${budget.toFixed(2)}`)
+      : "No budget set";
+
+    const leftoverNodes = [];
+    if (leftovers.length) {
+      const box = make("div", { className: "am-summary-leftovers" },
+        make("h4", { textContent: `Leftover items (${leftovers.length})` })
+      );
+      for (const { sec, it } of leftovers.slice(0, 8)) {
+        const row = renderItemRow(sec, it, { onChange: () => refreshCurrent() });
+        box.append(row);
+      }
+      if (leftovers.length > 8) {
+        box.append(make("p", { className: "catalog-status", textContent: `And ${leftovers.length - 8} more still unchecked.` }));
+      }
+      leftoverNodes.push(box);
+    }
+
+    const actions = make("div", { className: "am-summary-actions" },
+      ...(leftovers.length ? [btn("Jump to remaining", () => {
+        const nextIdx = secs.findIndex((s) => remainingIn(s).length > 0);
+        if (nextIdx >= 0) { aisleIndex = nextIdx; refreshCurrent(); }
+      }, "primary")] : [btn("Forgot something?", openForgotDialog, "primary")]),
+      ...(leftovers.length ? [btn("Forgot something?", openForgotDialog, "")] : []),
+      btn("Back to route", () => { aisleIndex = -1; refreshCurrent(); }, ""),
+      btn("Start fresh", () => {
+        showConfirm(
+          "Clear all ticks?",
+          `This unticks everything on “${list.name}” so it’s ready for your next shop.`,
+          "Clear ticks",
+          () => {
+            list.done = [];
+            list._done = new Set();
+            lastSummaryListKey = "";
+            aisleIndex = -1;
+            persistDone();
+            redrawAll();
+            toast("List reset for your next shop");
+          }
+        );
+      }, "")
+    );
+
+    const summary = make("div", { className: "am-summary" },
+      make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
+      make("div", { className: "am-summary-stats" },
+        make("div", { className: "am-summary-stat" },
+          make("small", { textContent: "In the trolley" }),
+          make("strong", { textContent: `${tickedCount} / ${allItems.length}` })
+        ),
+        make("div", { className: `am-summary-stat${over ? " over" : ""}` },
+          make("small", { textContent: spendSub }),
+          make("strong", { textContent: `Est. £${total.toFixed(2)}` })
+        )
+      ),
+      ...leftoverNodes,
+      actions
+    );
+    secItems.replaceChildren(summary);
+
+    const spokenKey = `${list.id}:${leftovers.length}:${tickedCount}`;
+    const line = leftovers.length
+      ? `You still have ${leftovers.length} item${leftovers.length === 1 ? "" : "s"} left. Anything else before the tills?`
+      : "That’s the lot. Anything else before the tills?";
+    setGuide(line, { gentle: leftovers.length > 0 });
+    if (lastSummaryListKey !== spokenKey) {
+      lastSummaryListKey = spokenKey;
+      window.AisleMateVoice?.speakOnce(line);
+    }
+  }
+
+  // Enhance Tour (#route) hero + in-aisle Forgot something / Mark done / Learned order
   const baseRefreshCurrent = refreshCurrent;
   refreshCurrent = () => {
-    baseRefreshCurrent();
+    const secs = sections();
+    const tourCard = $("#viewTour .section-card");
+    const markDoneBtn = $("#amMarkAisleDone");
+    const forgotBar = $("#amForgotBar");
+
     const route = $("#route");
+    if (aisleIndex >= secs.length && secs.length > 0) {
+      updateHeader();
+      document.body.classList.add("in-aisle");
+      if (route) route.hidden = true;
+      btnPrev.textContent = "← Back to aisle";
+      renderEndOfShopSummary(secs);
+      if (markDoneBtn) markDoneBtn.hidden = true;
+      if (forgotBar) forgotBar.hidden = true;
+      try { localStorage.setItem(window.AisleMateKeys?.AISLE_POS_KEY || "aislemate-aisle-pos", `${store.activeId}|${aisleIndex}`); } catch {}
+      return;
+    }
+
+    lastSummaryListKey = "";
+    btnPrev.textContent = "← Back";
+    baseRefreshCurrent();
+
+    // Own active Tour aisle row rendering so finishing an aisle only speaks once cleanly
+    if (aisleIndex >= 0 && aisleIndex < secs.length) {
+      const sec = secs[aisleIndex];
+      const sid = activeStoreId();
+      const ordered = orderedAisleItems(sec, sid);
+      const orderBar = makeOrderBar(sec);
+      if (sec.items.length) {
+        const leftNow = remainingIn(sec);
+        const usedSecs = secs.filter((s) => s.items.length > 0);
+        const at = usedSecs.indexOf(sec);
+        if (at >= 0) {
+          secMeta.textContent = `Aisle ${at + 1} of ${usedSecs.length} · ${leftNow.length ? `${leftNow.length} left` : "All done here"}${sec.tip ? ` · ${sec.tip}` : ""}`;
+        }
+        secItems.replaceChildren(
+          ...(orderBar ? [orderBar] : []),
+          ...ordered.map((it) => renderItemRow(sec, it, {
+            onChange: () => {
+              const still = remainingIn(sec);
+              if (!still.length) {
+                setGuide("Aisle cleared. Heading to the next one…");
+              } else if (still.length <= 2) {
+                setGuide(`Nearly there — left: ${still.map((i) => i.name).join(", ")}.`);
+              }
+            },
+          }))
+        );
+      }
+      if (markDoneBtn) {
+        markDoneBtn.hidden = remainingIn(sec).length === 0;
+      }
+      if (forgotBar) forgotBar.hidden = false;
+    } else {
+      if (markDoneBtn) markDoneBtn.hidden = true;
+      if (forgotBar) forgotBar.hidden = true;
+    }
+
     if (route && !route.hidden) {
       route.querySelector(".am-route-hero")?.remove();
       route.querySelector(".am-route-body")?.remove();
@@ -1365,24 +2499,66 @@
       const sub = route.querySelector("p");
       const total = basketTotal();
       const sid = activeStoreId();
+      const budget = Number(store.budgets?.[activeList().id]) || 0;
+      const itemCount = totalItems();
+      const leftCount = secs.reduce((n, s) => n + remainingIn(s).length, 0);
+      const firstOpenRow = route.querySelector(":scope > button:not(.done)");
+      if (firstOpenRow) {
+        firstOpenRow.classList.add("next-up");
+        const countEl = firstOpenRow.querySelector("small");
+        if (countEl && !countEl.textContent.includes("Next")) countEl.textContent = `Next · ${countEl.textContent}`;
+      }
       const hero = make("div", { className: "am-route-hero" },
         make("img", { src: "assets/hero-aisles.jpg", alt: "Supermarket aisle walking route", loading: "eager" })
       );
+      const estLabel = total > 0
+        ? (budget > 0 ? ` · est. £${total.toFixed(2)} of £${budget.toFixed(2)}` : ` · est. £${total.toFixed(2)}`)
+        : "";
       const topBar = make("div", { className: "am-route-top" },
-        make("span", {},
+        make("span", { style: "font-variant-numeric:tabular-nums" },
           make("strong", { textContent: activeStoreName(sid) }),
-          total > 0 ? ` · est. £${total.toFixed(2)}` : ""
+          estLabel
         ),
         btn("Change shop", openShopSwitcher, "")
       );
+      const emptyActions = !itemCount ? make("div", { className: "am-route-empty-actions" },
+        btn("Add items", () => showView("list"), "primary"),
+        btn("Pick a recipe", () => showView("recipes"), "")
+      ) : (leftCount === 0 ? make("div", { className: "am-route-empty-actions" },
+        btn("Before the tills", () => { aisleIndex = secs.length; refreshCurrent(); scrollTo(0, 0); }, "primary"),
+        btn("Start fresh", () => {
+          const list = activeList();
+          const before = JSON.stringify(list);
+          showConfirm(
+            "Clear all ticks?",
+            `Unticks everything on “${list.name}” so you can start a fresh shop.`,
+            "Clear ticks",
+            () => {
+              list.done = [];
+              list._done = new Set();
+              lastSummaryListKey = "";
+              aisleIndex = -1;
+              persistDone();
+              redrawAll();
+              toast("List reset for your next shop", () => {
+                Object.assign(list, JSON.parse(before));
+                list._done = null;
+                redrawAll();
+              });
+            }
+          );
+        }, "")
+      ) : null);
       const body = make("div", { className: "am-route-body" },
         topBar,
         make("div", { className: "am-route-tagline", textContent: "Plan · Find · Shop Smarter" }),
         ...(big ? [big] : []),
-        ...(sub ? [sub] : [])
+        ...(sub ? [sub] : []),
+        ...(emptyActions ? [emptyActions] : [])
       );
       route.prepend(hero, body);
     }
+    if (tourCard && aisleIndex < 0 && forgotBar) forgotBar.hidden = true;
   };
 
   // ---------- 6. ENHANCED EDIT ITEM DIALOG (NO PANTRY) ----------
@@ -1401,9 +2577,80 @@
     unitIn.value = it.unit || "each";
     const aisleIn = make("select", {}, ...defs.map((a) => new Option(a.title, a.id)));
     aisleIn.value = defs.some((a) => a.id === sec.id) ? sec.id : (defs[0]?.id || sec.id);
+    const similarKw = extractSimilarKeyword(it.name);
+    const hasKwRule = Boolean(similarKw && store.aisleKeywordOverrides?.[sid]?.[similarKw] === sec.id);
     const rememberCb = make("input", { type: "checkbox", checked: isAisleVerified(it.name, sid) });
+    const similarCb = similarKw ? make("input", { type: "checkbox", checked: hasKwRule }) : null;
     const noteIn = make("input", { type: "text", value: it.note || "", placeholder: "Optional note" });
     const priceIn = make("input", { type: "number", min: 0, step: "0.01", value: typeof it.price === "number" ? it.price : "", placeholder: "Est. £" });
+    const priceLookupBox = make("div", { className: "am-price-lookup" });
+    const priceLookupStatus = make("p", { className: "catalog-status", style: "margin:0" });
+    const livePriceBtn = btn("Live price", async () => {
+      const q = nameIn.value.trim();
+      const code = String(it.productCode || "").replace(/\D/g, "");
+      if (q.length < 2 && code.length < 6) {
+        priceLookupStatus.textContent = "Enter an item name first.";
+        return;
+      }
+      if (!navigator.onLine) {
+        priceLookupStatus.textContent = "Offline — using local UK price estimates right now.";
+        return;
+      }
+      priceLookupStatus.textContent = `Looking up live UK prices for “${q || code}”…`;
+      priceLookupBox.replaceChildren();
+      const { prices, matches, summary } = await fetchLivePrices({
+        codes: code.length >= 6 ? [code] : [],
+        query: q,
+        shopId: sid,
+      });
+      const options = [];
+      if (code && prices[code]) {
+        for (const e of prices[code].entries || []) {
+          options.push({
+            name: e.productName || q,
+            price: e.price,
+            store: e.store,
+            date: e.date,
+            discounted: e.discounted,
+            quantity: "",
+            exact: true,
+          });
+        }
+      }
+      for (const m of matches || []) {
+        if (options.some((o) => o.price === m.price && o.store === m.store && o.date === m.date)) continue;
+        options.push(m);
+        if (options.length >= 6) break;
+      }
+      if (!options.length) {
+        priceLookupStatus.textContent = `No crowd-sourced UK reports for “${q || code}” yet.`;
+        return;
+      }
+      priceLookupStatus.textContent = summary
+        ? `Tap a UK report to apply (${options.length} shown · median £${summary.medianPrice.toFixed(2)}):`
+        : "Tap a UK report to apply its price:";
+      priceLookupBox.replaceChildren(
+        ...options.slice(0, 5).map((opt) => {
+          const rowBtn = make("button", {
+            type: "button",
+            className: `am-price-pick${Number(priceIn.value) === opt.price ? " picked" : ""}`,
+            onclick: () => {
+              priceIn.value = opt.price.toFixed(2);
+              priceLookupBox.querySelectorAll(".am-price-pick").forEach((b) => b.classList.remove("picked"));
+              rowBtn.classList.add("picked");
+              toast(`Applied £${opt.price.toFixed(2)} (${opt.store})`);
+            },
+          },
+            make("span", { className: "am-price-pick-copy" },
+              make("strong", { textContent: (opt.exact ? "★ Exact SKU · " : "") + opt.name + (opt.quantity ? ` (${opt.quantity})` : "") }),
+              make("small", { textContent: formatLiveSource(opt) })
+            ),
+            make("span", { className: "am-price-pick-val", textContent: `£${opt.price.toFixed(2)}` })
+          );
+          return rowBtn;
+        })
+      );
+    }, "list-btn");
     const isFav = store.favourites.some((f) => ShoppingCore.normalizeName(f.name) === ShoppingCore.normalizeName(it.name));
     const favCb = make("input", { type: "checkbox", checked: isFav });
 
@@ -1414,19 +2661,22 @@
     };
 
     editDialog.replaceChildren(
-      make("h3", { id: "amEditTitle", textContent: "Edit item" }),
+      make("h3", { id: "amEditTitle", textContent: "Edit or move item" }),
       make("div", { className: "am-edit-grid" },
         make("label", {}, "Item name", nameIn),
+        make("label", {}, `Aisle in ${sName}`, aisleIn),
         make("div", { className: "am-edit-row" },
           make("label", {}, "Quantity", qtyIn),
           make("label", {}, "Unit", unitIn)
         ),
-        make("div", { className: "am-edit-row" },
-          make("label", {}, "Aisle", aisleIn),
-          make("label", {}, "Price (£, optional)", priceIn)
+        make("label", {}, "Price (£, optional)",
+          make("div", { className: "am-price-inline" }, priceIn, livePriceBtn)
         ),
+        priceLookupStatus,
+        priceLookupBox,
         make("label", {}, "Note", noteIn),
         make("label", { className: "am-checkline" }, rememberCb, `Remember aisle for ${sName}`),
+        ...(similarCb ? [make("label", { className: "am-checkline" }, similarCb, `Also default similar items (“${similarKw}”) here`)] : []),
         make("label", { className: "am-checkline" }, favCb, "Save to Favourites")
       ),
       make("div", { className: "am-actions" },
@@ -1446,6 +2696,7 @@
         make("span", { className: "spacer" }),
         btn("Cancel", () => editDialog.close(), "list-btn"),
         btn("Save", () => {
+          clearAutoSkip();
           const nextName = nameIn.value.trim() || it.name;
           const nextQty = Number(qtyIn.value) || it.qty || 1;
           const nextUnit = unitIn.value || "each";
@@ -1453,12 +2704,19 @@
           const to = activeList().sections.find((s) => s.id === aisleIn.value) || sec;
           const ticked = take();
           const changedAisle = aisleIn.value !== sec.id;
-          const verified = rememberCb.checked || changedAisle;
+          const nextKw = extractSimilarKeyword(nextName);
+          const verified = rememberCb.checked || changedAisle || Boolean(similarCb?.checked);
           if (verified) {
             store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
             store.aisleOverrides[sid][ShoppingCore.normalizeName(nextName)] = to.id;
           } else if (store.aisleOverrides[sid]) {
             delete store.aisleOverrides[sid][ShoppingCore.normalizeName(nextName)];
+          }
+          if (nextKw && similarCb?.checked) {
+            store.aisleKeywordOverrides[sid] = store.aisleKeywordOverrides[sid] || {};
+            store.aisleKeywordOverrides[sid][nextKw] = to.id;
+          } else if (nextKw && store.aisleKeywordOverrides?.[sid]?.[nextKw] && !similarCb?.checked) {
+            delete store.aisleKeywordOverrides[sid][nextKw];
           }
           const next = {
             ...it,
@@ -1474,6 +2732,10 @@
           delete next.sources;
           to.items.push(next);
           if (ticked) doneSet().add(itemKey(to.id, next.name));
+          let alsoMoved = 0;
+          if (nextKw && similarCb?.checked) {
+            alsoMoved = applyKeywordToMatchingItems(nextKw, to.id, sid);
+          }
           const norm = ShoppingCore.normalizeName(nextName);
           store.favourites = store.favourites.filter((f) => ShoppingCore.normalizeName(f.name) !== norm);
           if (favCb.checked) {
@@ -1485,8 +2747,30 @@
             });
           }
           persistDone();
-          redrawAll();
-          editDialog.close();
+          const inActiveTourAisle = !viewTour.hidden && aisleIndex >= 0 && sections()[aisleIndex]?.id === sec.id;
+          if (inActiveTourAisle && remainingIn(sec).length === 0 && (changedAisle || sec.items.length === 0)) {
+            editDialog.close();
+            advanceToNextOpenAisle(sections(), aisleIndex, true);
+          } else {
+            redrawAll();
+            editDialog.close();
+          }
+          if (changedAisle && nextKw && !similarCb?.checked) {
+            toast(`Saved ${nextName} → ${to.title} for ${sName}`, () => {
+              store.aisleKeywordOverrides[sid] = store.aisleKeywordOverrides[sid] || {};
+              store.aisleKeywordOverrides[sid][nextKw] = to.id;
+              const moved = applyKeywordToMatchingItems(nextKw, to.id, sid);
+              saveStore();
+              redrawAll();
+              toast(moved
+                ? `Defaulted “${nextKw}” items → ${to.title} (${moved} moved)`
+                : `Defaulted future “${nextKw}” items → ${to.title}`);
+            }, `Also “${nextKw}”`);
+          } else if (alsoMoved) {
+            toast(`Moved ${nextName} + ${alsoMoved} similar → ${to.title}`);
+          } else if (changedAisle) {
+            toast(`Moved ${nextName} → ${to.title} (remembered)`);
+          }
         }, "add-btn")
       )
     );
@@ -1511,6 +2795,30 @@
     const switchCb = make("input", { type: "checkbox", checked: true });
     const errEl = make("p", { className: "catalog-status", style: "color:var(--red)", textContent: "" });
 
+    const createShopSaveBtn = btn("Create shop", () => {
+      const nm = nameIn.value.trim();
+      if (!nm) { errEl.textContent = "Please enter a shop name."; nameIn.focus(); return; }
+      if (allStores().some((s) => s.name.toLowerCase() === nm.toLowerCase())) {
+        errEl.textContent = "A shop with that name already exists.";
+        nameIn.focus();
+        return;
+      }
+      const id = `custom-${nm.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "shop"}-${Date.now().toString(36).slice(-4)}`;
+      const srcId = templateSel.value;
+      const startingAisles = srcId === "__default"
+        ? defaultAisleDefs()
+        : getStoreAisles(srcId).map((a) => ({ ...a }));
+      store.customStores.push({ id, name: nm, tags: [] });
+      RETAILERS[id] = { name: nm, tags: [] };
+      saveStoreAisles(id, startingAisles);
+      shopDialog.close();
+      syncStoreSelects();
+      if (switchCb.checked) switchActiveStore(id, { silent: true });
+      else renderStorePanel();
+      toast(`Created shop: ${nm}`);
+    }, "add-btn");
+    nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); createShopSaveBtn.click(); } });
+
     shopDialog.replaceChildren(
       make("h3", { id: "amShopDialogTitle", textContent: "Add a custom shop" }),
       make("div", { className: "am-edit-grid" },
@@ -1521,28 +2829,7 @@
       ),
       make("div", { className: "am-actions" },
         btn("Cancel", () => shopDialog.close(), "list-btn"),
-        btn("Create shop", () => {
-          const nm = nameIn.value.trim();
-          if (!nm) { errEl.textContent = "Please enter a shop name."; nameIn.focus(); return; }
-          if (allStores().some((s) => s.name.toLowerCase() === nm.toLowerCase())) {
-            errEl.textContent = "A shop with that name already exists.";
-            nameIn.focus();
-            return;
-          }
-          const id = `custom-${nm.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "shop"}-${Date.now().toString(36).slice(-4)}`;
-          const srcId = templateSel.value;
-          const startingAisles = srcId === "__default"
-            ? defaultAisleDefs()
-            : getStoreAisles(srcId).map((a) => ({ ...a }));
-          store.customStores.push({ id, name: nm, tags: [] });
-          RETAILERS[id] = { name: nm, tags: [] };
-          saveStoreAisles(id, startingAisles);
-          shopDialog.close();
-          syncStoreSelects();
-          if (switchCb.checked) switchActiveStore(id, { silent: true });
-          else renderStorePanel();
-          toast(`Created shop: ${nm}`);
-        }, "add-btn")
+        createShopSaveBtn
       )
     );
     shopDialog.showModal();
@@ -1555,6 +2842,25 @@
     const nameIn = make("input", { type: "text", value: cs.name, maxlength: 40, ariaLabel: "Shop name" });
     const errEl = make("p", { className: "catalog-status", style: "color:var(--red)", textContent: "" });
 
+    const renameShopSaveBtn = btn("Save name", () => {
+      const nm = nameIn.value.trim();
+      if (!nm) { errEl.textContent = "Please enter a shop name."; nameIn.focus(); return; }
+      if (allStores().some((s) => s.id !== shopId && s.name.toLowerCase() === nm.toLowerCase())) {
+        errEl.textContent = "Another shop already uses that name.";
+        nameIn.focus();
+        return;
+      }
+      cs.name = nm;
+      RETAILERS[shopId] = { name: nm, tags: [] };
+      saveStore();
+      syncStoreSelects();
+      redrawAll();
+      renderStorePanel();
+      shopDialog.close();
+      toast(`Renamed shop to ${nm}`);
+    }, "add-btn");
+    nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); renameShopSaveBtn.click(); } });
+
     shopDialog.replaceChildren(
       make("h3", { id: "amShopDialogTitle", textContent: "Rename custom shop" }),
       make("div", { className: "am-edit-grid" },
@@ -1563,23 +2869,7 @@
       ),
       make("div", { className: "am-actions" },
         btn("Cancel", () => shopDialog.close(), "list-btn"),
-        btn("Save name", () => {
-          const nm = nameIn.value.trim();
-          if (!nm) { errEl.textContent = "Please enter a shop name."; nameIn.focus(); return; }
-          if (allStores().some((s) => s.id !== shopId && s.name.toLowerCase() === nm.toLowerCase())) {
-            errEl.textContent = "Another shop already uses that name.";
-            nameIn.focus();
-            return;
-          }
-          cs.name = nm;
-          RETAILERS[shopId] = { name: nm, tags: [] };
-          saveStore();
-          syncStoreSelects();
-          redrawAll();
-          renderStorePanel();
-          shopDialog.close();
-          toast(`Renamed shop to ${nm}`);
-        }, "add-btn")
+        renameShopSaveBtn
       )
     );
     shopDialog.showModal();
@@ -1614,7 +2904,7 @@
         }
         if (selectedSupermarket === shopId) {
           selectedSupermarket = "tesco";
-          try { localStorage.setItem("tesco-supermarket", "tesco"); } catch {}
+          try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", "tesco"); } catch {}
         }
         saveStore();
         syncStoreSelects();
@@ -1665,6 +2955,22 @@
     );
     const errEl = make("p", { className: "catalog-status", style: "color:var(--red)", textContent: "" });
 
+    const addAisleSaveBtn = btn("Add aisle", () => {
+      const title = titleIn.value.trim();
+      if (!title) { errEl.textContent = "Please enter an aisle name."; titleIn.focus(); return; }
+      const id = `aisle-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom"}-${Date.now().toString(36).slice(-4)}`;
+      const entry = { id, title, tip: tipIn.value.trim() };
+      const next = [...aisles];
+      if (posSel.value === "start") next.unshift(entry);
+      else if (posSel.value === "end") next.push(entry);
+      else next.splice(Number(posSel.value) + 1, 0, entry);
+      applyAislesChange(sid, next);
+      aisleDialog.close();
+      toast(`Added “${title}” to ${sName}`);
+    }, "add-btn");
+    titleIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addAisleSaveBtn.click(); } });
+    tipIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addAisleSaveBtn.click(); } });
+
     aisleDialog.replaceChildren(
       make("h3", { id: "amAisleDialogTitle", textContent: `Add aisle to ${sName}` }),
       make("div", { className: "am-edit-grid" },
@@ -1675,19 +2981,7 @@
       ),
       make("div", { className: "am-actions" },
         btn("Cancel", () => aisleDialog.close(), "list-btn"),
-        btn("Add aisle", () => {
-          const title = titleIn.value.trim();
-          if (!title) { errEl.textContent = "Please enter an aisle name."; titleIn.focus(); return; }
-          const id = `aisle-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom"}-${Date.now().toString(36).slice(-4)}`;
-          const entry = { id, title, tip: tipIn.value.trim() };
-          const next = [...aisles];
-          if (posSel.value === "start") next.unshift(entry);
-          else if (posSel.value === "end") next.push(entry);
-          else next.splice(Number(posSel.value) + 1, 0, entry);
-          applyAislesChange(sid, next);
-          aisleDialog.close();
-          toast(`Added “${title}” to ${sName}`);
-        }, "add-btn")
+        addAisleSaveBtn
       )
     );
     aisleDialog.showModal();
@@ -1703,6 +2997,17 @@
     const tipIn = make("input", { type: "text", value: current.tip || "", maxlength: 80, ariaLabel: "Aisle tip" });
     const errEl = make("p", { className: "catalog-status", style: "color:var(--red)", textContent: "" });
 
+    const editAisleSaveBtn = btn("Save", () => {
+      const title = titleIn.value.trim();
+      if (!title) { errEl.textContent = "Aisle name cannot be empty."; titleIn.focus(); return; }
+      const next = aisles.map((a, i) => (i === idx ? { ...a, title, tip: tipIn.value.trim() } : a));
+      applyAislesChange(sid, next);
+      aisleDialog.close();
+      toast(`Updated “${title}”`);
+    }, "add-btn");
+    titleIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); editAisleSaveBtn.click(); } });
+    tipIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); editAisleSaveBtn.click(); } });
+
     aisleDialog.replaceChildren(
       make("h3", { id: "amAisleDialogTitle", textContent: `Edit aisle · ${sName}` }),
       make("div", { className: "am-edit-grid" },
@@ -1717,14 +3022,7 @@
         }, "list-btn danger")] : []),
         make("span", { className: "spacer" }),
         btn("Cancel", () => aisleDialog.close(), "list-btn"),
-        btn("Save", () => {
-          const title = titleIn.value.trim();
-          if (!title) { errEl.textContent = "Aisle name cannot be empty."; titleIn.focus(); return; }
-          const next = aisles.map((a, i) => (i === idx ? { ...a, title, tip: tipIn.value.trim() } : a));
-          applyAislesChange(sid, next);
-          aisleDialog.close();
-          toast(`Updated “${title}”`);
-        }, "add-btn")
+        editAisleSaveBtn
       )
     );
     aisleDialog.showModal();
@@ -1833,43 +3131,46 @@
       )
     );
 
+    const aisleDrawer = make("details", { className: "am-aisle-drawer", open: aisleEditorOpen },
+      make("summary", { textContent: `Customise ${sName} aisles (${aisles.length})` }),
+      make("div", { className: "am-store-actions", style: "margin:.45rem 0 .25rem;justify-content:flex-end" },
+        btn("+ Add aisle", () => openAddAisleDialog(sid), "list-btn"),
+        btn("Reset", () => {
+          showConfirm(
+            `Reset ${sName} aisles?`,
+            `Restores the default 17 UK aisles for ${sName}. Your shopping list items stay safe and will be placed into matching aisles.`,
+            "Reset aisles",
+            () => {
+              delete store.storeAisles[sid];
+              delete store.storeLayouts[sid];
+              saveStore();
+              hydrateListSectionsForStore(activeList(), sid, { reApplyOverrides: true });
+              syncAisleDropdowns();
+              redrawAll();
+              renderStorePanel();
+              toast(`Reset ${sName} to default aisles`);
+            },
+            true
+          );
+        }, "list-btn")
+      ),
+      aisleListEl
+    );
+    aisleDrawer.addEventListener("toggle", () => { aisleEditorOpen = aisleDrawer.open; });
+
     storePanel.replaceChildren(
       make("h3", { textContent: "Shops & aisles" }),
       make("p", {
         className: "catalog-status",
-        textContent: `Pick a shop to customise its walking order, rename aisles, or add/remove sections. ${overrideCount} remembered item${overrideCount === 1 ? "" : "s"} for ${sName}.`,
+        textContent: `Pick a shop or customise its walking order. ${overrideCount} remembered item${overrideCount === 1 ? "" : "s"} for ${sName}.`,
       }),
       shopChips,
       shopActions,
-      make("div", { className: "am-store-actions", style: "margin-top:.85rem;align-items:center;justify-content:space-between" },
-        make("strong", { textContent: `${sName} aisles (${aisles.length})`, style: "font-size:.96rem" }),
-        make("div", { style: "display:flex;gap:.35rem;flex-wrap:wrap" },
-          btn("+ Add aisle", () => openAddAisleDialog(sid), "list-btn"),
-          btn("Reset", () => {
-            showConfirm(
-              `Reset ${sName} aisles?`,
-              `Restores the default 17 UK aisles for ${sName}. Your shopping list items stay safe and will be placed into matching aisles.`,
-              "Reset aisles",
-              () => {
-                delete store.storeAisles[sid];
-                delete store.storeLayouts[sid];
-                saveStore();
-                hydrateListSectionsForStore(activeList(), sid, { reApplyOverrides: true });
-                syncAisleDropdowns();
-                redrawAll();
-                renderStorePanel();
-                toast(`Reset ${sName} to default aisles`);
-              },
-              true
-            );
-          }, "list-btn")
-        )
-      ),
-      aisleListEl
+      aisleDrawer
     );
   }
 
-  // Add Rename button to every list row in the Lists manager
+  // Show assigned shop + Rename button on every list row in Your lists
   const baseRenderListsManager = renderListsManager;
   renderListsManager = () => {
     baseRenderListsManager();
@@ -1877,23 +3178,32 @@
     rows.forEach((row, i) => {
       const list = store.lists[i];
       if (!list) return;
+      const metaEl = row.querySelector(".meta");
+      if (metaEl) {
+        const sLabel = activeStoreName(list.storeId || "tesco");
+        if (!metaEl.textContent.startsWith(sLabel)) {
+          metaEl.textContent = `${sLabel} · ${metaEl.textContent}`;
+        }
+      }
       const renameBtn = btn("Rename", () => {
         const input = make("input", { type: "text", value: list.name, maxlength: 48, ariaLabel: "List name" });
+        const saveRename = btn("Save", () => {
+          const nm = input.value.trim();
+          if (!nm) { input.focus(); return; }
+          list.name = nm;
+          saveStore();
+          updateHeader();
+          renderListsManager();
+          listRenameDialog.close();
+          toast(`Renamed list to “${nm}”`);
+        }, "add-btn");
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveRename.click(); } });
         listRenameDialog.replaceChildren(
           make("h3", { id: "amListRenameTitle", textContent: "Rename list" }),
           make("div", { className: "am-edit-grid" }, input),
           make("div", { className: "am-actions" },
             btn("Cancel", () => listRenameDialog.close(), "list-btn"),
-            btn("Save", () => {
-              const nm = input.value.trim();
-              if (!nm) { input.focus(); return; }
-              list.name = nm;
-              saveStore();
-              updateHeader();
-              renderListsManager();
-              listRenameDialog.close();
-              toast(`Renamed list to “${nm}”`);
-            }, "add-btn")
+            saveRename
           )
         );
         listRenameDialog.showModal();
@@ -1904,6 +3214,24 @@
       else row.append(renameBtn);
     });
   };
+
+  // Also show each list's shop in the header List Chooser modal
+  if (typeof renderListChooser === "function") {
+    const baseRenderListChooser = renderListChooser;
+    renderListChooser = () => {
+      baseRenderListChooser();
+      const cards = [...($("#listChoices")?.querySelectorAll(".list-choice") || [])];
+      cards.forEach((btnEl, i) => {
+        const list = store.lists[i];
+        const small = btnEl.querySelector("small");
+        if (!list || !small) return;
+        const sLabel = activeStoreName(list.storeId || "tesco");
+        if (!small.textContent.startsWith(sLabel)) {
+          small.textContent = `${sLabel} · ${small.textContent}`;
+        }
+      });
+    };
+  }
 
   viewLists.prepend(storePanel);
 
@@ -2061,7 +3389,103 @@
       el.textContent = st && st.message ? st.message : "";
       el.classList.toggle("warn", Boolean(st && st.kind === "fallback"));
     });
-    viewLists.append(voicePanel);
+    viewLists.prepend(voicePanel);
+  }
+
+  // Tidy Share & back up into a collapsible card on More so Voice guide & Shops stay front-and-centre
+  const shareBtn = $("#shareList");
+  const backupPanel = shareBtn?.closest(".add-panel");
+  if (backupPanel && !backupPanel.closest("details")) {
+    const backupHeading = backupPanel.querySelector("h3");
+    if (backupHeading) backupHeading.remove();
+    const backupWrap = make("details", { className: "am-collapse" },
+      make("summary", { textContent: "Share & back up" }),
+      backupPanel
+    );
+    viewLists.append(backupWrap);
+  }
+
+  // Put a subtle one-tap offline strip at top of #app only when offline
+  const offlineBar = make("div", {
+    className: "am-offline-bar",
+    role: "status",
+    ariaLive: "polite",
+    hidden: navigator.onLine,
+    textContent: "Offline — your lists, prices, and saved aisles still work.",
+  });
+  $("#app")?.prepend(offlineBar);
+  const syncOffline = () => { offlineBar.hidden = navigator.onLine; };
+  window.addEventListener("online", syncOffline);
+  window.addEventListener("offline", syncOffline);
+
+  // Add compact Voice on/off + Mark aisle done beside "← All aisles" and "Forgot something?" bar in Tour
+  {
+    const tourCard = $("#viewTour .section-card");
+    const allAislesBtn = [...(tourCard?.querySelectorAll("button") || [])].find((b) => b.textContent.includes("All aisles"));
+    if (allAislesBtn && tourCard && !tourCard.querySelector(".am-tour-toprow")) {
+      allAislesBtn.addEventListener("click", clearAutoSkip);
+      const rightGroup = make("div", { className: "am-tour-top-right" });
+      const markDoneBtn = btn("Tick all", () => {
+        const secs = sections();
+        const sec = secs[aisleIndex];
+        if (!sec) return;
+        const left = remainingIn(sec);
+        if (!left.length) return;
+        clearAutoSkip();
+        const done = doneSet();
+        const addedKeys = [];
+        for (const it of left) {
+          const k = itemKey(sec.id, it.name);
+          if (!done.has(k)) {
+            done.add(k);
+            addedKeys.push(k);
+            trackTickOrder(sec, it.name, true);
+          }
+        }
+        recordAisleOrder(sec, activeStoreId());
+        persistDone();
+        const fromIdx = aisleIndex;
+        advanceToNextOpenAisle(secs, fromIdx, true);
+        toast(`Ticked all in ${sec.title}`, () => {
+          const curDone = doneSet();
+          for (const k of addedKeys) curDone.delete(k);
+          aisleIndex = fromIdx;
+          persistDone();
+          redrawAll();
+        });
+      }, "list-btn", { id: "amMarkAisleDone" });
+      markDoneBtn.hidden = true;
+      rightGroup.append(markDoneBtn);
+
+      if (voiceApi) {
+        const miniVoice = btn(voiceApi.isEnabled() ? "Voice on" : "Voice off", () => {
+          const next = !voiceApi.isEnabled();
+          voiceApi.setEnabled(next);
+          if (next) voiceApi.speak("Voice on.", { force: true });
+        }, "list-btn");
+        const syncMiniVoice = () => {
+          const on = voiceApi.isEnabled();
+          miniVoice.textContent = on ? "Voice on" : "Voice off";
+          miniVoice.setAttribute("aria-pressed", String(on));
+        };
+        syncMiniVoice();
+        window.addEventListener("aislemate-voices-updated", syncMiniVoice);
+        rightGroup.append(miniVoice);
+      }
+      const topRow = make("div", { className: "am-tour-toprow" }, allAislesBtn, rightGroup);
+      tourCard.prepend(topRow);
+    }
+
+    if (tourCard && !$("#amForgotBar")) {
+      const forgotBar = make("div", { className: "am-forgot-bar", id: "amForgotBar", hidden: true },
+        btn("+ Forgot something?", openForgotDialog, "am-forgot-btn"),
+        btn("Voice", () => { clearAutoSkip(); openVoiceEntry(); }, "am-forgot-btn quiet", { "aria-label": "Add by voice" })
+      );
+      tourCard.append(forgotBar);
+    }
+
+    $("#btnPrev")?.addEventListener("click", clearAutoSkip);
+    $("#btnNext")?.addEventListener("click", clearAutoSkip);
   }
 
   syncStoreSelects();
@@ -2159,6 +3583,7 @@
   const prevAppBack = window.appBack;
   window.appBack = () => {
     if (confirmDialog.open) { confirmDialog.close(); return true; }
+    if (forgotDialog.open) { forgotDialog.close(); return true; }
     if (barcodeDialog.open) { closeBarcodeScanner(); return true; }
     if (voiceDialog.open) { try { speechRec?.stop(); } catch {} voiceDialog.close(); return true; }
     if (editDialog.open) { editDialog.close(); return true; }
@@ -2171,6 +3596,7 @@
     if (typeof prevAppBack === "function") {
       if (document.querySelector("dialog[open]")) return prevAppBack();
       if (document.body.classList.contains("in-aisle") && !viewTour.hidden) {
+        clearAutoSkip();
         aisleIndex = -1;
         refreshCurrent();
         return true;
@@ -2184,6 +3610,7 @@
   // Refresh enhanced panels when switching views or lists
   const prevShow = showView;
   showView = (which) => {
+    clearAutoSkip();
     prevShow(which);
     syncStoreSelects();
     syncAisleDropdowns();
@@ -2194,6 +3621,7 @@
     if (which === "list") {
       hydrateListSectionsForStore(activeList(), activeStoreId(), { reApplyOverrides: false });
       renderBudgetBar();
+      renderUsualsCard();
       renderFavouritesBar();
       renderFullList();
     }
@@ -2206,19 +3634,37 @@
   // Keep newly created / switched lists synced with their shop's custom aisles
   const prevSwitchList = switchList;
   switchList = (id) => {
+    clearAutoSkip();
+    lastSummaryListKey = "";
     prevSwitchList(id);
     const sid = activeStoreId();
     hydrateListSectionsForStore(activeList(), sid, { reApplyOverrides: true });
     syncStoreSelects();
     syncAisleDropdowns();
     renderBudgetBar();
+    renderUsualsCard();
     renderFavouritesBar();
     renderFullList();
     refreshCurrent();
   };
 
+  // Keep newly created lists synced with custom shop aisles & refreshed UI
+  window.addEventListener("aislemate-list-created", (e) => {
+    const created = e?.detail?.list || activeList();
+    const sid = created?.storeId || activeStoreId();
+    hydrateListSectionsForStore(created, sid, { reApplyOverrides: true });
+    syncStoreSelects();
+    syncAisleDropdowns();
+    renderBudgetBar();
+    renderUsualsCard();
+    renderFavouritesBar();
+    renderFullList();
+    refreshCurrent();
+  });
+
   // Initial render
   renderBudgetBar();
+  renderUsualsCard();
   renderFavouritesBar();
   renderFullList();
   refreshCurrent();

@@ -133,6 +133,242 @@ app.get("/tts", async (req, res) => {
   return res.status(502).json({ error: "Voice temporarily unavailable" });
 });
 
+const OFF_UA = "AisleMate/1.3 (Web)";
+const PRICE_CODE_CACHE = new Map();
+const PRICE_CODE_TTL_MS = 15 * 60 * 1000;
+const PRICE_CODE_CACHE_LIMIT = 400;
+const UK_PRICE_INDEX_TTL_MS = 30 * 60 * 1000;
+let ukPriceIndex = { loadedAt: 0, promise: null, rows: [] };
+
+const STORE_PATTERNS = {
+  tesco: /\btesco\b/i,
+  asda: /\basda\b/i,
+  sainsburys: /\bsainsbury/i,
+  morrisons: /\bmorrisons?\b/i,
+  aldi: /\baldi\b/i,
+  lidl: /\blidl\b/i,
+  waitrose: /\bwaitrose\b/i,
+  "marks-and-spencer": /\b(marks\s*&?\s*spencer|m\s*&\s*s)\b/i,
+  coop: /\bco-?op\b/i,
+  iceland: /\biceland\b/i,
+  ocado: /\bocado\b/i,
+};
+
+function storeMatchesShop(storeText, shopId) {
+  const s = String(storeText || "").trim();
+  const id = String(shopId || "").trim().toLowerCase();
+  if (!s || !id) return false;
+  const rx = STORE_PATTERNS[id];
+  if (rx) return rx.test(s);
+  const cleanId = id.replace(/^custom-/, "").replace(/-[a-z0-9]{4}$/, "").replace(/-/g, " ").trim();
+  return cleanId.length >= 3 && s.toLowerCase().includes(cleanId);
+}
+
+function cleanTagText(raw) {
+  return String(raw || "")
+    .replace(/^[a-z]{2}:/i, "")
+    .replace(/-/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function titleCaseTag(raw) {
+  const cleaned = cleanTagText(raw);
+  return cleaned.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+}
+
+function normalizePriceRow(row) {
+  const price = Number(row?.price);
+  if (!(price > 0 && price < 500)) return null;
+  const product = row.product && typeof row.product === "object" ? row.product : {};
+  const loc = row.location && typeof row.location === "object" ? row.location : {};
+  const code = String(row.product_code || product.code || "").replace(/\D/g, "");
+  const name = String(product.product_name || row.product_name || "").trim();
+  if (!name && !code) return null;
+  const qty = product.product_quantity
+    ? `${product.product_quantity}${product.product_quantity_unit || ""}`.trim()
+    : "";
+  const store = String(loc.osm_brand || loc.osm_name || "").trim() || "UK shop";
+  const city = String(loc.osm_address_city || "").trim();
+  const date = String(row.date || "").slice(0, 10);
+  const brandsRaw = Array.isArray(product.brands_tags) ? product.brands_tags[0] : (product.brands || "");
+  const brands = titleCaseTag(String(brandsRaw || "").split(",")[0]);
+  const categories = Array.isArray(product.categories_tags) ? product.categories_tags : [];
+  const categoryTag = String(row.category_tag || "").trim();
+  return {
+    code,
+    name: name || (categoryTag ? titleCaseTag(categoryTag) : `Product ${code}`),
+    brands,
+    quantity: qty,
+    categories,
+    categoryTag,
+    price: Math.round(price * 100) / 100,
+    store,
+    city,
+    date,
+    discounted: Boolean(row.price_is_discounted),
+    image: String(product.image_url || "").startsWith("https://") ? product.image_url : "",
+  };
+}
+
+function summarizePriceRows(rows, shopId = "") {
+  const valid = rows.filter(Boolean).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!valid.length) return null;
+  const sortedPrices = valid.map((r) => r.price).sort((a, b) => a - b);
+  const mid = sortedPrices[Math.floor(sortedPrices.length / 2)];
+  const latest = valid[0];
+  const shopRows = shopId ? valid.filter((r) => storeMatchesShop(r.store, shopId)) : [];
+  const best = shopRows[0] || latest;
+  const seen = new Set();
+  const entries = [];
+  for (const r of [...shopRows, ...valid]) {
+    const key = `${r.store}|${r.price}|${r.date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({
+      price: r.price,
+      store: r.store,
+      city: r.city,
+      date: r.date,
+      discounted: r.discounted,
+      productName: r.name,
+      productCode: r.code,
+    });
+    if (entries.length >= 6) break;
+  }
+  return {
+    code: latest.code,
+    found: true,
+    latestPrice: best.price,
+    medianPrice: mid,
+    minPrice: sortedPrices[0],
+    maxPrice: sortedPrices[sortedPrices.length - 1],
+    store: best.store,
+    city: best.city,
+    date: best.date,
+    discounted: best.discounted,
+    shopMatched: Boolean(shopRows.length),
+    reports: valid.length,
+    entries,
+  };
+}
+
+async function fetchOpenPricesJson(url, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const upstream = await fetch(url, {
+      signal: controller.signal,
+      headers: { "User-Agent": OFF_UA, Accept: "application/json" },
+    });
+    if (!upstream.ok) return null;
+    return await upstream.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function ensureUkPriceIndex() {
+  const now = Date.now();
+  if (ukPriceIndex.rows.length && now - ukPriceIndex.loadedAt < UK_PRICE_INDEX_TTL_MS) {
+    return ukPriceIndex.rows;
+  }
+  if (ukPriceIndex.promise) return ukPriceIndex.promise;
+  ukPriceIndex.promise = (async () => {
+    const base = "https://prices.openfoodfacts.org/api/v1/prices?currency=GBP&size=100&order_by=-date";
+    const first = await fetchOpenPricesJson(`${base}&page=1`, 9000);
+    if (!first || !Array.isArray(first.items)) {
+      return ukPriceIndex.rows;
+    }
+    const pages = Math.min(Number(first.pages) || 1, 25);
+    const rawItems = [...first.items];
+    for (let p = 2; p <= pages; p += 6) {
+      const batch = [];
+      for (let k = p; k < p + 6 && k <= pages; k++) {
+        batch.push(fetchOpenPricesJson(`${base}&page=${k}`, 9000));
+      }
+      const results = await Promise.all(batch);
+      for (const data of results) {
+        if (data && Array.isArray(data.items)) rawItems.push(...data.items);
+      }
+    }
+    const parsed = rawItems.map(normalizePriceRow).filter(Boolean);
+    if (parsed.length) {
+      ukPriceIndex.rows = parsed;
+      ukPriceIndex.loadedAt = Date.now();
+      for (const row of parsed) {
+        if (!row.code) continue;
+        const entry = PRICE_CODE_CACHE.get(row.code);
+        if (!entry) {
+          PRICE_CODE_CACHE.set(row.code, { savedAt: ukPriceIndex.loadedAt, rows: [row] });
+        } else if (entry.savedAt === ukPriceIndex.loadedAt) {
+          entry.rows.push(row);
+        }
+      }
+      while (PRICE_CODE_CACHE.size > PRICE_CODE_CACHE_LIMIT) {
+        const oldest = PRICE_CODE_CACHE.keys().next().value;
+        if (oldest === undefined) break;
+        PRICE_CODE_CACHE.delete(oldest);
+      }
+    }
+    return ukPriceIndex.rows;
+  })().finally(() => {
+    ukPriceIndex.promise = null;
+  });
+  return ukPriceIndex.promise;
+}
+
+const QUERY_FILLER_WORDS = new Set(["a", "an", "and", "in", "of", "the", "with", "uk", "per"]);
+function scorePriceMatch(row, query, shopId) {
+  const qNorm = cleanTagText(query).toLowerCase();
+  if (!qNorm) return 0;
+  const tokens = qNorm.split(/\s+/).filter((t) => t.length >= 2 && !QUERY_FILLER_WORDS.has(t));
+  if (!tokens.length) return 0;
+
+  const nameLow = row.name.toLowerCase();
+  const brandLow = row.brands.toLowerCase();
+  const leafCats = [
+    cleanTagText(row.categoryTag).toLowerCase(),
+    ...row.categories.slice(-2).map((c) => cleanTagText(c).toLowerCase()),
+  ].filter(Boolean);
+
+  let hitsInName = 0;
+  let hitsInLeaf = 0;
+  for (const tok of tokens) {
+    const inName = nameLow.includes(tok) || brandLow.includes(tok);
+    const inLeaf = leafCats.some((c) => c.includes(tok));
+    if (!inName && !inLeaf) return 0;
+    if (inName) hitsInName++;
+    if (inLeaf) hitsInLeaf++;
+  }
+  if (!hitsInName && !hitsInLeaf) return 0;
+
+  let score = hitsInName * 40 + hitsInLeaf * 16;
+  if (nameLow === qNorm) score += 120;
+  else if (nameLow.startsWith(qNorm)) score += 60;
+  else if (nameLow.includes(qNorm)) score += 45;
+  for (const tok of tokens) {
+    const wb = new RegExp(`\\b${tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    if (wb.test(nameLow)) score += 20;
+  }
+  if (shopId && storeMatchesShop(row.store, shopId)) score += 35;
+
+  // Mildly demote flavoured sauces/snacks or confectionery derivatives when searching for staple single ingredients
+  if (tokens.length === 1 && !/sauce|flavour|crisps|biscuit|dip/i.test(qNorm) && /\b(sauce|bbq|flavour|flavoured|crisps)\b/i.test(nameLow)) {
+    score -= 28;
+  }
+  if (qNorm === "milk" && /\b(chocolate|biscuit|bar|cake|shake|tea|coffee|butter)\b/i.test(nameLow)) {
+    score -= 30;
+  }
+  // Recency boost
+  const ageDays = row.date ? Math.max(0, (Date.now() - Date.parse(row.date)) / 86400000) : 999;
+  if (ageDays <= 60) score += 18;
+  else if (ageDays <= 180) score += 10;
+  return score;
+}
+
 app.get("/off-search", async (req, res) => {
   const rawQuery = typeof req.query.q === "string" ? req.query.q : "";
   const terms = rawQuery.replace(/[^\p{L}\p{N}' &-]/gu, " ").trim();
@@ -141,11 +377,11 @@ app.get("/off-search", async (req, res) => {
   }
 
   const target = new URL("https://search.openfoodfacts.org/search");
-  target.searchParams.set("q", `${terms} countries_tags:"en:united-kingdom"`);
-  target.searchParams.set("page_size", "50");
+  target.searchParams.set("q", `${terms} countries:"en:united-kingdom"`);
+  target.searchParams.set("page_size", "40");
   target.searchParams.set(
     "fields",
-    "code,product_name,brands,quantity,image_front_small_url,stores_tags,categories_tags"
+    "code,product_name,product_name_en,brands,quantity,image_front_small_url,stores,categories"
   );
 
   const controller = new AbortController();
@@ -154,26 +390,161 @@ app.get("/off-search", async (req, res) => {
     const upstream = await fetch(target, {
       signal: controller.signal,
       headers: {
-        "User-Agent": "AisleMate/1.1 (Web)",
+        "User-Agent": OFF_UA,
         Accept: "application/json",
       },
     });
     if (!upstream.ok) {
       return res.status(502).json({ error: `Open Food Facts returned HTTP ${upstream.status}` });
     }
-    const body = await upstream.text();
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    return res.send(body);
-  } catch (error) {
+    const raw = await upstream.json();
+    const hits = Array.isArray(raw.hits)
+      ? raw.hits.map((hit) => ({
+          ...hit,
+          brands: [].concat(hit.brands || []).map(titleCaseTag).filter(Boolean).join(", "),
+          stores_tags: Array.isArray(hit.stores_tags) ? hit.stores_tags : [].concat(hit.stores || []),
+          categories_tags: Array.isArray(hit.categories_tags) ? hit.categories_tags : [].concat(hit.categories || []),
+        }))
+      : [];
+    return res.json({ ...raw, hits });
+  } catch {
     return res.status(502).json({ error: "Product search temporarily unavailable" });
   } finally {
     clearTimeout(timeout);
   }
 });
 
+app.get("/off-price/:code", async (req, res) => {
+  const code = String(req.params.code || "").replace(/\D/g, "");
+  const shopId = typeof req.query.store === "string" ? req.query.store.trim() : "";
+  if (code.length < 6 || code.length > 14) {
+    return res.status(400).json({ error: "Invalid barcode" });
+  }
+  const now = Date.now();
+  const cached = PRICE_CODE_CACHE.get(code);
+  let rows = cached && now - cached.savedAt < PRICE_CODE_TTL_MS ? cached.rows : null;
+  if (!rows) {
+    const data = await fetchOpenPricesJson(
+      `https://prices.openfoodfacts.org/api/v1/prices?currency=GBP&product_code=${encodeURIComponent(code)}&size=15&order_by=-date`
+    );
+    if (!data) {
+      return res.status(502).json({ error: "Live price lookup temporarily unavailable" });
+    }
+    rows = (data.items || []).map(normalizePriceRow).filter(Boolean);
+    PRICE_CODE_CACHE.set(code, { savedAt: now, rows });
+    while (PRICE_CODE_CACHE.size > PRICE_CODE_CACHE_LIMIT) {
+      const oldest = PRICE_CODE_CACHE.keys().next().value;
+      if (oldest === undefined) break;
+      PRICE_CODE_CACHE.delete(oldest);
+    }
+  }
+  const summary = summarizePriceRows(rows, shopId);
+  return res.json(summary || { code, found: false, reports: 0, entries: [] });
+});
+
+app.get("/off-prices", async (req, res) => {
+  const shopId = typeof req.query.store === "string" ? req.query.store.trim() : "";
+  const rawCodes = typeof req.query.codes === "string" ? req.query.codes : "";
+  const rawQuery = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  const now = Date.now();
+
+  const codes = [...new Set(
+    rawCodes.split(",")
+      .map((c) => c.replace(/\D/g, ""))
+      .filter((c) => c.length >= 6 && c.length <= 14)
+  )].slice(0, 35);
+
+  const pricesByCode = {};
+  if (codes.length) {
+    const missing = [];
+    for (const code of codes) {
+      const cached = PRICE_CODE_CACHE.get(code);
+      if (cached && now - cached.savedAt < PRICE_CODE_TTL_MS) {
+        const s = summarizePriceRows(cached.rows, shopId);
+        if (s) pricesByCode[code] = s;
+      } else {
+        missing.push(code);
+      }
+    }
+    if (missing.length) {
+      const url = `https://prices.openfoodfacts.org/api/v1/prices?currency=GBP&product_code__in=${missing.join(",")}&size=100&order_by=-date`;
+      const data = await fetchOpenPricesJson(url, 8000);
+      const grouped = new Map(missing.map((c) => [c, []]));
+      if (data && Array.isArray(data.items)) {
+        for (const item of data.items) {
+          const row = normalizePriceRow(item);
+          if (!row || !row.code || !grouped.has(row.code)) continue;
+          grouped.get(row.code).push(row);
+        }
+      }
+      for (const [code, list] of grouped.entries()) {
+        if (data) PRICE_CODE_CACHE.set(code, { savedAt: now, rows: list });
+        const s = summarizePriceRows(list, shopId);
+        if (s) pricesByCode[code] = s;
+      }
+      while (PRICE_CODE_CACHE.size > PRICE_CODE_CACHE_LIMIT) {
+        const oldest = PRICE_CODE_CACHE.keys().next().value;
+        if (oldest === undefined) break;
+        PRICE_CODE_CACHE.delete(oldest);
+      }
+    }
+  }
+
+  let matches = [];
+  let summary = null;
+  if (rawQuery.length >= 2) {
+    const indexRows = await ensureUkPriceIndex();
+    const scored = [];
+    for (const row of indexRows) {
+      const sc = scorePriceMatch(row, rawQuery, shopId);
+      if (sc > 0) scored.push({ row, sc });
+    }
+    scored.sort((a, b) => b.sc - a.sc || String(b.row.date).localeCompare(String(a.row.date)));
+    const dedup = new Set();
+    for (const { row, sc } of scored) {
+      const key = `${row.code || row.name.toLowerCase()}|${row.store.toLowerCase()}`;
+      if (dedup.has(key)) continue;
+      dedup.add(key);
+      matches.push({
+        code: row.code,
+        name: row.name,
+        brands: row.brands,
+        quantity: row.quantity,
+        price: row.price,
+        store: row.store,
+        city: row.city,
+        date: row.date,
+        discounted: row.discounted,
+        shopMatched: storeMatchesShop(row.store, shopId),
+        image: row.image,
+        score: sc,
+      });
+      if (matches.length >= 15) break;
+    }
+    if (matches.length) {
+      const sorted = matches.map((m) => m.price).sort((a, b) => a - b);
+      summary = {
+        count: matches.length,
+        medianPrice: sorted[Math.floor(sorted.length / 2)],
+        minPrice: sorted[0],
+        maxPrice: sorted[sorted.length - 1],
+        bestMatch: matches[0],
+      };
+    }
+  }
+
+  return res.json({
+    query: rawQuery,
+    store: shopId,
+    prices: pricesByCode,
+    matches,
+    summary,
+  });
+});
+
 app.get("/off-product/:code", async (req, res) => {
   const code = String(req.params.code || "").replace(/\D/g, "");
-  if (code.length < 8 || code.length > 14) {
+  if (code.length < 6 || code.length > 14) {
     return res.status(400).json({ error: "Invalid barcode" });
   }
   const target = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=code,product_name,brands,quantity,categories_tags,image_front_small_url`;
@@ -183,7 +554,7 @@ app.get("/off-product/:code", async (req, res) => {
     const upstream = await fetch(target, {
       signal: controller.signal,
       headers: {
-        "User-Agent": "AisleMate/1.2 (Web)",
+        "User-Agent": OFF_UA,
         Accept: "application/json",
       },
     });

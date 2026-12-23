@@ -30,7 +30,25 @@ const CHRISTMAS_ITEMS={
 };
 function emptySections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:[]}))}
 function christmasSections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:structuredClone(CHRISTMAS_ITEMS[a.id]||[])}))}
-const STORE_KEY="tesco-shop-store-v1";
+const STORE_KEY="aislemate-store-v1";
+const LEGACY_STORE_KEY="tesco-shop-store-v1";
+const SHOP_KEY="aislemate-store-id";
+const LEGACY_SHOP_KEY="tesco-supermarket";
+const VOICE_ON_KEY="aislemate-voice-on";
+const LEGACY_VOICE_ON_KEY="tesco-voice";
+const VOICE_URI_KEY="aislemate-voice-uri";
+const LEGACY_VOICE_URI_KEY="tesco-voice-uri";
+const AISLE_POS_KEY="aislemate-aisle-pos";
+function readMigratedKey(nextKey,legacyKey,fallback=""){
+  try{
+    const cur=localStorage.getItem(nextKey);
+    if(cur!==null)return cur;
+    const old=localStorage.getItem(legacyKey);
+    if(old!==null){localStorage.setItem(nextKey,old);return old}
+  }catch{}
+  return fallback;
+}
+window.AisleMateKeys={STORE_KEY,SHOP_KEY,VOICE_ON_KEY,VOICE_URI_KEY,AISLE_POS_KEY};
 // One-time move of saved items into the current aisles, in walking order
 function resortAisles(data){
   for(const list of data.lists){
@@ -48,9 +66,10 @@ function resortAisles(data){
   return data
 }
 function loadStore(){
-  const defaultStoreId=localStorage.getItem("tesco-supermarket")||"tesco";
+  const defaultStoreId=readMigratedKey(SHOP_KEY,LEGACY_SHOP_KEY,"tesco")||"tesco";
   try{
-    const raw=JSON.parse(localStorage.getItem(STORE_KEY));
+    const rawStr=readMigratedKey(STORE_KEY,LEGACY_STORE_KEY,"");
+    const raw=rawStr?JSON.parse(rawStr):null;
     if(raw&&Array.isArray(raw.lists)&&raw.lists.length){
       const migrated=ShoppingCore.migrateStore(raw,defaultStoreId,AISLE_TEMPLATE);
       resortAisles(migrated);
@@ -78,7 +97,7 @@ const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
 const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
 const productRetry=$("#productRetry"),mealSearch=$("#mealSearch"),mealRetry=$("#mealRetry"),mealStatus=$("#mealStatus"),mealResults=$("#mealResults"),plannedMeals=$("#plannedMeals"),mealPlan=$("#mealPlan");
-const MEAL_CACHE_KEY="shoppinghelper-meal-search-v1",PRODUCT_CACHE_KEY="shoppinghelper-product-search-v1";
+const MEAL_CACHE_KEY="aislemate-meal-search-v1",PRODUCT_CACHE_KEY="aislemate-product-search-v1";
 const OFFLINE_PRODUCTS=OfflineData.fallbackProducts;
 const RETAILERS={
   tesco:{name:"Tesco",tags:["tesco"]},
@@ -89,7 +108,7 @@ const RETAILERS={
   lidl:{name:"Lidl",tags:["lidl"]},
   waitrose:{name:"Waitrose",tags:["waitrose"]}
 };
-let selectedSupermarket=localStorage.getItem("tesco-supermarket")||"tesco";
+let selectedSupermarket=readMigratedKey(SHOP_KEY,LEGACY_SHOP_KEY,"tesco")||"tesco";
 if(!RETAILERS[selectedSupermarket])selectedSupermarket="tesco";
 supermarketSelect.value=selectedSupermarket;
 let productSearchTimer,productSearchAbort,productSearchSequence=0,mealSearchTimer,mealSearchAbort,mealSearchSequence=0;
@@ -118,8 +137,8 @@ function updateHeader(){
   countEl.textContent=total===0?"Empty list — add items on the List tab":n===total?"All done":n+" of "+total+" in the trolley";
   progBar.style.width=(total?(n/total)*100:0)+"%"
 }
-let voiceOn=localStorage.getItem("tesco-voice")==="1";
-let selectedVoiceURI=localStorage.getItem("tesco-voice-uri")||"";
+let voiceOn=readMigratedKey(VOICE_ON_KEY,LEGACY_VOICE_ON_KEY,"0")==="1";
+let selectedVoiceURI=readMigratedKey(VOICE_URI_KEY,LEGACY_VOICE_URI_KEY,"");
 const voiceSelect=$("#voiceSelect"),voiceHelp=$("#voiceHelp");
 let neuralVoices=[
   {id:"en-GB-LibbyNeural",name:"Libby",accent:"UK",gender:"Female",tag:"Warm & friendly",default:true},
@@ -156,34 +175,71 @@ function stopSpeech(){
 }
 function prettyVoiceLabel(voice){
   const raw=String(voice.name||"").trim(),lang=String(voice.lang||"");
-  const accent=/^en[-_]GB/i.test(lang)?"British":/^en[-_]IE/i.test(lang)?"Irish":/^en[-_]AU/i.test(lang)?"Australian":/^en[-_]NZ/i.test(lang)?"NZ":/^en[-_]US/i.test(lang)?"US":"English";
+  const accent=/^en[-_]GB/i.test(lang)?"British":/^en[-_]IE/i.test(lang)?"Irish":/^en[-_]AU/i.test(lang)?"Australian":/^en[-_]NZ/i.test(lang)?"New Zealand":/^en[-_]US/i.test(lang)?"US":"English";
   const online=/network|online|natural|neural/i.test(raw)||voice.localService===false;
+  const mode=online?"HD":"Offline";
+  // Map Google/Android engine codes to clear, friendly human labels (never raw letter codes)
   const androidMatch=raw.match(/^en-[a-z]{2}-x-([a-z0-9]+)-(local|network)$/i);
   if(androidMatch){
-    const code=androidMatch[1].toUpperCase();
-    const names={GBA:"Voice A",GBB:"Voice B",GBC:"Voice C",GBD:"Voice D",GBE:"Voice E",GBG:"Voice G",RJS:"Voice R",FIS:"Voice F"};
-    return `${accent} · ${names[code]||`Voice ${code}`} (${androidMatch[2].toLowerCase()==="network"?"HD Online":"Offline"})`;
+    const code=androidMatch[1].toLowerCase();
+    const isHd=androidMatch[2].toLowerCase()==="network";
+    const quality=isHd?"HD":"Offline";
+    const friendly={
+      gba:"British Female — Warm",
+      gbb:"British Male — Calm",
+      gbc:"British Female — Soft",
+      gbd:"British Male — Deep",
+      gbe:"British Female — Clear",
+      gbf:"British Female — Bright",
+      gbg:"British Female — Steady",
+      gbh:"British Male — Friendly",
+      rjs:"British Male — Natural",
+      fis:"British Female — Gentle",
+      iol:"Irish Female — Warm",
+      iob:"Irish Male — Calm",
+      aua:"Australian Female",
+      aub:"Australian Male",
+      auc:"Australian Female — Bright",
+      aud:"Australian Male — Warm",
+      sfg:"US Female — Clear",
+      tpd:"US Male — Calm",
+      tpf:"US Female — Bright",
+      tpc:"US Female — Soft",
+    };
+    if(friendly[code])return `${friendly[code]} (${quality})`;
+    const isMale=/\b(male|man|boy)\b/i.test(raw);
+    return `${accent}${isMale?" Male":""} (${quality})`;
   }
+  const googleUk=/^Google\s+UK\s+English\s+(Female|Male)$/i.exec(raw);
+  if(googleUk)return `British ${googleUk[1]} (${mode})`;
+  const googleUs=/^Google\s+US\s+English$/i.exec(raw);
+  if(googleUs)return `US English (${mode})`;
   const clean=raw
     .replace(/^Microsoft\s+/i,"")
     .replace(/\s+Online\s*\(Natural\)\s*-\s*English.*$/i,"")
     .replace(/\s*-\s*English.*$/i,"")
-    .replace(/\s*\((?:United Kingdom|United States|Ireland|Australia)\)/i,"")
+    .replace(/\s*\((?:United Kingdom|United States|Ireland|Australia|New Zealand|Enhanced|Premium|Compact)\)/gi,"")
+    .replace(/\b(en[-_][a-z]{2})\b/gi,"")
+    .replace(/\s+/g," ")
     .trim();
-  const mode=online?"Online":"Offline";
-  return `${clean||accent} · ${accent} (${mode})`;
+  const isGenericCode=/^(voice\s*[a-z0-9]{1,4}|x-[a-z0-9]+|local|network|default|phone\s*voice)$/i.test(clean);
+  if(!clean||isGenericCode){
+    return `${accent} (${mode})`;
+  }
+  return `${clean} · ${accent} (${mode})`;
 }
 function scoreDeviceVoice(v){
   const lang=String(v.lang||""),name=String(v.name||"");
   let s=0;
-  if(/^en[-_]GB/i.test(lang))s+=100;
-  else if(/^en[-_](IE|AU|NZ)/i.test(lang))s+=60;
+  if(/^en[-_]GB/i.test(lang))s+=200;
+  else if(/^en[-_]IE/i.test(lang))s+=90;
+  else if(/^en[-_](AU|NZ)/i.test(lang))s+=75;
   else if(/^en([_-]|$)/i.test(lang))s+=30;
-  if(/natural|neural/i.test(name))s+=45;
-  if(/network|online|premium|enhanced/i.test(name))s+=30;
-  if(/google uk|siri|serena|kate|daniel|martha|arthur/i.test(name))s+=22;
+  if(/natural|neural/i.test(name))s+=55;
+  if(/network|online|premium|enhanced/i.test(name))s+=35;
+  if(/libby|sonia|ryan|hollie|oliver|serena|kate|daniel|martha|arthur|gba|gbb|rjs|gbe/i.test(name))s+=24;
   if(v.localService===false)s+=10;
-  if(/compact|espeak|robot/i.test(name))s-=30;
+  if(/compact|espeak|robot/i.test(name))s-=40;
   return s;
 }
 function getRankedEnglishVoices(){
@@ -193,15 +249,16 @@ function getRankedEnglishVoices(){
 function syncVoiceBtn(){
  const b=document.querySelector("#btnVoice");
  if(!b)return;
- b.textContent=voiceOn?"🔊 Voice on":"🔇 Voice off";
- b.classList.toggle("active",voiceOn)
+ b.textContent=voiceOn?"Voice on":"Voice off";
+ b.classList.toggle("active",voiceOn);
+ b.setAttribute("aria-pressed",String(voiceOn));
 }
 function refreshVoiceOptions(){
   const selected=selectedVoiceURI||voiceSelect.value;
-  voiceSelect.replaceChildren(new Option("Automatic (best free voice)",""));
+  voiceSelect.replaceChildren(new Option("Automatic (best British voice)",""));
   if(neuralAvailable&&neuralVoices.length){
-    const hdGroup=document.createElement("optgroup");hdGroup.label="HD Natural voices (Free · Online)";
-    for(const v of neuralVoices)hdGroup.append(new Option(`${v.name} — ${v.accent} (${v.tag})`,`neural:${v.id}`));
+    const hdGroup=document.createElement("optgroup");hdGroup.label="Natural British & English voices (Free · HD)";
+    for(const v of neuralVoices)hdGroup.append(new Option(`${v.name} — ${v.tag}`,`neural:${v.id}`));
     voiceSelect.add(hdGroup);
   }
   const english=getRankedEnglishVoices();
@@ -328,15 +385,17 @@ function speak(text,{force=false,voiceOverride}={}){
 }
 window.AisleMateVoice={
   isEnabled:()=>voiceOn,
-  setEnabled:on=>{voiceOn=!!on;localStorage.setItem("tesco-voice",voiceOn?"1":"0");if(!voiceOn)stopSpeech();syncVoiceBtn();window.dispatchEvent(new CustomEvent("aislemate-voices-updated"))},
+  setEnabled:on=>{voiceOn=!!on;localStorage.setItem(VOICE_ON_KEY,voiceOn?"1":"0");if(!voiceOn)stopSpeech();syncVoiceBtn();window.dispatchEvent(new CustomEvent("aislemate-voices-updated"))},
   getSelected:()=>selectedVoiceURI,
-  select:uri=>{stopSpeech();selectedVoiceURI=uri||"";localStorage.setItem("tesco-voice-uri",selectedVoiceURI);refreshVoiceOptions()},
+  select:uri=>{stopSpeech();selectedVoiceURI=uri||"";localStorage.setItem(VOICE_URI_KEY,selectedVoiceURI);refreshVoiceOptions()},
   getNeuralVoices:()=>neuralVoices,
   isNeuralAvailable:()=>neuralAvailable,
   getDeviceVoices:getRankedEnglishVoices,
   getStatus:()=>ttsVoiceStatus,
   prettyVoiceLabel,
   speak,
+  speakOnce,
+  resetLastSpoken:()=>{lastSpokenLine=""},
   stop:stopSpeech,
   refresh:refreshVoiceOptions,
 };
@@ -346,18 +405,35 @@ if(location.protocol!=="file:"){
     else{neuralAvailable=false;refreshVoiceOptions()}
   }).catch(()=>{neuralAvailable=false;refreshVoiceOptions()});
 }
-function setGuide(msg,{angry=false,face}={}){
-  guideText.textContent=msg;if(face)avatar.textContent=face;guideEl.classList.toggle("angry",!!angry);
-  if(angry){shoutEl.textContent=msg;shoutEl.classList.add("show");clearTimeout(shoutEl._t);shoutEl._t=setTimeout(()=>shoutEl.classList.remove("show"),3000)}
+let lastSpokenLine="",softSkipArmedFor=-1;
+function setGuide(msg,{shout=false,gentle=false,face}={}){
+  guideText.textContent=msg;
+  if(face&&avatar)avatar.textContent=face;
+  if(guideEl){
+    guideEl.classList.remove("shout","gentle");
+    if(shout){void guideEl.offsetWidth;guideEl.classList.add("shout")}
+    else if(gentle){guideEl.classList.add("gentle")}
+  }
+  if(shoutEl)shoutEl.classList.remove("show");
+}
+function speakOnce(msg){
+  if(!msg||msg===lastSpokenLine)return;
+  lastSpokenLine=msg;
+  speak(msg);
 }
 const LINES={
-  start:["Following your floor plan. Pick any aisle you like.","Let’s go. Tick things as you pick them up."],
-  complete:["Done here. Next aisle.","Good. Keep moving.","All clear — onward."],
-  almost:["Almost finished this aisle."],
-  forget:[(i)=>`Hold on — still need ${i}.`,(i)=>`You left ${i} behind. Go back.`,(i)=>`Not yet. Missing: ${i}.`],
-  allDone:["That’s the lot. Nice work.","List complete. Head to the tills."],
-  cameraOn:["Camera’s floating — drag it, resize from the corner.","Live feed on. Move the window wherever it helps."],
-  add:["Added."],switch:["Switched list.","New list ready."]
+  start:["Following your floor plan. Let’s go.","Tick items as you grab them."],
+  complete:["Done here. Next aisle.","All clear — onward.","Nice. Keep moving."],
+  almost:["Nearly done here."],
+  forget:[
+    (i)=>`Hold on — you still need ${i}! Grab it, or tap All aisles to go back.`,
+    (i)=>`Oi, don’t leave ${i} behind! Tick it off, or tap All aisles.`,
+    (i)=>`Not yet — missing: ${i}. You can’t move on yet — tap All aisles to go back.`
+  ],
+  allDone:["That’s the lot. Head to the tills.","All done. Nice work."],
+  cameraOn:["Live scan on."],
+  add:["Added"],
+  switch:["Switched list.","List ready."]
 };
 function random(a){return a[Math.floor(Math.random()*a.length)]}
 function renderItemRow(sec,it,opts={}){
@@ -382,16 +458,16 @@ function renderItemRow(sec,it,opts={}){
 }
 function refreshCurrent(){
   updateHeader();const secs=sections();
-  if(aisleIndex<0){secTitle.textContent="Ready?";secMeta.textContent="Aisles follow your store floor plan.";secItems.innerHTML="";btnPrev.disabled=true;btnNext.textContent="Start tour →";btnNext.disabled=secs.every(s=>s.items.length===0);return}
-  if(aisleIndex>=secs.length){secTitle.textContent="All aisles done";secMeta.textContent="You’re finished with this list.";secItems.innerHTML="";btnNext.textContent="Finish";btnNext.disabled=true;btnPrev.disabled=false;setGuide(random(LINES.allDone),{face:"✅"});speak(random(LINES.allDone));return}
+  if(aisleIndex<0){softSkipArmedFor=-1;secTitle.textContent="Ready?";secMeta.textContent="Aisles follow your store layout.";secItems.innerHTML="";btnPrev.disabled=true;btnNext.textContent="Start shopping";btnNext.disabled=secs.every(s=>s.items.length===0);return}
+  if(aisleIndex>=secs.length){softSkipArmedFor=-1;secTitle.textContent="All done";secMeta.textContent="Everything on this list has been checked off.";secItems.innerHTML="";btnNext.textContent="Finish";btnNext.disabled=true;btnPrev.disabled=false;const doneLine=random(LINES.allDone);setGuide(doneLine,{gentle:false});speakOnce(doneLine);return}
   const sec=secs[aisleIndex],left=remainingIn(sec);
-  secTitle.textContent=sec.title;secMeta.textContent=`Aisle ${aisleIndex+1} of ${secs.length} · ${sec.tip}`;secItems.innerHTML="";
-  if(!sec.items.length){const p=document.createElement("p");p.className="aisle-meta";p.textContent="Nothing in this aisle for this list — skip ahead.";secItems.append(p)}
-  else for(const it of sec.items)secItems.append(renderItemRow(sec,it,{onChange:()=>{const still=remainingIn(sec);if(!still.length)setGuide(random(LINES.complete),{face:"🧭"});else if(still.length<=2)setGuide(random(LINES.almost)+" Still need: "+still.map(i=>i.name).join(", ")+".",{face:"🧭"})}}));
-  btnPrev.disabled=aisleIndex<=0;btnNext.textContent=aisleIndex===secs.length-1?"Finish →":"Next aisle →";btnNext.disabled=false;
-  if(sec.items.length&&!left.length)setGuide(random(LINES.complete),{face:"🧭"});
-  else if(sec.items.length)setGuide(`You’re in ${sec.title}. Tick as you grab.`,{face:"🧭"});
-  else setGuide("Empty aisle — move on when ready.",{face:"🧭"})
+  secTitle.textContent=sec.title;secMeta.textContent=`Aisle ${aisleIndex+1} of ${secs.length}${sec.tip?` · ${sec.tip}`:""}`;secItems.innerHTML="";
+  if(!sec.items.length){const p=document.createElement("p");p.className="aisle-meta";p.textContent="Nothing needed in this aisle.";secItems.append(p)}
+  else for(const it of sec.items)secItems.append(renderItemRow(sec,it,{onChange:()=>{softSkipArmedFor=-1;const still=remainingIn(sec);if(!still.length){const msg=random(LINES.complete);setGuide(msg);speakOnce(msg)}else if(still.length<=2)setGuide(`${random(LINES.almost)} Left: ${still.map(i=>i.name).join(", ")}.`)}}));
+  btnPrev.disabled=aisleIndex<=0;btnNext.textContent=aisleIndex===secs.length-1?"Finish":"Next aisle";btnNext.disabled=false;
+  if(sec.items.length&&!left.length)setGuide(random(LINES.complete));
+  else if(sec.items.length)setGuide(`${left.length} item${left.length===1?"":"s"} left in this aisle.`);
+  else setGuide("Nothing here — tap Next to continue.")
 }
 function renderFullList(){
   fullList.innerHTML="";
@@ -511,7 +587,7 @@ function addMealToList(meal){
   const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",method:meal.method||"",instructions:meal.instructions||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
   const sid=list.storeId||selectedSupermarket||"tesco";
   const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>{
-    const res=ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(item.name,[],sid,store.aisleOverrides):{aisleId:ShoppingCore.assignAisle(item.name),verified:false};
+    const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(item.name,[],sid):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(item.name,[],sid,store.aisleOverrides):{aisleId:ShoppingCore.assignAisle(item.name),verified:false};
     return {...item,aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`${mealId}:${index}`,type:"meal",mealId,mealName:meal.name,label:meal.name}};
   });
   list.meals.push(record);mergeIntoList(list,additions);saveStore();updateHeader();renderFullList();
@@ -779,7 +855,7 @@ $("#manualForm").addEventListener("submit",event=>{
   const list=activeList();
   const sid=list.storeId||selectedSupermarket||"tesco";
   const picked=$("#manualAisle").value;
-  const resolved=picked?{aisleId:picked,verified:true}:(ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,[],sid,store.aisleOverrides):{aisleId:ShoppingCore.assignAisle(name),verified:false});
+  const resolved=picked?{aisleId:picked,verified:true}:(typeof window._amResolveAisle==="function"?window._amResolveAisle(name,[],sid):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,[],sid,store.aisleOverrides):{aisleId:ShoppingCore.assignAisle(name),verified:false});
   const aisleId=resolved.aisleId;
   mergeIntoList(list,[{name,qty,unit,aisleId,aisleVerified:resolved.verified}]);
   const key=ShoppingCore.normalizeName(name),dimension=ShoppingCore.normalizeUnit(unit).dimension;
@@ -899,7 +975,7 @@ function scheduleProductSearch(){
 }
 function addProductToList(product,name){
   const list=activeList(),sid=list.storeId||selectedSupermarket||"tesco";
-  const res=ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,product.categories_tags||[],sid,store.aisleOverrides):{aisleId:productAisleId(product),verified:false};
+  const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(name,product.categories_tags||[],sid):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,product.categories_tags||[],sid,store.aisleOverrides):{aisleId:productAisleId(product),verified:false};
   const secs=sections();
   const sec=secs.find(section=>section.id===res.aisleId)||secs.find(section=>section.id==="other")||secs[secs.length-1];
   if(!sec)return;
@@ -915,7 +991,7 @@ function addProductToList(product,name){
 supermarketSelect.addEventListener("change",()=>{
   const next=supermarketSelect.value,previous=selectedSupermarket;
   if(next===previous)return;
-  selectedSupermarket=next;localStorage.setItem("tesco-supermarket",selectedSupermarket);
+  selectedSupermarket=next;localStorage.setItem(SHOP_KEY,selectedSupermarket);
   const storeLabel=RETAILERS[next]?.name||"your shop";
   clearTimeout(productSearchTimer);productSearchSequence++;if(productSearchAbort)productSearchAbort.abort();
   clearProductResults(`Searching products for ${storeLabel}. Existing list items stay unchanged.`);
@@ -947,7 +1023,9 @@ function createShoppingList(name){
   const id="list-"+Date.now();
   store.lists.push({id,name,storeId:selectedSupermarket,meals:[],sections:emptySections(),done:[],aisleVersion:AISLE_VERSION});
   store.activeId=id;saveStore();aisleIndex=-1;
-  return store.lists.find(list=>list.id===id)
+  const created=store.lists.find(list=>list.id===id);
+  window.dispatchEvent(new CustomEvent("aislemate-list-created",{detail:{list:created}}));
+  return created
 }
 function renderListChooser(){
   const container=$("#listChoices");if(!container)return;
@@ -988,13 +1066,30 @@ function nextOpenAisle(secs,from){
 }
 function tryNext(){
   const secs=sections();
-  if(aisleIndex<0){aisleIndex=nextOpenAisle(secs,-1);const line=random(LINES.start);setGuide(line,{face:"🧭"});speak(line);refreshCurrent();return}
+  if(aisleIndex<0){aisleIndex=nextOpenAisle(secs,-1);softSkipArmedFor=-1;const line=random(LINES.start);setGuide(line);speakOnce(line);refreshCurrent();return}
   if(aisleIndex>=secs.length)return;
   const sec=secs[aisleIndex],left=remainingIn(sec);
-  if(left.length){const names=left.map(i=>i.qty>1?`${i.name} ×${i.qty}`:i.name).join(", ");const msg=random(LINES.forget)(names);setGuide(msg,{angry:true,face:"⚠️"});speak(msg);guideEl.classList.remove("angry");void guideEl.offsetWidth;guideEl.classList.add("angry");return}
-  aisleIndex=nextOpenAisle(secs,aisleIndex);if(aisleIndex<secs.length){const line=random(LINES.complete);setGuide(line,{face:"🧭"});speak(line)}refreshCurrent()
+  if(left.length){
+    softSkipArmedFor=-1;
+    const names=left.slice(0,3).map(i=>i.qty>1?`${i.name} ×${i.qty}`:i.name).join(", ")+(left.length>3?` and ${left.length-3} more`:"");
+    const msg=random(LINES.forget)(names);
+    setGuide(msg,{shout:true});
+    speak(msg);
+    return
+  }
+  softSkipArmedFor=-1;
+  const nextIdx=secs.findIndex((s,i)=>i>aisleIndex&&remainingIn(s).length>0);
+  const wrapIdx=secs.findIndex((s,i)=>i<aisleIndex&&remainingIn(s).length>0);
+  aisleIndex=nextIdx>=0?nextIdx:(wrapIdx>=0?wrapIdx:secs.length);
+  if(aisleIndex<secs.length){
+    const target=secs[aisleIndex];
+    const line=`Next: ${target.title}.`;
+    setGuide(line);
+    speakOnce(line);
+  }
+  refreshCurrent()
 }
-function goPrev(){if(aisleIndex>0){aisleIndex--;setGuide("Back one aisle.",{face:"🧭"});refreshCurrent()}}
+function goPrev(){if(aisleIndex>0){softSkipArmedFor=-1;aisleIndex--;setGuide("Back one aisle.");refreshCurrent()}}
 btnNext.addEventListener("click",tryNext);btnPrev.addEventListener("click",goPrev);
 function showView(which){viewTour.hidden=which!=="tour";viewList.hidden=which!=="list";viewLists.hidden=which!=="lists";$("#btnTour").classList.toggle("active",which==="tour");$("#btnList").classList.toggle("active",which==="list");$("#btnLists").classList.toggle("active",which==="lists");if(which==="tour")refreshCurrent();if(which==="list")renderFullList();if(which==="lists")renderListsManager()}
 function showTour(){showView("tour")}function showList(){showView("list")}function showLists(){showView("lists")}
@@ -1011,8 +1106,8 @@ function stopCamera(){
  $("#btnCam").innerHTML='<span aria-hidden="true">◉</span> Start camera';camVideo.srcObject=null
 }
 async function toggleCamera(){
-  if(cameraStream){stopCamera();  setGuide("Camera off.",{face:"🧭"});return}
-  if(location.protocol==="file:"){hostTip.hidden=false;setGuide("Camera needs a hosted page (see tip above).",{angry:true,face:"⚠️"});return}
+  if(cameraStream){stopCamera();setGuide("Camera off.");return}
+  if(location.protocol==="file:"){hostTip.hidden=false;setGuide("Camera needs a hosted HTTPS page.",{gentle:true});return}
   hostTip.hidden=true;
   try{
     cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:1600}},audio:false});
@@ -1020,16 +1115,16 @@ async function toggleCamera(){
     camVideo.play().catch(error=>console.warn("Camera preview could not start",error));
     detectLoop();
     requestAnimationFrame(()=>{if(!pip.style.left)placePipDefault()});
-    const line="Live scan on. Hold a product name or package in the camera frame.";setGuide(line,{face:"📷"});speak(line)
-  }catch(err){hostTip.hidden=false;setGuide("Couldn’t open the camera. Allow permission or host over HTTPS.",{angry:true,face:"⚠️"});console.warn(err)}
+    const line=random(LINES.cameraOn);setGuide(line);speakOnce(line)
+  }catch(err){hostTip.hidden=false;setGuide("Couldn’t open the camera. Allow permission or host over HTTPS.",{gentle:true});console.warn(err)}
 }
 $("#btnCam").addEventListener("click",toggleCamera);$("#pipClose").addEventListener("click",e=>{e.stopPropagation();stopCamera()});
 (function(){let dragging=false,sx,sy,ol,ot;pip.addEventListener("pointerdown",e=>{if(e.target.closest(".pip-close")||e.target.closest(".pip-resize"))return;pip.setPointerCapture(e.pointerId);dragging=true;sx=e.clientX;sy=e.clientY;const r=pip.getBoundingClientRect();ol=r.left;ot=r.top});pip.addEventListener("pointermove",e=>{if(!dragging)return;let nl=ol+(e.clientX-sx),nt=ot+(e.clientY-sy);nl=Math.max(0,Math.min(window.innerWidth-pip.offsetWidth,nl));nt=Math.max(0,Math.min(window.innerHeight-pip.offsetHeight,nt));pip.dataset.dragged="true";pip.style.left=nl+"px";pip.style.top=nt+"px"});pip.addEventListener("pointerup",()=>dragging=false);pip.addEventListener("pointercancel",()=>dragging=false)})();
 (function(){const handle=$("#pipResize");let resizing=false,sx,sw;handle.addEventListener("pointerdown",e=>{e.stopPropagation();resizing=true;handle.setPointerCapture(e.pointerId);sx=e.clientX;sw=pip.offsetWidth});handle.addEventListener("pointermove",e=>{if(!resizing)return;let nw=Math.max(110,Math.min(280,sw+(e.clientX-sx))),nh=nw*(4/3);if(nh>window.innerHeight*.55){nh=window.innerHeight*.55;nw=nh*(3/4)}pip.style.width=nw+"px";pip.style.height=nh+"px"});handle.addEventListener("pointerup",()=>resizing=false);handle.addEventListener("pointercancel",()=>resizing=false)})();
 $("#btnNewList").addEventListener("click",()=>{
-  const name=$("#newListName").value.trim()||"New list",id="list-"+Date.now();
-  store.lists.push({id,name,storeId:selectedSupermarket,meals:[],sections:emptySections(),done:[],aisleVersion:AISLE_VERSION});store.activeId=id;saveStore();$("#newListName").value="";aisleIndex=-1;
-  setGuide(`Created “${name}”. Add items on the List tab.`,{face:"🧭"});renderListsManager();updateHeader();showList()
+  const list=createShoppingList($("#newListName").value);
+  $("#newListName").value="";
+  setGuide(`Created “${list.name}”. Add items on the List tab.`,{face:"🧭"});renderListsManager();updateHeader();showList()
 });
 $("#newListName").addEventListener("keydown",e=>{if(e.key==="Enter")$("#btnNewList").click()});
 function savePreferences(){saveStore();renderMealResults([...houseMeals(""),...cachedMealSuggestions()])}
@@ -1078,7 +1173,11 @@ function renderDietaryRequirements(){
     label.append(input,document.createTextNode(rule.label));container.append(label)
   }
 }
-$("#preferenceSearch").addEventListener("input",event=>renderPreferenceCategories(event.target.value));
+$("#preferenceSearch").addEventListener("input",event=>{
+  const panel=$("#preferenceDetails");
+  if(panel&&event.target.value.trim())panel.open=true;
+  renderPreferenceCategories(event.target.value);
+});
 renderPreferenceCategories();renderDietaryRequirements();
 
 function photoLinesToEntries(text){
@@ -1165,7 +1264,11 @@ $("#photoCreate").addEventListener("click",()=>{
   $("#newListName").value=$("#newListName").value.trim()||"Photo list";
   $("#btnNewList").click();
   const list=activeList();
-  const additions=entries.map((entry,index)=>({...entry,aisleId:ShoppingCore.assignAisle(entry.name),source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty,unit:entry.unit}}));
+  const sid=list.storeId||selectedSupermarket||"tesco";
+  const additions=entries.map((entry,index)=>{
+    const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(entry.name,[],sid):{aisleId:ShoppingCore.assignAisle(entry.name),verified:false};
+    return {...entry,aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty,unit:entry.unit}};
+  });
   mergeIntoList(list,additions);saveStore();updateHeader();showList();
   photoCancelVersion++;
   if(photoWorker){photoWorker.terminate();photoWorker=null}
@@ -1357,7 +1460,7 @@ document.querySelector("#btnVoice").addEventListener("click",()=>{window.AisleMa
 voiceSelect.addEventListener("change",()=>{window.AisleMateVoice.select(voiceSelect.value);if(voiceOn)speak("This is your selected voice.",{force:true})});
 $("#voicePreview").addEventListener("click",()=>speak("Hello! I’ll guide you through your shopping list, one aisle at a time.",{force:true}));
 if(window.speechSynthesis)speechSynthesis.addEventListener("voiceschanged",refreshVoiceOptions);
-function init(){syncVoiceBtn();refreshVoiceOptions();updateHeader();refreshCurrent();if(window.speechSynthesis)speechSynthesis.getVoices();if(location.protocol==="file:")hostTip.hidden=false;setGuide(`Current list: “${activeList().name}”. Use Lists to create another. Camera floats so you can still see the checklist.`,{face:"🧭"})}
+function init(){syncVoiceBtn();refreshVoiceOptions();updateHeader();refreshCurrent();if(window.speechSynthesis)speechSynthesis.getVoices();if(location.protocol==="file:")hostTip.hidden=false;setGuide("Ready when you are.")}
 init();
 window.addEventListener("pagehide",stopCamera);
 window.addEventListener("orientationchange",()=>{if(cameraStream)setTimeout(placePipDefault,300)});
@@ -1462,11 +1565,11 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   recipes.firstElementChild.prepend(plannedMeals);
   // remember the aisle you were on
   const baseRefresh=refreshCurrent;
-  refreshCurrent=()=>{baseRefresh();localStorage.setItem("aisle-pos",`${store.activeId}|${aisleIndex}`)};
-  const [savedList,savedAisle]=(localStorage.getItem("aisle-pos")||"").split("|");
+  refreshCurrent=()=>{baseRefresh();localStorage.setItem(AISLE_POS_KEY,`${store.activeId}|${aisleIndex}`)};
+  const [savedList,savedAisle]=readMigratedKey(AISLE_POS_KEY,"aisle-pos","").split("|");
   if(savedList===store.activeId&&savedAisle!==undefined&&savedAisle!==""){
     const parsedAisle=Number(savedAisle);
-    if(Number.isInteger(parsedAisle)&&parsedAisle>=-1&&parsedAisle<sections().length)aisleIndex=parsedAisle
+    if(Number.isInteger(parsedAisle)&&parsedAisle>=-1&&parsedAisle<=sections().length)aisleIndex=parsedAisle
   }
   // share and backup
   const status=text=>$("#dataStatus").textContent=text;
