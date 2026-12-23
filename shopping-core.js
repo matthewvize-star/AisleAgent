@@ -390,15 +390,237 @@
     eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,
     half:0.5,quarter:0.25,couple:2,dozen:12
   };
+  const VOICE_COMPOUNDS=[
+    "salt and vinegar crisps","cheese and onion crisps","sour cream and chive crisps",
+    "sage and onion stuffing","sweet and sour sauce","sweet and sour chicken",
+    "salt and vinegar","cheese and onion","sweet and sour","macaroni and cheese","mac and cheese",
+    "fish and chips","pigs in blankets","bacon and egg","peaches and cream","strawberries and cream",
+    "gin and tonic","bangers and mash","sage and onion","garlic and herb","tomato and basil",
+    "sour cream and chive","sweet potato","sweet potatoes","jacket potato","jacket potatoes",
+    "baby potatoes","new potatoes","roast potatoes","mashed potato","mashed potatoes",
+    "baked beans","kidney beans","black beans","butter beans","cannellini beans","green beans",
+    "broad beans","runner beans","spring onion","spring onions","red onion","red onions",
+    "peanut butter","almond butter","olive oil","vegetable oil","sunflower oil","sesame oil","coconut oil",
+    "coconut milk","oat milk","almond milk","soya milk","soy milk","semi skimmed milk","semi-skimmed milk",
+    "whole milk","skimmed milk","condensed milk","evaporated milk","sour cream","double cream",
+    "single cream","clotted cream","whipping cream","cream cheese","cottage cheese","goat cheese",
+    "goats cheese","blue cheese","cheddar cheese","feta cheese","halloumi cheese","parmesan cheese",
+    "ice cream","fish fingers","oven chips","yorkshire pudding","yorkshire puddings",
+    "puff pastry","shortcrust pastry","toilet roll","toilet paper","kitchen roll","kitchen towel",
+    "tin foil","aluminium foil","aluminum foil","cling film","bin bag","bin bags","bin liner","bin liners",
+    "washing up liquid","washing powder","laundry detergent","fabric conditioner","dishwasher tablets",
+    "cat food","dog food","pet food","cat litter","baby wipes","baby food","shower gel",
+    "tomato puree","tomato paste","chopped tomatoes","plum tomatoes","cherry tomatoes","vine tomatoes",
+    "hot sauce","soy sauce","oyster sauce","worcestershire sauce","brown sauce","tomato sauce",
+    "pasta sauce","curry sauce","mint sauce","apple sauce","cranberry sauce","sweet chilli sauce",
+    "chilli powder","curry powder","garam masala","five spice","black pepper","mixed herbs","bay leaves",
+    "corned beef","smoked salmon","sea bass","king prawns","chicken breast","chicken breasts",
+    "chicken thigh","chicken thighs","chicken wing","chicken wings","chicken drumstick","chicken drumsticks",
+    "whole chicken","beef mince","turkey mince","lamb mince","pork mince","pork chop","pork chops",
+    "lamb chop","lamb chops","lamb shank","pork belly","quality street","hot chocolate",
+    "sparkling water","still water","tonic water","ginger beer","ginger ale",
+    "orange juice","apple juice","pineapple juice","cranberry juice","grapefruit juice","grape juice",
+    "garlic bread","banana bread","tiger bread","soda bread","sourdough bread","brown bread",
+    "white bread","wholemeal bread","seeded bread","free range eggs","corn flakes","cornflakes",
+    "bran flakes","porridge oats","rice krispies","french fries","hash browns","onion rings",
+    "garlic butter","salted butter","unsalted butter","greek yoghurt","greek yogurt",
+    "natural yoghurt","natural yogurt","chilli con carne","curry paste","stock cube","stock cubes",
+    "tea bag","tea bags","coffee beans","instant coffee","peanut brittle","rice pudding",
+    "sticky rice","basmati rice","jasmine rice","brown rice","long grain rice","sushi rice",
+    "egg noodles","rice noodles","lasagne sheets","pasta bake","cottage pie","shepherds pie",
+    "apple pie","apple crumble","mince pies","mince pie","hot cross buns","easter eggs"
+  ].sort((a,b)=>b.length-a.length);
+  const VOICE_MODIFIERS=new Set([
+    "fresh","frozen","tinned","canned","smoked","unsmoked","salted","unsalted","sweet","sour",
+    "hot","mild","mature","extra","double","single","whole","skimmed","semi","greek","natural",
+    "plain","strong","brown","white","red","green","yellow","black","pink","golden","dark","light",
+    "sparkling","still","diet","zero","decaf","instant","ground","wholemeal","multiseed","seeded",
+    "sourdough","tiger","garlic","spicy","smoky","crispy","crunchy","smooth","creamy","organic",
+    "british","scottish","irish","english","french","italian","spanish","indian","thai","chinese",
+    "mexican","baby","cherry","plum","vine","jacket","new","roast","roasted","baked","fried",
+    "grilled","steamed","mashed","crushed","chopped","diced","sliced","minced","grated","dried",
+    "pickled","low","fat","free","range","large","medium","small","big","mini","raw","cooked",
+    "ripe","crispy","lean","streaky","thick","thin","fine","coarse","self","raising","soft","hard",
+    "vanilla","strawberry","lemon","lime","coconut","peanut","almond","oat","soy","soya","olive",
+    "sunflower","vegetable","rapeseed","sesame","worcestershire","teriyaki","bbq","barbecue","caesar",
+    "bolognese","carbonara","sage","rosemary","thyme","chilli","chili","ginger","pepper","herb","herbs"
+  ]);
+  const VOICE_HEAD_NOUNS=new Set([
+    "bread","loaf","roll","rolls","bun","buns","cake","cakes","pie","pies","tart","crumble",
+    "soup","sauce","sauces","gravy","paste","puree","juice","smoothie","smoothies","oil","vinegar",
+    "milk","cream","butter","cheese","yoghurt","yogurt","jam","marmalade","chutney","curry","stew",
+    "salad","leaves","rice","pasta","noodle","noodles","crisp","crisps","chip","chips","fries",
+    "biscuit","biscuits","cookie","cookies","chocolate","sweets","water","tea","coffee","cider",
+    "beer","wine","ale","soda","lemonade","squash","seasoning","powder","flakes","seed","seeds",
+    "bean","beans","pea","peas","nut","nuts","breast","breasts","thigh","thighs","wing","wings",
+    "drumstick","drumsticks","leg","legs","mince","steak","steaks","fillet","fillets","chop","chops",
+    "cutlet","cutlets","sausage","sausages","burger","burgers","nugget","nuggets","goujon","goujons",
+    "strip","strips","kiev","kievs","rasher","rashers","joint","slice","slices","dip","spread",
+    "bar","bars","foil","film","bag","bags","liner","liners","liquid","gel","wash","cleaner",
+    "spray","wipe","wipes","food","litter","treat","treats","battery","batteries","stock","cube",
+    "cubes","mix","kit","pudding","puddings","muffin","muffins","scone","scones","bagel","bagels",
+    "pitta","wrap","wraps","naan","tortilla","tortillas","flavour","style","rings","wedges"
+  ]);
+  const VOICE_STANDALONE_FOODS=new Set([
+    "chicken","beef","pork","lamb","turkey","duck","bacon","ham","gammon","sausage","sausages",
+    "salmon","cod","haddock","tuna","prawns","mackerel","fish","steak",
+    "milk","cheese","cheddar","mozzarella","parmesan","feta","halloumi","brie","butter","yoghurt","yogurt","cream","egg","eggs",
+    "bread","bagel","bagels","croissant","croissants","crumpet","crumpets","muffin","muffins","wraps","naan",
+    "apple","apples","banana","bananas","orange","oranges","lemon","lemons","lime","limes","pear","pears",
+    "peach","peaches","plum","plums","mango","mangoes","pineapple","grape","grapes","strawberry","strawberries",
+    "blueberry","blueberries","raspberry","raspberries","blackberry","blackberries","avocado","avocados","melon",
+    "potato","potatoes","carrot","carrots","onion","onions","tomato","tomatoes","broccoli","cauliflower",
+    "cabbage","spinach","lettuce","cucumber","pepper","peppers","mushroom","mushrooms","garlic","ginger",
+    "celery","courgette","courgettes","aubergine","aubergines","leek","leeks","parsnip","parsnips",
+    "swede","beetroot","sweetcorn","sprouts","peas","beans","lentils","chickpeas",
+    "pasta","spaghetti","penne","fusilli","macaroni","rice","noodles","couscous","oats","cereal","cornflakes","weetabix",
+    "flour","sugar","salt","oil","vinegar","ketchup","mayonnaise","mustard","honey","jam","marmite","hummus",
+    "coffee","tea","juice","water","cola","coke","pepsi","lemonade","beer","wine","prosecco","cider","gin","vodka","rum","whisky",
+    "crisps","chocolate","biscuits","cookies","sweets","popcorn","nuts","almonds","cashews","peanuts",
+    "pizza","pizzas","quiche","coleslaw","soup","gravy","stuffing","pesto","salsa","passata","olives",
+    "shampoo","conditioner","soap","toothpaste","toothbrush","deodorant","bleach","detergent","foil","tissues"
+  ]);
+  // Pairings where a standalone food can legitimately modify a head noun (e.g. "chicken soup", "apple pie")
+  const VOICE_FOOD_MODIFIER_PREFIX=new Set([
+    "chicken","beef","pork","lamb","turkey","duck","fish","salmon","tuna","prawn","bacon","ham",
+    "tomato","potato","onion","mushroom","garlic","broccoli","carrot","sweetcorn","spinach","pea","bean",
+    "apple","banana","orange","lemon","lime","strawberry","blueberry","raspberry","mango","pineapple","peach","pear","plum","grape",
+    "cheese","milk","butter","cream","egg","yoghurt","yogurt","chocolate","honey","jam","pasta","rice","curry","chilli"
+  ]);
+
+  function splitRunByFoodBoundaries(phrase,unitKeysRegex){
+    const raw=String(phrase||"").trim();
+    if(!raw)return[];
+    // Protect known compounds with sentinel placeholders so they stay atomic
+    const tokens=[];
+    let work=raw;
+    const compoundRe=new RegExp(`\\b(${VOICE_COMPOUNDS.map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")})\\b`,"gi");
+    const held=[];
+    work=work.replace(compoundRe,m=>{
+      const id=`__vc${held.length}__`;
+      held.push(m);
+      return id;
+    });
+
+    // Insert splits before inline quantities (e.g. "chicken 2 pints of milk six eggs")
+    // while keeping "half a dozen", "a couple of", and "2 x 500g" intact
+    const qtyPhrases=[];
+    const qtyProtected=work.replace(/\b(?:half\s+(?:a\s+)?dozen|(?:a\s+)?couple\s+of|\d+(?:[.,]\d+)?\s*(?:x|×)\s*\d+(?:[.,]\d+)?)\b/gi,m=>{
+      const id=`__vq${qtyPhrases.length}__`;
+      qtyPhrases.push(m);
+      return id;
+    });
+    const numWordAlternation="a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|half|quarter|dozen";
+    const inlineQtySplit=new RegExp(`\\s+(?=(?:__vq\\d+__|\\d+(?:[.,]\\d+)?\\s*(?:x\\b|${unitKeysRegex}|[a-z])|(?:${numWordAlternation})\\s+(?:(?:of\\s+)?(?:${unitKeysRegex})\\b|(?:${Array.from(VOICE_STANDALONE_FOODS).join("|")})\\b)))`,"gi");
+    const qtyChunks=qtyProtected.split(inlineQtySplit).map(s=>s.replace(/__vq(\d+)__/g,(_,i)=>qtyPhrases[Number(i)]).trim()).filter(Boolean);
+
+    for(const qChunk of qtyChunks){
+      const restoredChunk=qChunk.replace(/__vc(\d+)__/g,(_,idx)=>held[Number(idx)]);
+      // If chunk starts with explicit quantity/unit or contains 'of', preserve leading qty+unit and split trailing noun run if needed
+      const words=qChunk.split(/\s+/).filter(Boolean);
+      if(words.length<=1){
+        tokens.push(restoredChunk);
+        continue;
+      }
+      // Check if chunk starts with a qty/unit prefix
+      const qtyLead=restoredChunk.match(new RegExp(`^((?:half\\s+(?:a\\s+)?dozen|(?:a\\s+)?couple\\s+of|(?:\\d+(?:[.,]\\d+)?|\\d+\\s*\\/\\s*\\d+|${numWordAlternation})\\s*(?:x\\s*)?(?:${unitKeysRegex})?\\s*(?:of\\s+)?))(.+)$`,"i"));
+      let prefix="";
+      let bodyWork=qChunk;
+      if(qtyLead&&qtyLead[1].trim()&&qtyLead[2].trim()){
+        // Don't split if this was only a leading count/unit wrapping a single phrase; re-encode bodyWork
+        const leadPart=qtyLead[1].trim();
+        let restPart=qtyLead[2].trim();
+        restPart=restPart.replace(compoundRe,m=>{
+          const id=`__vc${held.length}__`;
+          held.push(m);
+          return id;
+        });
+        prefix=leadPart;
+        bodyWork=restPart;
+      }
+
+      const bodyWords=bodyWork.split(/\s+/).filter(Boolean);
+      const splitPhrases=[];
+      let cur=[];
+      const wordText=w=>{
+        const m=w.match(/^__vc(\d+)__$/);
+        return m?held[Number(m[1])].toLowerCase():w.toLowerCase();
+      };
+      const isCompoundToken=w=>/^__vc\d+__$/.test(w);
+      for(let i=0;i<bodyWords.length;i++){
+        const tok=bodyWords[i];
+        const low=wordText(tok);
+        if(!cur.length){
+          cur.push(tok);
+          continue;
+        }
+        const prevTok=cur[cur.length-1];
+        const prevLow=wordText(prevTok);
+        const prevFirstLow=wordText(cur[0]);
+        const curText=cur.map(wordText).join(" ");
+
+        // Complete multi-word food compounds ("garlic bread", "oven chips") always end an item
+        // except flavour-only prefixes like "salt and vinegar" or "cheese and onion"
+        const FLAVOUR_PREFIXES=new Set(["salt and vinegar","cheese and onion","sour cream and chive","sweet and sour","garlic and herb","sage and onion","tomato and basil"]);
+        if(isCompoundToken(prevTok)&&!(FLAVOUR_PREFIXES.has(prevLow)&&VOICE_HEAD_NOUNS.has(low))){
+          splitPhrases.push(cur.join(" "));
+          cur=[tok];
+          continue;
+        }
+        // If previous word was a pure adjective/modifier (red, fresh, smoked, cherry, garlic...), attach current word
+        if(VOICE_MODIFIERS.has(prevLow)&&!VOICE_STANDALONE_FOODS.has(prevLow)){
+          cur.push(tok);
+          continue;
+        }
+        // Can prevLow modify a compound head noun (e.g. "chicken" + "breast", "banana" + "bread", "salt and vinegar" + "crisps")?
+        // Guard against "milk bread" when someone means "milk, bread": milk only modifies chocolate/shake/pudding/bottle/carton
+        const milkBreadClash=prevLow==="milk"&&(low==="bread"||low==="loaf"||low==="rolls");
+        if(VOICE_HEAD_NOUNS.has(low)&&!milkBreadClash&&((isCompoundToken(prevTok)&&FLAVOUR_PREFIXES.has(prevLow))||VOICE_MODIFIERS.has(prevLow)||VOICE_FOOD_MODIFIER_PREFIX.has(prevLow)||cur.some(w=>VOICE_MODIFIERS.has(wordText(w))))){
+          cur.push(tok);
+          continue;
+        }
+        // Otherwise if cur already forms a complete standalone food (or compound) and next token is a standalone food or modifier starting a new item -> split!
+        const curIsCompleteFood=isCompoundToken(cur[cur.length-1])||VOICE_STANDALONE_FOODS.has(prevLow)||VOICE_STANDALONE_FOODS.has(curText)||VOICE_HEAD_NOUNS.has(prevLow);
+        const nextStartsNewItem=isCompoundToken(tok)||VOICE_STANDALONE_FOODS.has(low)||(VOICE_MODIFIERS.has(low)&&VOICE_STANDALONE_FOODS.has(prevLow)&&cur.length>=1&&!VOICE_HEAD_NOUNS.has(low));
+        if(curIsCompleteFood&&nextStartsNewItem&&!(VOICE_MODIFIERS.has(prevFirstLow)&&cur.length===1&&VOICE_MODIFIERS.has(prevLow))){
+          splitPhrases.push(cur.join(" "));
+          cur=[tok];
+          continue;
+        }
+        cur.push(tok);
+      }
+      if(cur.length)splitPhrases.push(cur.join(" "));
+
+      splitPhrases.forEach((sp,idx)=>{
+        const restored=sp.replace(/__vc(\d+)__/g,(_,hi)=>held[Number(hi)]).trim();
+        tokens.push(idx===0&&prefix?`${prefix} ${restored}`:restored);
+      });
+    }
+    return tokens;
+  }
+
   function parseVoiceInput(transcript){
-    const clean=String(transcript||"").trim()
+    const compoundProtected=[];
+    const compoundRegex=new RegExp(`\\b(${VOICE_COMPOUNDS.filter(c=>/\band\b/.test(c)).map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")})\\b`,"gi");
+    const safeText=String(transcript||"").trim()
       .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:add|put|buy|get|grab|i need|we need|remember to buy)\s+/i,"")
       .replace(/\s+(?:to (?:my|the) (?:shopping )?list|please)\s*[.!?]*$/i,"")
-      .replace(/[.!?]+$/g,"").trim();
-    if(!clean)return[];
-    const segments=clean.split(/\s*(?:,\s*(?:and\s+)?|;\s*|\band\b|\bplus\b|\balso\b|\n+)\s*/i)
-      .map(s=>s.trim()).filter(Boolean);
+      .replace(/[.!?]+$/g,"").trim()
+      .replace(compoundRegex,m=>{
+        const id=`__va${compoundProtected.length}__`;
+        compoundProtected.push(m);
+        return id;
+      });
+    if(!safeText)return[];
     const unitKeys=Object.keys(UNIT_ALIASES).sort((a,b)=>b.length-a.length).join("|");
+    const primarySegments=safeText.split(/\s*(?:,\s*(?:and\s+)?|;\s*|\band\b|\bplus\b|\balso\b|\bthen\b|\n+)\s*/i)
+      .map(s=>s.replace(/__va(\d+)__/g,(_,i)=>compoundProtected[Number(i)]).trim())
+      .filter(Boolean);
+    const segments=[];
+    for(const seg of primarySegments){
+      const sub=splitRunByFoodBoundaries(seg,unitKeys);
+      if(sub.length)segments.push(...sub);
+    }
     const results=[];
     for(const raw of segments){
       let text=raw.replace(/^(?:and|plus|then|also|some|more)\s+/i,"").trim();

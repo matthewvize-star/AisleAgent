@@ -33,6 +33,49 @@ test("parseVoiceInput handles fractions, weights, dozen, and lead-in phrases", (
   );
 });
 
+test("parseVoiceInput splits unseparated spoken items without breaking multi-word products", () => {
+  const chickenBanana = ShoppingCore.parseVoiceInput("chicken banana");
+  assert.deepEqual(
+    chickenBanana.map((i) => ({ name: i.name, aisleId: i.aisleId })),
+    [
+      { name: "Chicken", aisleId: "meat" },
+      { name: "Banana", aisleId: "fruit" },
+    ]
+  );
+
+  const milkBreadEggs = ShoppingCore.parseVoiceInput("milk bread eggs");
+  assert.deepEqual(
+    milkBreadEggs.map((i) => i.name),
+    ["Milk", "Bread", "Eggs"]
+  );
+
+  const mixedQty = ShoppingCore.parseVoiceInput("2 pints of milk chicken breast bananas");
+  assert.deepEqual(
+    mixedQty.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit })),
+    [
+      { name: "Milk", qty: 2, unit: "pint" },
+      { name: "Chicken breast", qty: 1, unit: "each" },
+      { name: "Bananas", qty: 1, unit: "each" },
+    ]
+  );
+
+  const spokenRun = ShoppingCore.parseVoiceInput("two bottles of milk six eggs a loaf of bread");
+  assert.deepEqual(
+    spokenRun.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit })),
+    [
+      { name: "Milk", qty: 2, unit: "bottle" },
+      { name: "Eggs", qty: 6, unit: "each" },
+      { name: "Bread", qty: 1, unit: "loaf" },
+    ]
+  );
+
+  const compounds = ShoppingCore.parseVoiceInput("garlic bread butter fish fingers oven chips peas salt and vinegar crisps");
+  assert.deepEqual(
+    compounds.map((i) => i.name),
+    ["Garlic bread", "Butter", "Fish fingers", "Oven chips", "Peas", "Salt and vinegar crisps"]
+  );
+});
+
 test("parseHandwritingLines parses quantities, bullets, and flags uncertain lines", () => {
   const lines = ShoppingCore.parseHandwritingLines(
     "- Milk x2\n2 bottles lemonade\n??\n1 loaf bread\n3. Apples"

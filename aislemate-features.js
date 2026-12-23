@@ -798,13 +798,35 @@
       .am-video-wrap video{width:100%;height:100%;object-fit:cover;display:block}
       .am-reticle{position:absolute;inset:25% 12%;border:2px solid var(--amber);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
       .am-review-list{display:grid;gap:.45rem;margin:.6rem 0}
-      .am-review-row{display:grid;grid-template-columns:auto 1fr auto;gap:.4rem .5rem;align-items:center;padding:.55rem .65rem;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+      .am-review-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.82rem;font-weight:700;color:var(--muted)}
+      .am-review-row{display:grid;grid-template-columns:auto 1fr auto;gap:.38rem .5rem;align-items:center;padding:.55rem .65rem;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
       .am-review-row.uncertain{border-color:var(--amber);background:var(--amber-soft)}
-      .am-review-fields{display:flex;gap:.35rem;flex-wrap:wrap;grid-column:2/4}
-      .am-review-fields input,.am-review-fields select{min-height:2.2rem!important;padding:.25rem .45rem!important;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.85rem!important;width:auto}
-      .am-review-fields .nm{flex:2;min-width:8rem}
-      .am-review-fields .qt{width:4rem}
-      .am-review-fields .un{width:5.6rem}
+      .am-review-fields{display:grid;grid-template-columns:minmax(0,1fr) 4.1rem 5.4rem;gap:.35rem;grid-column:1/4;margin-top:.12rem}
+      .am-review-fields input,.am-review-fields select{min-height:2.2rem!important;padding:.25rem .45rem!important;border-radius:9px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.84rem!important;width:100%!important;min-width:0}
+      .am-review-fields .aisle{grid-column:1/4}
+      .am-voice-banner{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.58rem .75rem;margin:.3rem 0 .55rem;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);transition:border-color .2s,background .2s}
+      .am-voice-banner.recording{border-color:#d93025;background:color-mix(in srgb,#d93025 9%,var(--paper))}
+      .am-voice-banner-left{display:flex;align-items:center;gap:.5rem;min-width:0;flex:1}
+      .am-rec-dot{width:.68rem;height:.68rem;border-radius:50%;flex:none;background:var(--muted);opacity:.45}
+      .am-voice-banner.recording .am-rec-dot{background:#d93025;opacity:1;box-shadow:0 0 0 4px rgba(217,48,37,.22);animation:amRecPulse 1.1s ease-in-out infinite}
+      @keyframes amRecPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,48,37,.45)}50%{transform:scale(1.18);box-shadow:0 0 0 6px rgba(217,48,37,0)}}
+      .am-voice-banner-copy{min-width:0}
+      .am-voice-banner-copy strong{display:block;font-size:.86rem;line-height:1.25;color:var(--ink)}
+      .am-voice-banner.recording .am-voice-banner-copy strong{color:#b31b12}
+      @media(prefers-color-scheme:dark){.am-voice-banner.recording .am-voice-banner-copy strong{color:#ff8a80}}
+      .am-voice-banner-copy small{display:block;font-size:.74rem;color:var(--muted);line-height:1.3}
+      .am-voice-waves{display:flex;align-items:center;gap:3px;height:20px;flex:none}
+      .am-voice-waves i{display:block;width:3px;height:5px;border-radius:999px;background:var(--muted);opacity:.35;transition:height .09s ease}
+      .am-voice-banner.recording .am-voice-waves i{background:#d93025;opacity:1}
+      .am-voice-banner.recording .am-voice-waves.fallback i{animation:amWaveBar .85s ease-in-out infinite}
+      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(2){animation-delay:.12s}
+      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(3){animation-delay:.24s}
+      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(4){animation-delay:.36s}
+      .am-voice-banner.recording .am-voice-waves.fallback i:nth-child(5){animation-delay:.48s}
+      @keyframes amWaveBar{0%,100%{height:5px}50%{height:18px}}
+      .am-voice-interim{padding:.38rem .6rem;margin:.35rem 0 0;border-radius:10px;background:var(--mint);color:var(--on-mint);font-size:.8rem;font-style:italic}
+      .am-voice-btn-rec{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border:0!important;font-weight:800!important}
+      .am-voice-btn-rec.recording{background:#BA1A1A!important;color:#fff!important;animation:amRecPulse 1.4s ease-in-out infinite}
 
       .am-store-grid{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
       .am-store-chip{padding:.48rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.86rem;cursor:pointer}
@@ -1438,14 +1460,30 @@
   const voiceDialog = make("dialog", { id: "voiceEntryDialog", className: "am-dialog" });
   voiceDialog.setAttribute("aria-labelledby", "voiceEntryTitle");
   const voiceTranscript = make("textarea", {
-    placeholder: "Example: Two bottles of milk, a loaf of bread, six eggs and a bag of potatoes",
+    placeholder: "Tap Start recording and say items, e.g. “Chicken, banana, 2 bottles of milk”",
     ariaLabel: "Spoken shopping items",
-    style: "min-height:4.6rem",
+    style: "min-height:4.1rem",
   });
-  const voiceStatus = make("p", { className: "catalog-status", textContent: "Tap Listen or type a phrase, then check the items before adding." });
+  const voiceStatus = make("small", { textContent: "Say multiple items naturally — pause briefly between items or just list them." });
+  const voiceBannerTitle = make("strong", { textContent: "Ready to listen" });
+  const voiceWaves = make("div", { className: "am-voice-waves fallback", ariaHidden: "true" },
+    make("i"), make("i"), make("i"), make("i"), make("i")
+  );
+  const voiceBanner = make("div", { className: "am-voice-banner", role: "status", ariaLive: "polite" },
+    make("div", { className: "am-voice-banner-left" },
+      make("span", { className: "am-rec-dot", ariaHidden: "true" }),
+      make("div", { className: "am-voice-banner-copy" }, voiceBannerTitle, voiceStatus)
+    ),
+    voiceWaves
+  );
+  const voiceInterimEl = make("div", { className: "am-voice-interim", hidden: true });
   const voiceReviewBox = make("div", { className: "am-review-list" });
   let speechRec = null;
   let parsedVoiceDraft = [];
+  let isVoiceRecording = false;
+  let micVizStream = null;
+  let micVizCtx = null;
+  let micVizRaf = 0;
 
   let voiceAddSelectedBtn = null;
   function syncVoiceAddBtn() {
@@ -1462,7 +1500,7 @@
     if (!parsedVoiceDraft.length) {
       voiceReviewBox.replaceChildren(
         voiceTranscript.value.trim()
-          ? make("p", { className: "catalog-status", textContent: "No items recognised yet — try separating items with commas or “and”." })
+          ? make("p", { className: "catalog-status", textContent: "No items recognised yet — try saying items clearly or separating with commas." })
           : make("span")
       );
       syncVoiceAddBtn();
@@ -1479,7 +1517,7 @@
 
     voiceReviewBox.replaceChildren(
       make("div", { className: "am-review-head" },
-        make("span", { textContent: `${parsedVoiceDraft.length} item${parsedVoiceDraft.length === 1 ? "" : "s"} found` }),
+        make("span", { textContent: `${parsedVoiceDraft.length} item${parsedVoiceDraft.length === 1 ? "" : "s"} detected` }),
         toggleAllBtn
       ),
       ...parsedVoiceDraft.map((item) => {
@@ -1494,7 +1532,7 @@
         const un = make("select", { className: "un", ariaLabel: "Unit" }, ...UNITS.map((u) => new Option(u, u)));
         if (!UNITS.includes(item.unit)) un.add(new Option(item.unit, item.unit));
         un.value = item.unit;
-        const ai = make("select", { ariaLabel: "Aisle" }, ...defs.map((a) => new Option(a.title, a.id)));
+        const ai = make("select", { className: "aisle", ariaLabel: "Aisle" }, ...defs.map((a) => new Option(a.title, a.id)));
         ai.value = item.aisleId;
         cb.onchange = () => {
           item._skip = !cb.checked;
@@ -1517,41 +1555,181 @@
   }
 
   const speechSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const listenBtn = make("button", { type: "button", className: "am-voice-btn-rec" });
+
+  function stopMicVisualizer() {
+    if (micVizRaf) {
+      cancelAnimationFrame(micVizRaf);
+      micVizRaf = 0;
+    }
+    if (micVizStream) {
+      micVizStream.getTracks().forEach((t) => t.stop());
+      micVizStream = null;
+    }
+    if (micVizCtx) {
+      try { micVizCtx.close(); } catch {}
+      micVizCtx = null;
+    }
+    voiceWaves.classList.add("fallback");
+    voiceWaves.querySelectorAll("i").forEach((bar) => { bar.style.height = ""; });
+  }
+
+  async function startMicVisualizer() {
+    if (!navigator.mediaDevices?.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isVoiceRecording) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 32;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      micVizStream = stream;
+      micVizCtx = ctx;
+      voiceWaves.classList.remove("fallback");
+      const bars = [...voiceWaves.querySelectorAll("i")];
+      const tick = () => {
+        if (!isVoiceRecording || !micVizCtx) return;
+        analyser.getByteFrequencyData(data);
+        bars.forEach((bar, idx) => {
+          const val = data[idx + 1] || 0;
+          const h = Math.max(5, Math.min(20, Math.round(5 + (val / 255) * 15)));
+          bar.style.height = `${h}px`;
+        });
+        micVizRaf = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      voiceWaves.classList.add("fallback");
+    }
+  }
+
+  function setVoiceRecordingUI(recording, titleText, subText) {
+    isVoiceRecording = recording;
+    voiceBanner.classList.toggle("recording", recording);
+    listenBtn.classList.toggle("recording", recording);
+    if (recording) {
+      listenBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="3" width="10" height="10" rx="2"/></svg>Stop recording';
+      listenBtn.setAttribute("aria-pressed", "true");
+    } else {
+      const label = speechSupported ? "Start recording" : "Keyboard mic";
+      listenBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>${label}`;
+      listenBtn.setAttribute("aria-pressed", "false");
+      voiceInterimEl.hidden = true;
+      voiceInterimEl.textContent = "";
+    }
+    if (titleText) voiceBannerTitle.textContent = titleText;
+    if (subText) voiceStatus.textContent = subText;
+  }
+
+  function stopListening() {
+    if (speechRec) {
+      try { speechRec.stop(); } catch {}
+    }
+    stopMicVisualizer();
+    const count = parsedVoiceDraft.length;
+    setVoiceRecordingUI(
+      false,
+      count ? `Caught ${count} item${count === 1 ? "" : "s"}` : "Ready to listen",
+      count ? "Review the split items below, then tap Add." : "Tap Start recording and say your items."
+    );
+  }
+
   function startListening() {
+    if (isVoiceRecording) {
+      stopListening();
+      return;
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      voiceStatus.textContent = "In-app mic isn’t available here — tap below and use your keyboard mic, or type your list.";
+      setVoiceRecordingUI(false, "Use keyboard mic", "Tap the text box and press your keyboard microphone icon.");
       voiceTranscript.focus();
       return;
     }
     try {
-      if (speechRec) { try { speechRec.stop(); } catch {} }
+      if (speechRec) { try { speechRec.abort?.(); speechRec.stop(); } catch {} }
+      const basePrefix = voiceTranscript.value.trim();
       speechRec = new SR();
       speechRec.lang = "en-GB";
       speechRec.interimResults = true;
-      speechRec.continuous = false;
-      voiceStatus.textContent = "Listening… speak naturally (e.g. “Two bottles of milk and six eggs”).";
+      speechRec.continuous = true;
+
+      setVoiceRecordingUI(
+        true,
+        "Recording now…",
+        "Speak items naturally — pause briefly between them or say e.g. “chicken, banana”."
+      );
+      startMicVisualizer();
+
       speechRec.onresult = (e) => {
-        const text = [...e.results].map((r) => r[0].transcript).join(" ");
-        voiceTranscript.value = text;
+        const finalParts = [];
+        const interimParts = [];
+        for (let i = 0; i < e.results.length; i++) {
+          const r = e.results[i];
+          const chunk = String(r[0]?.transcript || "").trim();
+          if (!chunk) continue;
+          if (r.isFinal) {
+            if (finalParts[finalParts.length - 1]?.toLowerCase() !== chunk.toLowerCase()) {
+              finalParts.push(chunk);
+            }
+          } else {
+            interimParts.push(chunk);
+          }
+        }
+        const interimText = interimParts.join(" ").trim();
+        if (interimText) {
+          voiceInterimEl.hidden = false;
+          voiceInterimEl.textContent = `Hearing: “${interimText}”`;
+        } else {
+          voiceInterimEl.hidden = true;
+        }
+        const combined = [basePrefix, ...finalParts, interimText].filter(Boolean).join(", ");
+        voiceTranscript.value = combined;
         renderVoiceReview();
+        const foundCount = parsedVoiceDraft.length;
+        if (isVoiceRecording) {
+          voiceBannerTitle.textContent = foundCount
+            ? `Recording… (${foundCount} item${foundCount === 1 ? "" : "s"} spotted)`
+            : "Recording now…";
+        }
       };
+
       speechRec.onerror = (e) => {
-        voiceStatus.textContent = e.error === "not-allowed"
-          ? "Microphone permission denied. Allow microphone access or use your keyboard mic below."
-          : `Could not listen (${e.error}). Use your keyboard mic or type below instead.`;
+        stopMicVisualizer();
+        const msg = e.error === "not-allowed"
+          ? "Microphone blocked. Allow mic access or tap the text box to use your keyboard mic."
+          : e.error === "no-speech"
+            ? "Didn’t catch any words yet — tap Start recording and try again."
+            : `Mic stopped (${e.error}). You can keep typing or retry.`;
+        setVoiceRecordingUI(false, "Recording paused", msg);
       };
+
       speechRec.onend = () => {
-        if (voiceTranscript.value.trim()) voiceStatus.textContent = "Review the items below, then tap Add.";
+        stopMicVisualizer();
+        const count = parsedVoiceDraft.length;
+        setVoiceRecordingUI(
+          false,
+          count ? `Caught ${count} item${count === 1 ? "" : "s"}` : "Ready to listen",
+          count ? "Check each item below, then tap Add." : "Tap Start recording and list your items."
+        );
       };
+
       speechRec.start();
     } catch {
-      voiceStatus.textContent = "Speech recognition could not start. Tap below and use your keyboard mic or type.";
+      stopMicVisualizer();
+      setVoiceRecordingUI(false, "Mic unavailable here", "Tap the box below and use your keyboard mic or type.");
     }
   }
 
+  listenBtn.addEventListener("click", startListening);
   voiceTranscript.addEventListener("input", renderVoiceReview);
   voiceAddSelectedBtn = btn("Add items", () => {
+    stopListening();
     const chosen = parsedVoiceDraft.filter((i) => !i._skip && i.name);
     if (!chosen.length) { toast("Nothing selected to add."); return; }
     addSmartItems(chosen.map((i) => ({
@@ -1564,28 +1742,45 @@
     voiceDialog.close();
   }, "add-btn");
 
-  const listenBtn = btn(speechSupported ? "Listen" : "Keyboard mic", startListening, "primary");
   voiceDialog.append(
     make("h3", { id: "voiceEntryTitle", textContent: "Add items by voice" }),
-    voiceStatus,
+    voiceBanner,
     voiceTranscript,
-    make("div", { className: "am-toolbar", style: "grid-template-columns:repeat(3,minmax(0,1fr));margin-top:.55rem" },
+    voiceInterimEl,
+    make("div", { className: "am-toolbar", style: "grid-template-columns:1.5fr .8fr .8fr;margin-top:.55rem" },
       listenBtn,
-      btn("Parse", renderVoiceReview, ""),
-      btn("Clear", () => { voiceTranscript.value = ""; renderVoiceReview(); }, "")
+      btn("Split / Parse", renderVoiceReview, ""),
+      btn("Clear", () => {
+        stopListening();
+        voiceTranscript.value = "";
+        voiceBannerTitle.textContent = "Ready to listen";
+        voiceStatus.textContent = "Say items naturally — they’ll break into separate cards below.";
+        renderVoiceReview();
+      }, "")
     ),
     voiceReviewBox,
     make("div", { className: "am-actions" },
-      btn("Cancel", () => { try { speechRec?.stop(); } catch {} voiceDialog.close(); }, "list-btn"),
+      btn("Cancel", () => { stopListening(); voiceDialog.close(); }, "list-btn"),
       voiceAddSelectedBtn
     )
   );
+  voiceDialog.addEventListener("close", () => {
+    stopMicVisualizer();
+    if (isVoiceRecording && speechRec) {
+      try { speechRec.stop(); } catch {}
+    }
+    setVoiceRecordingUI(false, "Ready to listen", "Say multiple items naturally — they’ll split into separate items.");
+  });
   document.body.append(voiceDialog);
 
   function openVoiceEntry() {
-    voiceStatus.textContent = speechSupported
-      ? "Tap Listen or type a phrase, then check the items before adding."
-      : "Tap the box and use your phone keyboard mic, or type items separated by commas or “and”.";
+    setVoiceRecordingUI(
+      false,
+      speechSupported ? "Ready to listen" : "Use keyboard mic",
+      speechSupported
+        ? "Tap Start recording and say items like “chicken, banana, 2 pints of milk”."
+        : "Tap the box and use your keyboard mic, or type items separated by spaces or commas."
+    );
     renderVoiceReview();
     voiceDialog.showModal();
     if (!speechSupported) setTimeout(() => voiceTranscript.focus(), 40);
