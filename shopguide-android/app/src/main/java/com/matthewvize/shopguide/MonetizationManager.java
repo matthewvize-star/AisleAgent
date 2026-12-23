@@ -27,6 +27,8 @@ import com.google.android.gms.ads.AdView;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd;
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback;
 import com.google.android.ump.ConsentInformation;
@@ -66,6 +68,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     private volatile RewardedInterstitialAd rewardedAd;
     private boolean rewardedLoading = false;
+    private InterstitialAd interstitialAd;
+    private boolean interstitialLoading = false;
+    private static final long INTERSTITIAL_GAP_MS = 2L * 60 * 1000;
+    private long interstitialShownAt = 0;
     private long rewardedLoadedAt = 0;
     private volatile String adError = "";
 
@@ -200,6 +206,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     void onDestroy() {
         destroyAdView();
         rewardedAd = null;
+        interstitialAd = null;
         if (billingClient != null) {
             try { billingClient.endConnection(); } catch (Exception ignored) {}
             billingClient = null;
@@ -256,6 +263,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     MobileAds.initialize(activity, status ->
                         activity.runOnUiThread(() -> {
                             loadRewardedAd();
+                            loadInterstitialAd();
                             if (bannerAllowed && !adFree && canShowAds()) {
                                 ensureAdViewLoaded();
                                 syncBannerVisibility();
@@ -303,6 +311,58 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     }
                 }
             );
+        });
+    }
+
+    void loadInterstitialAd() {
+        activity.runOnUiThread(() -> {
+            if (adFree || interstitialLoading || interstitialAd != null
+                    || !mobileAdsStarted.get() || !canShowAds()) return;
+            if (BuildConfig.INTERSTITIAL_AD_UNIT_ID.isEmpty()) return;
+            interstitialLoading = true;
+            InterstitialAd.load(activity, BuildConfig.INTERSTITIAL_AD_UNIT_ID, new AdRequest.Builder().build(),
+                new InterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(@NonNull InterstitialAd ad) {
+                        interstitialAd = ad;
+                        interstitialLoading = false;
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                        interstitialLoading = false;
+                        adError = "Pop-up ad failed to load (" + error.getCode() + "): " + error.getMessage();
+                        Log.w("AisleMateAds", adError);
+                        notifyListener();
+                    }
+                });
+        });
+    }
+
+    void showInterstitialAd() {
+        activity.runOnUiThread(() -> {
+            if (adFree || rewardActive() || !canShowAds()) return;
+            // At most one pop-up ad every two minutes.
+            if (System.currentTimeMillis() - interstitialShownAt < INTERSTITIAL_GAP_MS) return;
+            InterstitialAd ad = interstitialAd;
+            if (ad == null) {
+                loadInterstitialAd();
+                return;
+            }
+            interstitialAd = null;
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    loadInterstitialAd();
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError error) {
+                    loadInterstitialAd();
+                }
+            });
+            interstitialShownAt = System.currentTimeMillis();
+            ad.show(activity);
         });
     }
 
@@ -492,6 +552,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         if (unlocked) {
             destroyAdView();
             rewardedAd = null;
+            interstitialAd = null;
         } else {
             if (bannerAllowed && canShowAds()) {
                 initMobileAdsOnce();
