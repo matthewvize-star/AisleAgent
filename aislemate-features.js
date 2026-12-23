@@ -1170,20 +1170,16 @@
       .am-pro-privacy{align-self:flex-start;padding:0;border:0;background:none;color:var(--primary);font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-pro-privacy[hidden]{display:none!important}
       .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
-      .am-interstitial-card{width:100%;max-width:32rem;background:var(--card);border:2px solid var(--primary);border-radius:28px;padding:2rem 1.75rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1rem;text-align:center}
+      .am-interstitial-card{position:relative;width:100%;max-width:28rem;background:var(--card);border:2px solid var(--primary);border-radius:26px;padding:2rem 1.6rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1.1rem;text-align:center}
+      .am-popup-close{position:absolute;top:.85rem;right:.95rem;width:2rem;height:2rem;border-radius:50%;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:1.05rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
       .am-interstitial-badge{justify-self:center;font-size:.7rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:.22rem .7rem;border-radius:999px;background:var(--primary);color:var(--primary-ink)}
-      .am-interstitial-title{margin:0;font-size:1.5rem;font-weight:900;color:var(--ink);letter-spacing:-.03em}
-      .am-interstitial-desc{margin:0;font-size:.88rem;line-height:1.45;color:var(--muted)}
-      .am-interstitial-ad-box{width:100%;min-height:220px;background:var(--paper);border:1px dashed var(--line);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem;box-sizing:border-box;overflow:hidden;position:relative;gap:.4rem}
-      .am-interstitial-ad-box .adsbygoogle{width:100%;height:220px;display:block}
-      .am-interstitial-ad-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;width:100%;text-align:center;color:var(--muted);font-size:.82rem}
-      .am-interstitial-ad-fallback .am-ad-tag{font-size:.65rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--card);padding:.15rem .5rem;border-radius:999px;border:1px solid var(--line);margin-bottom:.2rem}
-      .am-interstitial-ad-fallback strong{display:block;color:var(--ink);font-size:.95rem;line-height:1.3}
-      .am-interstitial-ad-fallback span{display:block;color:var(--muted);font-size:.82rem;line-height:1.4}
-      .am-interstitial-address{font-size:.72rem;color:var(--muted);line-height:1.35;margin-top:-.2rem}
-      .am-interstitial-actions{display:grid;gap:.5rem;margin-top:.2rem}
+      .am-popup-ad-body{display:grid;gap:.5rem;padding:.85rem;border-radius:18px;background:var(--paper);border:1px dashed var(--line)}
+      .am-popup-ad-pill{justify-self:center;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.12rem .48rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+      .am-interstitial-title{margin:0;font-size:1.35rem;font-weight:900;color:var(--ink);letter-spacing:-.03em;line-height:1.25}
+      .am-interstitial-desc{margin:0;font-size:.9rem;line-height:1.45;color:var(--muted)}
+      .am-interstitial-actions{display:grid;gap:.6rem;margin-top:.2rem}
       .am-interstitial-btn{min-height:3.2rem;border-radius:14px;background:var(--primary);color:var(--primary-ink);font-weight:900;font-size:1rem;cursor:pointer;border:0;box-shadow:0 4px 16px color-mix(in srgb,var(--primary) 35%,transparent)}
-      .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.82rem;font-weight:700;cursor:pointer;padding:.3rem}
+      .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.84rem;font-weight:700;cursor:pointer;padding:.4rem}
     `,
   });
   document.head.append(style);
@@ -5427,7 +5423,17 @@
   const QUIET_AD_TABS = new Set(Array.isArray(monetizationCfg.quietTabs) ? monetizationCfg.quietTabs : ["list", "recipes", "lists"]);
   const FALLBACK_PRICE_LABEL = String(monetizationCfg.adFreePriceLabel || "£5");
   const nativeMon = window.NativeMonetization || null;
-  let currentMonTab = "tour";
+  let currentMonTab = (() => {
+    try {
+      const vl = document.getElementById("viewList");
+      if (vl && !vl.hidden) return "list";
+      const vls = document.getElementById("viewLists");
+      if (vls && !vls.hidden) return "lists";
+      const mp = document.querySelector(".meal-panel");
+      if (mp && mp.parentElement && !mp.parentElement.hidden) return "recipes";
+    } catch {}
+    return "tour";
+  })();
   let adsenseInjected = false;
   let adsensePushed = false;
   let localMonStatus = "";
@@ -5570,15 +5576,20 @@
   const proNoteEl = make("p", { className: "am-pro-note" });
   const proBuyBtn = make("button", { type: "button", className: "add-btn" });
   const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore purchase" });
+  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Preview pop-up ad" });
   const proPrivacyBtn = make("button", { type: "button", className: "am-pro-privacy", textContent: "Privacy & ad choices", hidden: true });
-  const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn);
+  const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn, proPreviewAdBtn);
   const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proPrivacyBtn);
   const adFreeDetails = makeSettingCard(
     "amAdFreeDetails",
     "Ad-free version",
-    `${FALLBACK_PRICE_LABEL} one-time · removes banner ads`,
+    `${FALLBACK_PRICE_LABEL} one-time · removes banner & pop-up ads`,
     proPanel
   );
+
+  proPreviewAdBtn.addEventListener("click", () => {
+    triggerInterstitial(true);
+  });
 
   proBuyBtn.addEventListener("click", () => {
     const st = readMonState();
@@ -5664,85 +5675,78 @@
   syncSettingSubtitles();
   renderAdFreeCard();
 
-  function showInterstitialUpgrade(onProceed) {
+  let lastInterstitialTime = 0;
+  function triggerInterstitial(force = false) {
+    const now = Date.now();
+    if (!force && (now - lastInterstitialTime < 45000)) return;
     const st = readMonState();
-    if (st.adFree) {
-      onProceed();
-      return;
-    }
-    const price = st.priceLabel || FALLBACK_PRICE_LABEL;
-    const adBox = make("div", { className: "am-interstitial-ad-box" });
-    if (hasLiveAdSenseConfig() && monetizationCfg.adsenseClientId) {
-      const ins = make("ins", {
-        className: "adsbygoogle",
-        dataset: {
-          adClient: monetizationCfg.adsenseClientId,
-          adSlot: monetizationCfg.adsenseSlotId || "1234567890",
-          adFormat: "auto",
-          fullWidthResponsive: "true",
-        }
-      });
-      adBox.append(ins);
-      setTimeout(() => {
-        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {}
-      }, 50);
-    } else {
-      adBox.append(
-        make("div", { className: "am-interstitial-ad-fallback" },
-          make("span", { className: "am-ad-tag", textContent: "Sponsored Ad" }),
-          make("strong", { textContent: "Discover Smart Shopping Deals & Groceries" }),
-          make("span", { textContent: "Support AisleMate development or upgrade to remove all ads instantly." })
-        )
-      );
-    }
+    if (st.adFree) return;
+    lastInterstitialTime = now;
 
-    const overlay = make("div", { className: "am-interstitial-overlay" },
+    if (nativeMon && typeof nativeMon.showInterstitialAd === "function") {
+      try {
+        nativeMon.showInterstitialAd();
+        return;
+      } catch {}
+    }
+    // Web browser preview & fallback pop-up ad:
+    showPopUpAd();
+  }
+
+  function showPopUpAd() {
+    const st = readMonState();
+    if (st.adFree) return;
+    if (document.querySelector(".am-interstitial-overlay")) return;
+    const price = st.priceLabel || FALLBACK_PRICE_LABEL;
+
+    const overlay = make("div", { className: "am-interstitial-overlay", role: "dialog", ariaModal: "true" },
       make("div", { className: "am-interstitial-card" },
-        make("span", { className: "am-interstitial-badge", textContent: "Sponsored & Pro Upgrade" }),
-        make("h3", { className: "am-interstitial-title", textContent: "Unlock Meal Search & Support Us" }),
-        make("p", { className: "am-interstitial-desc", textContent: `Recipe AI search and meal planning are sponsored by partner ads. Upgrade once for just ${price} to remove ads permanently.` }),
-        adBox,
-        make("div", { className: "am-interstitial-address", textContent: "AisleMate Ltd · 71-75 Shelton Street, Covent Garden, London WC2H 9JQ" }),
+        make("button", {
+          type: "button",
+          className: "am-popup-close",
+          ariaLabel: "Close ad",
+          textContent: "✕",
+          onclick: () => overlay.remove(),
+        }),
+        make("span", { className: "am-interstitial-badge", textContent: "Sponsored Pop-Up Ad" }),
+        make("div", { className: "am-popup-ad-body" },
+          make("div", { className: "am-popup-ad-pill", textContent: "Featured Partner" }),
+          make("h3", { className: "am-interstitial-title", textContent: "Discover Supermarket Savings & Fresh Groceries" }),
+          make("p", { className: "am-interstitial-desc", textContent: "Find great deals on fresh produce, pantry staples, and bakery favourites across UK supermarkets." })
+        ),
         make("div", { className: "am-interstitial-actions" },
           make("button", {
             type: "button",
             className: "am-interstitial-btn",
-            textContent: `Remove ads & unlock · ${price}`,
+            textContent: `Remove all ads · ${price}`,
             onclick: () => {
               overlay.remove();
-              showView("more");
-              const d = document.getElementById("amAdFreeDetails");
-              if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); }
+              openAdFreeCard();
             }
           }),
           make("button", {
             type: "button",
             className: "am-interstitial-skip",
-            textContent: "Continue with ads",
-            onclick: () => {
-              overlay.remove();
-              onProceed();
-            }
+            textContent: "Continue to app",
+            onclick: () => overlay.remove()
           })
         )
       )
     );
     document.body.append(overlay);
   }
+  window.AisleMateShowUpgrade = () => triggerInterstitial(true);
+  window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
 
   if (typeof showView === "function") {
     const baseMonShowView = showView;
     showView = (which) => {
       currentMonTab = String(which || "tour");
-      if ((which === "recipes" || which === "lists") && !readMonState().adFree) {
-        showInterstitialUpgrade(() => {
-          baseMonShowView(which);
-          syncAdBanner();
-        });
-        return;
-      }
       baseMonShowView(which);
       syncAdBanner();
+      if (which === "recipes" || which === "lists") {
+        triggerInterstitial(false);
+      }
     };
   }
   window.addEventListener("online", syncAdBanner);

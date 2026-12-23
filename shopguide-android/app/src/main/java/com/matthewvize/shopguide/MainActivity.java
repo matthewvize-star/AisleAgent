@@ -140,6 +140,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void showPrivacyOptions() {
             if (monetization != null) monetization.showPrivacyOptions();
         }
+        @JavascriptInterface public void showInterstitialAd() {
+            if (monetization != null) monetization.showInterstitialAd();
+        }
     }
 
     private WebResourceResponse localAsset(Uri uri) {

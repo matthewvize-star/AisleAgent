@@ -18,10 +18,16 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
+import androidx.annotation.NonNull;
+import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
@@ -34,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Coordinates Google UMP UK/GDPR consent, a discreet bottom Google AdMob banner
- * (shown only on quieter tabs), and the £5 one-time Google Play Billing unlock.
+ * (shown only on quieter tabs), AdMob full-screen interstitial ads, and the one-time Google Play Billing unlock.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     private static final String PREFS_NAME = "aislemate_monetization";
@@ -54,6 +60,9 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private AdView adView;
     private boolean adLoaded = false;
     private boolean bannerAllowed = false;
+
+    private InterstitialAd interstitialAd;
+    private boolean interstitialLoading = false;
 
     private BillingClient billingClient;
     private ProductDetails removeAdsDetails;
@@ -182,6 +191,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     void onDestroy() {
         destroyAdView();
+        interstitialAd = null;
         if (billingClient != null) {
             try { billingClient.endConnection(); } catch (Exception ignored) {}
             billingClient = null;
@@ -237,6 +247,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 try {
                     MobileAds.initialize(activity, status ->
                         activity.runOnUiThread(() -> {
+                            loadInterstitialAd();
                             if (bannerAllowed && !adFree && canShowAds()) {
                                 ensureAdViewLoaded();
                                 syncBannerVisibility();
@@ -246,6 +257,56 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 } catch (Exception ignored) {}
             }).start();
         }
+    }
+
+    void loadInterstitialAd() {
+        activity.runOnUiThread(() -> {
+            if (adFree || interstitialLoading || interstitialAd != null || !canShowAds()) return;
+            if (BuildConfig.INTERSTITIAL_AD_UNIT_ID == null || BuildConfig.INTERSTITIAL_AD_UNIT_ID.isEmpty()) return;
+            interstitialLoading = true;
+            InterstitialAd.load(
+                activity,
+                BuildConfig.INTERSTITIAL_AD_UNIT_ID,
+                new AdRequest.Builder().build(),
+                new InterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(@NonNull InterstitialAd ad) {
+                        interstitialAd = ad;
+                        interstitialLoading = false;
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                        interstitialAd = null;
+                        interstitialLoading = false;
+                    }
+                }
+            );
+        });
+    }
+
+    void showInterstitialAd() {
+        activity.runOnUiThread(() -> {
+            if (adFree || !canShowAds()) return;
+            if (interstitialAd != null) {
+                interstitialAd.setFullScreenContentCallback(new FullScreenContentCallback() {
+                    @Override
+                    public void onAdDismissedFullScreenContent() {
+                        interstitialAd = null;
+                        loadInterstitialAd();
+                    }
+
+                    @Override
+                    public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                        interstitialAd = null;
+                        loadInterstitialAd();
+                    }
+                });
+                interstitialAd.show(activity);
+            } else {
+                loadInterstitialAd();
+            }
+        });
     }
 
     private void ensureAdViewLoaded() {
@@ -401,6 +462,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         prefs.edit().putBoolean(KEY_AD_FREE_CACHE, unlocked).apply();
         if (unlocked) {
             destroyAdView();
+            interstitialAd = null;
         } else {
             if (bannerAllowed && canShowAds()) {
                 initMobileAdsOnce();
