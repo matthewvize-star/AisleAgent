@@ -140,8 +140,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void showPrivacyOptions() {
             if (monetization != null) monetization.showPrivacyOptions();
         }
-        @JavascriptInterface public void showInterstitialAd() {
-            if (monetization != null) monetization.showInterstitialAd();
+        @JavascriptInterface public void showRewardedAd() {
+            if (monetization != null) monetization.showRewardedAd();
+        }
+        @JavascriptInterface public void prepareRewardedAd() {
+            if (monetization != null) monetization.loadRewardedAd();
         }
     }
 
