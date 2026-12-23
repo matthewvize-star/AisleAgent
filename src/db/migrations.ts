@@ -55,6 +55,7 @@ const migrations = [
   `,
   'upgrade-v2',
   'upgrade-v3',
+  'upgrade-v4',
 ];
 
 function upgradeV2(db: MigrationDatabase): void {
@@ -187,6 +188,86 @@ function upgradeV3(db: MigrationDatabase): void {
   `);
 }
 
+function upgradeV4(db: MigrationDatabase): void {
+  db.execSync(`
+    ALTER TABLE lists ADD COLUMN budget_gbp REAL;
+
+    ALTER TABLE items RENAME TO old_items_v3;
+    CREATE TABLE items (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),
+      list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+      name TEXT NOT NULL, canonical_name TEXT NOT NULL, quantity REAL NOT NULL, unit TEXT NOT NULL,
+      aisle_id INTEGER REFERENCES aisles(id) ON DELETE SET NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      checked INTEGER NOT NULL DEFAULT 0 CONSTRAINT items_checked_check CHECK(checked IN (0, 1)),
+      detected_at TEXT,
+      source TEXT NOT NULL DEFAULT 'manual' CONSTRAINT items_source_check CHECK(source IN ('manual', 'recipe', 'voice', 'barcode', 'ocr', 'pantry')),
+      recipe_id TEXT, sort_key INTEGER NOT NULL DEFAULT 0,
+      note TEXT,
+      estimated_price_gbp REAL,
+      product_code TEXT,
+      aisle_verified INTEGER NOT NULL DEFAULT 0,
+      favourite INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT INTO items(id, list_id, name, canonical_name, quantity, unit, aisle_id, product_id, checked, detected_at, source, recipe_id, sort_key)
+      SELECT id, list_id, name, canonical_name, quantity, unit, aisle_id, product_id, checked, detected_at, source, recipe_id, sort_key FROM old_items_v3;
+    DROP TABLE old_items_v3;
+
+    CREATE INDEX items_list_idx ON items(list_id);
+    CREATE INDEX items_list_aisle_idx ON items(list_id, aisle_id);
+    CREATE INDEX items_aisle_idx ON items(aisle_id);
+    CREATE INDEX items_product_idx ON items(product_id);
+    CREATE INDEX items_canonical_idx ON items(canonical_name);
+
+    CREATE TABLE pantry_items (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),
+      name TEXT NOT NULL,
+      canonical_name TEXT NOT NULL,
+      quantity REAL NOT NULL DEFAULT 1,
+      unit TEXT NOT NULL DEFAULT 'each',
+      status TEXT NOT NULL DEFAULT 'in_stock' CONSTRAINT pantry_status_check CHECK(status IN ('in_stock', 'low', 'out')),
+      expiry_date TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX pantry_canonical_idx ON pantry_items(canonical_name);
+    CREATE INDEX pantry_status_idx ON pantry_items(status);
+
+    CREATE TABLE purchase_history (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),
+      canonical_name TEXT NOT NULL,
+      name TEXT NOT NULL,
+      quantity REAL NOT NULL DEFAULT 1,
+      unit TEXT NOT NULL DEFAULT 'each',
+      price_gbp REAL,
+      store_id INTEGER REFERENCES stores(id) ON DELETE SET NULL,
+      purchased_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX purchase_history_canonical_idx ON purchase_history(canonical_name);
+    CREATE INDEX purchase_history_date_idx ON purchase_history(purchased_at);
+
+    CREATE TABLE barcode_cache (
+      barcode TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      brand TEXT,
+      quantity_label TEXT,
+      category TEXT,
+      image_url TEXT,
+      source TEXT NOT NULL DEFAULT 'openfoodfacts',
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE store_item_aisles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      canonical_name TEXT NOT NULL,
+      aisle_label TEXT NOT NULL,
+      verified INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX store_item_aisles_store_idx ON store_item_aisles(store_id, canonical_name);
+  `);
+}
+
 export function migrate(db: MigrationDatabase): void {
   db.execSync('PRAGMA foreign_keys = OFF');
   let inTransaction = false;
@@ -200,6 +281,7 @@ export function migrate(db: MigrationDatabase): void {
     for (let i = version; i < migrations.length; i++) {
       if (i === 1) upgradeV2(db);
       else if (i === 2) upgradeV3(db);
+      else if (i === 3) upgradeV4(db);
       else db.execSync(migrations[i]);
       db.execSync(`PRAGMA user_version = ${i + 1}`);
     }

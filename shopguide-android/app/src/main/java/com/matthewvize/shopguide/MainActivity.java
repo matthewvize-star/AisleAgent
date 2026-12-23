@@ -2,6 +2,7 @@ package com.matthewvize.shopguide;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -34,12 +35,14 @@ import java.util.Set;
 public class MainActivity extends Activity {
     private static final int PICK_PHOTO = 41;
     private static final int CAMERA_PERMISSION = 42;
+    private static final int AUDIO_PERMISSION = 43;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "c.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "cloud-ocr.js", "manifest.json", "sw.js"
+        "index.html", "c.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "manifest.json", "sw.js", "logo.svg"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest cameraRequest;
+    private PermissionRequest audioRequest;
     private WebView webView;
     private TextToSpeech speech;
     private boolean speechReady;
@@ -63,12 +66,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stop() {
             runOnUiThread(() -> { if (speechReady) speech.stop(); });
         }
+        @JavascriptInterface public void exitApp() {
+            runOnUiThread(MainActivity.this::finish);
+        }
     }
 
     private WebResourceResponse localAsset(Uri uri) {
         if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return null;
         String path = uri.getPath();
         if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"));
+        if (path != null && path.startsWith("/off-product/")) return productByBarcode(path.substring("/off-product/".length()));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
         if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+")) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
@@ -102,6 +109,34 @@ public class MainActivity extends Activity {
             if (connection.getResponseCode() != 200) {
                 throw new IOException("HTTP " + connection.getResponseCode());
             }
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            try (InputStream in = connection.getInputStream()) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) body.write(buffer, 0, read);
+            }
+            return new WebResourceResponse("application/json", "UTF-8",
+                new ByteArrayInputStream(body.toByteArray()));
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "UTF-8", 502, "Bad Gateway", null,
+                new ByteArrayInputStream(new byte[0]));
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private WebResourceResponse productByBarcode(String rawCode) {
+        String code = rawCode == null ? "" : rawCode.replaceAll("[^0-9]", "");
+        HttpURLConnection connection = null;
+        try {
+            if (code.length() < 8 || code.length() > 14) throw new IOException("Invalid barcode");
+            String url = "https://world.openfoodfacts.org/api/v2/product/" + code
+                + ".json?fields=code,product_name,brands,quantity,categories_tags,image_front_small_url";
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(8000);
+            connection.setRequestProperty("User-Agent", "AisleMate/1.2 (Android)");
+            if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream in = connection.getInputStream()) {
                 byte[] buffer = new byte[8192];
@@ -170,23 +205,37 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
-                    if (!"https".equals(request.getOrigin().getScheme())
-                        || !HOST.equals(request.getOrigin().getHost())
-                        || !Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                    if (!"https".equals(request.getOrigin().getScheme()) || !HOST.equals(request.getOrigin().getHost())) {
                         request.deny();
                         return;
                     }
-                    if (cameraRequest != null) cameraRequest.deny();
-                    cameraRequest = request;
-                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        grantCamera();
-                    } else {
-                        requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+                    java.util.List<String> resources = Arrays.asList(request.getResources());
+                    if (resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                        if (cameraRequest != null) cameraRequest.deny();
+                        cameraRequest = request;
+                        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            grantCamera();
+                        } else {
+                            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+                        }
+                        return;
                     }
+                    if (resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                        if (audioRequest != null) audioRequest.deny();
+                        audioRequest = request;
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            grantAudio();
+                        } else {
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
+                        }
+                        return;
+                    }
+                    request.deny();
                 });
             }
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (cameraRequest == request) cameraRequest = null;
+                if (audioRequest == request) audioRequest = null;
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
@@ -207,7 +256,14 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         webView.evaluateJavascript("window.appBack && window.appBack()", handled -> {
-            if (!"true".equals(handled)) finish();
+            if (!"true".equals(handled)) {
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Exit AisleMate?")
+                    .setMessage("Are you sure you want to close AisleMate?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Exit", (d, w) -> finish())
+                    .show();
+            }
         });
     }
 
@@ -218,6 +274,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void grantAudio() {
+        if (audioRequest != null) {
+            audioRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            audioRequest = null;
+        }
+    }
+
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == CAMERA_PERMISSION && cameraRequest != null) {
@@ -225,6 +288,12 @@ public class MainActivity extends Activity {
             else {
                 cameraRequest.deny();
                 cameraRequest = null;
+            }
+        } else if (requestCode == AUDIO_PERMISSION && audioRequest != null) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) grantAudio();
+            else {
+                audioRequest.deny();
+                audioRequest = null;
             }
         }
     }
@@ -240,6 +309,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (cameraRequest != null) cameraRequest.deny();
+        if (audioRequest != null) audioRequest.deny();
         if (webView != null) webView.destroy();
         if (speech != null) speech.shutdown();
         super.onDestroy();

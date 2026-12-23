@@ -1,7 +1,7 @@
 {
-  "name": "Tesco Shop Guide",
-  "short_name": "Shop Guide",
-  "description": "A guided, aisle-by-aisle shopping checklist optimised for Tesco UK stores.",
+  "name": "AisleMate",
+  "short_name": "AisleMate",
+  "description": "An offline-first, aisle-by-aisle UK supermarket shopping companion.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -39,6 +39,7 @@ export const lists = sqliteTable('lists', {
   id: text('id').primaryKey().notNull().default(uuidDefault),
   name: text('name').notNull(),
   storeId: integer('store_id').references(() => stores.id, { onDelete: 'set null' }),
+  budgetGbp: real('budget_gbp'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
   completedAt: text('completed_at'),
 }, (table) => [index('lists_store_idx').on(table.storeId)]);
@@ -54,16 +55,22 @@ export const items = sqliteTable('items', {
   productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
   checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
   detectedAt: text('detected_at'),
-  source: text('source', { enum: ['manual', 'recipe', 'voice'] }).notNull().default('manual'),
+  source: text('source', { enum: ['manual', 'recipe', 'voice', 'barcode', 'ocr', 'pantry'] }).notNull().default('manual'),
   recipeId: text('recipe_id'),
   sortKey: integer('sort_key').notNull().default(0),
+  note: text('note'),
+  estimatedPriceGbp: real('estimated_price_gbp'),
+  productCode: text('product_code'),
+  aisleVerified: integer('aisle_verified', { mode: 'boolean' }).notNull().default(false),
+  favourite: integer('favourite', { mode: 'boolean' }).notNull().default(false),
 }, (table) => [
   index('items_list_idx').on(table.listId),
   index('items_list_aisle_idx').on(table.listId, table.aisleId),
   index('items_aisle_idx').on(table.aisleId),
   index('items_product_idx').on(table.productId),
+  index('items_canonical_idx').on(table.canonicalName),
   check('items_checked_check', sql`${table.checked} in (0, 1)`),
-  check('items_source_check', sql`${table.source} in ('manual', 'recipe', 'voice')`),
+  check('items_source_check', sql`${table.source} in ('manual', 'recipe', 'voice', 'barcode', 'ocr', 'pantry')`),
 ]);
 
 export const aisleCorrections = sqliteTable('aisle_corrections', {
@@ -77,4 +84,55 @@ export const aisleCorrections = sqliteTable('aisle_corrections', {
   index('aisle_corrections_store_product_idx').on(table.storeId, table.productId),
   index('aisle_corrections_product_idx').on(table.productId),
   index('aisle_corrections_aisle_idx').on(table.aisleId),
+]);
+
+export const pantryItems = sqliteTable('pantry_items', {
+  id: text('id').primaryKey().notNull().default(uuidDefault),
+  name: text('name').notNull(),
+  canonicalName: text('canonical_name').notNull(),
+  quantity: real('quantity').notNull().default(1),
+  unit: text('unit').notNull().default('each'),
+  status: text('status', { enum: ['in_stock', 'low', 'out'] }).notNull().default('in_stock'),
+  expiryDate: text('expiry_date'),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index('pantry_canonical_idx').on(table.canonicalName),
+  index('pantry_status_idx').on(table.status),
+  check('pantry_status_check', sql`${table.status} in ('in_stock', 'low', 'out')`),
+]);
+
+export const purchaseHistory = sqliteTable('purchase_history', {
+  id: text('id').primaryKey().notNull().default(uuidDefault),
+  canonicalName: text('canonical_name').notNull(),
+  name: text('name').notNull(),
+  quantity: real('quantity').notNull().default(1),
+  unit: text('unit').notNull().default('each'),
+  priceGbp: real('price_gbp'),
+  storeId: integer('store_id').references(() => stores.id, { onDelete: 'set null' }),
+  purchasedAt: text('purchased_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index('purchase_history_canonical_idx').on(table.canonicalName),
+  index('purchase_history_date_idx').on(table.purchasedAt),
+]);
+
+export const barcodeCache = sqliteTable('barcode_cache', {
+  barcode: text('barcode').primaryKey().notNull(),
+  name: text('name').notNull(),
+  brand: text('brand'),
+  quantityLabel: text('quantity_label'),
+  category: text('category'),
+  imageUrl: text('image_url'),
+  source: text('source').notNull().default('openfoodfacts'),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const storeItemAisles = sqliteTable('store_item_aisles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  storeId: integer('store_id').notNull().references(() => stores.id, { onDelete: 'cascade' }),
+  canonicalName: text('canonical_name').notNull(),
+  aisleLabel: text('aisle_label').notNull(),
+  verified: integer('verified', { mode: 'boolean' }).notNull().default(true),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index('store_item_aisles_store_idx').on(table.storeId, table.canonicalName),
 ]);

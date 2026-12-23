@@ -114,7 +114,7 @@ function doneCount(){let n=0;const done=doneSet();for(const sec of sections())fo
 function remainingIn(sec){const done=doneSet();return sec.items.filter(it=>!done.has(itemKey(sec.id,it.name)))}
 function updateHeader(){
   const list=activeList();listNameEl.textContent=list.name;listNameEl.setAttribute("aria-label",`Current list: ${list.name}. Switch or add a list`);
-  const n=doneCount(),total=totalItems()||1;
+  const n=doneCount(),total=totalItems();
   countEl.textContent=total===0?"Empty list — add items on the List tab":n===total?"All done":n+" of "+total+" in the trolley";
   progBar.style.width=(total?(n/total)*100:0)+"%"
 }
@@ -1253,7 +1253,10 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   const baseRefresh=refreshCurrent;
   refreshCurrent=()=>{baseRefresh();localStorage.setItem("aisle-pos",`${store.activeId}|${aisleIndex}`)};
   const [savedList,savedAisle]=(localStorage.getItem("aisle-pos")||"").split("|");
-  if(savedList===store.activeId)aisleIndex=Number(savedAisle);
+  if(savedList===store.activeId&&savedAisle!==undefined&&savedAisle!==""){
+    const parsedAisle=Number(savedAisle);
+    if(Number.isInteger(parsedAisle)&&parsedAisle>=-1&&parsedAisle<sections().length)aisleIndex=parsedAisle
+  }
   // share and backup
   const status=text=>$("#dataStatus").textContent=text;
   const send=async text=>{
@@ -1326,22 +1329,28 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     row.querySelector("input").addEventListener("change",()=>{
       if(doneCount()!==totalItems())return;
       if(Date.now()-(store.history.at(-1)?.t||0)<36e5)store.history.pop();
-      store.history=[...store.history,{t:Date.now(),names:sections().flatMap(s=>s.items.map(i=>i.name))}].slice(-30);saveStore()
+      store.history=[...store.history,{t:Date.now(),names:sections().flatMap(s=>s.items.map(i=>i.name)),items:sections().flatMap(s=>s.items.map(i=>({name:i.name,qty:i.qty,unit:i.unit,aisleId:s.id})))}].slice(-30);saveStore()
     });
     return row
   };
   const memory=make("div",{className:"add-panel"});viewList.prepend(memory);
   function remember(){
-    const on=new Set(sections().flatMap(s=>s.items.map(i=>i.name))),bought={},together={};
+    const on=new Set(sections().flatMap(s=>s.items.map(i=>ShoppingCore.normalizeName(i.name)))),bought={},together={},displayNames={};
     for(const trip of store.history){
-      const shares=trip.names.some(n=>on.has(n));
-      for(const n of trip.names){(bought[n]||=[]).push(trip.t);if(shares&&!on.has(n))together[n]=(together[n]||0)+1}
+      const names=trip.names||(trip.items||[]).map(i=>i.name);
+      const shares=names.some(n=>on.has(ShoppingCore.normalizeName(n)));
+      for(const n of names){
+        const k=ShoppingCore.normalizeName(n);displayNames[k]=displayNames[k]||n;
+        (bought[k]||=[]).push(trip.t);
+        if(shares&&!on.has(k))together[k]=(together[k]||0)+1
+      }
     }
-    const due=Object.keys(bought).filter(n=>{const t=bought[n];return !on.has(n)&&t.length>2&&Date.now()-t.at(-1)>(t.at(-1)-t[0])/(t.length-1)});
-    const paired=Object.keys(together).filter(n=>together[n]>1&&!due.includes(n));
+    const due=Object.keys(bought).filter(k=>{const t=bought[k];return !on.has(k)&&t.length>2&&Date.now()-t.at(-1)>(t.at(-1)-t[0])/(t.length-1)}).map(k=>displayNames[k]);
+    const paired=Object.keys(together).filter(k=>together[k]>1&&!due.some(d=>ShoppingCore.normalizeName(d)===k)).map(k=>displayNames[k]);
     const group=(title,names)=>names.length?[make("h3",{textContent:title}),...names.slice(0,6).map(n=>button(`+ ${n}`,()=>{add([{name:n}]);remember()}))]:[];
     const last=store.history.at(-1);
-    memory.replaceChildren(...group("Probably due again",due),...group("Often bought with these",paired),...(last?[button("Repeat last shop",()=>{add(last.names.filter(n=>!on.has(n)).map(name=>({name})));remember()},"add-btn")]:[]));
+    const repeatItems=(last?.items||last?.names?.map(name=>({name,qty:1,unit:"each"}))||[]).filter(item=>!on.has(ShoppingCore.normalizeName(item.name)));
+    memory.replaceChildren(...group("Probably due again",due),...group("Often bought with these",paired),...(repeatItems.length?[button("Repeat last shop",()=>{add(repeatItems);remember()},"add-btn")]:[]));
     memory.hidden=!memory.childElementCount
   }
   const baseShow=showView;showView=which=>{baseShow(which);if(which==="list")remember()};

@@ -19,6 +19,22 @@
     tin:{unit:"tin",factor:1,dimension:"tin"},tins:{unit:"tin",factor:1,dimension:"tin"},can:{unit:"tin",factor:1,dimension:"tin"},cans:{unit:"tin",factor:1,dimension:"tin"},
     bunch:{unit:"bunch",factor:1,dimension:"bunch"},bunches:{unit:"bunch",factor:1,dimension:"bunch"},
     loaf:{unit:"loaf",factor:1,dimension:"loaf"},loaves:{unit:"loaf",factor:1,dimension:"loaf"},
+    bottle:{unit:"bottle",factor:1,dimension:"bottle"},bottles:{unit:"bottle",factor:1,dimension:"bottle"},
+    bag:{unit:"bag",factor:1,dimension:"bag"},bags:{unit:"bag",factor:1,dimension:"bag"},
+    box:{unit:"box",factor:1,dimension:"box"},boxes:{unit:"box",factor:1,dimension:"box"},
+    jar:{unit:"jar",factor:1,dimension:"jar"},jars:{unit:"jar",factor:1,dimension:"jar"},
+    carton:{unit:"carton",factor:1,dimension:"carton"},cartons:{unit:"carton",factor:1,dimension:"carton"},
+    pint:{unit:"pint",factor:1,dimension:"pint"},pints:{unit:"pint",factor:1,dimension:"pint"},
+    tub:{unit:"tub",factor:1,dimension:"tub"},tubs:{unit:"tub",factor:1,dimension:"tub"},
+    tray:{unit:"tray",factor:1,dimension:"tray"},trays:{unit:"tray",factor:1,dimension:"tray"},
+    punnet:{unit:"punnet",factor:1,dimension:"punnet"},punnets:{unit:"punnet",factor:1,dimension:"punnet"},
+    roll:{unit:"roll",factor:1,dimension:"roll"},rolls:{unit:"roll",factor:1,dimension:"roll"},
+    bar:{unit:"bar",factor:1,dimension:"bar"},bars:{unit:"bar",factor:1,dimension:"bar"},
+    head:{unit:"head",factor:1,dimension:"head"},heads:{unit:"head",factor:1,dimension:"head"},
+    bulb:{unit:"bulb",factor:1,dimension:"bulb"},bulbs:{unit:"bulb",factor:1,dimension:"bulb"},
+    slice:{unit:"slice",factor:1,dimension:"slice"},slices:{unit:"slice",factor:1,dimension:"slice"},
+    sachet:{unit:"sachet",factor:1,dimension:"sachet"},sachets:{unit:"sachet",factor:1,dimension:"sachet"},
+    dozen:{unit:"each",factor:12,dimension:"count"},doz:{unit:"each",factor:12,dimension:"count"},
     pinch:{unit:"pinch",factor:1,dimension:"pinch"},pinches:{unit:"pinch",factor:1,dimension:"pinch"}
   };
   const AISLE_KEYWORDS=[
@@ -369,5 +385,90 @@
     }
     return[...seen.values()]
   }
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
+  const NUMBER_WORDS={
+    zero:0,a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
+    eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,
+    half:0.5,quarter:0.25,couple:2,dozen:12
+  };
+  function parseVoiceInput(transcript){
+    const clean=String(transcript||"").trim()
+      .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:add|put|buy|get|grab|i need|we need|remember to buy)\s+/i,"")
+      .replace(/\s+(?:to (?:my|the) (?:shopping )?list|please)\s*[.!?]*$/i,"")
+      .replace(/[.!?]+$/g,"").trim();
+    if(!clean)return[];
+    const segments=clean.split(/\s*(?:,\s*(?:and\s+)?|;\s*|\band\b|\bplus\b|\balso\b|\n+)\s*/i)
+      .map(s=>s.trim()).filter(Boolean);
+    const unitKeys=Object.keys(UNIT_ALIASES).sort((a,b)=>b.length-a.length).join("|");
+    const results=[];
+    for(const raw of segments){
+      let text=raw.replace(/^(?:and|plus|then|also|some|more)\s+/i,"").trim();
+      if(!text)continue;
+      let qty=1,unit="each",factor=1,rest=text;
+      // Handle phrases like "a couple of apples", "half a dozen eggs", "2 x 500g pasta", "two bottles of milk"
+      const halfDozen=rest.match(/^half\s+(?:a\s+)?dozen\s+(?:of\s+)?(.+)$/i);
+      const coupleOf=rest.match(/^(?:a\s+)?couple\s+of\s+(.+)$/i);
+      const numericUnit=rest.match(new RegExp(`^(\\d+(?:[.,]\\d+)?|\\d+\\s*\\/\\s*\\d+)\\s*(?:x\\s*)?(${unitKeys})?\\s*(?:of\\s+)?(.+)$`,"i"));
+      const wordMatch=rest.match(new RegExp(`^(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|half|quarter|dozen)\\s+(?:of\\s+)?(${unitKeys})?\\s*(?:of\\s+)?(.+)$`,"i"));
+      const trailingQty=rest.match(/^(.+?)\s*(?:x|×)\s*(\d+(?:[.,]\d+)?)$/i);
+      if(halfDozen){
+        qty=6;unit="each";rest=halfDozen[1].trim()
+      }else if(coupleOf){
+        qty=2;unit="each";rest=coupleOf[1].trim()
+      }else if(numericUnit){
+        const rawQty=numericUnit[1].replace(",",".");
+        qty=toNumber(rawQty);
+        const rawUnit=(numericUnit[2]||"").toLowerCase();
+        if(rawUnit&&UNIT_ALIASES[rawUnit]){
+          const info=UNIT_ALIASES[rawUnit];unit=info.unit;factor=info.factor
+        }
+        rest=numericUnit[3].trim()
+      }else if(wordMatch){
+        const w=wordMatch[1].toLowerCase();
+        qty=NUMBER_WORDS[w]??1;
+        const rawUnit=(wordMatch[2]||"").toLowerCase();
+        if(rawUnit&&UNIT_ALIASES[rawUnit]){
+          const info=UNIT_ALIASES[rawUnit];unit=info.unit;factor=info.factor
+        }
+        rest=wordMatch[3].trim()
+      }else if(trailingQty){
+        rest=trailingQty[1].trim();
+        qty=toNumber(trailingQty[2].replace(",","."))
+      }
+      rest=rest.replace(/^(?:of|a|an)\s+/i,"").replace(/\s+/g," ").trim();
+      if(!rest)continue;
+      if(!Number.isFinite(qty)||qty<=0)qty=1;
+      const finalQty=Math.round(qty*factor*1000)/1000;
+      const name=rest.charAt(0).toUpperCase()+rest.slice(1);
+      results.push({name,canonicalName:normalizeName(name),qty:finalQty,unit,aisleId:assignAisle(name),source:"voice"})
+    }
+    return results
+  }
+  function parseHandwritingLines(text){
+    const unitKeys=Object.keys(UNIT_ALIASES).sort((a,b)=>b.length-a.length).join("|");
+    return String(text||"").split(/\r?\n/)
+      .map(line=>line.replace(/^\s*(?:[-*•–—]+|\[\s*\]|\d+[.)])\s*/,"").trim())
+      .filter(Boolean)
+      .map(line=>{
+        const endQty=line.match(/^(.+?)\s*(?:x|×)\s*(\d+(?:[.,]\d+)?)$/i);
+        const startQty=line.match(new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(?:x\\s*)?(${unitKeys})?\\s*(?:of\\s+)?(.+)$`,"i"));
+        let name=line,qty=1,unit="each";
+        if(endQty){
+          name=endQty[1].trim();qty=Number(endQty[2].replace(",","."))||1
+        }else if(startQty){
+          qty=Number(startQty[1].replace(",","."))||1;
+          const u=startQty[2]?normalizeUnit(startQty[2]):{unit:"each",factor:1};
+          unit=u.unit;qty=Math.round(qty*u.factor*1000)/1000;
+          name=startQty[3].trim()
+        }
+        const uncertain=/[?~_*]|^.{1,2}$|\d{3,}/.test(name)||!/[a-z]{3,}/i.test(name);
+        return{raw:line,name,qty,unit,aisleId:assignAisle(name),uncertain}
+      })
+  }
+  function resolveAisleForStore(name,categories=[],storeId="",aisleOverrides={}){
+    const norm=normalizeName(name);
+    const storeMap=storeId&&aisleOverrides&&typeof aisleOverrides[storeId]==="object"?aisleOverrides[storeId]:null;
+    if(storeMap&&storeMap[norm])return{aisleId:storeMap[norm],verified:true};
+    return{aisleId:assignAisle(name,categories),verified:false}
+  }
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
 });
