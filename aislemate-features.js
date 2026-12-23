@@ -5557,7 +5557,7 @@
 
   function syncAdBanner() {
     const st = readMonState();
-    const shouldShow = QUIET_AD_TABS.has(currentMonTab) && navigator.onLine && !st.adFree && !st.rewardActive && !hasOpenBlockingDialog();
+    const shouldShow = currentMonTab !== "tour" && navigator.onLine && !st.adFree;
     if (nativeMon && typeof nativeMon.setAdBannerVisible === "function") {
       if (!webAdSlot.hidden) webAdSlot.hidden = true;
       document.body.classList.remove("am-has-ad-banner");
@@ -5579,7 +5579,7 @@
   const proNoteEl = make("p", { className: "am-pro-note" });
   const proBuyBtn = make("button", { type: "button", className: "add-btn" });
   const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore purchase" });
-  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Watch an ad · 24 hours ad-free" });
+  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Watch an ad · no full-screen ads for 15 minutes" });
   const proPrivacyBtn = make("button", { type: "button", className: "am-pro-privacy", textContent: "Privacy & ad choices", hidden: true });
   const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn, proPreviewAdBtn);
   const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proPrivacyBtn);
@@ -5594,7 +5594,7 @@
     if (!nativeMon) return showPopUpAd();
     const st = readMonState();
     localMonStatus = "";
-    if (st.rewardActive) localMonStatus = "Your 24 ad-free hours are already running.";
+    if (st.rewardActive) localMonStatus = "Full-screen ads are already paused.";
     else if (st.rewardedReady) showRewardOffer();
     else {
       localMonStatus = st.adError || "The ad is still loading. Try again in a moment.";
@@ -5646,13 +5646,13 @@
       proNoteEl.textContent = "Banner ads stay hidden across every tab on this Google Play account.";
       proActionsEl.hidden = true;
     } else {
-      adFreeDetails._setSub?.(`${price} one-time · removes banner ads`);
+      adFreeDetails._setSub?.(`${price} one-time · removes all ads`);
       const msg = st.statusMessage || localMonStatus;
       proStatusEl.className = "am-pro-status";
       proStatusEl.textContent = msg;
       proNoteEl.textContent = st.native
-        ? "One-time purchase via Google Play (no subscription). Removes the discreet banners on List, Recipes, and More. Ads never show while walking the aisles."
-        : "One-time purchase on Android via Google Play (no subscription). Removes the discreet banners on List, Recipes, and More. Ads never show while walking the aisles.";
+        ? "One-time purchase via Google Play (no subscription). Removes the banner and all full-screen ads."
+        : "One-time purchase on Android via Google Play (no subscription). Removes the banner and all full-screen ads.";
       proActionsEl.hidden = false;
       const checkoutUrl = String(monetizationCfg.webCheckoutUrl || "").trim();
       if (st.native) {
@@ -5687,10 +5687,10 @@
   syncSettingSubtitles();
   renderAdFreeCard();
 
-  let lastInterstitialTime = 0;
+  let lastInterstitialTime = Date.now();
   function triggerInterstitial(force = false) {
     const now = Date.now();
-    if (!force && (now - lastInterstitialTime < 600000)) return;
+    if (!force && (now - lastInterstitialTime < 900000)) return;
     const st = readMonState();
     if (st.adFree || st.rewardActive) return;
 
@@ -5717,7 +5717,7 @@
     const countdown = make("p", { className: "am-interstitial-desc", textContent: `Starting in ${seconds}…` });
     const overlay = make("div", { className: "am-interstitial-overlay", role: "dialog", ariaModal: "true" },
       make("div", { className: "am-interstitial-card" },
-        make("h3", { className: "am-interstitial-title", textContent: "Short ad coming up: watch it for 24 hours ad-free" }),
+        make("h3", { className: "am-interstitial-title", textContent: "Short ad coming up: watch it for 15 minutes without full-screen ads" }),
         countdown,
         make("div", { className: "am-interstitial-actions" },
           make("button", { type: "button", className: "am-interstitial-skip", textContent: "No thanks", onclick: close })
@@ -5777,6 +5777,10 @@
     );
     document.body.append(overlay);
   }
+  // Also due every 15 minutes while the app stays open, but never mid-aisle or over a dialog.
+  setInterval(() => {
+    if (!document.hidden && QUIET_AD_TABS.has(currentMonTab) && !hasOpenBlockingDialog()) triggerInterstitial(false);
+  }, 30000);
   window.AisleMateShowUpgrade = () => triggerInterstitial(true);
   window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
 
