@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     private static final int AUDIO_PERMISSION = 43;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "c.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "manifest.json", "sw.js", "logo.svg"
+        "index.html", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "manifest.json", "sw.js", "logo.svg"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest cameraRequest;

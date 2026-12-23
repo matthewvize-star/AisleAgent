@@ -63,6 +63,7 @@
   store.useLearnedOrder = store.useLearnedOrder && typeof store.useLearnedOrder === "object" ? store.useLearnedOrder : {};
   store.storeLayouts = store.storeLayouts && typeof store.storeLayouts === "object" ? store.storeLayouts : {};
   store.storeAisles = store.storeAisles && typeof store.storeAisles === "object" ? store.storeAisles : {};
+  store.shelfSpots = store.shelfSpots && typeof store.shelfSpots === "object" ? store.shelfSpots : {};
   store.customStores = Array.isArray(store.customStores) ? store.customStores : [];
   store.favourites = Array.isArray(store.favourites) ? store.favourites : [];
   store.barcodes = store.barcodes && typeof store.barcodes === "object" ? store.barcodes : {};
@@ -280,6 +281,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { box.hidden = true; }, action ? 6500 : 4800);
   }
+  window._amShowToast = toast;
 
   // Unified non-blocking confirmation modal (replaces all native browser confirm() popups)
   const confirmDialog = make("dialog", { id: "amConfirmDialog", className: "am-dialog" });
@@ -516,6 +518,7 @@
     persistDone();
     redrawAll();
   }
+  window._amAddSmartItems = addSmartItems;
   function redrawAll() {
     saveStore();
     updateHeader();
@@ -641,15 +644,15 @@
       .am-shout-dismiss{border:0;background:var(--red);color:#fff}
       .am-shout-all{border:1.5px solid color-mix(in srgb,var(--red) 45%,transparent);background:var(--card);color:var(--ink)}
       @media(prefers-color-scheme:dark){.am-shout-dismiss{color:#2A0605}}
-      #route{background:var(--hero-bg)!important;color:var(--hero-fg)!important;border:1px solid var(--hero-border)!important;box-shadow:var(--shadow)!important;padding:0 0 .9rem!important;overflow:hidden;border-radius:24px!important}
+      #route{background:var(--hero-bg)!important;color:var(--hero-fg)!important;border:1px solid var(--hero-border)!important;box-shadow:var(--shadow)!important;padding:0 0 5rem!important;overflow:hidden;border-radius:24px!important}
       .am-route-hero{position:relative;width:100%;aspect-ratio:16/8.2;overflow:hidden;background:var(--paper);border-bottom:1px solid var(--line)}
       .am-route-hero img{width:100%;height:100%;object-fit:cover;display:block}
       @media(prefers-color-scheme:dark){.am-route-hero img{opacity:.82;filter:saturate(.9) brightness(.86)}}
-      .am-route-body{padding:.9rem 1.1rem .1rem}
+      .am-route-body{padding:.9rem 1.05rem .1rem}
       .am-route-tagline{font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--amber);margin:0 0 .2rem}
-      #route .big{color:var(--primary)!important;font-size:3.6rem!important;line-height:.95!important;margin-top:.15rem}
-      #route p{color:var(--hero-muted)!important;margin:.3rem 0 .9rem!important;font-size:.98rem!important}
-      #route>button{margin:0 1.1rem;width:calc(100% - 2.2rem)!important;color:var(--hero-fg)!important;border-bottom:1px solid var(--line)!important;padding:.72rem 0!important}
+      #route .big{color:var(--primary)!important;font-size:3.4rem!important;line-height:.95!important;margin-top:.15rem}
+      #route p{color:var(--hero-muted)!important;margin:.3rem 0 .75rem!important;font-size:.96rem!important}
+      #route>button{margin:0 1.05rem;width:calc(100% - 2.1rem)!important;color:var(--hero-fg)!important;border-bottom:1px solid var(--line)!important;padding:.72rem 0!important}
       #route>button:last-child{border-bottom:0!important}
       #route>button i{background:var(--hero-bg)!important;border-color:var(--amber)!important}
       #route>button:not(:last-child)::after{background:var(--line)!important}
@@ -657,10 +660,12 @@
       #route>button.done i{background:var(--primary)!important;border-color:var(--primary)!important}
       #route>button.done span{color:var(--muted)!important}
 
-      .am-route-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0 0 .55rem;padding-bottom:.55rem;border-bottom:1px solid var(--line)}
-      .am-route-top span{font-size:.82rem;color:var(--muted);font-weight:650}
+      #route .am-route-body button,#route .am-fsd-shell button{position:relative!important;width:auto!important;flex:none!important;justify-content:center!important;text-align:center!important}
+      #route .am-route-body button::after,#route .am-fsd-shell button::after{display:none!important;content:none!important}
+      .am-route-top{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;margin:0 0 .55rem;padding-bottom:.55rem;border-bottom:1px solid var(--line)}
+      .am-route-top>span{font-size:.82rem;color:var(--muted);font-weight:650;white-space:nowrap}
       .am-route-top strong{color:var(--ink)}
-      .am-route-top button{padding:.3rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.76rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      #route .am-route-top button{padding:.32rem .68rem;min-height:2.05rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.74rem;font-weight:750;cursor:pointer;white-space:nowrap}
 
       .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:.72rem .9rem;margin-bottom:.6rem;display:grid;gap:.35rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
       .am-hero-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
@@ -899,6 +904,34 @@
       .am-trophy-chip.under{background:var(--mint);color:var(--on-mint)}
       .am-trophy-chip.over{background:var(--danger-bg);color:var(--red)}
       .am-trophy-share{min-height:2.6rem;padding:.5rem 1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:750;cursor:pointer;width:100%}
+
+      /* Optional Map & Item Finder Drawer (collapsed by default so shopping list stays first) */
+      .am-fsd-shell{margin:.35rem 1.05rem .65rem;padding:.72rem .78rem;border-radius:16px;border:1px solid var(--line);background:var(--paper);display:grid;gap:.55rem}
+      .am-fsd-shell[hidden]{display:none!important}
+      .am-fsd-bar{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
+      .am-fsd-bar-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+      #route .am-fsd-near-btn{min-height:2.05rem;padding:.3rem .7rem;border-radius:999px;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.75rem;font-weight:700;cursor:pointer;white-space:nowrap}
+      #route .am-fsd-near-btn.active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:var(--primary)!important}
+      .am-fsd-find-wrap{position:relative;display:flex;align-items:center}
+      .am-fsd-find{width:100%;min-height:2.45rem!important;padding:.35rem 2.5rem .35rem .9rem!important;border-radius:999px!important;border:1.5px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.86rem!important;outline:none!important}
+      .am-fsd-find:focus{border-color:var(--primary)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 16%,transparent)!important}
+      .am-fsd-find-clear{position:absolute!important;right:.65rem;width:1.75rem!important;height:1.75rem;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.15rem;cursor:pointer;display:grid;place-content:center;padding:0!important}
+      .am-fsd-finder-card{padding:.6rem .75rem;border-radius:12px;border:1px solid var(--primary);background:var(--mint);color:var(--on-mint);display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap;font-size:.82rem}
+      .am-fsd-finder-card strong{display:block;font-size:.86rem}
+      .am-fsd-finder-card small{display:block;opacity:.88;font-size:.74rem}
+      .am-fsd-finder-btns{display:flex;gap:.35rem;flex:none;flex-wrap:wrap}
+      #route .am-fsd-finder-btns button{min-height:2rem!important;padding:.24rem .72rem!important;font-size:.74rem!important;border-radius:999px!important;font-weight:750!important;white-space:nowrap!important}
+      #route .am-fsd-finder-btns button.add-btn{background:var(--primary-btn)!important;color:#fff!important;border:0!important}
+      #route .am-fsd-finder-btns button.list-btn{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+      .am-map-tools{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
+      .am-map-meta{font-size:.75rem;color:var(--muted);line-height:1.35}
+      .am-map-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.2rem,1fr));gap:.35rem}
+      #route .am-map-step{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.35rem!important;padding:.42rem .62rem!important;border-radius:10px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.76rem!important;font-weight:650!important;text-align:left!important;width:100%!important}
+      #route .am-map-step.done{opacity:.55;text-decoration:line-through}
+      #route .am-map-step.has{border-color:var(--amber)!important}
+      #route .am-map-step b{font-size:.7rem;padding:.05rem .36rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
+      .am-spot-chip{display:inline-block;margin-left:.38rem;padding:.05rem .42rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.68rem;font-weight:700;vertical-align:middle}
+      body.am-compact .am-spot-chip{display:none}
     `,
   });
   document.head.append(style);
@@ -1394,6 +1427,7 @@
         : "Could not open the camera on this device. Type the barcode below.";
     }
   }
+  window._amOpenBarcodeScanner = () => openBarcodeScanner();
 
   // Remove the duplicate old "Scan a barcode" button that c.js placed above #manualForm
   for (const b of [...viewList.querySelectorAll("button")]) {
@@ -2696,6 +2730,16 @@
       const label = `${cost.source === "estimate" ? "~" : ""}£${cost.total.toFixed(2)}`;
       if (existingPrice) existingPrice.textContent = label;
       else nameEl.append(make("small", { className: "price", style: "margin-left:.45rem;opacity:.72;font-weight:600", textContent: label }));
+      if (window.ShoppingCore?.estimateItemShelfSpot) {
+        const spot = window.ShoppingCore.estimateItemShelfSpot(it.name, sec.id, activeStoreId(), store.shelfSpots);
+        if (spot?.verified && spot.shortLabel) {
+          nameEl.append(make("span", {
+            className: "am-spot-chip",
+            textContent: `📍 ${spot.shortLabel}`,
+            title: `Saved shelf spot for ${activeStoreName()}`,
+          }));
+        }
+      }
     }
     const editBtn = row.querySelector(".item-actions .qty-btn");
     if (editBtn && editBtn.textContent === "✎") {
@@ -3115,6 +3159,7 @@
     if (route && !route.hidden) {
       route.querySelector(".am-route-hero")?.remove();
       route.querySelector(".am-route-body")?.remove();
+      route.querySelector(".am-fsd-shell")?.remove();
       const big = route.querySelector(".big");
       const sub = route.querySelector("p");
       const total = basketTotal();
@@ -3134,12 +3179,25 @@
       const estLabel = total > 0
         ? (budget > 0 ? ` · est. £${total.toFixed(2)} of £${budget.toFixed(2)}` : ` · est. £${total.toFixed(2)}`)
         : "";
+      let mapDrawerOpen = Boolean(window._amMapDrawerOpen);
+      const mapToggleBtn = btn(mapDrawerOpen ? "Hide map" : "Map & find", () => {
+        mapDrawerOpen = !mapDrawerOpen;
+        window._amMapDrawerOpen = mapDrawerOpen;
+        fsdShell.hidden = !mapDrawerOpen;
+        mapToggleBtn.textContent = mapDrawerOpen ? "Hide map" : "Map & find";
+        mapToggleBtn.classList.toggle("active", mapDrawerOpen);
+      }, `am-fsd-near-btn${mapDrawerOpen ? " active" : ""}`);
+      mapToggleBtn.id = "amMapToggleBtn";
+
       const topBar = make("div", { className: "am-route-top" },
         make("span", { style: "font-variant-numeric:tabular-nums" },
           make("strong", { textContent: activeStoreName(sid) }),
           estLabel
         ),
-        btn("Change shop", openShopSwitcher, "")
+        make("div", { className: "am-fsd-bar-actions" },
+          mapToggleBtn,
+          btn("Change shop", openShopSwitcher, "")
+        )
       );
       const emptyActions = !itemCount ? make("div", { className: "am-route-empty-actions" },
         btn("Add items", () => showView("list"), "primary"),
@@ -3175,7 +3233,187 @@
         ...(sub ? [sub] : []),
         ...(emptyActions ? [emptyActions] : [])
       );
-      route.prepend(hero, body);
+
+      // Optional collapsible Map & Item Finder drawer (never steals focus from the shopping list)
+      const fsdShell = make("div", { className: "am-fsd-shell", id: "amFsdMap", hidden: !mapDrawerOpen });
+      let fsdQuery = window._amFsdQuery || "";
+      const findIn = make("input", {
+        type: "text",
+        inputMode: "search",
+        className: "am-fsd-find",
+        placeholder: "Which aisle has…? e.g. cumin, foil, eggs",
+        value: fsdQuery,
+        ariaLabel: "Find which aisle an item is in",
+        autocomplete: "off",
+      });
+      const findClear = make("button", {
+        type: "button",
+        className: "am-fsd-find-clear",
+        textContent: "×",
+        ariaLabel: "Clear item finder",
+        hidden: !fsdQuery,
+      });
+      const finderResultEl = make("div");
+      const nearStatusEl = make("div", { className: "am-map-meta", hidden: true });
+      const stepsWrap = make("div", { className: "am-map-steps" });
+
+      const nearMeBtn = btn("📍 Nearest shop", async () => {
+        if (!navigator.geolocation) {
+          toast("Location not supported here — use Change shop instead.");
+          return;
+        }
+        nearMeBtn.disabled = true;
+        nearMeBtn.textContent = "Locating…";
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+          try {
+            const { latitude, longitude } = pos.coords;
+            const query = `[out:json][timeout:6];node["shop"="supermarket"](around:1500,${latitude},${longitude});out body 5;`;
+            const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
+            const data = res.ok ? await res.json() : null;
+            const el = (data?.elements || []).find((x) => x.tags?.name || x.tags?.brand);
+            if (!el) {
+              nearStatusEl.hidden = false;
+              nearStatusEl.textContent = "No mapped supermarkets found within 1.5 km.";
+              return;
+            }
+            const nm = String(el.tags.brand || el.tags.name || "");
+            const match = allStores().find((s) => nm.toLowerCase().includes(s.name.replace("’", "").toLowerCase()) || nm.toLowerCase().includes(s.id));
+            nearStatusEl.hidden = false;
+            nearStatusEl.replaceChildren(
+              document.createTextNode(`Nearest: ${nm} · `),
+              make("a", {
+                href: `https://www.openstreetmap.org/?mlat=${el.lat}&mlon=${el.lon}#map=17/${el.lat}/${el.lon}`,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                textContent: "Open in OpenStreetMap",
+                style: "color:var(--primary);font-weight:700",
+              })
+            );
+            if (match && match.id !== sid) {
+              switchActiveStore(match.id);
+              toast(`Detected ${nm} — switched to ${match.name}`);
+            }
+          } catch {
+            toast("Could not look up nearby shops right now.");
+          } finally {
+            nearMeBtn.disabled = false;
+            nearMeBtn.textContent = "📍 Nearest shop";
+          }
+        }, () => {
+          nearMeBtn.disabled = false;
+          nearMeBtn.textContent = "📍 Nearest shop";
+          toast("Location permission skipped — pick your shop manually.");
+        }, { timeout: 6000, maximumAge: 60000 });
+      }, "am-fsd-near-btn");
+
+      const editOrderBtn = btn(`Edit ${activeStoreName(sid)} layout`, () => {
+        if (typeof openAisleEditor === "function") openAisleEditor();
+      }, "am-fsd-near-btn");
+
+      const renderFinderDrawer = () => {
+        const cleanQ = fsdQuery.trim();
+        findClear.hidden = !cleanQ;
+        finderResultEl.replaceChildren();
+        if (cleanQ.length >= 2) {
+          const normQ = ShoppingCore.normalizeName(cleanQ);
+          let listHit = null;
+          for (const sec of secs) {
+            for (const it of sec.items || []) {
+              if (ShoppingCore.normalizeName(it.name).includes(normQ)) {
+                listHit = { sec, it, done: doneSet().has(itemKey(sec.id, it.name)) };
+                break;
+              }
+            }
+            if (listHit) break;
+          }
+          if (listHit) {
+            finderResultEl.append(
+              make("div", { className: "am-fsd-finder-card" },
+                make("div", {},
+                  make("strong", { textContent: `${listHit.it.name} → ${listHit.sec.title}` }),
+                  make("small", { textContent: listHit.done ? "Already ticked off on this list" : (listHit.sec.tip || "On your current list") })
+                ),
+                make("div", { className: "am-fsd-finder-btns" },
+                  btn("Open aisle", () => {
+                    const idx = secs.findIndex((s) => s.id === listHit.sec.id);
+                    if (idx >= 0) { aisleIndex = idx; refreshCurrent(); scrollTo(0, 0); }
+                  }, "add-btn")
+                )
+              )
+            );
+          } else {
+            const resolved = resolveAisle(cleanQ, [], sid);
+            const sec = secs.find((s) => s.id === resolved.aisleId);
+            if (sec) {
+              finderResultEl.append(
+                make("div", { className: "am-fsd-finder-card" },
+                  make("div", {},
+                    make("strong", { textContent: `“${cleanQ}” → ${sec.title}` }),
+                    make("small", { textContent: `${sec.tip || "Estimated aisle"} · not on list yet` })
+                  ),
+                  make("div", { className: "am-fsd-finder-btns" },
+                    btn("+ Add", () => {
+                      addSmartItems([{ name: cleanQ, qty: 1, unit: "each", aisleId: sec.id }]);
+                      fsdQuery = "";
+                      window._amFsdQuery = "";
+                    }, "add-btn"),
+                    btn("Open aisle", () => {
+                      const idx = secs.findIndex((s) => s.id === sec.id);
+                      if (idx >= 0) { aisleIndex = idx; refreshCurrent(); scrollTo(0, 0); }
+                    }, "list-btn")
+                  )
+                )
+              );
+            }
+          }
+        }
+
+        const activeSecs = secs.filter((s) => (s.items || []).length > 0);
+        const listToRender = activeSecs.length ? activeSecs : secs;
+        stepsWrap.replaceChildren(
+          ...listToRender.map((sec, i) => {
+            const left = remainingIn(sec).length;
+            const totalInSec = (sec.items || []).length;
+            const b = make("button", {
+              type: "button",
+              className: `am-map-step${left > 0 ? " has" : (totalInSec > 0 ? " done" : "")}`,
+              onclick: () => {
+                const idx = secs.findIndex((s) => s.id === sec.id);
+                if (idx >= 0) { aisleIndex = idx; refreshCurrent(); scrollTo(0, 0); }
+              },
+            },
+            make("span", { textContent: `${i + 1}. ${sec.title.split(",")[0].trim()}` }),
+            ...(left > 0 ? [make("b", { textContent: String(left) })] : []));
+            return b;
+          })
+        );
+      };
+
+      findIn.addEventListener("input", () => {
+        fsdQuery = findIn.value;
+        window._amFsdQuery = fsdQuery;
+        renderFinderDrawer();
+      });
+      findClear.addEventListener("click", () => {
+        fsdQuery = "";
+        window._amFsdQuery = "";
+        findIn.value = "";
+        renderFinderDrawer();
+        findIn.focus();
+      });
+
+      renderFinderDrawer();
+      fsdShell.append(
+        make("div", { className: "am-fsd-find-wrap" }, findIn, findClear),
+        finderResultEl,
+        make("div", { className: "am-map-tools" },
+          make("div", { className: "am-fsd-bar-actions" }, nearMeBtn, editOrderBtn)
+        ),
+        nearStatusEl,
+        stepsWrap
+      );
+
+      route.prepend(hero, body, fsdShell);
     }
     const tourCard = $("#viewTour .section-card");
     if (tourCard && aisleIndex < 0 && forgotBar) forgotBar.hidden = true;
@@ -3201,6 +3439,13 @@
     const hasKwRule = Boolean(similarKw && store.aisleKeywordOverrides?.[sid]?.[similarKw] === sec.id);
     const rememberCb = make("input", { type: "checkbox", checked: isAisleVerified(it.name, sid) });
     const similarCb = similarKw ? make("input", { type: "checkbox", checked: hasKwRule }) : null;
+    const savedSpot = store.shelfSpots?.[sid]?.[ShoppingCore.normalizeName(it.name)] || {};
+    const spotIn = make("input", {
+      type: "text",
+      value: savedSpot.bay || "",
+      placeholder: "e.g. Bay 4 · Left · Middle shelf",
+      ariaLabel: "Shelf spot or bay",
+    });
     const noteIn = make("input", { type: "text", value: it.note || "", placeholder: "Optional note" });
     const priceIn = make("input", { type: "number", min: 0, step: "0.01", value: typeof it.price === "number" ? it.price : "", placeholder: "Est. £" });
     const priceLookupBox = make("div", { className: "am-price-lookup" });
@@ -3294,6 +3539,7 @@
         ),
         priceLookupStatus,
         priceLookupBox,
+        make("label", {}, `Shelf spot in ${sName} (optional)`, spotIn),
         make("label", {}, "Note", noteIn),
         make("label", { className: "am-checkline" }, rememberCb, `Remember aisle for ${sName}`),
         ...(similarCb ? [make("label", { className: "am-checkline" }, similarCb, `Also default similar items (“${similarKw}”) here`)] : []),
@@ -3337,6 +3583,14 @@
             store.aisleKeywordOverrides[sid][nextKw] = to.id;
           } else if (nextKw && store.aisleKeywordOverrides?.[sid]?.[nextKw] && !similarCb?.checked) {
             delete store.aisleKeywordOverrides[sid][nextKw];
+          }
+          const spotVal = spotIn.value.trim();
+          const normKey = ShoppingCore.normalizeName(nextName);
+          if (spotVal) {
+            store.shelfSpots[sid] = store.shelfSpots[sid] || {};
+            store.shelfSpots[sid][normKey] = { bay: spotVal };
+          } else if (store.shelfSpots?.[sid]?.[normKey]) {
+            delete store.shelfSpots[sid][normKey];
           }
           const next = {
             ...it,
@@ -4255,6 +4509,7 @@
 
   const prevAppBack = window.appBack;
   window.appBack = () => {
+    if (window.AisleMateLiveScan?.isActive?.()) { window.AisleMateLiveScan.stop(); return true; }
     if (!shoutOverlay.hidden) { hideShoutOverlay(); return true; }
     if (confirmDialog.open) { confirmDialog.close(); return true; }
     if (forgotDialog.open) { forgotDialog.close(); return true; }
@@ -4341,6 +4596,19 @@
     renderFavouritesBar();
     renderFullList();
     refreshCurrent();
+  });
+
+  window.addEventListener("aislemate-fsd-updated", () => {
+    updateHeader();
+    refreshCurrent();
+    if (!viewList.hidden) renderFullList();
+  });
+  window.addEventListener("aislemate-fsd-aisle-snap", (e) => {
+    const snap = e?.detail;
+    if (snap?.aisleId) {
+      window._amLiveDetectedAisleId = snap.aisleId;
+      if (!viewTour.hidden && aisleIndex < 0) refreshCurrent();
+    }
   });
 
   // Initial render

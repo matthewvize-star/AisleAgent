@@ -148,3 +148,75 @@ test("calculateShoppingRunStats awards badges and points based on completion and
   assert.ok(completeStats.shareText.includes("20/20"));
 });
 
+test("estimateItemShelfSpot respects custom overrides and UK shelf heuristics",()=>{
+  const heavy=core.estimateItemShelfSpot("Maris Piper potatoes","fruit","tesco",{});
+  assert.equal(heavy.verified,false);
+  assert.match(heavy.shortLabel,/Bottom shelf/i);
+
+  const spice=core.estimateItemShelfSpot("Ground cumin","cupboard","tesco",{});
+  assert.match(spice.shortLabel,/Eye–Top shelf/i);
+
+  const custom=core.estimateItemShelfSpot("Ground cumin","cupboard","tesco",{
+    tesco:{"ground cumin":{bay:"Bay 7",side:"Right",level:"Eye level"}}
+  });
+  assert.equal(custom.verified,true);
+  assert.equal(custom.shortLabel,"Bay 7 · Right · Eye level");
+});
+
+test("buildStoreFsdPlan builds normalized store coordinates, item dots, and autopilot route",()=>{
+  const sections=[
+    {id:"fruit",title:"Fruit & veg",items:[{name:"Bananas",qty:1}]},
+    {id:"dairy",title:"Dairy",items:[{name:"Semi-skimmed milk",qty:2}]},
+    {id:"cupboard",title:"Cupboard",items:[{name:"Cumin",qty:1}]},
+    {id:"frozen",title:"Frozen",items:[]}
+  ];
+  const plan=core.buildStoreFsdPlan(sections,["fruit::bananas"],"tesco",{highlightQuery:"cumin"});
+  assert.equal(plan.bays.length,4);
+  assert.equal(plan.totalRemaining,2);
+  assert.equal(plan.routePoints[0].id,"entrance");
+  assert.equal(plan.routePoints.at(-1).id,"tills");
+  assert.equal(plan.routePoints.length,4);
+  const cuminDot=plan.itemDots.find(d=>d.name==="Cumin");
+  assert.equal(cuminDot.matched,true);
+  assert.ok(cuminDot.x>0&&cuminDot.x<100&&cuminDot.y>0&&cuminDot.y<100);
+});
+
+test("detectAisleFromText and extractPriceFromText parse supermarket aisle signs and UK shelf prices",()=>{
+  const aisles=[
+    {id:"fruit",title:"Fruit & veg"},
+    {id:"cupboard",title:"Cupboard & spices"},
+    {id:"dairy",title:"Dairy & eggs"}
+  ];
+  const sign=core.detectAisleFromText("AISLE 6 · PASTA SAUCES & HERBS & SPICES",aisles);
+  assert.equal(sign.aisleId,"cupboard");
+
+  assert.equal(core.extractPriceFromText("CLUBCARD PRICE £2.45 EACH").price,2.45);
+  assert.equal(core.extractPriceFromText("NOW 85p").price,0.85);
+});
+
+test("matchLiveVisionSignals fuses barcodes, off-list discovery, OCR text, and COCO visual objects",()=>{
+  const items=[
+    {key:"fruit::bananas",name:"Bananas",qty:1,aisleId:"fruit",aisleTitle:"Fruit & veg"},
+    {key:"dairy::semi-skimmed milk",name:"Semi-skimmed milk",qty:1,aisleId:"dairy",aisleTitle:"Dairy",productCode:"5000128000111"},
+    {key:"cupboard::ground cumin",name:"Ground cumin",qty:1,aisleId:"cupboard",aisleTitle:"Cupboard"}
+  ];
+  const res=core.matchLiveVisionSignals({
+    text:"SCHWARTZ GROUND CUMIN 43g £1.35",
+    objects:[{class:"banana",score:0.88,bbox:[10,20,120,90]}],
+    barcodes:[
+      {code:"5000128000111",name:"Tesco British Semi Skimmed Milk 2L",price:1.65,bbox:[40,50,80,80]},
+      {code:"5010029000016",name:"Weetabix 24 pack",price:3.25,categories:["en:cereals"]}
+    ],
+    items
+  });
+  assert.equal(res.listMatches.length,3);
+  assert.equal(res.listMatches[0].engine,"barcode");
+  assert.equal(res.listMatches[0].key,"dairy::semi-skimmed milk");
+  assert.equal(res.listMatches.find(m=>m.key==="cupboard::ground cumin").engine,"ocr");
+  assert.equal(res.listMatches.find(m=>m.key==="cupboard::ground cumin").detectedPrice,1.35);
+  assert.equal(res.listMatches.find(m=>m.key==="fruit::bananas").engine,"vision");
+  assert.equal(res.offListProducts.length,1);
+  assert.equal(res.offListProducts[0].code,"5010029000016");
+});
+
+

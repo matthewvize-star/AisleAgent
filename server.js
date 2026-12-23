@@ -10,6 +10,7 @@ const ROOT = __dirname;
 const ALLOWED_FILES = new Set([
   "/index.html",
   "/c.js",
+  "/live-scan.js",
   "/aislemate-features.js",
   "/shopping-core.js",
   "/offline-data.js",

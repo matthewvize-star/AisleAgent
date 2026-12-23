@@ -522,5 +522,383 @@
       shareText:`🛒 AisleMate: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
     };
   }
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
+  const AISLE_BLUEPRINT_SLOTS={
+    fruit:{zone:"perimeter",zoneLabel:"Fresh Front",x:11,y:69,w:16,h:28,side:"Left wall"},
+    bakery:{zone:"perimeter",zoneLabel:"Bakery Wall",x:11,y:38,w:16,h:24,side:"Left wall"},
+    meat:{zone:"perimeter",zoneLabel:"Back Chiller",x:34,y:12,w:23,h:12,side:"Back wall"},
+    dairy:{zone:"perimeter",zoneLabel:"Back Chiller",x:60,y:12,w:23,h:12,side:"Back wall"},
+    chilled:{zone:"perimeter",zoneLabel:"Chilled Side",x:86,y:12,w:23,h:12,side:"Back right"},
+    frozen:{zone:"perimeter",zoneLabel:"Freezer Row",x:109,y:49,w:16,h:46,side:"Right wall"}
+  };
+  const SHELF_HEURISTICS=[
+    {rx:/\b(milk|cream|butter|yoghurt|yogurt|cheeses?|cheddar|mozzarella|eggs?|bacon|ham|gammon|chicken|beef|mince|steak|pork|salmon|cod|pizzas?|hummus|dips?|ready meals?)\b/i,bay:"Chiller Bay",level:"Middle–Eye level",side:"Wall chiller",aisles:["meat","dairy","chilled","other"]},
+    {rx:/\b(ice cream|loll(?:y|ies)|frozen|chips|peas|pastry|roasters|yorkshires?|fish fingers?|gyozas?)\b/i,bay:"Freezer Door",level:"Chest / Glass door",side:"Freezer row",aisles:["frozen","other"]},
+    {rx:/\b(potato(?:es)?|onions?|carrots?|cabbage|swede|squash|melons?|pineapples?|2l|3l|multipacks?|water|cola|lemonade|beers?|lager|cider|toilet rolls?|kitchen rolls?|washing|detergent|bleach|bin bags?|cat litter|dog food)\b/i,bay:"Lower Bay",level:"Bottom shelf · Heavy",side:"Lower tier"},
+    {rx:/\b(cumin|paprika|turmeric|cinnamon|nutmeg|oregano|thyme|basil|rosemary|garam masala|spices?|curry powder|stock|gravy|vanilla|saffron|tea|coffee|hot chocolate|chocolates?|sweets?|biscuits?|crisps?|jams?|honey|peanut butter|marmite|pesto|mustard)\b/i,bay:"Mid–Upper Bay",level:"Eye–Top shelf",side:"Upper tier"},
+    {rx:/\b(bread|rolls?|bagels?|naan|pitta|wraps?|tortillas?|croissants?|crumpets?|muffins?|cakes?)\b/i,bay:"Bakery Rack",level:"Eye–Middle rack",side:"Open rack"},
+    {rx:/\b(shampoo|conditioner|shower|toothpaste|toothbrush|deodorant|razors?|paracetamol|ibuprofen)\b/i,bay:"Care Bay",level:"Eye–Middle shelf",side:"Health & Beauty"},
+    {rx:/\b(wines?|prosecco|champagne|vodka|gin|rum|whisky|whiskey|brandy|sherry)\b/i,bay:"Spirit & Wine",level:"Eye–Top rack",side:"Protected bay"}
+  ];
+  function estimateItemShelfSpot(itemName,aisleId="other",storeId="",shelfSpots={}){
+    const norm=normalizeName(itemName);
+    const custom=storeId&&shelfSpots&&typeof shelfSpots[storeId]==="object"?shelfSpots[storeId][norm]:null;
+    if(custom&&(custom.bay||custom.level||custom.side||custom.note)){
+      const bay=String(custom.bay||"").trim();
+      const side=String(custom.side||"").trim();
+      const level=String(custom.level||"").trim();
+      const parts=[bay,side,level].filter(Boolean);
+      return{
+        zone:AISLE_BLUEPRINT_SLOTS[aisleId]?.zone||"center",
+        zoneLabel:AISLE_BLUEPRINT_SLOTS[aisleId]?.zoneLabel||"Centre Aisle",
+        bayLabel:bay||"Saved bay",
+        side:side||"",
+        shelfLevel:level||"Saved shelf",
+        note:String(custom.note||"").trim(),
+        shortLabel:parts.join(" · ")||String(custom.note||"Saved spot"),
+        verified:true
+      };
+    }
+    const low=String(itemName||"").toLowerCase();
+    const slot=AISLE_BLUEPRINT_SLOTS[aisleId];
+    const hit=SHELF_HEURISTICS.find(rule=>(!rule.aisles||rule.aisles.includes(aisleId))&&rule.rx.test(low));
+    let bayLabel="Centre Bay";
+    let shelfLevel="Middle shelf";
+    let side=slot?.side||"Main rack";
+    if(hit){
+      bayLabel=hit.bay;
+      shelfLevel=hit.level;
+      side=hit.side;
+    }else if(aisleId==="fruit"){
+      bayLabel="Fresh Bins";shelfLevel=/herb|berry|strawberr|blueberr|raspberr|tomato|grape|avocado/i.test(low)?"Top display":"Front produce stand";side="Entrance";
+    }else if(aisleId==="frozen"){
+      bayLabel="Freezer Row";shelfLevel="Cabinet aisle";side="Right wall";
+    }else if(aisleId==="house"||aisleId==="drinks"||aisleId==="pets"){
+      bayLabel="Mid–Low Bay";shelfLevel="Mid–Bottom shelf";side="Centre gondola";
+    }else if(aisleId==="treats"||aisleId==="breakfast"||aisleId==="hotdrinks"){
+      bayLabel="Mid–Top Bay";shelfLevel="Eye–Middle shelf";side="Centre gondola";
+    }
+    return{
+      zone:slot?.zone||"center",
+      zoneLabel:slot?.zoneLabel||"Centre Aisle",
+      bayLabel,
+      side,
+      shelfLevel,
+      note:"",
+      shortLabel:`${shelfLevel} · ${side}`,
+      verified:false
+    };
+  }
+
+  function buildStoreFsdPlan(sections=[],doneKeys=[],storeId="",options={}){
+    const doneSet=doneKeys instanceof Set?doneKeys:new Set(Array.isArray(doneKeys)?doneKeys:[]);
+    const shelfSpots=options.shelfSpots||{};
+    const activeAisleId=options.activeAisleId||"";
+    const highlightQuery=normalizeName(options.highlightQuery||"");
+    const list=Array.isArray(sections)?sections:[];
+    const centerList=list.filter(s=>!AISLE_BLUEPRINT_SLOTS[s.id]);
+    const centerCols=Math.max(3,Math.min(4,Math.ceil(Math.max(1,centerList.length)/3)));
+    const centerIdxMap=new Map(centerList.map((s,i)=>[s.id,i]));
+    const bays=[];
+    const itemDots=[];
+    let totalRemaining=0;
+    list.forEach((sec,index)=>{
+      const slot=AISLE_BLUEPRINT_SLOTS[sec.id];
+      let x,y,w,h,zone,zoneLabel;
+      if(slot){
+        ({x,y,w,h,zone,zoneLabel}=slot);
+      }else{
+        const cIdx=centerIdxMap.get(sec.id)||0;
+        const col=cIdx%centerCols;
+        const row=Math.floor(cIdx/centerCols);
+        const rows=Math.max(1,Math.ceil(centerList.length/centerCols));
+        const spanX=72/centerCols;
+        x=24+spanX*col+spanX/2;
+        w=Math.max(13,spanX-2.8);
+        const spanY=55/rows;
+        y=24+spanY*row+spanY/2;
+        h=Math.max(12,spanY-3.6);
+        zone="center";
+        zoneLabel=`Bay ${index+1}`;
+      }
+      const rawItems=Array.isArray(sec.items)?sec.items:[];
+      let remainingCount=0;
+      let hasHighlightMatch=false;
+      const mappedItems=rawItems.map((it,itIdx)=>{
+        const key=`${sec.id}::${String(it.name||"").trim().toLowerCase()}`;
+        const isDone=doneSet.has(key);
+        if(!isDone)remainingCount++;
+        const spot=estimateItemShelfSpot(it.name,sec.id,storeId,shelfSpots);
+        const matched=Boolean(highlightQuery&&normalizeName(it.name).includes(highlightQuery));
+        if(matched)hasHighlightMatch=true;
+        const cols=Math.min(4,Math.max(1,rawItems.length));
+        const dx=((itIdx%cols)-((cols-1)/2))*(w*0.2);
+        const dy=(Math.floor(itIdx/cols)-0.5)*(h*0.18);
+        const dotX=Math.max(5,Math.min(115,x+dx));
+        const dotY=Math.max(5,Math.min(95,y+dy));
+        const dot={key,aisleId:sec.id,aisleTitle:sec.title,name:it.name,qty:it.qty||1,unit:it.unit||"each",done:isDone,matched,spot,x:dotX,y:dotY};
+        itemDots.push(dot);
+        return dot;
+      });
+      totalRemaining+=remainingCount;
+      const status=rawItems.length===0?"empty":remainingCount===0?"done":(sec.id===activeAisleId?"active":"pending");
+      bays.push({
+        id:sec.id,
+        title:sec.title,
+        index,
+        bayNumber:index+1,
+        zone,
+        zoneLabel,
+        x,y,w,h,
+        totalCount:rawItems.length,
+        remainingCount,
+        status,
+        hasHighlightMatch,
+        items:mappedItems
+      });
+    });
+    const activeBays=bays.filter(b=>b.remainingCount>0);
+    const routePoints=[
+      {id:"entrance",label:"Entrance",x:12,y:91},
+      ...activeBays.map(b=>({id:b.id,label:b.title,x:b.x,y:b.y})),
+      {id:"tills",label:"Tills",x:106,y:91}
+    ];
+    return{
+      storeId,
+      blueprintWidth:120,
+      blueprintHeight:100,
+      entrance:{x:12,y:91,label:"IN"},
+      tills:{x:106,y:91,label:"TILLS"},
+      bays,
+      itemDots,
+      routePoints,
+      activeBayId:activeAisleId||(activeBays[0]?.id||""),
+      totalRemaining
+    };
+  }
+
+  const AISLE_SIGN_PATTERNS=[
+    {id:"fruit",rx:/\b(fruit|veg|vegetable|produce|salad|fresh herbs)\b/i},
+    {id:"bakery",rx:/\b(bakery|bread|morning goods|cakes|pastries|rolls)\b/i},
+    {id:"meat",rx:/\b(meat|poultry|fish|seafood|butcher|chicken|beef|pork)\b/i},
+    {id:"dairy",rx:/\b(dairy|milk|cheese|butter|eggs|yoghurt|yogurt)\b/i},
+    {id:"chilled",rx:/\b(chilled|ready meals|deli|pizza|sandwiches|food to go|dips)\b/i},
+    {id:"cupboard",rx:/\b(cupboard|pasta|rice|tinned|canned|sauces|world foods|cooking sauces|herbs & spices|spices|oils|condiments)\b/i},
+    {id:"breakfast",rx:/\b(breakfast|cereal|home baking|flour|sugar|jams|spreads)\b/i},
+    {id:"hotdrinks",rx:/\b(tea|coffee|hot drinks|hot beverages)\b/i},
+    {id:"treats",rx:/\b(biscuits|confectionery|chocolate|sweets|crisps|snacks|nuts)\b/i},
+    {id:"drinks",rx:/\b(soft drinks|drinks|juices|water|squash|fizzy|mixers)\b/i},
+    {id:"alcohol",rx:/\b(beers|wines|spirits|alcohol|bws|cider|lager)\b/i},
+    {id:"frozen",rx:/\b(frozen|ice cream|frozen food|freezers)\b/i},
+    {id:"house",rx:/\b(household|cleaning|laundry|toilet roll|paper|foil|kitchen roll)\b/i},
+    {id:"health",rx:/\b(health & beauty|toiletries|pharmacy|haircare|skincare|dental)\b/i},
+    {id:"baby",rx:/\b(baby|toddler|nappies)\b/i},
+    {id:"pets",rx:/\b(pet|pets|pet food|cat & dog)\b/i}
+  ];
+  function detectAisleFromText(ocrText,storeAisles=[]){
+    const text=String(ocrText||"").trim();
+    if(text.length<3)return null;
+    const normText=normalizeName(text);
+    const list=Array.isArray(storeAisles)?storeAisles:[];
+    for(const a of list){
+      const cleanTitle=normalizeName(String(a.title||"").replace(/^aisle\s*\d+\s*[-:·]?\s*/i,""));
+      if(cleanTitle.length>=4&&normText.includes(cleanTitle)){
+        return{aisleId:a.id,title:a.title,confidence:0.95,matchedTerm:a.title};
+      }
+    }
+    for(const rule of AISLE_SIGN_PATTERNS){
+      const m=text.match(rule.rx);
+      if(m){
+        const matchedAisle=list.find(a=>a.id===rule.id);
+        if(matchedAisle)return{aisleId:matchedAisle.id,title:matchedAisle.title,confidence:0.86,matchedTerm:m[0]};
+      }
+    }
+    return null;
+  }
+
+  function extractPriceFromText(text){
+    const rawText=String(text||"");
+    const poundMatch=rawText.match(/£\s*(\d{1,3}(?:\.\d{1,2})?)/);
+    if(poundMatch){
+      const p=Number(poundMatch[1]);
+      if(Number.isFinite(p)&&p>0&&p<500)return{price:Math.round(p*100)/100,raw:poundMatch[0].trim()};
+    }
+    const penceMatch=rawText.match(/\b(\d{2,3})\s*p\b/i);
+    if(penceMatch){
+      const p=Number(penceMatch[1])/100;
+      if(Number.isFinite(p)&&p>0&&p<10)return{price:Math.round(p*100)/100,raw:penceMatch[0].trim()};
+    }
+    return null;
+  }
+
+  const VISION_NORM=t=>" "+String(t||"").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()+" ";
+  function visionEditDistance(a,b){
+    const row=Array.from({length:b.length+1},(_,i)=>i);
+    for(let i=1;i<=a.length;i++){
+      let diag=row[0];row[0]=i;
+      for(let j=1;j<=b.length;j++){
+        const above=row[j];
+        row[j]=Math.min(row[j]+1,row[j-1]+1,diag+(a[i-1]===b[j-1]?0:1));
+        diag=above;
+      }
+    }
+    return row[b.length];
+  }
+  function visionPhraseScore(text,candidate){
+    const source=VISION_NORM(text),target=VISION_NORM(candidate),plain=target.trim();
+    if(plain.length<3)return 0;
+    if(source.includes(target))return 0.96;
+    const words=plain.split(/\s+/),tokens=source.trim().split(/\s+/);
+    if(!words.length||!tokens.length)return 0;
+    for(let start=0;start<tokens.length;start++){
+      const sample=tokens.slice(start,start+words.length);
+      if(sample.length!==words.length)continue;
+      let edits=0,valid=true;
+      for(let i=0;i<words.length;i++){
+        const d=visionEditDistance(words[i],sample[i]);
+        if(d>(words[i].length>=6?1:0)){valid=false;break}
+        edits+=d;
+      }
+      if(valid&&(!edits||words.length>1||plain.length>=6)){
+        return edits?Math.max(0.75,0.89-(edits/plain.length)*0.35):0.91;
+      }
+    }
+    return 0;
+  }
+  const COCO_SUPERMARKET_RULES={
+    banana:{label:"Bananas",rx:/\b(banana|plantain)/i},
+    apple:{label:"Apples",rx:/\b(apple|pink lady|gala|braeburn)/i},
+    orange:{label:"Citrus / Oranges",rx:/\b(orange|satsuma|clementine|mandarin|tangerine|lemon|lime)/i},
+    broccoli:{label:"Broccoli",rx:/\b(broccoli|tenderstem|cauliflower)/i},
+    carrot:{label:"Carrots",rx:/\b(carrot|parsnip)/i},
+    "hot dog":{label:"Sausages",rx:/\b(sausage|hot dog|frankfurter|pigs in blankets)/i},
+    pizza:{label:"Pizza",rx:/\b(pizza|flatbread|garlic bread)/i},
+    donut:{label:"Bakery sweet",rx:/\b(doughnut|donut|bagel|pastry|croissant)/i},
+    cake:{label:"Cake / Dessert",rx:/\b(cake|gateau|cheesecake|trifle|muffin|brownie|torte)/i},
+    sandwich:{label:"Bread / Wrap",rx:/\b(sandwich|bread|roll|wrap|baguette|toastie|panini)/i},
+    bottle:{label:"Bottle / Liquid",rx:/\b(milk|juice|water|cola|coke|pepsi|lemonade|squash|wine|beer|cider|rum|gin|vodka|whisky|oil|vinegar|ketchup|sauce|washing up|detergent|bleach|shampoo|conditioner|honey)/i},
+    "wine glass":{label:"Wine / Glass",rx:/\b(wine|prosecco|champagne|sherry)/i},
+    cup:{label:"Drink / Yoghurt pot",rx:/\b(tea|coffee|yoghurt|yogurt|cream|noodle|pot)/i},
+    bowl:{label:"Produce / Bowl",rx:/\b(salad|tomato|onion|potato|pepper|soup|cereal)/i},
+    book:{label:"Boxed pack",rx:/\b(cereal|cornflakes|oat|porridge|biscuit|cracker|tea bag|pasta|lasagne|rice|stock|foil|cling film|tissue|pizza)/i},
+    "cell phone":{label:"Bar / Flat pack",rx:/\b(chocolate|butter|cheese|soap|bacon|ham|batter)/i},
+    vase:{label:"Jar / Carton",rx:/\b(jam|marmalade|honey|peanut butter|pasta sauce|pesto|salsa|passata|chutney|coffee|olive)/i},
+    toothbrush:{label:"Dental / Toiletries",rx:/\b(toothbrush|toothpaste|mouthwash|floss)/i},
+    scissors:{label:"Household / Care",rx:/\b(scissors|foil|sponge|razor)/i},
+    "potted plant":{label:"Fresh herbs / Salad",rx:/\b(basil|coriander|mint|parsley|lettuce|spinach|rocket)/i}
+  };
+  function matchLiveVisionSignals({text="",objects=[],barcodes=[],items=[],aliases={}}={}){
+    const unticked=Array.isArray(items)?items:[];
+    const seen=new Map();
+    const offListProducts=[];
+    const ambientLabels=[];
+    const detectedPrice=extractPriceFromText(text);
+
+    for(const bc of Array.isArray(barcodes)?barcodes:[]){
+      const code=String(bc.code||"").trim();
+      const prodName=String(bc.name||"").trim();
+      let matchedItem=null;
+      if(code){
+        matchedItem=unticked.find(it=>it.productCode&&String(it.productCode)===code)||null;
+      }
+      if(!matchedItem&&prodName){
+        let bestScore=0;
+        for(const it of unticked){
+          const normItem=normalizeName(it.name);
+          const normProd=normalizeName(prodName);
+          if(!normItem||!normProd)continue;
+          let sc=0;
+          if(normProd.includes(normItem)||normItem.includes(normProd))sc=0.97;
+          else{
+            const itemTokens=normItem.split(/\s+/).filter(t=>t.length>=3);
+            const hits=itemTokens.filter(t=>normProd.includes(t)).length;
+            if(itemTokens.length&&hits===itemTokens.length)sc=0.92;
+            else if(hits>0&&hits/itemTokens.length>=0.6)sc=0.82;
+          }
+          if(sc>bestScore){bestScore=sc;matchedItem=it;}
+        }
+      }
+      if(matchedItem){
+        const prev=seen.get(matchedItem.key);
+        const conf=0.99;
+        if(!prev||conf>prev.confidence){
+          seen.set(matchedItem.key,{
+            ...matchedItem,
+            via:prodName?`Barcode lock: ${prodName}`:`Barcode #${code}`,
+            engine:"barcode",
+            confidence:conf,
+            bbox:bc.bbox||null,
+            detectedPrice:bc.price||detectedPrice?.price||null,
+            spottedProduct:prodName||matchedItem.name,
+            code
+          });
+        }
+      }else if(code&&(prodName||bc.price)){
+        offListProducts.push({
+          code,
+          name:prodName||`Scanned item (${code})`,
+          price:typeof bc.price==="number"?bc.price:null,
+          aisleId:assignAisle(prodName||"",bc.categories||[]),
+          bbox:bc.bbox||null
+        });
+      }
+    }
+
+    if(String(text||"").trim().length>=3){
+      for(const it of unticked){
+        const extra=(aliases&&aliases[String(it.name||"").toLowerCase()])||[];
+        const candidates=[it.name,...extra];
+        for(const cand of candidates){
+          const conf=visionPhraseScore(text,cand);
+          if(conf>0){
+            const prev=seen.get(it.key);
+            if(!prev||conf>prev.confidence){
+              seen.set(it.key,{
+                ...it,
+                via:conf>=0.9?"Label read cleanly":`Shelf text match · check pack`,
+                engine:"ocr",
+                confidence:conf,
+                bbox:null,
+                detectedPrice:detectedPrice?.price||null
+              });
+            }
+          }
+        }
+      }
+    }
+
+    for(const obj of Array.isArray(objects)?objects:[]){
+      const cls=String(obj.class||"").toLowerCase();
+      const score=Number(obj.score)||0;
+      if(score<0.35)continue;
+      const rule=COCO_SUPERMARKET_RULES[cls];
+      ambientLabels.push({class:cls,label:rule?.label||cls,score,bbox:obj.bbox||null});
+      if(!rule)continue;
+      for(const it of unticked){
+        if(rule.rx.test(String(it.name||""))){
+          const conf=Math.round(score*0.74*100)/100;
+          const prev=seen.get(it.key);
+          if(!prev||conf>prev.confidence){
+            seen.set(it.key,{
+              ...it,
+              via:`Visual scan: ${rule.label} (${Math.round(score*100)}%)`,
+              engine:"vision",
+              confidence:conf,
+              bbox:obj.bbox||null,
+              detectedPrice:detectedPrice?.price||null
+            });
+          }
+        }
+      }
+    }
+
+    return{
+      listMatches:[...seen.values()].sort((a,b)=>b.confidence-a.confidence),
+      offListProducts,
+      ambientLabels,
+      detectedPrice
+    };
+  }
+
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes}
 });
+
