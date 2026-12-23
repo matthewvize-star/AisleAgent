@@ -5445,6 +5445,9 @@
         return {
           native: true,
           adFree: Boolean(parsed.adFree),
+          rewardActive: Boolean(parsed.rewardActive),
+          rewardedReady: Boolean(parsed.rewardedReady),
+          adError: String(parsed.adError || ""),
           priceLabel: String(parsed.priceLabel || FALLBACK_PRICE_LABEL),
           billingReady: Boolean(parsed.billingReady),
           billingBusy: Boolean(parsed.billingBusy),
@@ -5554,7 +5557,7 @@
 
   function syncAdBanner() {
     const st = readMonState();
-    const shouldShow = QUIET_AD_TABS.has(currentMonTab) && navigator.onLine && !st.adFree && !hasOpenBlockingDialog();
+    const shouldShow = QUIET_AD_TABS.has(currentMonTab) && navigator.onLine && !st.adFree && !st.rewardActive && !hasOpenBlockingDialog();
     if (nativeMon && typeof nativeMon.setAdBannerVisible === "function") {
       if (!webAdSlot.hidden) webAdSlot.hidden = true;
       document.body.classList.remove("am-has-ad-banner");
@@ -5576,19 +5579,28 @@
   const proNoteEl = make("p", { className: "am-pro-note" });
   const proBuyBtn = make("button", { type: "button", className: "add-btn" });
   const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore purchase" });
-  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Preview pop-up ad" });
+  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Watch an ad · 24 hours ad-free" });
   const proPrivacyBtn = make("button", { type: "button", className: "am-pro-privacy", textContent: "Privacy & ad choices", hidden: true });
   const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn, proPreviewAdBtn);
   const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proPrivacyBtn);
   const adFreeDetails = makeSettingCard(
     "amAdFreeDetails",
     "Ad-free version",
-    `${FALLBACK_PRICE_LABEL} one-time · removes banner & pop-up ads`,
+    `${FALLBACK_PRICE_LABEL} one-time · removes all ads`,
     proPanel
   );
 
   proPreviewAdBtn.addEventListener("click", () => {
-    triggerInterstitial(true);
+    if (!nativeMon) return showPopUpAd();
+    const st = readMonState();
+    localMonStatus = "";
+    if (st.rewardActive) localMonStatus = "Your 24 ad-free hours are already running.";
+    else if (st.rewardedReady) showRewardOffer();
+    else {
+      localMonStatus = st.adError || "The ad is still loading. Try again in a moment.";
+      try { nativeMon.prepareRewardedAd(); } catch {}
+    }
+    renderAdFreeCard();
   });
 
   proBuyBtn.addEventListener("click", () => {
@@ -5678,19 +5690,49 @@
   let lastInterstitialTime = 0;
   function triggerInterstitial(force = false) {
     const now = Date.now();
-    if (!force && (now - lastInterstitialTime < 45000)) return;
+    if (!force && (now - lastInterstitialTime < 600000)) return;
     const st = readMonState();
-    if (st.adFree) return;
-    lastInterstitialTime = now;
+    if (st.adFree || st.rewardActive) return;
 
-    if (nativeMon && typeof nativeMon.showInterstitialAd === "function") {
-      try {
-        nativeMon.showInterstitialAd();
-        return;
-      } catch {}
+    if (nativeMon) {
+      if (st.rewardedReady) {
+        lastInterstitialTime = now;
+        showRewardOffer();
+      } else {
+        try { nativeMon.prepareRewardedAd(); } catch {}
+      }
+      return;
     }
+    lastInterstitialTime = now;
     // Web browser preview & fallback pop-up ad:
     showPopUpAd();
+  }
+
+  // Rewarded interstitials need a skippable intro; the ad starts by itself when the countdown ends.
+  function showRewardOffer() {
+    if (document.querySelector(".am-interstitial-overlay")) return;
+    let seconds = 5;
+    let timer = 0;
+    const close = () => { clearInterval(timer); overlay.remove(); };
+    const countdown = make("p", { className: "am-interstitial-desc", textContent: `Starting in ${seconds}…` });
+    const overlay = make("div", { className: "am-interstitial-overlay", role: "dialog", ariaModal: "true" },
+      make("div", { className: "am-interstitial-card" },
+        make("h3", { className: "am-interstitial-title", textContent: "Short ad coming up: watch it for 24 hours ad-free" }),
+        countdown,
+        make("div", { className: "am-interstitial-actions" },
+          make("button", { type: "button", className: "am-interstitial-skip", textContent: "No thanks", onclick: close })
+        )
+      )
+    );
+    document.body.append(overlay);
+    timer = setInterval(() => {
+      if (!overlay.isConnected || document.hidden) return close();
+      seconds -= 1;
+      countdown.textContent = `Starting in ${seconds}…`;
+      if (seconds > 0) return;
+      close();
+      try { nativeMon.showRewardedAd(); } catch {}
+    }, 1000);
   }
 
   function showPopUpAd() {
