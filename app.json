@@ -6,12 +6,23 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#D2ECD9"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.matthewvize.aislemate"
     },
     "android": {
-      "package": "com.matthewvize.aislemate"
+      "package": "com.matthewvize.aislemate",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#D2ECD9",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
     },
     "plugins": [
       "./plugins/withWorkManagerKeepRules",

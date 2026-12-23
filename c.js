@@ -119,41 +119,136 @@ function updateHeader(){
   progBar.style.width=(total?(n/total)*100:0)+"%"
 }
 let voiceOn=localStorage.getItem("tesco-voice")==="1";
-let selectedVoiceURI=localStorage.getItem("tesco-voice-uri");
+let selectedVoiceURI=localStorage.getItem("tesco-voice-uri")||"";
 const voiceSelect=$("#voiceSelect"),voiceHelp=$("#voiceHelp");
+let neuralVoices=[
+  {id:"en-GB-LibbyNeural",name:"Libby",accent:"UK",gender:"Female",tag:"Warm & friendly",default:true},
+  {id:"en-GB-SoniaNeural",name:"Sonia",accent:"UK",gender:"Female",tag:"Clear & calm"},
+  {id:"en-GB-RyanNeural",name:"Ryan",accent:"UK",gender:"Male",tag:"Natural & upbeat"},
+  {id:"en-GB-HollieNeural",name:"Hollie",accent:"UK",gender:"Female",tag:"Bright & natural"},
+  {id:"en-GB-OliverNeural",name:"Oliver",accent:"UK",gender:"Male",tag:"Friendly & steady"},
+  {id:"en-IE-EmilyNeural",name:"Emily",accent:"IE",gender:"Female",tag:"Warm Irish"},
+  {id:"en-AU-NatashaNeural",name:"Natasha",accent:"AU",gender:"Female",tag:"Easy-going Aussie"},
+  {id:"en-US-AvaNeural",name:"Ava",accent:"US",gender:"Female",tag:"Expressive & smooth"},
+];
+let neuralAvailable=location.protocol!=="file:";
+let ttsAudio=null,ttsReqSeq=0;
+function stopSpeech(){
+  ttsReqSeq++;
+  if(ttsAudio){try{ttsAudio.pause();ttsAudio.src=""}catch{}}
+  if(window.speechSynthesis)try{speechSynthesis.cancel()}catch{}
+}
+function prettyVoiceLabel(voice){
+  const raw=String(voice.name||"").trim(),lang=String(voice.lang||"");
+  const accent=/^en[-_]GB/i.test(lang)?"British":/^en[-_]IE/i.test(lang)?"Irish":/^en[-_]AU/i.test(lang)?"Australian":/^en[-_]NZ/i.test(lang)?"NZ":/^en[-_]US/i.test(lang)?"US":"English";
+  const online=/network|online|natural|neural/i.test(raw)||voice.localService===false;
+  const androidMatch=raw.match(/^en-[a-z]{2}-x-([a-z0-9]+)-(local|network)$/i);
+  if(androidMatch){
+    const code=androidMatch[1].toUpperCase();
+    const names={GBA:"Voice A",GBB:"Voice B",GBC:"Voice C",GBD:"Voice D",GBE:"Voice E",GBG:"Voice G",RJS:"Voice R",FIS:"Voice F"};
+    return `${accent} · ${names[code]||`Voice ${code}`} (${androidMatch[2].toLowerCase()==="network"?"HD Online":"Offline"})`;
+  }
+  const clean=raw
+    .replace(/^Microsoft\s+/i,"")
+    .replace(/\s+Online\s*\(Natural\)\s*-\s*English.*$/i,"")
+    .replace(/\s*-\s*English.*$/i,"")
+    .replace(/\s*\((?:United Kingdom|United States|Ireland|Australia)\)/i,"")
+    .trim();
+  const mode=online?"Online":"Offline";
+  return `${clean||accent} · ${accent} (${mode})`;
+}
+function scoreDeviceVoice(v){
+  const lang=String(v.lang||""),name=String(v.name||"");
+  let s=0;
+  if(/^en[-_]GB/i.test(lang))s+=100;
+  else if(/^en[-_](IE|AU|NZ)/i.test(lang))s+=60;
+  else if(/^en([_-]|$)/i.test(lang))s+=30;
+  if(/natural|neural/i.test(name))s+=45;
+  if(/network|online|premium|enhanced/i.test(name))s+=30;
+  if(/google uk|siri|serena|kate|daniel|martha|arthur/i.test(name))s+=22;
+  if(v.localService===false)s+=10;
+  if(/compact|espeak|robot/i.test(name))s-=30;
+  return s;
+}
+function getRankedEnglishVoices(){
+  const voices=window.speechSynthesis?speechSynthesis.getVoices():[];
+  return voices.filter(v=>/^en([_-]|$)/i.test(v.lang)).sort((a,b)=>scoreDeviceVoice(b)-scoreDeviceVoice(a));
+}
 function syncVoiceBtn(){
  const b=document.querySelector("#btnVoice");
+ if(!b)return;
  b.textContent=voiceOn?"🔊 Voice on":"🔇 Voice off";
  b.classList.toggle("active",voiceOn)
 }
 function refreshVoiceOptions(){
   const selected=selectedVoiceURI||voiceSelect.value;
-  voiceSelect.replaceChildren(new Option("Automatic (best available)",""));
-  const nativeGroup=document.createElement("optgroup");nativeGroup.label="Device voices";
-  const voices=window.speechSynthesis?speechSynthesis.getVoices():[];
-  const english=voices.filter(v=>/^en([_-]|$)/i.test(v.lang));
-  for(const voice of english)nativeGroup.append(new Option(`${voice.lang} — ${voice.name}`,voice.voiceURI));
-  if(english.length)voiceSelect.add(nativeGroup);
+  voiceSelect.replaceChildren(new Option("Automatic (best free voice)",""));
+  if(neuralAvailable&&neuralVoices.length){
+    const hdGroup=document.createElement("optgroup");hdGroup.label="HD Natural voices (Free · Online)";
+    for(const v of neuralVoices)hdGroup.append(new Option(`${v.name} — ${v.accent} (${v.tag})`,`neural:${v.id}`));
+    voiceSelect.add(hdGroup);
+  }
+  const english=getRankedEnglishVoices();
+  if(english.length){
+    const nativeGroup=document.createElement("optgroup");nativeGroup.label="Phone & offline voices";
+    for(const voice of english)nativeGroup.append(new Option(prettyVoiceLabel(voice),voice.voiceURI));
+    voiceSelect.add(nativeGroup);
+  }
   voiceSelect.disabled=false;
   const optionExists=[...voiceSelect.options].some(option=>option.value===selected);
   voiceSelect.value=optionExists?selected:"";
-  voiceHelp.textContent=!window.speechSynthesis
-    ?"Speech is unavailable in this browser."
+  voiceHelp.textContent=neuralAvailable
+    ?"HD voices are free and sound natural online. If signal drops in a shop, AisleMate switches to your best phone voice automatically."
     :english.length
-      ?"Uses voices installed on your device. Automatic prefers British English when available."
-      :"No English device voices are currently available.";
+      ?"Uses voices installed on your device. Automatic picks the clearest British English voice available."
+      :"No English voices are currently available on this device.";
+  window.dispatchEvent(new CustomEvent("aislemate-voices-updated"));
 }
-function speak(text,{force=false}={}){
-  if(!voiceOn&&!force)return;
+function speakDevice(text,preferredURI=""){
   if(!window.speechSynthesis)return;
-  speechSynthesis.cancel();
-  const voices=speechSynthesis.getVoices(),english=voices.filter(v=>/^en([_-]|$)/i.test(v.lang));
-  const voice=english.find(v=>v.voiceURI===selectedVoiceURI)
-    ||english.find(v=>/^en[-_]GB/i.test(v.lang)&&/natural|neural|online|premium|enhanced/i.test(v.name))
-    ||english.find(v=>/^en[-_]GB/i.test(v.lang))||english[0];
-  const u=new SpeechSynthesisUtterance(text);u.rate=.92;u.pitch=1.02;
+  const english=getRankedEnglishVoices();
+  const voice=english.find(v=>v.voiceURI===preferredURI)||english[0];
+  const u=new SpeechSynthesisUtterance(text);u.rate=.96;u.pitch=1.0;
   if(voice)u.voice=voice;
-  speechSynthesis.speak(u)
+  try{speechSynthesis.cancel();speechSynthesis.speak(u)}catch{}
+}
+function speak(text,{force=false,voiceOverride}={}){
+  const line=String(text||"").trim();
+  if(!line||(!voiceOn&&!force))return;
+  stopSpeech();
+  const seq=ttsReqSeq;
+  const choice=voiceOverride!==undefined?voiceOverride:selectedVoiceURI;
+  const wantNeural=choice.startsWith("neural:")?choice.slice(7):choice===""?(neuralAvailable&&navigator.onLine?"en-GB-LibbyNeural":null):null;
+  if(wantNeural&&location.protocol!=="file:"&&navigator.onLine){
+    const url=`/tts?voice=${encodeURIComponent(wantNeural)}&text=${encodeURIComponent(line.slice(0,300))}`;
+    if(!ttsAudio)ttsAudio=new Audio();
+    ttsAudio.src=url;
+    ttsAudio.onerror=()=>{if(seq===ttsReqSeq)speakDevice(line)};
+    const played=ttsAudio.play();
+    if(played&&typeof played.catch==="function"){
+      played.catch(()=>{if(seq===ttsReqSeq)speakDevice(line)});
+    }
+    return;
+  }
+  speakDevice(line,choice.startsWith("neural:")?"":choice);
+}
+window.AisleMateVoice={
+  isEnabled:()=>voiceOn,
+  setEnabled:on=>{voiceOn=!!on;localStorage.setItem("tesco-voice",voiceOn?"1":"0");if(!voiceOn)stopSpeech();syncVoiceBtn();window.dispatchEvent(new CustomEvent("aislemate-voices-updated"))},
+  getSelected:()=>selectedVoiceURI,
+  select:uri=>{stopSpeech();selectedVoiceURI=uri||"";localStorage.setItem("tesco-voice-uri",selectedVoiceURI);refreshVoiceOptions()},
+  getNeuralVoices:()=>neuralVoices,
+  isNeuralAvailable:()=>neuralAvailable,
+  getDeviceVoices:getRankedEnglishVoices,
+  prettyVoiceLabel,
+  speak,
+  stop:stopSpeech,
+  refresh:refreshVoiceOptions,
+};
+if(location.protocol!=="file:"){
+  fetch("/tts-voices").then(r=>r.ok?r.json():null).then(data=>{
+    if(data?.voices?.length){neuralVoices=data.voices;neuralAvailable=true;refreshVoiceOptions()}
+  }).catch(()=>{neuralAvailable=false;refreshVoiceOptions()});
 }
 function setGuide(msg,{angry=false,face}={}){
   guideText.textContent=msg;if(face)avatar.textContent=face;guideEl.classList.toggle("angry",!!angry);
@@ -300,7 +395,12 @@ function renderPlannedMeals(){
 function mergeIntoList(list,additions){
   const existing=list.sections.flatMap(section=>section.items.map(item=>({...item,aisleId:item.aisleId||section.id})));
   const merged=ShoppingCore.mergeIngredients(existing,additions);
-  for(const section of list.sections)section.items=merged.filter(item=>(item.aisleId||"other")===section.id);
+  const validIds=new Set(list.sections.map(s=>s.id));
+  const fallbackId=validIds.has("other")?"other":list.sections[list.sections.length-1]?.id;
+  for(const item of merged){
+    if(!item.aisleId||!validIds.has(item.aisleId))item.aisleId=fallbackId;
+  }
+  for(const section of list.sections)section.items=merged.filter(item=>item.aisleId===section.id);
   for(const item of merged){
     if(additions.some(entry=>ShoppingCore.normalizeName(entry.name)===ShoppingCore.normalizeName(item.name)))doneSet().delete(itemKey(item.aisleId,item.name))
   }
@@ -313,10 +413,11 @@ function addMealToList(meal){
   const mealId=`${meal.id}-${Date.now()}`;
   const ingredients=meal.ingredients.map(item=>({...item}));
   const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",method:meal.method||"",instructions:meal.instructions||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
-  const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>({
-    ...item,aisleId:ShoppingCore.assignAisle(item.name),
-    source:{id:`${mealId}:${index}`,type:"meal",mealId,mealName:meal.name,label:meal.name}
-  }));
+  const sid=list.storeId||selectedSupermarket||"tesco";
+  const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>{
+    const res=ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(item.name,[],sid,store.aisleOverrides):{aisleId:ShoppingCore.assignAisle(item.name),verified:false};
+    return {...item,aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`${mealId}:${index}`,type:"meal",mealId,mealName:meal.name,label:meal.name}};
+  });
   list.meals.push(record);mergeIntoList(list,additions);saveStore();updateHeader();renderFullList();
   mealStatus.textContent=`Added ${meal.name}; ingredients merged into your aisle list.`;
   setGuide(`Added ${meal.name} to this list.`,{face:"🍽️"});
@@ -579,9 +680,12 @@ $("#manualForm").addEventListener("submit",event=>{
   if(!name){status.textContent="Enter an item name.";return}
   if(!(qty>0)){status.textContent="Enter a quantity above 0.";return}
   const unit=$("#manualUnit").value,note=$("#manualNote").value.trim();
-  const aisleId=$("#manualAisle").value||ShoppingCore.assignAisle(name);
   const list=activeList();
-  mergeIntoList(list,[{name,qty,unit,aisleId}]);
+  const sid=list.storeId||selectedSupermarket||"tesco";
+  const picked=$("#manualAisle").value;
+  const resolved=picked?{aisleId:picked,verified:true}:(ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,[],sid,store.aisleOverrides):{aisleId:ShoppingCore.assignAisle(name),verified:false});
+  const aisleId=resolved.aisleId;
+  mergeIntoList(list,[{name,qty,unit,aisleId,aisleVerified:resolved.verified}]);
   const key=ShoppingCore.normalizeName(name),dimension=ShoppingCore.normalizeUnit(unit).dimension;
   let where="";
   for(const section of list.sections)for(const item of section.items){
@@ -604,7 +708,8 @@ function clearProductResults(message){
   productStatus.textContent=message;productRetry.hidden=true
 }
 function productStoreMatches(product){
-  const allowed=RETAILERS[selectedSupermarket].tags;
+  const allowed=RETAILERS[selectedSupermarket]?.tags||[];
+  if(!allowed.length)return false;
   return (product.stores_tags||[]).some(tag=>{
     const normalized=String(tag).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
     return allowed.some(value=>normalized===value||normalized.startsWith(value+"-"))
@@ -620,7 +725,8 @@ function renderProductResults(products){
     productStatus.textContent=`No matching products. Try fewer words, or use “Add your own item”.`;
     return
   }
-  productStatus.textContent=`${matches.length} UK product${matches.length===1?"":"s"}. ${matches.filter(productStoreMatches).length} tagged for ${RETAILERS[selectedSupermarket].name}, shown first.`;
+  const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
+  productStatus.textContent=`${matches.length} UK product${matches.length===1?"":"s"}. ${matches.filter(productStoreMatches).length} tagged for ${storeLabel}, shown first.`;
   for(const product of matches){
     const name=String(product.product_name||product.product_name_en).trim();
     const aisleId=productAisleId(product),aisle=aisleTitle(aisleId);
@@ -635,7 +741,8 @@ function renderProductResults(products){
     }
     const copy=document.createElement("div");copy.className="catalog-result-copy";
     const productName=document.createElement("div");productName.className="catalog-result-name";productName.textContent=name;copy.append(productName);
-    const details=[productStoreMatches(product)?`✓ ${RETAILERS[selectedSupermarket].name}`:"",aisle,product.brands,product.quantity].filter(Boolean).join(" · ");
+    const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
+    const details=[productStoreMatches(product)?`✓ ${storeLabel}`:"",aisle,product.brands,product.quantity].filter(Boolean).join(" · ");
     if(details){const meta=document.createElement("div");meta.className="catalog-result-meta";meta.textContent=details;copy.append(meta)}
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add ${name} to ${aisle}`);
@@ -646,14 +753,15 @@ function renderProductResults(products){
 async function searchProducts(){
   const query=productSearch.value.trim(),normalized=query.toLowerCase(),sequence=++productSearchSequence;
   if(productSearchAbort)productSearchAbort.abort();
+  const storeLabel=RETAILERS[selectedSupermarket]?.name||"your shop";
   if(query.length<2){
-    clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${RETAILERS[selectedSupermarket].name}.`);
+    clearProductResults(query?"Enter at least 2 characters to search.":`Search to browse products tagged for ${storeLabel}.`);
     return
   }
   const cacheKey=`uk2:${selectedSupermarket}:${normalized}`,cached=readQueryCache(PRODUCT_CACHE_KEY,cacheKey);
   if(cached){
     renderProductResults(cached.items);
-    productStatus.textContent=`Showing saved ${RETAILERS[selectedSupermarket].name} results while checking for updates…`
+    productStatus.textContent=`Showing saved ${storeLabel} results while checking for updates…`
   }else productResults.replaceChildren();
   // Products seen or typed before, kept on the phone
   const saved=await ProductCatalog.readAll().catch(()=>[]);
@@ -662,7 +770,7 @@ async function searchProducts(){
   if(!cached&&local.length)renderProductResults(local);
   productRetry.hidden=true;
   const controller=new AbortController();productSearchAbort=controller;
-  if(!cached)productStatus.textContent=`Searching ${RETAILERS[selectedSupermarket].name} products…`;
+  if(!cached)productStatus.textContent=`Searching ${storeLabel} products…`;
   const timeout=setTimeout(()=>controller.abort(),10000);
   try{
     // MainActivity.java fetches this from Open Food Facts (Search-a-licious), avoiding CORS
@@ -683,7 +791,7 @@ async function searchProducts(){
     renderProductResults(fallback);
     productStatus.textContent=cached
       ?`Offline or unavailable · showing saved results from ${new Date(cached.savedAt).toLocaleDateString()}. Not live stock.`
-      :fallback.length?`Open Food Facts unavailable · showing bundled examples for ${RETAILERS[selectedSupermarket].name}. These are not verified stock.`
+      :fallback.length?`Open Food Facts unavailable · showing bundled examples for ${storeLabel}. These are not verified stock.`
       :"No saved or bundled matches. Retry when online or try another search.";
     productRetry.hidden=false
   }finally{clearTimeout(timeout)}
@@ -694,12 +802,16 @@ function scheduleProductSearch(){
   productSearchTimer=setTimeout(searchProducts,900)
 }
 function addProductToList(product,name){
-  const sec=sections().find(section=>section.id===productAisleId(product));if(!sec)return;
+  const list=activeList(),sid=list.storeId||selectedSupermarket||"tesco";
+  const res=ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,product.categories_tags||[],sid,store.aisleOverrides):{aisleId:productAisleId(product),verified:false};
+  const secs=sections();
+  const sec=secs.find(section=>section.id===res.aisleId)||secs.find(section=>section.id==="other")||secs[secs.length-1];
+  if(!sec)return;
   if(sec.items.some(item=>item.name.trim().toLowerCase()===name.toLowerCase())){
     productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
   }
   const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
-  sec.items.push({name,qty,productCode:String(product.code||""),...(product.manual?{}:{sourceSupermarket:selectedSupermarket})});
+  sec.items.push({name,qty,aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(product.manual?{}:{sourceSupermarket:selectedSupermarket})});
   saveStore();updateHeader();renderFullList();
   productStatus.textContent=`Added “${name}” ×${qty} to ${sec.title}.`;
   setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})
@@ -707,11 +819,10 @@ function addProductToList(product,name){
 supermarketSelect.addEventListener("change",()=>{
   const next=supermarketSelect.value,previous=selectedSupermarket;
   if(next===previous)return;
-  const warning=`Changing from ${RETAILERS[previous].name} to ${RETAILERS[next].name} only changes future product searches. Existing list items will stay as they are and may not be sold or available at ${RETAILERS[next].name}; they won’t be automatically replaced. Continue?`;
-  if(!confirm(warning)){supermarketSelect.value=previous;return}
   selectedSupermarket=next;localStorage.setItem("tesco-supermarket",selectedSupermarket);
+  const storeLabel=RETAILERS[next]?.name||"your shop";
   clearTimeout(productSearchTimer);productSearchSequence++;if(productSearchAbort)productSearchAbort.abort();
-  clearProductResults(`Supermarket changed to ${RETAILERS[next].name}. Search for products to add.`);
+  clearProductResults(`Searching products for ${storeLabel}. Existing list items stay unchanged.`);
   if(productSearch.value.trim())scheduleProductSearch()
 });
 productSearch.addEventListener("input",scheduleProductSearch);
@@ -727,7 +838,10 @@ function renderListsManager(){
     meta.textContent=total?`${doneN} / ${total} ticked`:"Empty";info.append(name,meta);row.append(info);
     if(list.id!==store.activeId){const open=document.createElement("button");open.type="button";open.className="list-btn";open.textContent="Open";open.addEventListener("click",()=>switchList(list.id));row.append(open)}
     if(store.lists.length>1){const del=document.createElement("button");del.type="button";del.className="list-btn danger";del.textContent="Delete";
-      del.addEventListener("click",()=>{if(!confirm(`Delete “${list.name}”?`))return;store.lists=store.lists.filter(l=>l.id!==list.id);if(store.activeId===list.id)store.activeId=store.lists[0].id;saveStore();aisleIndex=-1;renderListsManager();updateHeader();refreshCurrent()});row.append(del)}
+      del.addEventListener("click",()=>{
+        if(typeof window._amDeleteList==="function"){window._amDeleteList(list);return}
+        store.lists=store.lists.filter(l=>l.id!==list.id);if(store.activeId===list.id)store.activeId=store.lists[0].id;saveStore();aisleIndex=-1;renderListsManager();updateHeader();refreshCurrent()
+      });row.append(del)}
     listsContainer.append(row)
   }
 }
@@ -1084,8 +1198,9 @@ function showMatches(matches,version,list){
   const reason=document.createElement('div');reason.className='scan-match-reason';reason.textContent=via;copy.append(name,reason);
   const b=document.createElement('button');b.type='button';b.className='list-btn';b.textContent='Got it';
   b.onclick=()=>{if(version!==scanVersion||activeList()!==list||!sec.items.includes(it)||doneSet().has(key))return;
-   if(it.qty>1&&!confirm(`Picked up all ${it.qty} of “${it.name}”?`))return;
-   doneSet().add(key);persistDone();candidateMemory.delete(key);refreshCurrent();if(!viewList.hidden)renderFullList();if(!viewLists.hidden)renderListsManager();lastSig='';publishCandidates(version,list)};
+   const markDone=()=>{doneSet().add(key);persistDone();candidateMemory.delete(key);refreshCurrent();if(!viewList.hidden)renderFullList();if(!viewLists.hidden)renderListsManager();lastSig='';publishCandidates(version,list)};
+   if(it.qty>1&&typeof window._amConfirm==="function"){window._amConfirm(`Picked up all ${it.qty}?`,`Mark “${it.name}” (×${it.qty}) as in the trolley?`,"Mark done",markDone);return}
+   markDone()};
   row.append(copy,b);scanMatches.append(row)
  }
 }
@@ -1142,8 +1257,8 @@ async function detectLoop(){
  if(ocrW)runLabelLoop(version,list);
 }
 
-document.querySelector("#btnVoice").addEventListener("click",()=>{voiceOn=!voiceOn;localStorage.setItem("tesco-voice",voiceOn?"1":"0");if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();syncVoiceBtn();if(voiceOn)speak("Voice on.")});
-voiceSelect.addEventListener("change",()=>{if(window.speechSynthesis)speechSynthesis.cancel();selectedVoiceURI=voiceSelect.value;localStorage.setItem("tesco-voice-uri",selectedVoiceURI);refreshVoiceOptions();syncVoiceBtn();if(voiceOn)speak("This is your selected voice.")});
+document.querySelector("#btnVoice").addEventListener("click",()=>{window.AisleMateVoice.setEnabled(!voiceOn);if(voiceOn)speak("Voice on. Ready to guide you.",{force:true})});
+voiceSelect.addEventListener("change",()=>{window.AisleMateVoice.select(voiceSelect.value);if(voiceOn)speak("This is your selected voice.",{force:true})});
 $("#voicePreview").addEventListener("click",()=>speak("Hello! I’ll guide you through your shopping list, one aisle at a time.",{force:true}));
 if(window.speechSynthesis)speechSynthesis.addEventListener("voiceschanged",refreshVoiceOptions);
 function init(){syncVoiceBtn();refreshVoiceOptions();updateHeader();refreshCurrent();if(window.speechSynthesis)speechSynthesis.getVoices();if(location.protocol==="file:")hostTip.hidden=false;setGuide(`Current list: “${activeList().name}”. Use Lists to create another. Camera floats so you can still see the checklist.`,{face:"🧭"})}
@@ -1158,10 +1273,10 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
 (function(){
   const css=document.createElement("style");
   css.textContent=`.mode-bar,.utility-bar #btnVoice,#guide .avatar{display:none}#app{padding-bottom:6rem}
-  #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line)}
+  #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line)}
   #tabs button{border:0;background:none;padding:.9rem 0;font:700 .85rem system-ui;color:var(--muted)}
-  #tabs button.on{color:var(--head);box-shadow:inset 0 3px var(--head)}
-  .chips{display:flex;flex-wrap:wrap;gap:.45rem}.chips button{border:1px solid var(--line);border-radius:999px;background:#fff;padding:.55rem .85rem;font-weight:700;color:var(--head)}
+  #tabs button.on{color:var(--primary);box-shadow:inset 0 3px var(--primary)}
+  .chips{display:flex;flex-wrap:wrap;gap:.45rem}.chips button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.55rem .85rem;font-weight:700;color:var(--primary)}
   #restoreText{width:100%;min-height:5rem;margin:.5rem 0}label.item{min-height:3.8rem}`;
   document.head.append(css);
   $(".brand-mark").textContent="A";
@@ -1272,8 +1387,9 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     try{
       const saved=JSON.parse($("#restoreText").value);
       if(!saved.lists?.length||!saved.lists.every(l=>Array.isArray(l.sections)))throw 0;
-      if(!confirm("Replace everything on this phone with this backup?"))return;
-      localStorage.setItem(STORE_KEY,JSON.stringify(saved));location.reload()
+      const applyRestore=()=>{localStorage.setItem(STORE_KEY,JSON.stringify(saved));location.reload()};
+      if(typeof window._amConfirm==="function"){window._amConfirm("Restore backup?","This replaces the saved lists and settings on this device with the backup text.","Restore",applyRestore,true);return}
+      applyRestore()
     }catch{status("That isn’t a complete AisleMate backup.")}
   };
   showView("tour")
@@ -1281,16 +1397,16 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
 
 // ---- AisleMate brand, item editing, scan review, shopping memory and barcodes
 (function(){
-  const mark=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="28" fill="#10231C"/><path d="M36 74L51 37Q54 31 57 37L72 74" fill="none" stroke="#FFFDF6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="54" cy="66" r="7" fill="#C6F36B"/></svg>`;
-  $(".brand-mark").innerHTML=mark;$(".brand-mark").style.cssText="background:none;padding:0";
+  const mark=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#D2ECD9"/><g fill="none" stroke="#146B46" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 33h9l9.5 34.5a4 4 0 0 0 3.9 2.9h29.5a4 4 0 0 0 3.8-2.8L84 44H59"/><path d="M40 44h11"/><path d="M42 56h37"/><path d="M51 44l3 26M66 44l-2 26"/><path d="M44 70l-3.5 9.5h36"/></g><circle cx="43.5" cy="84" r="5" fill="#146B46"/><circle cx="71.5" cy="84" r="5" fill="#146B46"/><path d="M54 20c-8.3 0-15 6.6-15 14.7 0 10.1 15 24.3 15 24.3s15-14.2 15-24.3C69 26.6 62.3 20 54 20z" fill="#B86800"/><circle cx="54" cy="34.5" r="5.5" fill="#D2ECD9"/></svg>`;
+  $(".brand-mark").innerHTML=mark;$(".brand-mark").style.cssText="background:none;padding:0;overflow:hidden";
   const icon=document.createElement("link");icon.rel="icon";icon.href="data:image/svg+xml,"+encodeURIComponent(mark);document.head.append(icon);
   const css=document.createElement("style");
-  css.textContent=`:root{--head:#10231c}body{font-family:system-ui,sans-serif;letter-spacing:-.005em;background:#f6f5ef}
+  css.textContent=`body{font-family:Figtree,system-ui,sans-serif;letter-spacing:-.005em;background:var(--bg);color:var(--ink)}
   .add-panel,label.item{border-radius:20px}button{transition:transform .12s,opacity .12s}button:active{transform:scale(.96)}
   label.item:has(input:checked){opacity:.55}
-  #toast{position:fixed;left:1rem;right:1rem;bottom:5rem;z-index:40;display:flex;justify-content:space-between;gap:1rem;background:#10231c;color:#fff;padding:.9rem 1rem;border-radius:16px}
-  #toast button{background:none;border:0;color:#c6f36b;font-weight:800}#toast[hidden]{display:none}
-  #editDialog{border:0;border-radius:20px;width:min(90%,22rem)}#editDialog :is(input,select){width:100%;min-height:2.8rem;margin-bottom:.6rem}
+  #toast{position:fixed;left:1rem;right:1rem;bottom:5.4rem;z-index:40;display:flex;justify-content:space-between;align-items:center;gap:1rem;background:var(--toast-bg,#146B46);color:var(--toast-fg,#FFFFFF);padding:.88rem 1rem;border-radius:16px;box-shadow:0 10px 28px rgba(17,30,23,.22)}
+  #toast button{background:none;border:0;color:var(--toast-accent,#FBDCA9);font-weight:800;cursor:pointer}#toast[hidden]{display:none}
+  #editDialog{border:0;border-radius:20px;width:min(90%,22rem);background:var(--card);color:var(--ink)}#editDialog :is(input,select){width:100%;min-height:2.8rem;margin-bottom:.6rem}
   @media(prefers-reduced-motion:reduce){button{transition:none}}`;
   document.head.append(css);
   const make=(tag,props)=>Object.assign(document.createElement(tag),props);

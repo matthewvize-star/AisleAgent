@@ -77,11 +77,14 @@ public class MainActivity extends Activity {
         if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"));
         if (path != null && path.startsWith("/off-product/")) return productByBarcode(path.substring("/off-product/".length()));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
-        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+")) {
+        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+") && !name.matches("assets/[A-Za-z0-9._-]+")) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
         }
         String mime = name.endsWith(".js") || name.endsWith(".mjs") ? "application/javascript"
             : name.endsWith(".wasm") ? "application/wasm"
+            : name.endsWith(".svg") ? "image/svg+xml"
+            : name.endsWith(".png") ? "image/png"
+            : name.endsWith(".jpg") || name.endsWith(".jpeg") ? "image/jpeg"
             : name.endsWith(".json") ? "application/json" : "text/html";
         try {
             return new WebResourceResponse(mime, "UTF-8", getAssets().open(name));

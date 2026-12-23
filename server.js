@@ -1,5 +1,6 @@
 const path = require("path");
 const express = require("express");
+const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -23,6 +24,82 @@ const ALLOWED_FILES = new Set([
   "/sw.js",
   "/logo.svg",
 ]);
+
+const NEURAL_VOICES = [
+  { id: "en-GB-LibbyNeural", name: "Libby", accent: "UK", gender: "Female", tag: "Warm & friendly", default: true },
+  { id: "en-GB-SoniaNeural", name: "Sonia", accent: "UK", gender: "Female", tag: "Clear & calm" },
+  { id: "en-GB-RyanNeural", name: "Ryan", accent: "UK", gender: "Male", tag: "Natural & upbeat" },
+  { id: "en-GB-HollieNeural", name: "Hollie", accent: "UK", gender: "Female", tag: "Bright & natural" },
+  { id: "en-GB-OliverNeural", name: "Oliver", accent: "UK", gender: "Male", tag: "Friendly & steady" },
+  { id: "en-IE-EmilyNeural", name: "Emily", accent: "IE", gender: "Female", tag: "Warm Irish" },
+  { id: "en-AU-NatashaNeural", name: "Natasha", accent: "AU", gender: "Female", tag: "Easy-going Aussie" },
+  { id: "en-US-AvaNeural", name: "Ava", accent: "US", gender: "Female", tag: "Expressive & smooth" },
+];
+const NEURAL_VOICE_IDS = new Set(NEURAL_VOICES.map((v) => v.id));
+const ttsCache = new Map();
+const TTS_CACHE_LIMIT = 80;
+
+app.get("/tts-voices", (_req, res) => {
+  res.json({ voices: NEURAL_VOICES });
+});
+
+app.get("/tts", async (req, res) => {
+  const rawVoice = typeof req.query.voice === "string" ? req.query.voice.trim() : "";
+  const voice = NEURAL_VOICE_IDS.has(rawVoice) ? rawVoice : "en-GB-LibbyNeural";
+  const rawText = typeof req.query.text === "string" ? req.query.text : "";
+  const text = rawText.replace(/\s+/g, " ").trim().slice(0, 320);
+  if (!text) {
+    return res.status(400).json({ error: "Empty text" });
+  }
+
+  const cacheKey = `${voice}|${text}`;
+  const cached = ttsCache.get(cacheKey);
+  if (cached) {
+    ttsCache.delete(cacheKey);
+    ttsCache.set(cacheKey, cached);
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(cached);
+  }
+
+  const tts = new MsEdgeTTS();
+  let timer;
+  try {
+    const audioBuffer = await Promise.race([
+      (async () => {
+        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+        const { audioStream } = tts.toStream(text);
+        const chunks = [];
+        await new Promise((resolve, reject) => {
+          audioStream.on("data", (chunk) => chunks.push(chunk));
+          audioStream.on("end", resolve);
+          audioStream.on("error", reject);
+        });
+        const buf = Buffer.concat(chunks);
+        if (!buf.length) throw new Error("Empty audio");
+        return buf;
+      })(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("TTS timeout")), 8000);
+      }),
+    ]);
+
+    ttsCache.set(cacheKey, audioBuffer);
+    if (ttsCache.size > TTS_CACHE_LIMIT) {
+      const oldestKey = ttsCache.keys().next().value;
+      if (oldestKey !== undefined) ttsCache.delete(oldestKey);
+    }
+
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(audioBuffer);
+  } catch {
+    return res.status(502).json({ error: "Voice temporarily unavailable" });
+  } finally {
+    clearTimeout(timer);
+    try { tts.close(); } catch {}
+  }
+});
 
 app.get("/off-search", async (req, res) => {
   const rawQuery = typeof req.query.q === "string" ? req.query.q : "";

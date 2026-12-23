@@ -1,4 +1,9 @@
 <resources>
-    <color name="brand_ink">#10231C</color>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar"/>
+    <color name="brand_ink">#146B46</color>
+    <color name="brand_mint">#D2ECD9</color>
+    <color name="brand_amber">#B86800</color>
+    <color name="brand_surface">#FBFDFA</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/brand_surface</item>
+    </style>
 </resources>
