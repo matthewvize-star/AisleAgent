@@ -222,6 +222,6 @@ test("UI wiring: drag handles, recipe list picker, long-press menu, barcode-only
   assert.ok(html.includes("BARCODE SCAN"));
   assert.ok(html.includes("Scan barcode"));
 
-  // 5. Service worker cache bumped past v61
-  assert.match(sw, /const CACHE = "aislemate-v62";/);
+  // 5. Service worker cache bumped past v62
+  assert.match(sw, /const CACHE = "aislemate-v64";/);
 });

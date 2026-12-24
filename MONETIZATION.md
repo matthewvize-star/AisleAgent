@@ -3,14 +3,14 @@
 AisleAgent uses **three AdMob formats** plus a **£2.99 one-time ad-free unlock** via Google Play Billing:
 
 1. **Banner (Large Anchored Adaptive)** — shown at the bottom of **List**, **Recipes**, and **More** (hidden on the in-store **Shop / tour** view, when offline, when any blocking dialog/camera overlay is open, while a full-screen ad is showing, and while loading or on no-fill so no empty strip appears).
-2. **Interstitial** — shown when entering **Recipes** or **More**, minimum **2 minutes** apart (cooldown persisted across process death), with a **1-hour** ad expiry.
-3. **Rewarded Interstitial** — offered every **15 minutes** (never on **Shop / tour**) after a skippable **5-second** intro. Watching the ad pauses full-screen ads for **15 minutes** while quiet bottom banners stay on.
+2. **Rewarded Interstitial** — shown when pressing **Recipes** or **More (Settings)** if the user has not yet earned the rewarded ad (after a skippable **5-second** intro). If it isn't ready yet, a normal interstitial is shown if loaded.
+3. **Interstitial** — once the user has earned the rewarded ad, shown **every time** they press **Recipes** or **More (Settings)** (no cooldown, **1-hour** ad expiry).
 
 Purchasing **`remove_ads`** disables **all three ad formats** immediately on Android.
 
 Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs** (`ca-app-pub-3940256099942544`) so you can safely test before publishing.
 
-## 1. Android AAB & APK — Google AdMob
+## 1. Android APK — Google AdMob
 
 1. Sign in to [Google AdMob](https://admob.google.com/) and create/update your Android app:
    - **App name:** `AisleAgent`
@@ -54,9 +54,8 @@ Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs*
 - **SDK levels:** `minSdk 26`, `compileSdk 36`, `targetSdk 36` (Android 16)
 - **SDK versions:** `play-services-ads:25.6.0` (minSdk 24), `billing:9.2.1` (minSdk 23), `user-messaging-platform:4.0.0` (minSdk 23)
 - **R8 / minification:** `minifyEnabled false` in `release` until ProGuard rules are device-tested
-- **Build outputs from `./build-apk.sh` and GitHub Actions:**
-  - `dist/AisleAgent.aab` — signed **Android App Bundle** for Google Play Console
-  - `dist/AisleAgent.apk` — signed **APK** for direct device installs
+- **Build output from `./build-apk.sh` and GitHub Actions:**
+  - `dist/AisleAgent.apk` — signed **APK** for direct device installs (note: uploading to Google Play Console later requires an `.aab` bundle)
 
 ## 4. Published Website — Google AdSense (optional)
 

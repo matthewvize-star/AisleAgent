@@ -11,7 +11,7 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   new Function('window', src)(ctx.window);
   const cfg = ctx.window.AisleMateMonetizationConfig;
 
-  assert.equal(cfg.interstitialCooldownMs, 2 * 60 * 1000);
+  assert.equal(cfg.interstitialCooldownMs, 0);
   assert.equal(cfg.rewardIntervalMs, 15 * 60 * 1000);
   assert.equal(cfg.rewardFreeDurationMs, 15 * 60 * 1000);
   assert.equal(cfg.rewardIntroSeconds, 5);
@@ -104,12 +104,14 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.doesNotMatch(java, /consentInfo == null \|\| consentInfo\.canRequestAds/);
   assert.match(java, /INTERSTITIAL_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
   assert.match(java, /REWARDED_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
-  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*2L \* 60L \* 1000L/);
+  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*0L/);
   assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*15L \* 60L \* 1000L/);
   assert.match(java, /private volatile boolean fullScreenShowing\s*=\s*false;/);
   assert.match(java, /RewardedInterstitialAd\.load/);
   assert.match(java, /KEY_LAST_INTERSTITIAL_SHOWN_AT/);
   assert.match(java, /KEY_REWARD_FREE_UNTIL/);
+  assert.match(java, /KEY_REWARDED_AD_EARNED/);
+  assert.doesNotMatch(java, /if\s*\(\s*isRewardFreeActive\s*\(/);
   assert.match(java, /Log\.e\(TAG, "Interstitial failed to show:/);
   assert.match(java, /Log\.e\(TAG, "Rewarded interstitial failed to show:/);
   assert.match(java, /pendingUserRestore/);
@@ -119,10 +121,23 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
     'privacyOptionsRequired', 'consentStatus', 'canRequestAds',
     'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerError',
     'interstitialReady', 'interstitialError', 'rewardedReady', 'rewardedError',
-    'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil',
+    'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil', 'rewardedAdEarned',
   ]) {
     assert.ok(java.includes(`obj.put("${key}"`), `Missing ${key} in getStateJson()`);
   }
+});
+
+test('aislemate-features.js shows rewarded interstitial first then normal interstitial on every Recipes/More press', async () => {
+  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+  assert.ok(js.includes('monetizationCfg.interstitialCooldownMs ?? 0'));
+  assert.ok(js.includes('if (!monSt.rewardedAdEarned)'));
+  assert.ok(js.includes('const offered = showRewardOffer(false, nextTab);'));
+  assert.ok(js.includes('if (!offered && !activeRewardOverlay && !monSt.fullScreenShowing)'));
+  assert.ok(js.includes('function skipRewardOffer()'));
+  assert.ok(js.includes('function goBackFromLockedRecipes()'));
+  assert.ok(js.includes('awaitingRecipesRewardDismiss'));
+  assert.ok(js.includes('suppressNextTabAd = true;'));
+  assert.ok(js.includes('rewardedAdEarned: Boolean(raw.rewardedAdEarned)'));
 });
 
 test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, and MONETIZATION.md are aligned to AisleAgent', async () => {
@@ -157,16 +172,17 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.equal(appJson.expo.ios.bundleIdentifier, 'app.aisleagent.shopping');
 
   const sh = await readFile(path.join(root, 'build-apk.sh'), 'utf8');
-  assert.ok(sh.includes('bundleRelease assembleRelease'));
-  assert.ok(sh.includes('dist/AisleAgent.aab'));
+  assert.ok(sh.includes('assembleRelease'));
   assert.ok(sh.includes('dist/AisleAgent.apk'));
+  assert.ok(!sh.includes('bundleRelease'));
+  assert.ok(!sh.includes('AisleAgent.aab'));
 
   const yml = await readFile(path.join(root, '.github/workflows/build-apk.yml'), 'utf8');
-  assert.ok(yml.includes('Build signed AisleAgent AAB & APK'));
+  assert.ok(yml.includes('Build signed AisleAgent APK'));
   assert.ok(yml.includes("gradle-version: '8.13'"));
   assert.ok(yml.includes('platforms;android-36'));
-  assert.ok(yml.includes('dist/AisleAgent.aab'));
   assert.ok(yml.includes('dist/AisleAgent.apk'));
+  assert.ok(!yml.includes('AisleAgent.aab'));
   assert.ok(yml.includes("app.aisleagent.shopping"));
 
   const doc = await readFile(path.join(root, 'MONETIZATION.md'), 'utf8');
@@ -176,6 +192,8 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.ok(doc.includes('25.6.0'));
   assert.ok(doc.includes('Rewarded Interstitial'));
   assert.ok(doc.includes('app.aisleagent.shopping'));
+  assert.ok(doc.includes('dist/AisleAgent.apk'));
+  assert.ok(!doc.includes('dist/AisleAgent.aab'));
 });
 
 test('sw.js never caches Google Ads, DoubleClick, or UMP consent hosts', async () => {

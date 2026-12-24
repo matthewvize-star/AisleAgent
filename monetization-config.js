@@ -5,10 +5,11 @@ window.AisleMateMonetizationConfig = {
   // Show discreet banner ads on every view except "tour" (Shop aisle walk).
   quietTabs: ["list", "recipes", "lists"],
 
-  // Interstitial and rewarded interstitial pacing rules.
-  interstitialCooldownMs: 2 * 60 * 1000,   // Minimum 2 minutes between interstitials
-  rewardIntervalMs: 15 * 60 * 1000,        // Offer rewarded interstitial every 15 minutes
-  rewardFreeDurationMs: 15 * 60 * 1000,    // Reward pauses full-screen ads for 15 minutes (banners stay)
+  // Full-screen pacing: on Recipes or More/Settings, show rewarded interstitial until earned,
+  // then show the normal interstitial on every Recipes or More/Settings tap.
+  interstitialCooldownMs: 0,               // Show normal interstitial every time after reward is earned
+  rewardIntervalMs: 15 * 60 * 1000,        // Legacy setting (kept for compatibility)
+  rewardFreeDurationMs: 15 * 60 * 1000,    // Legacy setting (no longer blocks normal interstitials)
   rewardIntroSeconds: 5,                   // Skippable 5-second intro before rewarded interstitial
 
   // Label shown on the subtle test preview bar when running outside Google Play / before live AdSense IDs are set.

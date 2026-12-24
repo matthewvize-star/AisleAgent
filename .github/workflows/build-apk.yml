@@ -1,9 +1,9 @@
-name: Build signed AisleAgent AAB & APK
+name: Build signed AisleAgent APK
 on:
   workflow_dispatch:
     inputs:
       use_test_ads:
-        description: 'Build signed AAB & APK with Google TEST AdMob IDs for device QA'
+        description: 'Build signed APK with Google TEST AdMob IDs for device QA'
         required: false
         type: boolean
         default: false
@@ -51,7 +51,7 @@ jobs:
           cp zx/package/umd/index.min.js ../ocr/zxing.js
       - name: Compile debug APK (Google test ads forced)
         run: gradle -p shopguide-android --no-daemon -Dorg.gradle.dependency.verification=lenient assembleDebug
-      - name: Build and verify signed AAB and APK
+      - name: Build and verify signed APK
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -84,11 +84,8 @@ jobs:
           badging="$("$aapt" dump badging dist/AisleAgent.apk)"
           grep -q "application-label:'AisleAgent'" <<< "$badging" || { echo "App name is not AisleAgent" >&2; exit 1; }
           grep -q "package: name='app.aisleagent.shopping'" <<< "$badging" || { echo "Package ID is not app.aisleagent.shopping" >&2; exit 1; }
-          test -s dist/AisleAgent.aab || { echo "Missing AisleAgent.aab" >&2; exit 1; }
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ inputs.use_test_ads && 'AisleAgent-v1.1-test-ads' || 'AisleAgent-v1.1' }}
-          path: |
-            dist/AisleAgent.aab
-            dist/AisleAgent.apk
+          path: dist/AisleAgent.apk
           if-no-files-found: error
