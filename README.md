@@ -1,8 +1,8 @@
-# AisleMate
+# AisleAgent
 
 **Plan. Find. Shop Smarter.**
 
-AisleMate is a high-performance offline-first UK supermarket shopping companion and PWA designed to make creating shopping lists, organising items, and navigating the supermarket effortless and fun.
+AisleAgent is a high-performance offline-first UK supermarket shopping companion and PWA designed to make creating shopping lists, organising items, and navigating the supermarket effortless and fun.
 
 ## Key Features
 
@@ -29,8 +29,8 @@ AisleMate is a high-performance offline-first UK supermarket shopping companion 
 
 ## Offline Functionality
 
-AisleMate is built on offline-first principles. Core shopping lists, aisle routing, OCR, barcode caching, and voice synthesis work seamlessly without an internet connection.
+AisleAgent is built on offline-first principles. Core shopping lists, aisle routing, OCR, barcode caching, and voice synthesis work seamlessly without an internet connection.
 
 ---
 
-**AisleMate — Your intelligent UK supermarket companion.**
+**AisleAgent — Your intelligent UK supermarket companion.**

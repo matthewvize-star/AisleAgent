@@ -1,4 +1,4 @@
-package com.matthewvize.shopguide;
+package app.aisleagent.shopping;
 
 import android.Manifest;
 import android.app.Activity;
@@ -26,6 +26,8 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -59,6 +61,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private TextToSpeech speech;
     private MonetizationManager monetization;
+    private OnBackInvokedCallback backInvokedCallback;
     private volatile boolean speechReady;
 
     private class NativeTts {
@@ -131,6 +134,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setAdBannerVisible(boolean visible) {
             if (monetization != null) monetization.setBannerVisible(visible);
         }
+        @JavascriptInterface public boolean showInterstitialAd() {
+            return monetization != null && monetization.showInterstitialAd();
+        }
+        @JavascriptInterface public void prepareRewardedAd() {
+            if (monetization != null) monetization.prepareRewardedAd();
+        }
+        @JavascriptInterface public boolean showRewardedAd() {
+            return monetization != null && monetization.showRewardedAd();
+        }
+        @JavascriptInterface public void retryAdInit() {
+            if (monetization != null) monetization.retryAdInit();
+        }
         @JavascriptInterface public void purchaseRemoveAds() {
             if (monetization != null) monetization.purchaseRemoveAds();
         }
@@ -139,15 +154,6 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void showPrivacyOptions() {
             if (monetization != null) monetization.showPrivacyOptions();
-        }
-        @JavascriptInterface public void showInterstitialAd() {
-            if (monetization != null) monetization.showInterstitialAd();
-        }
-        @JavascriptInterface public void showRewardedAd() {
-            if (monetization != null) monetization.showRewardedAd();
-        }
-        @JavascriptInterface public void prepareRewardedAd() {
-            if (monetization != null) monetization.loadRewardedAd();
         }
     }
 
@@ -203,7 +209,7 @@ public class MainActivity extends Activity {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(8000);
-            connection.setRequestProperty("User-Agent", "AisleMate/1.3 (Android)");
+            connection.setRequestProperty("User-Agent", "AisleAgent/1.3 (Android)");
             if (connection.getResponseCode() != 200) {
                 throw new IOException("HTTP " + connection.getResponseCode());
             }
@@ -279,7 +285,7 @@ public class MainActivity extends Activity {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(8000);
-            connection.setRequestProperty("User-Agent", "AisleMate/1.2 (Android)");
+            connection.setRequestProperty("User-Agent", "AisleAgent/1.2 (Android)");
             if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream in = connection.getInputStream()) {
@@ -311,8 +317,7 @@ public class MainActivity extends Activity {
         android.widget.FrameLayout adContainer = new android.widget.FrameLayout(this);
         adContainer.setBackgroundColor(darkMode ? 0xFF16211C : 0xFFFFFFFF);
         adContainer.setVisibility(android.view.View.GONE);
-        int adPadV = Math.round(getResources().getDisplayMetrics().density * 4f);
-        adContainer.setPadding(0, adPadV, 0, adPadV);
+        adContainer.setPadding(0, 0, 0, 0);
         root.addView(adContainer, new android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -345,11 +350,15 @@ public class MainActivity extends Activity {
         });
         webView.addJavascriptInterface(new NativeTts(), "NativeTts");
         monetization = new MonetizationManager(this, adContainer, () -> {
-            if (webView != null) {
-                webView.post(() -> webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('aislemate-monetization-updated'))",
-                    null
-                ));
+            if (webView != null && !isDestroyed()) {
+                webView.post(() -> {
+                    if (webView != null && !isDestroyed()) {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('aislemate-monetization-updated'))",
+                            null
+                        );
+                    }
+                });
             }
         });
         webView.addJavascriptInterface(new NativeMonetization(), "NativeMonetization");
@@ -464,20 +473,33 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            backInvokedCallback = this::handleBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
+        }
         webView.loadUrl("https://" + HOST + "/index.html");
     }
 
-    @Override public void onBackPressed() {
+    private void handleBack() {
+        if (webView == null) {
+            finish();
+            return;
+        }
         webView.evaluateJavascript("window.appBack && window.appBack()", handled -> {
-            if (!"true".equals(handled)) {
+            if (!"true".equals(handled) && !isFinishing() && !isDestroyed()) {
                 new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("Exit AisleMate?")
-                    .setMessage("Are you sure you want to close AisleMate?")
+                    .setTitle("Exit AisleAgent?")
+                    .setMessage("Are you sure you want to close AisleAgent?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Exit", (d, w) -> finish())
                     .show();
             }
         });
+    }
+
+    @Override public void onBackPressed() {
+        handleBack();
     }
 
     private void grantCamera() {
@@ -623,17 +645,28 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (monetization != null) monetization.onConfigurationChanged();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        if (webView != null) webView.onResume();
         if (monetization != null) monetization.onResume();
     }
 
     @Override protected void onPause() {
         if (monetization != null) monetization.onPause();
+        if (webView != null) webView.onPause();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
+            try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback); } catch (Exception ignored) {}
+            backInvokedCallback = null;
+        }
         if (monetization != null) {
             monetization.onDestroy();
             monetization = null;

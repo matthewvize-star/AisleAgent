@@ -1,0 +1,1229 @@
+package app.aisleagent.shopping;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.DisplayMetrics;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+
+import com.android.billingclient.api.AcknowledgePurchaseParams;
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.PurchasesUpdatedListener;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
+import com.android.billingclient.api.QueryPurchasesParams;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdListener;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.UserMessagingPlatform;
+
+import org.json.JSONObject;
+
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Coordinates Google UMP UK/GDPR consent, anchored adaptive bottom AdMob banner
+ * (all views except "tour"), AdMob full-screen interstitial ads (2 min cooldown,
+ * 1 hour expiry), AdMob rewarded interstitial ads (15 min reward pausing full-screen
+ * ads while banners stay), and the one-time Google Play Billing remove_ads unlock.
+ */
+final class MonetizationManager implements PurchasesUpdatedListener {
+    static final String TAG = "AisleAgentAds";
+    private static final String PREFS_NAME = "aislemate_monetization";
+    private static final String KEY_AD_FREE_CACHE = "ad_free_cache";
+    private static final String KEY_LAST_INTERSTITIAL_SHOWN_AT = "last_interstitial_shown_at";
+    private static final String KEY_REWARD_FREE_UNTIL = "reward_free_until";
+
+    static final long INTERSTITIAL_EXPIRY_MS = 60L * 60L * 1000L;
+    static final long REWARDED_EXPIRY_MS = 60L * 60L * 1000L;
+    static final long INTERSTITIAL_COOLDOWN_MS = 2L * 60L * 1000L;
+    static final long REWARD_FREE_DURATION_MS = 15L * 60L * 1000L;
+    private static final long BANNER_RETRY_BACKOFF_MS = 30L * 1000L;
+    private static final String DEFAULT_PRICE_LABEL = "£2.99";
+
+    interface Listener {
+        void onStateChanged();
+    }
+
+    private final Activity activity;
+    private final Context appContext;
+    private final FrameLayout adContainer;
+    private final Listener listener;
+    private final SharedPreferences prefs;
+    private final int bannerPadV;
+
+    // Lifecycle guards
+    private volatile boolean destroyed = false;
+    private volatile boolean activityResumed = false;
+
+    // UMP consent & MobileAds init state
+    private ConsentInformation consentInfo;
+    private volatile boolean consentUpdateInFlight = false;
+    private volatile boolean consentUpdateFailed = false;
+    private volatile String consentStatus = "unknown";
+    private volatile boolean privacyOptionsRequired = false;
+    private volatile boolean mobileAdsInitializing = false;
+    private volatile boolean mobileAdsInitialized = false;
+
+    // Banner state (main-thread confined except volatile snapshots read by getStateJson)
+    private AdView adView;
+    private int currentBannerWidthDp = 0;
+    private volatile boolean bannerAllowed = false;
+    private volatile boolean bannerLoading = false;
+    private volatile boolean bannerLoaded = false;
+    private volatile long lastBannerFailAtMs = 0L;
+    private volatile String bannerError = "";
+
+    // Interstitial state
+    private InterstitialAd interstitialAd;
+    private volatile boolean interstitialLoading = false;
+    private volatile boolean interstitialReady = false;
+    private volatile long interstitialLoadedAtMs = 0L;
+    private volatile long lastInterstitialShownAtMs = 0L;
+    private volatile String interstitialError = "";
+
+    // Rewarded interstitial state
+    private RewardedInterstitialAd rewardedAd;
+    private volatile boolean rewardedLoading = false;
+    private volatile boolean rewardedReady = false;
+    private volatile long rewardedLoadedAtMs = 0L;
+    private volatile long rewardFreeUntilMs = 0L;
+    private volatile String rewardedError = "";
+
+    // Shared guard so two full-screen formats can never overlap
+    private volatile boolean fullScreenShowing = false;
+
+    // Billing state
+    private BillingClient billingClient;
+    private ProductDetails removeAdsDetails;
+    private volatile boolean pendingUserRestore = false;
+    private volatile boolean adFree = false;
+    private volatile boolean billingReady = false;
+    private volatile boolean billingBusy = false;
+    private volatile String priceLabel = DEFAULT_PRICE_LABEL;
+    private volatile String statusMessage = "";
+
+    MonetizationManager(Activity activity, FrameLayout adContainer, Listener listener) {
+        this.activity = activity;
+        this.appContext = activity.getApplicationContext();
+        this.adContainer = adContainer;
+        this.listener = listener;
+        this.prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        this.bannerPadV = Math.round(activity.getResources().getDisplayMetrics().density * 4f);
+        this.adFree = prefs.getBoolean(KEY_AD_FREE_CACHE, false);
+        this.lastInterstitialShownAtMs = prefs.getLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, 0L);
+        this.rewardFreeUntilMs = prefs.getLong(KEY_REWARD_FREE_UNTIL, 0L);
+        Log.i(TAG, "init testAds=" + BuildConfig.IS_TEST_ADS
+            + " adFreeCache=" + adFree
+            + " lastInterstitialShownAt=" + lastInterstitialShownAtMs
+            + " rewardFreeUntil=" + rewardFreeUntilMs);
+    }
+
+    void start() {
+        setupBilling();
+        if (!adFree) {
+            requestConsentAndInitAds();
+        } else {
+            Log.d(TAG, "start: cached adFree=true; skipping consent/ads until Play confirms");
+        }
+        syncBannerVisibility();
+    }
+
+    void setBannerVisible(boolean allowed) {
+        runOnUi(() -> {
+            bannerAllowed = allowed;
+            if (bannerAllowed && !adFree && canShowAds()) {
+                initMobileAdsOnce();
+                ensureAdViewLoaded(false);
+            }
+            syncBannerVisibility();
+        });
+    }
+
+    void retryAdInit() {
+        runOnUi(() -> {
+            if (adFree) return;
+            if (consentInfo == null || consentUpdateFailed) {
+                requestConsentAndInitAds();
+            } else if (!mobileAdsInitialized) {
+                initMobileAdsOnce();
+            } else {
+                if (bannerAllowed && !bannerLoaded && !bannerLoading) {
+                    ensureAdViewLoaded(true);
+                }
+                if (!hasFreshInterstitial()) {
+                    loadInterstitialAd();
+                }
+                if (!hasFreshRewarded()) {
+                    loadRewardedInterstitialAd();
+                }
+            }
+            syncBannerVisibility();
+            notifyListener();
+        });
+    }
+
+    void prepareRewardedAd() {
+        runOnUi(() -> {
+            if (adFree) return;
+            if (consentInfo == null || consentUpdateFailed) {
+                requestConsentAndInitAds();
+                return;
+            }
+            if (!canShowAds()) return;
+            if (!mobileAdsInitialized) {
+                initMobileAdsOnce();
+                return;
+            }
+            loadRewardedInterstitialAd();
+        });
+    }
+
+    /**
+     * Attempts to show a loaded, non-expired interstitial ad.
+     * Safe to invoke from the WebView JavaBridge thread; returns synchronously
+     * whether a show attempt was dispatched on the UI thread.
+     */
+    boolean showInterstitialAd() {
+        final long now = System.currentTimeMillis();
+        if (destroyed || adFree) return false;
+        if (!canShowAds() || !mobileAdsInitialized) {
+            Log.d(TAG, "showInterstitialAd skipped: consent/init not ready");
+            return false;
+        }
+        if (fullScreenShowing) {
+            Log.d(TAG, "showInterstitialAd skipped: another full-screen ad is showing");
+            return false;
+        }
+        if (isRewardFreeActive(now)) {
+            Log.d(TAG, "showInterstitialAd skipped: reward ad-free window active");
+            return false;
+        }
+        if (lastInterstitialShownAtMs > 0L && (now - lastInterstitialShownAtMs) < INTERSTITIAL_COOLDOWN_MS) {
+            Log.d(TAG, "showInterstitialAd skipped: cooldown active (" + ((now - lastInterstitialShownAtMs) / 1000L) + "s)");
+            return false;
+        }
+        if (!hasFreshInterstitial()) {
+            Log.d(TAG, "showInterstitialAd skipped: no fresh ad loaded; triggering preload");
+            runOnUi(() -> {
+                if (interstitialAd != null && isInterstitialExpired(System.currentTimeMillis())) {
+                    Log.i(TAG, "Clearing expired interstitial (>1h)");
+                    interstitialAd = null;
+                    interstitialReady = false;
+                    interstitialLoadedAtMs = 0L;
+                    notifyListener();
+                }
+                loadInterstitialAd();
+            });
+            return false;
+        }
+        runOnUi(() -> {
+            if (!isActivityUsable() || !activityResumed || adFree || !canShowAds() || fullScreenShowing) {
+                Log.d(TAG, "showInterstitialAd aborted on UI thread (lifecycle/guard)");
+                return;
+            }
+            long uiNow = System.currentTimeMillis();
+            if (isRewardFreeActive(uiNow)) {
+                return;
+            }
+            if (lastInterstitialShownAtMs > 0L && (uiNow - lastInterstitialShownAtMs) < INTERSTITIAL_COOLDOWN_MS) {
+                return;
+            }
+            if (interstitialAd == null || isInterstitialExpired(uiNow)) {
+                if (interstitialAd != null) {
+                    Log.i(TAG, "Clearing expired interstitial (>1h) before show");
+                }
+                interstitialAd = null;
+                interstitialReady = false;
+                interstitialLoadedAtMs = 0L;
+                notifyListener();
+                loadInterstitialAd();
+                return;
+            }
+            final InterstitialAd ad = interstitialAd;
+            interstitialAd = null;
+            interstitialReady = false;
+            interstitialLoadedAtMs = 0L;
+            fullScreenShowing = true;
+            syncBannerVisibility();
+            notifyListener();
+
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdShowedFullScreenContent() {
+                    runOnUi(() -> {
+                        lastInterstitialShownAtMs = System.currentTimeMillis();
+                        prefs.edit().putLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, lastInterstitialShownAtMs).apply();
+                        interstitialError = "";
+                        Log.i(TAG, "Interstitial showed (cooldown started)");
+                        notifyListener();
+                    });
+                }
+
+                @Override
+                public void onAdImpression() {
+                    Log.i(TAG, "Interstitial impression recorded");
+                }
+
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    runOnUi(() -> {
+                        Log.i(TAG, "Interstitial dismissed");
+                        fullScreenShowing = false;
+                        syncBannerVisibility();
+                        notifyListener();
+                        loadInterstitialAd();
+                    });
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                    final String msg = formatAdError(adError);
+                    Log.e(TAG, "Interstitial failed to show: " + msg);
+                    runOnUi(() -> {
+                        interstitialError = msg;
+                        fullScreenShowing = false;
+                        syncBannerVisibility();
+                        notifyListener();
+                        loadInterstitialAd();
+                    });
+                }
+            });
+
+            try {
+                ad.show(activity);
+            } catch (Exception e) {
+                final String msg = "exception=" + e.getClass().getSimpleName() + " msg=" + e.getMessage();
+                Log.e(TAG, "Interstitial show() threw: " + msg);
+                interstitialError = msg;
+                fullScreenShowing = false;
+                syncBannerVisibility();
+                notifyListener();
+                loadInterstitialAd();
+            }
+        });
+        return true;
+    }
+
+    /**
+     * Attempts to show a loaded, non-expired rewarded interstitial ad.
+     * Safe to invoke from the WebView JavaBridge thread.
+     */
+    boolean showRewardedAd() {
+        if (destroyed || adFree) return false;
+        if (!canShowAds() || !mobileAdsInitialized) {
+            Log.d(TAG, "showRewardedAd skipped: consent/init not ready");
+            return false;
+        }
+        if (fullScreenShowing) {
+            Log.d(TAG, "showRewardedAd skipped: another full-screen ad is showing");
+            return false;
+        }
+        if (!hasFreshRewarded()) {
+            Log.d(TAG, "showRewardedAd skipped: no fresh rewarded ad loaded; triggering preload");
+            runOnUi(() -> {
+                if (rewardedAd != null && isRewardedExpired(System.currentTimeMillis())) {
+                    Log.i(TAG, "Clearing expired rewarded interstitial (>1h)");
+                    rewardedAd = null;
+                    rewardedReady = false;
+                    rewardedLoadedAtMs = 0L;
+                    notifyListener();
+                }
+                loadRewardedInterstitialAd();
+            });
+            return false;
+        }
+        runOnUi(() -> {
+            if (!isActivityUsable() || !activityResumed || adFree || !canShowAds() || fullScreenShowing) {
+                Log.d(TAG, "showRewardedAd aborted on UI thread (lifecycle/guard)");
+                return;
+            }
+            long uiNow = System.currentTimeMillis();
+            if (rewardedAd == null || isRewardedExpired(uiNow)) {
+                if (rewardedAd != null) {
+                    Log.i(TAG, "Clearing expired rewarded interstitial (>1h) before show");
+                }
+                rewardedAd = null;
+                rewardedReady = false;
+                rewardedLoadedAtMs = 0L;
+                notifyListener();
+                loadRewardedInterstitialAd();
+                return;
+            }
+            final RewardedInterstitialAd ad = rewardedAd;
+            rewardedAd = null;
+            rewardedReady = false;
+            rewardedLoadedAtMs = 0L;
+            fullScreenShowing = true;
+            syncBannerVisibility();
+            notifyListener();
+
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdShowedFullScreenContent() {
+                    runOnUi(() -> {
+                        rewardedError = "";
+                        Log.i(TAG, "Rewarded interstitial showed");
+                        notifyListener();
+                    });
+                }
+
+                @Override
+                public void onAdImpression() {
+                    Log.i(TAG, "Rewarded interstitial impression recorded");
+                }
+
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    runOnUi(() -> {
+                        Log.i(TAG, "Rewarded interstitial dismissed");
+                        fullScreenShowing = false;
+                        syncBannerVisibility();
+                        notifyListener();
+                        loadRewardedInterstitialAd();
+                    });
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                    final String msg = formatAdError(adError);
+                    Log.e(TAG, "Rewarded interstitial failed to show: " + msg);
+                    runOnUi(() -> {
+                        rewardedError = msg;
+                        fullScreenShowing = false;
+                        syncBannerVisibility();
+                        notifyListener();
+                        loadRewardedInterstitialAd();
+                    });
+                }
+            });
+
+            try {
+                ad.show(activity, rewardItem -> runOnUi(() -> {
+                    rewardFreeUntilMs = System.currentTimeMillis() + REWARD_FREE_DURATION_MS;
+                    prefs.edit().putLong(KEY_REWARD_FREE_UNTIL, rewardFreeUntilMs).apply();
+                    rewardedError = "";
+                    Log.i(TAG, "Reward earned: type=" + rewardItem.getType()
+                        + " amount=" + rewardItem.getAmount()
+                        + " rewardFreeUntil=" + rewardFreeUntilMs);
+                    notifyListener();
+                }));
+            } catch (Exception e) {
+                final String msg = "exception=" + e.getClass().getSimpleName() + " msg=" + e.getMessage();
+                Log.e(TAG, "Rewarded interstitial show() threw: " + msg);
+                rewardedError = msg;
+                fullScreenShowing = false;
+                syncBannerVisibility();
+                notifyListener();
+                loadRewardedInterstitialAd();
+            }
+        });
+        return true;
+    }
+
+    String getStateJson() {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("adFree", adFree);
+            obj.put("priceLabel", priceLabel);
+            obj.put("billingReady", billingReady && removeAdsDetails != null);
+            obj.put("billingBusy", billingBusy);
+            obj.put("statusMessage", statusMessage);
+            obj.put("privacyOptionsRequired", privacyOptionsRequired);
+            obj.put("consentStatus", consentStatus);
+            obj.put("canRequestAds", canShowAds());
+            obj.put("mobileAdsInitialized", mobileAdsInitialized);
+            obj.put("isTestAds", BuildConfig.IS_TEST_ADS);
+            obj.put("bannerLoaded", bannerLoaded);
+            obj.put("bannerError", bannerError);
+            obj.put("interstitialReady", hasFreshInterstitial());
+            obj.put("interstitialError", interstitialError);
+            obj.put("rewardedReady", hasFreshRewarded());
+            obj.put("rewardedError", rewardedError);
+            obj.put("fullScreenShowing", fullScreenShowing);
+            obj.put("lastInterstitialShownAt", lastInterstitialShownAtMs);
+            obj.put("rewardFreeUntil", rewardFreeUntilMs);
+            return obj.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    void purchaseRemoveAds() {
+        runOnUi(() -> {
+            if (!isActivityUsable()) return;
+            if (adFree) {
+                statusMessage = "";
+                notifyListener();
+                return;
+            }
+            if (billingClient == null || !billingReady || removeAdsDetails == null) {
+                statusMessage = "Google Play isn't ready yet — please try again in a moment.";
+                notifyListener();
+                if (billingClient == null || !billingClient.isReady()) {
+                    setupBilling();
+                } else {
+                    queryProductAndPurchases(false);
+                }
+                return;
+            }
+            billingBusy = true;
+            statusMessage = "";
+            notifyListener();
+            BillingFlowParams.ProductDetailsParams pdParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(removeAdsDetails)
+                .build();
+            BillingFlowParams flowParams = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(Collections.singletonList(pdParams))
+                .build();
+            BillingResult res = billingClient.launchBillingFlow(activity, flowParams);
+            if (res.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                Log.w(TAG, "launchBillingFlow failed code=" + res.getResponseCode() + " msg=" + res.getDebugMessage());
+                billingBusy = false;
+                statusMessage = "Could not start Google Play checkout.";
+                notifyListener();
+            }
+        });
+    }
+
+    void restorePurchases() {
+        runOnUi(() -> {
+            if (billingClient == null || !billingClient.isReady()) {
+                pendingUserRestore = true;
+                billingBusy = true;
+                statusMessage = "Connecting to Google Play…";
+                notifyListener();
+                setupBilling();
+                return;
+            }
+            billingBusy = true;
+            statusMessage = "Checking Google Play purchases…";
+            notifyListener();
+            queryOwnedPurchases(true);
+        });
+    }
+
+    void showPrivacyOptions() {
+        runOnUi(() -> {
+            if (!isActivityUsable() || consentInfo == null) return;
+            UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> runOnUi(() -> {
+                if (formError != null) {
+                    Log.w(TAG, "Privacy options form error code=" + formError.getErrorCode()
+                        + " msg=" + formError.getMessage());
+                }
+                updateConsentFlags();
+                if (canShowAds() && !adFree) {
+                    initMobileAdsOnce();
+                    if (bannerAllowed) ensureAdViewLoaded(true);
+                    loadInterstitialAd();
+                    loadRewardedInterstitialAd();
+                }
+                syncBannerVisibility();
+                notifyListener();
+            }));
+        });
+    }
+
+    void onConfigurationChanged() {
+        runOnUi(() -> {
+            if (adFree || adView == null || !bannerAllowed || !canShowAds()) return;
+            int widthDp = computeBannerWidthDp();
+            if (widthDp > 0 && Math.abs(widthDp - currentBannerWidthDp) >= 24) {
+                Log.d(TAG, "Adaptive banner width changed " + currentBannerWidthDp + "dp -> " + widthDp + "dp; recreating AdView");
+                destroyAdView();
+                ensureAdViewLoaded(true);
+                syncBannerVisibility();
+            }
+        });
+    }
+
+    void onResume() {
+        activityResumed = true;
+        runOnUi(() -> {
+            if (adView != null && !adFree) {
+                try { adView.resume(); } catch (Exception ignored) {}
+            }
+            if (!adFree) {
+                if (consentInfo == null || consentUpdateFailed) {
+                    requestConsentAndInitAds();
+                } else if (canShowAds() && mobileAdsInitialized) {
+                    if (bannerAllowed && !bannerLoaded && !bannerLoading) {
+                        ensureAdViewLoaded(false);
+                    }
+                    if (!hasFreshInterstitial()) loadInterstitialAd();
+                    if (!hasFreshRewarded()) loadRewardedInterstitialAd();
+                }
+            }
+            if (billingClient != null && billingClient.isReady()) {
+                queryOwnedPurchases(false);
+            } else if (billingClient == null) {
+                setupBilling();
+            }
+            syncBannerVisibility();
+        });
+    }
+
+    void onPause() {
+        activityResumed = false;
+        if (adView != null) {
+            try { adView.pause(); } catch (Exception ignored) {}
+        }
+    }
+
+    void onDestroy() {
+        destroyed = true;
+        activityResumed = false;
+        destroyAdView();
+        clearFullScreenAds();
+        fullScreenShowing = false;
+        if (billingClient != null) {
+            try { billingClient.endConnection(); } catch (Exception ignored) {}
+            billingClient = null;
+        }
+    }
+
+    private void requestConsentAndInitAds() {
+        if (destroyed || adFree || consentUpdateInFlight) return;
+        if (!isActivityUsable()) return;
+        consentUpdateInFlight = true;
+        consentUpdateFailed = false;
+        try {
+            ConsentRequestParameters params = new ConsentRequestParameters.Builder().build();
+            consentInfo = UserMessagingPlatform.getConsentInformation(appContext);
+            updateConsentFlags();
+            consentInfo.requestConsentInfoUpdate(
+                activity,
+                params,
+                () -> runOnUi(() -> {
+                    consentUpdateInFlight = false;
+                    consentUpdateFailed = false;
+                    updateConsentFlags();
+                    Log.i(TAG, "UMP consent update success status=" + consentStatus
+                        + " canRequestAds=" + canShowAds()
+                        + " privacyOptions=" + privacyOptionsRequired);
+                    if (!isActivityUsable() || adFree) {
+                        notifyListener();
+                        return;
+                    }
+                    UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> runOnUi(() -> {
+                        if (formError != null) {
+                            Log.w(TAG, "UMP consent form error code=" + formError.getErrorCode()
+                                + " msg=" + formError.getMessage());
+                        }
+                        updateConsentFlags();
+                        Log.i(TAG, "UMP form complete status=" + consentStatus
+                            + " canRequestAds=" + canShowAds()
+                            + " privacyOptions=" + privacyOptionsRequired);
+                        if (canShowAds() && !adFree) {
+                            initMobileAdsOnce();
+                            if (bannerAllowed) ensureAdViewLoaded(false);
+                        }
+                        syncBannerVisibility();
+                        notifyListener();
+                    }));
+                }),
+                requestConsentError -> runOnUi(() -> {
+                    consentUpdateInFlight = false;
+                    consentUpdateFailed = true;
+                    updateConsentFlags();
+                    if (!canShowAds()) {
+                        consentStatus = "error";
+                    }
+                    Log.w(TAG, "UMP consent update failed code=" + requestConsentError.getErrorCode()
+                        + " msg=" + requestConsentError.getMessage()
+                        + " cachedCanRequestAds=" + canShowAds());
+                    if (canShowAds() && !adFree) {
+                        initMobileAdsOnce();
+                        if (bannerAllowed) ensureAdViewLoaded(false);
+                    }
+                    syncBannerVisibility();
+                    notifyListener();
+                })
+            );
+        } catch (Exception e) {
+            consentUpdateInFlight = false;
+            consentUpdateFailed = true;
+            consentStatus = "error";
+            Log.e(TAG, "UMP init exception: " + e.getMessage());
+            syncBannerVisibility();
+            notifyListener();
+        }
+    }
+
+    private boolean canShowAds() {
+        return consentInfo != null && consentInfo.canRequestAds();
+    }
+
+    private boolean isActivityUsable() {
+        return !destroyed && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
+    private boolean isRewardFreeActive(long now) {
+        return rewardFreeUntilMs > 0L && now < rewardFreeUntilMs;
+    }
+
+    private boolean isInterstitialExpired(long now) {
+        return interstitialAd == null || interstitialLoadedAtMs <= 0L
+            || (now - interstitialLoadedAtMs) >= INTERSTITIAL_EXPIRY_MS;
+    }
+
+    private boolean isRewardedExpired(long now) {
+        return rewardedAd == null || rewardedLoadedAtMs <= 0L
+            || (now - rewardedLoadedAtMs) >= REWARDED_EXPIRY_MS;
+    }
+
+    private boolean hasFreshInterstitial() {
+        return interstitialReady && !isInterstitialExpired(System.currentTimeMillis());
+    }
+
+    private boolean hasFreshRewarded() {
+        return rewardedReady && !isRewardedExpired(System.currentTimeMillis());
+    }
+
+    private void updateConsentFlags() {
+        if (consentInfo == null) {
+            privacyOptionsRequired = false;
+            consentStatus = "unknown";
+            return;
+        }
+        privacyOptionsRequired = consentInfo.getPrivacyOptionsRequirementStatus()
+            == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+        switch (consentInfo.getConsentStatus()) {
+            case ConsentInformation.ConsentStatus.REQUIRED:
+                consentStatus = "required";
+                break;
+            case ConsentInformation.ConsentStatus.NOT_REQUIRED:
+                consentStatus = "not_required";
+                break;
+            case ConsentInformation.ConsentStatus.OBTAINED:
+                consentStatus = "obtained";
+                break;
+            default:
+                consentStatus = "unknown";
+                break;
+        }
+    }
+
+    private void initMobileAdsOnce() {
+        if (destroyed || adFree || !canShowAds()) return;
+        if (mobileAdsInitialized || mobileAdsInitializing) return;
+        mobileAdsInitializing = true;
+        Log.i(TAG, "Initializing MobileAds on background thread");
+        new Thread(() -> {
+            try {
+                MobileAds.initialize(appContext, status -> runOnUi(() -> {
+                    mobileAdsInitializing = false;
+                    mobileAdsInitialized = true;
+                    Log.i(TAG, "MobileAds initialized (testAds=" + BuildConfig.IS_TEST_ADS + ")");
+                    if (adFree || !canShowAds()) {
+                        syncBannerVisibility();
+                        notifyListener();
+                        return;
+                    }
+                    if (bannerAllowed) {
+                        ensureAdViewLoaded(false);
+                    }
+                    loadInterstitialAd();
+                    loadRewardedInterstitialAd();
+                    syncBannerVisibility();
+                    notifyListener();
+                }));
+            } catch (Exception e) {
+                mobileAdsInitializing = false;
+                Log.e(TAG, "MobileAds.initialize failed: " + e.getMessage());
+                runOnUi(this::notifyListener);
+            }
+        }).start();
+    }
+
+    void loadInterstitialAd() {
+        runOnUi(() -> {
+            if (adFree || !mobileAdsInitialized || !canShowAds() || interstitialLoading) return;
+            long now = System.currentTimeMillis();
+            if (interstitialAd != null && !isInterstitialExpired(now)) return;
+            if (interstitialAd != null) {
+                Log.i(TAG, "Reloading expired interstitial (>1h)");
+                interstitialAd = null;
+                interstitialReady = false;
+                interstitialLoadedAtMs = 0L;
+            }
+            if (BuildConfig.INTERSTITIAL_AD_UNIT_ID == null || BuildConfig.INTERSTITIAL_AD_UNIT_ID.isEmpty()) {
+                interstitialError = "missing_unit_id";
+                Log.w(TAG, "Interstitial unit ID is empty");
+                return;
+            }
+            interstitialLoading = true;
+            Log.d(TAG, "Loading interstitial " + BuildConfig.INTERSTITIAL_AD_UNIT_ID);
+            InterstitialAd.load(
+                appContext,
+                BuildConfig.INTERSTITIAL_AD_UNIT_ID,
+                new AdRequest.Builder().build(),
+                new InterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(@NonNull InterstitialAd ad) {
+                        runOnUi(() -> {
+                            interstitialLoading = false;
+                            if (adFree) {
+                                interstitialAd = null;
+                                interstitialReady = false;
+                                interstitialLoadedAtMs = 0L;
+                                return;
+                            }
+                            interstitialAd = ad;
+                            interstitialReady = true;
+                            interstitialLoadedAtMs = System.currentTimeMillis();
+                            interstitialError = "";
+                            Log.i(TAG, "Interstitial loaded");
+                            notifyListener();
+                        });
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                        final String msg = formatAdError(loadAdError);
+                        Log.w(TAG, "Interstitial failed to load: " + msg);
+                        runOnUi(() -> {
+                            interstitialAd = null;
+                            interstitialReady = false;
+                            interstitialLoadedAtMs = 0L;
+                            interstitialLoading = false;
+                            interstitialError = msg;
+                            notifyListener();
+                        });
+                    }
+                }
+            );
+        });
+    }
+
+    void loadRewardedInterstitialAd() {
+        runOnUi(() -> {
+            if (adFree || !mobileAdsInitialized || !canShowAds() || rewardedLoading) return;
+            long now = System.currentTimeMillis();
+            if (rewardedAd != null && !isRewardedExpired(now)) return;
+            if (rewardedAd != null) {
+                Log.i(TAG, "Reloading expired rewarded interstitial (>1h)");
+                rewardedAd = null;
+                rewardedReady = false;
+                rewardedLoadedAtMs = 0L;
+            }
+            if (BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID == null
+                || BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID.isEmpty()) {
+                rewardedError = "missing_unit_id";
+                Log.w(TAG, "Rewarded interstitial unit ID is empty");
+                return;
+            }
+            rewardedLoading = true;
+            Log.d(TAG, "Loading rewarded interstitial " + BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID);
+            RewardedInterstitialAd.load(
+                appContext,
+                BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID,
+                new AdRequest.Builder().build(),
+                new RewardedInterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(@NonNull RewardedInterstitialAd ad) {
+                        runOnUi(() -> {
+                            rewardedLoading = false;
+                            if (adFree) {
+                                rewardedAd = null;
+                                rewardedReady = false;
+                                rewardedLoadedAtMs = 0L;
+                                return;
+                            }
+                            rewardedAd = ad;
+                            rewardedReady = true;
+                            rewardedLoadedAtMs = System.currentTimeMillis();
+                            rewardedError = "";
+                            Log.i(TAG, "Rewarded interstitial loaded");
+                            notifyListener();
+                        });
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                        final String msg = formatAdError(loadAdError);
+                        Log.w(TAG, "Rewarded interstitial failed to load: " + msg);
+                        runOnUi(() -> {
+                            rewardedAd = null;
+                            rewardedReady = false;
+                            rewardedLoadedAtMs = 0L;
+                            rewardedLoading = false;
+                            rewardedError = msg;
+                            notifyListener();
+                        });
+                    }
+                }
+            );
+        });
+    }
+
+    private int computeBannerWidthDp() {
+        int px = adContainer.getWidth();
+        DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+        if (px <= 0) px = dm.widthPixels;
+        if (dm.density <= 0f) return 0;
+        return Math.max(0, (int) (px / dm.density));
+    }
+
+    private void ensureAdViewLoaded(boolean forceRetry) {
+        if (destroyed || adFree || !mobileAdsInitialized || !canShowAds()) return;
+        if (BuildConfig.ADMOB_BANNER_UNIT_ID == null || BuildConfig.ADMOB_BANNER_UNIT_ID.isEmpty()) {
+            bannerError = "missing_unit_id";
+            Log.w(TAG, "Banner unit ID is empty");
+            return;
+        }
+        if (adView == null) {
+            int widthDp = computeBannerWidthDp();
+            AdSize size = widthDp > 0
+                ? AdSize.getLargeAnchoredAdaptiveBannerAdSize(activity, widthDp)
+                : AdSize.BANNER;
+            currentBannerWidthDp = widthDp;
+            adView = new AdView(activity);
+            adView.setAdSize(size);
+            adView.setAdUnitId(BuildConfig.ADMOB_BANNER_UNIT_ID);
+            adView.setAdListener(new AdListener() {
+                @Override
+                public void onAdLoaded() {
+                    runOnUi(() -> {
+                        bannerLoading = false;
+                        bannerLoaded = true;
+                        bannerError = "";
+                        Log.i(TAG, "Banner loaded");
+                        syncBannerVisibility();
+                        notifyListener();
+                    });
+                }
+
+                @Override
+                public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                    final String msg = formatAdError(loadAdError);
+                    Log.w(TAG, "Banner failed to load: " + msg);
+                    runOnUi(() -> {
+                        bannerLoading = false;
+                        bannerLoaded = false;
+                        lastBannerFailAtMs = System.currentTimeMillis();
+                        bannerError = msg;
+                        syncBannerVisibility();
+                        notifyListener();
+                    });
+                }
+
+                @Override
+                public void onAdImpression() {
+                    Log.i(TAG, "Banner impression recorded");
+                }
+
+                @Override
+                public void onAdOpened() {
+                    Log.d(TAG, "Banner opened");
+                }
+
+                @Override
+                public void onAdClosed() {
+                    Log.d(TAG, "Banner closed");
+                }
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL
+            );
+            adContainer.removeAllViews();
+            adContainer.addView(adView, lp);
+        }
+        if (bannerLoaded || bannerLoading) return;
+        long now = System.currentTimeMillis();
+        if (!forceRetry && lastBannerFailAtMs > 0L && (now - lastBannerFailAtMs) < BANNER_RETRY_BACKOFF_MS) {
+            return;
+        }
+        bannerLoading = true;
+        Log.d(TAG, "Loading banner " + BuildConfig.ADMOB_BANNER_UNIT_ID);
+        try {
+            adView.loadAd(new AdRequest.Builder().build());
+        } catch (Exception e) {
+            bannerLoading = false;
+            bannerLoaded = false;
+            lastBannerFailAtMs = now;
+            bannerError = "exception=" + e.getClass().getSimpleName() + " msg=" + e.getMessage();
+            Log.e(TAG, "Banner loadAd threw: " + bannerError);
+            notifyListener();
+        }
+    }
+
+    private void destroyAdView() {
+        if (adView != null) {
+            try { adView.destroy(); } catch (Exception ignored) {}
+            adView = null;
+        }
+        currentBannerWidthDp = 0;
+        bannerLoaded = false;
+        bannerLoading = false;
+        adContainer.removeAllViews();
+        adContainer.setPadding(0, 0, 0, 0);
+        adContainer.setVisibility(View.GONE);
+    }
+
+    private void clearFullScreenAds() {
+        interstitialAd = null;
+        interstitialReady = false;
+        interstitialLoading = false;
+        interstitialLoadedAtMs = 0L;
+        rewardedAd = null;
+        rewardedReady = false;
+        rewardedLoading = false;
+        rewardedLoadedAtMs = 0L;
+    }
+
+    private void syncBannerVisibility() {
+        if (destroyed || adFree || !bannerAllowed || adView == null || !bannerLoaded || !canShowAds() || fullScreenShowing) {
+            adContainer.setPadding(0, 0, 0, 0);
+            adContainer.setVisibility(View.GONE);
+            return;
+        }
+        adContainer.setPadding(0, bannerPadV, 0, bannerPadV);
+        adContainer.setVisibility(View.VISIBLE);
+    }
+
+    private void setupBilling() {
+        if (destroyed) return;
+        try {
+            if (billingClient != null) {
+                try { billingClient.endConnection(); } catch (Exception ignored) {}
+            }
+            billingClient = BillingClient.newBuilder(appContext)
+                .setListener(this)
+                .enablePendingPurchases(
+                    PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()
+                )
+                .enableAutoServiceReconnection()
+                .build();
+            billingClient.startConnection(new BillingClientStateListener() {
+                @Override public void onBillingSetupFinished(@NonNull BillingResult result) {
+                    runOnUi(() -> {
+                        billingReady = result.getResponseCode() == BillingClient.BillingResponseCode.OK;
+                        if (billingReady) {
+                            boolean restore = pendingUserRestore;
+                            pendingUserRestore = false;
+                            queryProductAndPurchases(restore);
+                        } else {
+                            Log.w(TAG, "Billing setup failed code=" + result.getResponseCode()
+                                + " msg=" + result.getDebugMessage());
+                            if (pendingUserRestore) {
+                                pendingUserRestore = false;
+                                billingBusy = false;
+                                statusMessage = "Could not connect to Google Play.";
+                            }
+                            notifyListener();
+                        }
+                    });
+                }
+
+                @Override public void onBillingServiceDisconnected() {
+                    runOnUi(() -> {
+                        billingReady = false;
+                        Log.w(TAG, "Billing service disconnected");
+                        notifyListener();
+                    });
+                }
+            });
+        } catch (Exception e) {
+            Log.e(TAG, "Billing setup exception: " + e.getMessage());
+        }
+    }
+
+    private void queryProductAndPurchases(boolean userRequestedRestore) {
+        if (destroyed || billingClient == null || !billingClient.isReady()) return;
+        QueryProductDetailsParams.Product product = QueryProductDetailsParams.Product.newBuilder()
+            .setProductId(BuildConfig.REMOVE_ADS_PRODUCT_ID)
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build();
+        QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+            .setProductList(Collections.singletonList(product))
+            .build();
+        billingClient.queryProductDetailsAsync(params, (result, productDetailsResult) ->
+            runOnUi(() -> {
+                List<ProductDetails> list = productDetailsResult != null
+                    ? productDetailsResult.getProductDetailsList()
+                    : null;
+                if (productDetailsResult != null
+                    && productDetailsResult.getUnfetchedProductList() != null
+                    && !productDetailsResult.getUnfetchedProductList().isEmpty()) {
+                    Log.w(TAG, "queryProductDetails unfetched count="
+                        + productDetailsResult.getUnfetchedProductList().size());
+                }
+                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK
+                    && list != null && !list.isEmpty()) {
+                    removeAdsDetails = list.get(0);
+                    ProductDetails.OneTimePurchaseOfferDetails offer = removeAdsDetails.getOneTimePurchaseOfferDetails();
+                    if (offer != null && offer.getFormattedPrice() != null && !offer.getFormattedPrice().isEmpty()) {
+                        priceLabel = offer.getFormattedPrice();
+                    }
+                } else {
+                    Log.w(TAG, "queryProductDetails failed code=" + result.getResponseCode()
+                        + " msg=" + result.getDebugMessage());
+                }
+                notifyListener();
+            })
+        );
+        queryOwnedPurchases(userRequestedRestore);
+    }
+
+    private void queryOwnedPurchases(boolean userRequestedRestore) {
+        if (destroyed || billingClient == null || !billingClient.isReady()) return;
+        QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build();
+        billingClient.queryPurchasesAsync(params, (result, purchases) ->
+            runOnUi(() -> {
+                billingBusy = false;
+                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    Log.w(TAG, "queryPurchases failed code=" + result.getResponseCode()
+                        + " msg=" + result.getDebugMessage());
+                    if (userRequestedRestore) {
+                        statusMessage = "Could not reach Google Play right now.";
+                    }
+                    notifyListener();
+                    return;
+                }
+                boolean ownsRemoveAds = false;
+                boolean hasPending = false;
+                if (purchases != null) {
+                    for (Purchase p : purchases) {
+                        if (p.getProducts().contains(BuildConfig.REMOVE_ADS_PRODUCT_ID)) {
+                            if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                                ownsRemoveAds = true;
+                                acknowledgeIfNeeded(p);
+                            } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                                hasPending = true;
+                            }
+                        }
+                    }
+                }
+                setAdFreeAuthoritative(ownsRemoveAds);
+                if (ownsRemoveAds) {
+                    statusMessage = "";
+                } else if (hasPending) {
+                    statusMessage = "Purchase is pending with Google Play.";
+                } else if (userRequestedRestore) {
+                    statusMessage = "No ad-free purchase found on this Google Play account.";
+                }
+                notifyListener();
+            })
+        );
+    }
+
+    private void acknowledgeIfNeeded(Purchase purchase) {
+        if (destroyed || purchase.isAcknowledged() || billingClient == null || !billingClient.isReady()) return;
+        AcknowledgePurchaseParams params = AcknowledgePurchaseParams.newBuilder()
+            .setPurchaseToken(purchase.getPurchaseToken())
+            .build();
+        billingClient.acknowledgePurchase(params, result -> {
+            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                Log.e(TAG, "acknowledgePurchase failed code=" + result.getResponseCode()
+                    + " msg=" + result.getDebugMessage());
+            } else {
+                Log.i(TAG, "remove_ads purchase acknowledged");
+            }
+        });
+    }
+
+    private void setAdFreeAuthoritative(boolean unlocked) {
+        boolean changed = (adFree != unlocked);
+        adFree = unlocked;
+        prefs.edit().putBoolean(KEY_AD_FREE_CACHE, unlocked).apply();
+        if (unlocked) {
+            Log.i(TAG, "Ad-free active: disabling banner, interstitial, and rewarded interstitial");
+            destroyAdView();
+            clearFullScreenAds();
+            bannerError = "";
+            interstitialError = "";
+            rewardedError = "";
+            fullScreenShowing = false;
+            rewardFreeUntilMs = 0L;
+            prefs.edit().putLong(KEY_REWARD_FREE_UNTIL, 0L).apply();
+        } else {
+            if (changed) {
+                Log.i(TAG, "Ad-free revoked/not owned: ensuring consent & ad init");
+            }
+            if (consentInfo == null || consentUpdateFailed) {
+                requestConsentAndInitAds();
+            } else if (canShowAds()) {
+                initMobileAdsOnce();
+                if (mobileAdsInitialized) {
+                    if (bannerAllowed) ensureAdViewLoaded(false);
+                    loadInterstitialAd();
+                    loadRewardedInterstitialAd();
+                }
+            }
+            syncBannerVisibility();
+        }
+    }
+
+    @Override public void onPurchasesUpdated(@NonNull BillingResult result, List<Purchase> purchases) {
+        runOnUi(() -> {
+            billingBusy = false;
+            int code = result.getResponseCode();
+            if (code == BillingClient.BillingResponseCode.OK && purchases != null) {
+                for (Purchase p : purchases) {
+                    if (p.getProducts().contains(BuildConfig.REMOVE_ADS_PRODUCT_ID)) {
+                        if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                            acknowledgeIfNeeded(p);
+                            setAdFreeAuthoritative(true);
+                            statusMessage = "";
+                        } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                            statusMessage = "Purchase is pending with Google Play.";
+                        }
+                    }
+                }
+            } else if (code == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+                queryOwnedPurchases(false);
+                return;
+            } else if (code == BillingClient.BillingResponseCode.USER_CANCELED) {
+                statusMessage = "";
+            } else {
+                Log.w(TAG, "onPurchasesUpdated error code=" + code + " msg=" + result.getDebugMessage());
+                statusMessage = "Purchase could not be completed. Please try again.";
+            }
+            notifyListener();
+        });
+    }
+
+    private void runOnUi(Runnable task) {
+        if (destroyed) return;
+        activity.runOnUiThread(() -> {
+            if (destroyed) return;
+            task.run();
+        });
+    }
+
+    private static String formatAdError(AdError err) {
+        return "code=" + err.getCode() + " domain=" + err.getDomain() + " msg=" + err.getMessage();
+    }
+
+    private void notifyListener() {
+        if (!destroyed && listener != null) listener.onStateChanged();
+    }
+}

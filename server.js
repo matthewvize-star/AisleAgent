@@ -146,7 +146,7 @@ app.get("/tts", async (req, res) => {
   return res.status(502).json({ error: "Voice temporarily unavailable" });
 });
 
-const OFF_UA = "AisleMate/1.3 (Web)";
+const OFF_UA = "AisleAgent/1.3 (Web)";
 const PRICE_CODE_CACHE = new Map();
 const PRICE_CODE_TTL_MS = 15 * 60 * 1000;
 const PRICE_CODE_CACHE_LIMIT = 400;
@@ -651,5 +651,5 @@ app.use((req, res) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`AisleMate web app listening on http://${HOST}:${PORT}`);
+  console.log(`AisleAgent web app listening on http://${HOST}:${PORT}`);
 });

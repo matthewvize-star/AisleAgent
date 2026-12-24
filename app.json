@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "AisleMate",
-    "slug": "aislemate",
+    "name": "AisleAgent",
+    "slug": "aisleagent",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -14,10 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.matthewvize.aislemate"
+      "bundleIdentifier": "app.aisleagent.shopping"
     },
     "android": {
-      "package": "com.matthewvize.aislemate",
+      "package": "app.aisleagent.shopping",
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#D2ECD9",
@@ -30,7 +30,7 @@
       [
         "react-native-vision-camera",
         {
-          "cameraPermissionText": "Allow AisleMate to use your camera while you shop.",
+          "cameraPermissionText": "Allow AisleAgent to use your camera while you shop.",
           "enableMicrophonePermission": false
         }
       ]

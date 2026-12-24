@@ -741,7 +741,7 @@
       badge,
       badgeTitle,
       points,
-      shareText:`🛒 AisleMate: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
+      shareText:`🛒 AisleAgent: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
     };
   }
   const AISLE_BLUEPRINT_SLOTS={
@@ -1244,6 +1244,397 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary}
+  function reorderAisles(aisles,fromIndex,toIndex){
+    const list=Array.isArray(aisles)?aisles.slice():[];
+    if(list.length<2)return list;
+    const from=Math.max(0,Math.min(list.length-1,Number(fromIndex)));
+    const to=Math.max(0,Math.min(list.length-1,Number(toIndex)));
+    if(!Number.isInteger(from)||!Number.isInteger(to)||from===to)return list;
+    const [moved]=list.splice(from,1);
+    list.splice(to,0,moved);
+    return list;
+  }
+
+  const BARCODE_BRAND_PATTERNS=[
+    /\b(?:tesco|sainsbury'?s?|asda|morrisons?|aldi|lidl|waitrose|co-?op|iceland|ocado|m&s|marks\s*(?:&|and)\s*spencer)\b/gi,
+    /\b(?:heinz|warburtons|hovis|kingsmill|lurpak|kerrygold|anchor|clover|flora|bertolli|cravendale|arlan?|arla|yazaki|muller|müller|danone|activia|alpro|oatly|yeo valley|onken|fage|kellogg'?s?|weetabix|quaker|pg tips|tetley|yorkshire tea|twinings|nescafe|kenco|douwe egberts|lavazza|tassimo|bisto|oxo|knorr|kallo|schwartz|colman'?s?|hellmann'?s?|branston|hp|marmite|mcvitie'?s?|cadbury|nestle|kit ?kat|galaxy|mars|walk(?:er|ers)|doritos|pringles|kettle|barilla|napolina|de cecco|dolmio|lloyd grossman|tilda|uncle ben'?s?|ben'?s original|john west|princes|baxters|ambrosia|bird'?s eye|mccain|quorn|cathedral city|philadelphia|babybel|president|dairylea|robinsons|innocent|tropicana|coca[- ]?cola|pepsi|fanta|sprite|schweppes|evian|buxton|volvic|andrex|cushelle|regina|fairy|persil|ariel|bold|comfort|lenor|finish|flash|cif|dettol|domestos|bacofoil|colgate|oral-?b|dove|nivea|pantene|head\s*(?:&|and)\s*shoulders|lynx)\b/gi,
+    /\b(?:taste the difference|extra special|the best|finest\*?|simply|everyday value|just essentials|essentials|smart price|stockwell|hubbard'?s?|ms molly'?s?|grower'?s selection|woodside farms|redmere farms|newgate|dairyfine|brooklea|ballycastle|original|classic|selected|premium|british|scottish|irish|english|scottish|farmhouse|est\.?\s*\d{4})\b/gi
+  ];
+  const BARCODE_STOP_WORDS=new Set([
+    "of","the","a","an","and","with","in","for","to","by","no","added","free","from","real","quality","pack","packs","multipack","family","share","size","value","big","mini","std","standard","pk","x"
+  ]);
+  const BARCODE_WORD_SYNONYMS={
+    beanz:"bean",yoghurt:"yogurt",yoghurts:"yogurt",courgette:"zucchini",aubergine:"eggplant",
+    coriander:"cilantro",prawn:"shrimp",prawns:"shrimp",rocket:"arugula",
+    aluminium:"foil",aluminum:"foil",ketchup:"ketchup",tomatoes:"tomato",potatoes:"potato",
+    loaves:"loaf",berries:"berry",strawberries:"strawberry",blueberries:"blueberry",
+    raspberries:"raspberry",blackberries:"blackberry",cherries:"cherry",chilli:"chili",
+    chillies:"chili",skimmed:"skimmed",semiskimmed:"semi skimmed",wholemeal:"wholemeal",
+    tissue:"toilet roll",toiletpaper:"toilet roll",toilet:"toilet",
+    tinned:"tin",canned:"tin",can:"tin",semi:"semi"
+  };
+
+  function singularizeBarcodeToken(word){
+    let w=String(word||"").toLowerCase();
+    if(w==="loaves")return"loaf";
+    if(w==="leaves")return"leaf";
+    if(w==="halves")return"half";
+    if(w==="knives")return"knife";
+    if(w==="oes"||w.length<4)return BARCODE_WORD_SYNONYMS[w]||w;
+    if(w.endsWith("ies")&&w.length>=5)w=w.slice(0,-3)+"y";
+    else if(/(?:tomato|potato|hero|mango|chilli|avocado)es$/.test(w))w=w.slice(0,-2);
+    else if(/(?:ss|us|is|as|os)$/.test(w))w=w;
+    else if(w.endsWith("es")&&/(?:sh|ch|x|z)es$/.test(w))w=w.slice(0,-2);
+    else if(w.endsWith("s"))w=w.slice(0,-1);
+    return BARCODE_WORD_SYNONYMS[w]||w;
+  }
+
+  function stripPackSizes(text){
+    return String(text||"")
+      // multipacks like 12 x 330ml, 6x400g, 4pk
+      .replace(/\b\d+\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grams?|ml|cl|l|lt|ltr|litres?|liters?|oz|lb|lbs|pints?|pt|s)?\b/gi," ")
+      .replace(/\b(?:pack|box|bag|tin|can|bottle|tray|tub|jar|roll|pouch|sachet|carton)s?\s+of\s+\d+\b/gi," ")
+      .replace(/\b\d+\s*(?:pack|pk|packs|pcs?|pieces?|bags?|rolls?|tabs?|tablets?|pods?|teabags?|tea\s*bags?|sachets?|slices?|eggs?|wipes?|cans?|tins?|bottles?|bars?|biscuits?|servings?|portions?|wash(?:es)?|sheets?)\b/gi," ")
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|gr|grams?|mg|ml|cl|l|lt|ltr|litres?|liters?|oz|fl\.?\s*oz|lb|lbs|pints?|pts?|pt|cm|mm|m)\b/gi," ")
+      .replace(/\b(?:e\s*)?\d+\s*e\b/gi," ")
+      .replace(/\b[x×]\s*\d+\b/gi," ")
+      .replace(/\b\d+\b/g," ");
+  }
+
+  function normalizeForBarcodeMatch(value,brandHint=""){
+    let raw=String(value||"")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g,"")
+      .replace(/&/g," and ")
+      .replace(/['’`]/g,"")
+      .replace(/[-_/.,:;()[\]{}!?"+]/g," ");
+    if(brandHint){
+      const brands=String(brandHint).split(/[,/]/).map(b=>b.trim()).filter(b=>b.length>=2);
+      for(const b of brands){
+        const escaped=b.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+        raw=raw.replace(new RegExp(`\\b${escaped}\\b`,"gi")," ");
+      }
+    }
+    raw=stripPackSizes(raw);
+    for(const rx of BARCODE_BRAND_PATTERNS)raw=raw.replace(rx," ");
+    raw=raw.replace(/\s+/g," ").toLowerCase().trim();
+    // Collapse "semi skimmed" hyphen/space forms consistently
+    raw=raw.replace(/\bsemi\s+skimmed\b/g,"semiskimmed");
+    const rawTokens=raw.split(/\s+/).filter(Boolean);
+    const tokens=[];
+    const seen=new Set();
+    for(const tok of rawTokens){
+      if(BARCODE_STOP_WORDS.has(tok)||tok.length<2)continue;
+      const stem=tok==="semiskimmed"?"semi skimmed":singularizeBarcodeToken(tok);
+      const parts=stem.split(/\s+/).filter(Boolean);
+      for(const part of parts){
+        if(!BARCODE_STOP_WORDS.has(part)&&part.length>=2&&!seen.has(part)){
+          seen.add(part);
+          tokens.push(part);
+        }
+      }
+    }
+    const sorted=[...tokens].sort();
+    return{
+      clean:tokens.join(" "),
+      tokens,
+      sortedKey:sorted.join(" ")
+    };
+  }
+
+  function tokenSimilarity(a,b){
+    if(a===b)return 1;
+    if(a.length>=4&&b.length>=4&&(a.includes(b)||b.includes(a)))return 0.88;
+    const maxLen=Math.max(a.length,b.length);
+    if(maxLen<4)return 0;
+    const dist=visionEditDistance(a,b);
+    if(maxLen>=6&&dist<=1)return 0.85;
+    if(maxLen>=9&&dist<=2)return 0.8;
+    return 0;
+  }
+
+  function scoreBarcodeProductMatch(productName,itemName,options={}){
+    const brandHint=options.brand||"";
+    const aliases=Array.isArray(options.aliases)?options.aliases:[];
+    const prod=normalizeForBarcodeMatch(productName,brandHint);
+    if(!prod.tokens.length)return 0;
+
+    const candidates=[itemName,...aliases];
+    let best=0;
+    for(const cand of candidates){
+      const it=normalizeForBarcodeMatch(cand,"");
+      if(!it.tokens.length)continue;
+
+      let score=0;
+      if(prod.sortedKey===it.sortedKey){
+        score=0.98;
+      }else{
+        // Order-independent coverage of item tokens inside product tokens
+        let matchedItemWeight=0;
+        let exactItemHits=0;
+        for(const itTok of it.tokens){
+          let bestTok=0;
+          for(const pTok of prod.tokens){
+            const s=tokenSimilarity(pTok,itTok);
+            if(s>bestTok)bestTok=s;
+          }
+          if(bestTok>=0.8){
+            matchedItemWeight+=bestTok;
+            exactItemHits++;
+          }
+        }
+        const itemCov=matchedItemWeight/it.tokens.length;
+
+        let matchedProdWeight=0;
+        for(const pTok of prod.tokens){
+          let bestTok=0;
+          for(const itTok of it.tokens){
+            const s=tokenSimilarity(pTok,itTok);
+            if(s>bestTok)bestTok=s;
+          }
+          if(bestTok>=0.8)matchedProdWeight+=bestTok;
+        }
+        const prodCov=matchedProdWeight/prod.tokens.length;
+
+        if(exactItemHits===it.tokens.length){
+          // All item words present (extra descriptors on product like "British" / "Fresh" tolerated)
+          if(prodCov>=0.66)score=0.94;
+          else if(prodCov>=0.45)score=0.89;
+          else score=0.82;
+        }else if(itemCov>=0.66){
+          score=0.62+0.2*Math.min(itemCov,prodCov);
+        }else if(itemCov>=0.5&&it.tokens.length>=2){
+          score=0.52+0.12*prodCov;
+        }else if(exactItemHits===1&&it.tokens.length===1&&prod.tokens.length<=3){
+          score=0.72;
+        }else if(exactItemHits>0){
+          score=Math.min(0.49,0.28+0.2*itemCov);
+        }
+      }
+      if(score>best)best=score;
+    }
+    return Math.round(best*1000)/1000;
+  }
+
+  function matchBarcodeToList({code="",name="",brand="",quantity="",categories=[],items=[],barcodeLinks={},aliases={}}={}){
+    const cleanCode=String(code||"").replace(/\s+/g,"");
+    const productName=String(name||"").trim();
+    const listItems=Array.isArray(items)?items:[];
+    const links=barcodeLinks&&typeof barcodeLinks==="object"?barcodeLinks:{};
+
+    // 1. Check remembered barcode -> item link or exact item productCode first
+    const linkedNorm=cleanCode&&links[cleanCode]?normalizeForBarcodeMatch(links[cleanCode]).sortedKey:"";
+    if(cleanCode){
+      const byCode=listItems.filter(it=>it.productCode&&String(it.productCode).replace(/\s+/g,"")===cleanCode);
+      if(byCode.length===1){
+        const hit=byCode[0];
+        return{
+          status:"confident",
+          match:{...hit,score:1,via:"remembered-code"},
+          candidates:[{...hit,score:1,via:"remembered-code"}],
+          alreadyDone:Boolean(hit.done),
+          reason:"Matched saved barcode",
+          product:{code:cleanCode,name:productName,brand,quantity,categories}
+        };
+      }
+      if(linkedNorm){
+        const byLink=listItems.filter(it=>{
+          const k=normalizeForBarcodeMatch(it.name).sortedKey;
+          return k&&k===linkedNorm;
+        });
+        const untickedLink=byLink.filter(it=>!it.done);
+        const chosenPool=untickedLink.length?untickedLink:byLink;
+        if(chosenPool.length===1){
+          const hit=chosenPool[0];
+          return{
+            status:"confident",
+            match:{...hit,score:1,via:"remembered-link"},
+            candidates:[{...hit,score:1,via:"remembered-link"}],
+            alreadyDone:Boolean(hit.done),
+            reason:"Matched remembered product",
+            product:{code:cleanCode,name:productName,brand,quantity,categories}
+          };
+        }
+        if(chosenPool.length>1){
+          return{
+            status:"ambiguous",
+            match:null,
+            candidates:chosenPool.map(it=>({...it,score:0.95,via:"remembered-link"})),
+            alreadyDone:false,
+            reason:"Multiple matching items on list",
+            product:{code:cleanCode,name:productName,brand,quantity,categories}
+          };
+        }
+      }
+    }
+
+    if(!productName){
+      return{
+        status:"none",
+        match:null,
+        candidates:[],
+        alreadyDone:false,
+        reason:"Unknown barcode",
+        product:{code:cleanCode,name:"",brand,quantity,categories}
+      };
+    }
+
+    // 2. Fuzzy score unticked items first; also track ticked matches to avoid false "add new"
+    const scoredAll=[];
+    for(const it of listItems){
+      const extra=(aliases&&aliases[String(it.name||"").toLowerCase()])||[];
+      const sc=scoreBarcodeProductMatch(productName,it.name,{brand,aliases:extra});
+      if(sc>=0.5)scoredAll.push({...it,score:sc,via:"fuzzy"});
+    }
+    scoredAll.sort((a,b)=>b.score-a.score||Number(Boolean(a.done))-Number(Boolean(b.done))||a.name.length-b.name.length);
+
+    const unticked=scoredAll.filter(it=>!it.done);
+    if(!unticked.length){
+      const tickedTop=scoredAll[0];
+      if(tickedTop&&tickedTop.score>=0.85){
+        return{
+          status:"confident",
+          match:tickedTop,
+          candidates:[tickedTop],
+          alreadyDone:true,
+          reason:"Already ticked off",
+          product:{code:cleanCode,name:productName,brand,quantity,categories}
+        };
+      }
+      return{
+        status:"none",
+        match:null,
+        candidates:[],
+        alreadyDone:false,
+        reason:"Not on your current list",
+        product:{code:cleanCode,name:productName,brand,quantity,categories}
+      };
+    }
+
+    const top=unticked[0];
+    const second=unticked[1];
+    const gap=second?top.score-second.score:1;
+    // Confident ONLY when single strong match clearly beats runner-up
+    if(top.score>=0.88&&(!second||gap>=0.14)){
+      return{
+        status:"confident",
+        match:top,
+        candidates:[top],
+        alreadyDone:false,
+        reason:"Confident match",
+        product:{code:cleanCode,name:productName,brand,quantity,categories}
+      };
+    }
+    return{
+      status:"ambiguous",
+      match:null,
+      candidates:unticked.slice(0,5),
+      alreadyDone:false,
+      reason:unticked.length>1?"Several possible matches":"Please confirm this match",
+      product:{code:cleanCode,name:productName,brand,quantity,categories}
+    };
+  }
+
+  function createBarcodeFrameGate({rearmGapMs=1600,cooldownMs=4000}={}){
+    let activeCode="";
+    let lastSeenAt=0;
+    let lastHandledCode="";
+    let lastHandledAt=0;
+    let busy=false;
+
+    return{
+      shouldProcess(rawCode,nowMs=Date.now()){
+        const code=String(rawCode||"").replace(/\s+/g,"");
+        if(!code||busy)return false;
+        // Same barcode still sitting in consecutive frames
+        if(code===activeCode&&(nowMs-lastSeenAt)<rearmGapMs){
+          lastSeenAt=nowMs;
+          return false;
+        }
+        // Same barcode recently handled within cooldown
+        if(code===lastHandledCode&&(nowMs-lastHandledAt)<cooldownMs){
+          activeCode=code;
+          lastSeenAt=nowMs;
+          return false;
+        }
+        activeCode=code;
+        lastSeenAt=nowMs;
+        lastHandledCode=code;
+        lastHandledAt=nowMs;
+        return true;
+      },
+      onNoBarcode(nowMs=Date.now()){
+        if(activeCode&&(nowMs-lastSeenAt)>=rearmGapMs){
+          activeCode="";
+        }
+      },
+      setBusy(value){busy=Boolean(value);},
+      release(rawCode,nowMs=Date.now()){
+        const code=String(rawCode||"").replace(/\s+/g,"");
+        if(!code||activeCode===code){
+          lastSeenAt=nowMs;
+        }
+      },
+      reset(){
+        activeCode="";lastSeenAt=0;lastHandledCode="";lastHandledAt=0;busy=false;
+      }
+    };
+  }
+
+  function mergeRecipeIntoList(list,meal,additions=[]){
+    if(!list||!meal)return{addedCount:0,mergedCount:0,duplicateMeal:false};
+    list.meals=Array.isArray(list.meals)?list.meals:[];
+    list.sections=Array.isArray(list.sections)?list.sections:[];
+    list.done=Array.isArray(list.done)?list.done:[];
+    const mealAlreadyPlanned=list.meals.some(existing=>existing.recipeId===meal.id);
+    const mealId=`${meal.id}-${Date.now()}`;
+    const existingFlat=list.sections.flatMap(sec=>(sec.items||[]).map(item=>({...item,aisleId:item.aisleId||sec.id})));
+    const beforeKeys=new Set(existingFlat.map(it=>normalizeName(it.name)));
+    const merged=mergeIngredients(existingFlat,additions);
+    const validIds=new Set(list.sections.map(s=>s.id));
+    const fallbackId=validIds.has("other")?"other":list.sections[list.sections.length-1]?.id;
+    let addedCount=0;
+    let mergedCount=0;
+    const touchedNorms=new Set(additions.map(a=>normalizeName(a.name)));
+    for(const item of merged){
+      if(!item.aisleId||!validIds.has(item.aisleId))item.aisleId=fallbackId;
+      if(touchedNorms.has(normalizeName(item.name))){
+        if(beforeKeys.has(normalizeName(item.name)))mergedCount++;
+        else addedCount++;
+      }
+    }
+    for(const sec of list.sections){
+      sec.items=merged.filter(item=>item.aisleId===sec.id);
+    }
+    // Untick any item that just received new quantity from this recipe
+    const doneSetLocal=new Set(list.done);
+    for(const item of merged){
+      if(touchedNorms.has(normalizeName(item.name))){
+        doneSetLocal.delete(`${item.aisleId}::${String(item.name||"").trim().toLowerCase()}`);
+      }
+    }
+    list.done=[...doneSetLocal];
+    if(list._done instanceof Set)list._done=new Set(list.done);
+    if(!mealAlreadyPlanned){
+      const ingredients=Array.isArray(meal.ingredients)?meal.ingredients.map(i=>({...i})):[];
+      list.meals.push({
+        id:mealId,
+        recipeId:meal.id,
+        name:meal.name,
+        thumbnail:meal.thumbnail||"",
+        servings:meal.servings||4,
+        ingredientCount:ingredients.length,
+        ingredients,
+        cuisine:meal.cuisine||"",
+        method:meal.method||"",
+        instructions:meal.instructions||"",
+        video:meal.video||"",
+        sourceUrl:meal.sourceUrl||meal.attribution?.url||""
+      });
+    }
+    return{addedCount,mergedCount,duplicateMeal:mealAlreadyPlanned,mealId};
+  }
+
+  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList}
 });
 

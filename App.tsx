@@ -173,7 +173,7 @@ function ShoppingApp() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.heading}>
             <Text style={styles.eyebrow}>SHOP WITH A PLAN</Text>
-            <Text style={styles.title}>AisleMate</Text>
+            <Text style={styles.title}>AisleAgent</Text>
             <Text style={styles.subtitle}>Your lists, saved on this device.</Text>
           </View>
 

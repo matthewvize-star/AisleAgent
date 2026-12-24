@@ -1,4 +1,4 @@
-package com.matthewvize.shopguide;
+package app.aisleagent.shopping;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -12,7 +12,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 
 public class PhotoProvider extends ContentProvider {
-    static final String AUTHORITY = "com.matthewvize.shopguide.photos";
+    static final String AUTHORITY = "app.aisleagent.shopping.photos";
 
     static File photoDir(Context context) {
         File dir = new File(context.getCacheDir(), "photos");

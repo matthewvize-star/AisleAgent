@@ -7,7 +7,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1612">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>AisleMate</title>
+<title>AisleAgent</title>
 <meta name="description" content="Plan. Find. Shop Smarter. Offline-first UK supermarket shopping guide with customisable shop aisles, live barcode scanning, handwriting OCR, voice entry, and budget estimates.">
 <link rel="icon" type="image/svg+xml" href="branding/favicon.svg">
 <link rel="apple-touch-icon" href="assets/icon.png">
@@ -296,13 +296,13 @@ input:checked::after{font-size:.8rem}
 <div id="pip" aria-label="Camera preview">
   <video id="camVideo" playsinline autoplay muted></video>
   <div class="pip-bar">
-    <span class="live-indicator"><i></i> LIVE ANALYSIS</span>
+    <span class="live-indicator"><i></i> BARCODE SCAN</span>
     <button type="button" class="pip-close" id="pipClose" aria-label="Close camera">×</button>
   </div>
   <div class="pip-analysis">
-    <div class="pip-analysis-row"><span id="scanCaption">Ready to scan</span><span id="scanConfidence">LIVE</span></div>
+    <div class="pip-analysis-row"><span id="scanCaption">Ready to scan</span><span id="scanConfidence">READY</span></div>
     <div class="scan-meter"><i id="scanMeterFill"></i></div>
-    <small id="scanStatus" aria-live="polite">Ready for your list</small>
+    <small id="scanStatus" aria-live="polite">Barcode scanner off</small>
   </div>
   <div class="pip-resize" id="pipResize" title="Drag to resize"></div>
 </div>
@@ -310,7 +310,7 @@ input:checked::after{font-size:.8rem}
   <div class="header-inner">
   <div class="brand-mark" aria-hidden="true">A</div>
   <div class="header-copy">
-    <h1>AisleMate</h1>
+    <h1>AisleAgent</h1>
     <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
   </div>
   <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
@@ -323,7 +323,7 @@ input:checked::after{font-size:.8rem}
     <button type="button" id="btnLists">Lists</button>
   </nav>
   <div class="utility-bar">
-    <button type="button" id="btnCam" class="utility-btn camera-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg><span>Live scan</span></button>
+    <button type="button" id="btnCam" class="utility-btn camera-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M11 8v8M14 8v8M17 8v8"/></svg><span>Scan barcode</span></button>
     <button type="button" id="btnVoice" class="utility-btn">Voice off</button>
   </div>
   <details id="voiceSettings">
@@ -550,7 +550,7 @@ dialog{border:1px solid var(--line);border-radius:24px;font-family:Figtree,syste
 (function(){
 const icons=["M6 7h13l-2 9H8L6 4H3M9 20h.01M16 20h.01","M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01","M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M18 21V3c-3 2-4 5-4 9h4","M5 12h.01M12 12h.01M19 12h.01"];
 [...document.querySelectorAll("#tabs button")].forEach((b,i)=>b.insertAdjacentHTML("afterbegin",`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>`));
-document.querySelector("header h1").textContent="AisleMate";
+document.querySelector("header h1").textContent="AisleAgent";
 const route=document.createElement("div");route.id="route";document.querySelector("#viewTour").prepend(route);
 const base=refreshCurrent;let last=-1;
   const all=document.createElement("button");all.type="button";all.className="list-btn";all.textContent="← All aisles";all.style.marginBottom=".7rem";
@@ -621,7 +621,7 @@ $("#weekClose").onclick=()=>$("#week").close();
 $("#weekAdd").onclick=()=>{
   const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
   if(dlg&&origShow)dlg.showModal=()=>{};
-  try{picks.forEach(m=>addMealToList(m))}
+  try{picks.forEach(m=>addMealToList(m,{direct:true}))}
   finally{if(dlg&&origShow)dlg.showModal=origShow}
   $("#week").close();aisleIndex=-1;showView("tour")
 };

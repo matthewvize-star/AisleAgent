@@ -9,23 +9,43 @@ def webAssets = tasks.register('copyWebAssets', Copy) {
     into layout.buildDirectory.dir('generated/webAssets')
 }
 
-// Default AdMob IDs (user production IDs).
-// Override via env vars (SHOPGUIDE_ADMOB_APP_ID / SHOPGUIDE_ADMOB_BANNER_ID) or Gradle properties if needed.
-def testAdmobBannerId = 'ca-app-pub-3940256099942544/6300978111'
+// Official Google AdMob test IDs (used automatically in debug builds and when SHOPGUIDE_USE_TEST_ADS=true)
+def testAdmobAppId = 'ca-app-pub-3940256099942544~3347511713'
+def testAdmobBannerId = 'ca-app-pub-3940256099942544/9214589741'
+def testAdmobInterstitialId = 'ca-app-pub-3940256099942544/1033173712'
+def testAdmobRewardedInterstitialId = 'ca-app-pub-3940256099942544/5354046379'
+
+// Production AdMob defaults (override via SHOPGUIDE_ADMOB_* env vars or Gradle properties)
 def defaultAdmobAppId = 'ca-app-pub-7997044317239968~3048649676'
 def defaultAdmobBannerId = 'ca-app-pub-7997044317239968/1896862871'
-def defaultAdmobRewardedId = 'ca-app-pub-7997044317239968/8480727722'
-def admobAppId = (System.getenv('SHOPGUIDE_ADMOB_APP_ID') ?: findProperty('admobAppId') ?: defaultAdmobAppId).toString().trim()
-def admobBannerUnitId = (System.getenv('SHOPGUIDE_ADMOB_BANNER_ID') ?: findProperty('admobBannerUnitId') ?: defaultAdmobBannerId).toString().trim()
-def admobRewardedUnitId = (System.getenv('SHOPGUIDE_ADMOB_REWARDED_ID') ?: findProperty('admobRewardedUnitId') ?: defaultAdmobRewardedId).toString().trim()
 def defaultAdmobInterstitialId = 'ca-app-pub-7997044317239968/4596187565'
-def admobInterstitialUnitId = (System.getenv('SHOPGUIDE_ADMOB_INTERSTITIAL_ID') ?: findProperty('admobInterstitialUnitId') ?: defaultAdmobInterstitialId).toString().trim()
+def defaultAdmobRewardedInterstitialId = 'ca-app-pub-7997044317239968/8480727722'
+
+def useTestAdsFlag = (System.getenv('SHOPGUIDE_USE_TEST_ADS') ?: findProperty('useTestAds') ?: 'false').toString().trim().equalsIgnoreCase('true')
+
+def admobAppId = useTestAdsFlag
+    ? testAdmobAppId
+    : (System.getenv('SHOPGUIDE_ADMOB_APP_ID') ?: findProperty('admobAppId') ?: defaultAdmobAppId).toString().trim()
+def admobBannerUnitId = useTestAdsFlag
+    ? testAdmobBannerId
+    : (System.getenv('SHOPGUIDE_ADMOB_BANNER_ID') ?: findProperty('admobBannerUnitId') ?: defaultAdmobBannerId).toString().trim()
+def admobInterstitialUnitId = useTestAdsFlag
+    ? testAdmobInterstitialId
+    : (System.getenv('SHOPGUIDE_ADMOB_INTERSTITIAL_ID') ?: findProperty('admobInterstitialUnitId') ?: defaultAdmobInterstitialId).toString().trim()
+def admobRewardedInterstitialUnitId = useTestAdsFlag
+    ? testAdmobRewardedInterstitialId
+    : (System.getenv('SHOPGUIDE_ADMOB_REWARDED_INTERSTITIAL_ID') ?: findProperty('admobRewardedInterstitialUnitId') ?: defaultAdmobRewardedInterstitialId).toString().trim()
 def removeAdsProductId = (System.getenv('SHOPGUIDE_REMOVE_ADS_ID') ?: findProperty('removeAdsProductId') ?: 'remove_ads').toString().trim()
-def isTestAds = admobBannerUnitId == testAdmobBannerId
+
+def isTestAds = useTestAdsFlag ||
+    admobAppId.startsWith('ca-app-pub-3940256099942544~') ||
+    admobBannerUnitId.startsWith('ca-app-pub-3940256099942544/') ||
+    admobInterstitialUnitId.startsWith('ca-app-pub-3940256099942544/') ||
+    admobRewardedInterstitialUnitId.startsWith('ca-app-pub-3940256099942544/')
 
 android {
-    namespace 'com.matthewvize.shopguide'
-    compileSdk 35
+    namespace 'app.aisleagent.shopping'
+    compileSdk 36
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -37,15 +57,15 @@ android {
     }
 
     defaultConfig {
-        applicationId 'com.matthewvize.shopguide'
+        applicationId 'app.aisleagent.shopping'
         minSdk 26
-        targetSdk 35
+        targetSdk 36
         versionCode 2
         versionName '1.1'
         manifestPlaceholders = [admobAppId: admobAppId]
         buildConfigField 'String', 'ADMOB_BANNER_UNIT_ID', "\"${admobBannerUnitId}\""
-        buildConfigField 'String', 'REWARDED_AD_UNIT_ID', "\"${admobRewardedUnitId}\""
         buildConfigField 'String', 'INTERSTITIAL_AD_UNIT_ID', "\"${admobInterstitialUnitId}\""
+        buildConfigField 'String', 'REWARDED_INTERSTITIAL_AD_UNIT_ID', "\"${admobRewardedInterstitialUnitId}\""
         buildConfigField 'String', 'REMOVE_ADS_PRODUCT_ID', "\"${removeAdsProductId}\""
         buildConfigField 'boolean', 'IS_TEST_ADS', "${isTestAds}"
     }
@@ -60,17 +80,30 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Always force official Google demo IDs in debug builds to prevent invalid traffic.
+            manifestPlaceholders = [admobAppId: testAdmobAppId]
+            buildConfigField 'String', 'ADMOB_BANNER_UNIT_ID', "\"${testAdmobBannerId}\""
+            buildConfigField 'String', 'INTERSTITIAL_AD_UNIT_ID', "\"${testAdmobInterstitialId}\""
+            buildConfigField 'String', 'REWARDED_INTERSTITIAL_AD_UNIT_ID', "\"${testAdmobRewardedInterstitialId}\""
+            buildConfigField 'boolean', 'IS_TEST_ADS', 'true'
+        }
         release {
             signingConfig signingConfigs.release
+            // R8 rules shipped in proguard-rules.pro; enable minifyEnabled true after device QA passes.
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/webAssets')
 }
 
 dependencies {
-    implementation 'com.google.android.gms:play-services-ads:23.6.0'
-    implementation 'com.android.billingclient:billing:7.1.1'
-    implementation 'com.google.android.ump:user-messaging-platform:3.1.0'
+    // Verified Dec 2026: Billing 9.2.1 (minSdk 23), play-services-ads 25.6.0 (minSdk 24), UMP 4.0.0 (minSdk 23).
+    // App minSdk is 26. Keep R8 minifyEnabled false until device QA verifies ProGuard rules.
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation 'com.android.billingclient:billing:9.2.1'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }
 
 tasks.named('preBuild').configure { dependsOn webAssets }

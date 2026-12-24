@@ -1,4 +1,4 @@
-/* AisleMate feature layer: custom shops & full per-shop aisle editor,
+/* AisleAgent feature layer: custom shops & full per-shop aisle editor,
  * live camera barcode scanning, voice entry, structured handwriting review,
  * budget tracker, quick add, favourites, search, compact mode, collapsible
  * aisles, recipe serving scaler, list rename, unified confirmations, and Exit dialog.
@@ -67,6 +67,7 @@
   store.customStores = Array.isArray(store.customStores) ? store.customStores : [];
   store.favourites = Array.isArray(store.favourites) ? store.favourites : [];
   store.barcodes = store.barcodes && typeof store.barcodes === "object" ? store.barcodes : {};
+  store.barcodeItemLinks = store.barcodeItemLinks && typeof store.barcodeItemLinks === "object" ? store.barcodeItemLinks : {};
   store.budgets = store.budgets && typeof store.budgets === "object" ? store.budgets : {};
 
   let autoSkipTimer = null;
@@ -1003,8 +1004,15 @@
       .am-store-chip.active{background:var(--mint);color:var(--on-mint);border-color:var(--primary)}
       .am-store-actions{display:flex;gap:.45rem;flex-wrap:wrap;margin:0 0 .35rem}
       .am-store-actions .add-btn,.am-store-actions .list-btn{min-height:2.45rem!important;padding:.35rem .95rem!important;font-size:.84rem!important}
-      .am-aisle-list{border-top:1px solid var(--line);margin-top:.55rem}
-      .am-aisle-row{display:flex;align-items:center;gap:.45rem;padding:.5rem 0;border-bottom:1px solid var(--line)}
+      .am-aisle-list{border-top:1px solid var(--line);margin-top:.55rem;position:relative}
+      .am-aisle-row{display:flex;align-items:center;gap:.45rem;padding:.5rem .35rem;border-bottom:1px solid var(--line);background:var(--card);border-radius:10px;transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease,background-color .16s ease;position:relative;will-change:transform}
+      .am-aisle-row.am-aisle-dragging{z-index:20;box-shadow:0 14px 32px rgba(17,30,23,.22),0 0 0 1.5px var(--primary);background:var(--card);opacity:.97;transition:none!important}
+      .am-aisle-row.am-aisle-shift{transition:transform .16s cubic-bezier(.2,.8,.2,1)}
+      .am-aisle-handle{flex:none;width:2.2rem;height:2.2rem;padding:0!important;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:grab;display:grid;place-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+      .am-aisle-handle:hover,.am-aisle-handle:focus-visible{background:var(--paper);color:var(--primary);border-color:var(--line);outline:none}
+      .am-aisle-handle:active{cursor:grabbing;color:var(--primary)}
+      .am-aisle-handle svg{width:1.15rem;height:1.15rem;pointer-events:none}
+      .am-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
       .am-aisle-num{flex:none;width:1.65rem;height:1.65rem;border-radius:999px;background:var(--paper);color:var(--muted);font-size:.75rem;font-weight:800;display:grid;place-content:center}
       .am-aisle-copy{flex:1;min-width:0}
       .am-aisle-copy strong{display:block;font-size:.92rem;line-height:1.25;color:var(--ink)}
@@ -1013,6 +1021,19 @@
       .am-icon-btn{width:2rem;height:2rem;padding:0!important;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:800;font-size:.88rem;cursor:pointer;display:grid;place-content:center}
       .am-icon-btn:disabled{opacity:.3;cursor:not-allowed}
       .am-icon-btn.del{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+      @media(prefers-reduced-motion:reduce){.am-aisle-row,.am-aisle-row.am-aisle-shift{transition:none!important}}
+      label.item{-webkit-touch-callout:none;transition:background-color .12s ease,transform .12s ease}
+      label.item.am-item-pressing{background:color-mix(in srgb,var(--mint) 55%,var(--card))!important;transform:scale(.99)}
+      .am-item-action-list{display:grid;gap:.5rem;margin:.75rem 0 .25rem}
+      .am-item-action-list button{width:100%;min-height:2.85rem;margin:0!important;justify-content:center;display:flex;align-items:center;gap:.45rem;font-weight:750}
+      .am-list-pick-rows{display:grid;gap:.45rem;margin:.65rem 0;max-height:46vh;overflow-y:auto}
+      .am-list-pick-row{display:flex;align-items:center;justify-content:space-between;gap:.65rem;width:100%;padding:.72rem .88rem;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .14s ease,background-color .14s ease}
+      .am-list-pick-row:hover,.am-list-pick-row:focus-visible{border-color:var(--primary);background:color-mix(in srgb,var(--mint) 35%,var(--card));outline:none}
+      .am-list-pick-row.current{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
+      .am-list-pick-row strong{display:block;font-size:.94rem}
+      .am-list-pick-row small{display:block;font-size:.76rem;color:var(--muted);font-weight:600}
+      .am-list-pick-row.current small{color:var(--on-mint);opacity:.86}
+      .am-list-pick-row.new-list{border-style:dashed;border-color:var(--primary);color:var(--primary);font-weight:750;justify-content:center}
 
       .am-edit-grid{display:grid;gap:.55rem;margin:.6rem 0}
       .am-edit-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
@@ -1180,6 +1201,9 @@
       .am-interstitial-actions{display:grid;gap:.6rem;margin-top:.2rem}
       .am-interstitial-btn{min-height:3.2rem;border-radius:14px;background:var(--primary);color:var(--primary-ink);font-weight:900;font-size:1rem;cursor:pointer;border:0;box-shadow:0 4px 16px color-mix(in srgb,var(--primary) 35%,transparent)}
       .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.84rem;font-weight:700;cursor:pointer;padding:.4rem}
+      .am-reward-countdown{justify-self:center;font-size:.82rem;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;padding:.24rem .7rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
+      .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
+      .am-pro-errors:empty{display:none}
     `,
   });
   document.head.append(style);
@@ -1527,26 +1551,177 @@
     return null;
   }
 
+  function listItemsForBarcodeMatch() {
+    const done = doneSet();
+    const out = [];
+    for (const sec of sections()) {
+      for (const it of sec.items || []) {
+        const key = itemKey(sec.id, it.name);
+        out.push({
+          key,
+          sec,
+          it,
+          name: it.name,
+          qty: it.qty || 1,
+          unit: it.unit || "each",
+          productCode: it.productCode || "",
+          aisleId: sec.id,
+          aisleTitle: sec.title,
+          done: done.has(key),
+        });
+      }
+    }
+    return out;
+  }
+
+  function rememberBarcodeLink(code, itemName) {
+    const clean = String(code || "").replace(/\s+/g, "");
+    const nm = String(itemName || "").trim();
+    if (!clean || !nm) return;
+    store.barcodeItemLinks = store.barcodeItemLinks && typeof store.barcodeItemLinks === "object" ? store.barcodeItemLinks : {};
+    store.barcodeItemLinks[clean] = window.ShoppingCore?.normalizeForBarcodeMatch
+      ? window.ShoppingCore.normalizeForBarcodeMatch(nm).clean || nm.toLowerCase()
+      : nm.toLowerCase();
+    saveStore();
+  }
+  window._amRememberBarcodeLink = rememberBarcodeLink;
+
+  function tickMatchedItemWithUndo(entry, code, { onAfter } = {}) {
+    if (!entry?.sec || !entry?.it) return false;
+    const list = activeList();
+    const key = itemKey(entry.sec.id, entry.it.name);
+    if (doneSet().has(key)) {
+      toast(`“${entry.it.name}” is already ticked off.`);
+      onAfter?.(false);
+      return false;
+    }
+    const performTick = () => {
+      const wasCode = entry.it.productCode || "";
+      if (code) {
+        entry.it.productCode = String(code).replace(/\s+/g, "");
+        rememberBarcodeLink(code, entry.it.name);
+      }
+      doneSet().add(key);
+      store.usage = store.usage || {};
+      const norm = ShoppingCore.normalizeName(entry.it.name);
+      const u = store.usage[norm] || { count: 0 };
+      store.usage[norm] = { name: entry.it.name, aisleId: entry.sec.id, count: u.count + 1 };
+      persistDone();
+      redrawAll();
+      try { navigator.vibrate?.([18, 25, 22]); } catch {}
+      toast(`Ticked off ${entry.it.name}`, () => {
+        if (activeList() !== list) return;
+        doneSet().delete(key);
+        entry.it.productCode = wasCode;
+        persistDone();
+        redrawAll();
+      });
+      onAfter?.(true);
+    };
+
+    if ((entry.it.qty || 1) > 1) {
+      showConfirm(
+        `Have you got all ${entry.it.qty}?`,
+        `Mark “${entry.it.name}” (×${entry.it.qty}) as in the trolley?`,
+        `Yes, got all ${entry.it.qty}`,
+        performTick
+      );
+      return true;
+    }
+    performTick();
+    return true;
+  }
+  window._amTickMatchedItemWithUndo = tickMatchedItemWithUndo;
+
   async function handleScannedBarcode(code) {
     barcodeActive = false;
+    const cleanCode = String(code || "").replace(/\s+/g, "");
     native.buzz?.();
-    barcodeStatus.textContent = `Scanned ${code}. Looking up product & live UK price…`;
+    barcodeStatus.textContent = `Scanned ${cleanCode}. Matching against your list…`;
     barcodeResultBox.replaceChildren();
     const sid = activeStoreId();
     const [found, livePrice] = await Promise.all([
-      lookupBarcodeProduct(code),
-      fetchLivePriceForCode(code, sid),
+      lookupBarcodeProduct(cleanCode),
+      fetchLivePriceForCode(cleanCode, sid),
     ]);
+
+    const matchRes = window.ShoppingCore?.matchBarcodeToList
+      ? window.ShoppingCore.matchBarcodeToList({
+          code: cleanCode,
+          name: found?.name || "",
+          brand: found?.brand || "",
+          quantity: found?.quantity || "",
+          categories: found?.categories || [],
+          items: listItemsForBarcodeMatch(),
+          barcodeLinks: store.barcodeItemLinks,
+        })
+      : { status: "none", match: null, candidates: [], alreadyDone: false };
+
+    if (matchRes.status === "confident" && matchRes.match) {
+      if (matchRes.alreadyDone) {
+        barcodeStatus.textContent = `“${matchRes.match.name}” is already ticked off on this list.`;
+        barcodeResultBox.replaceChildren(
+          make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
+            make("strong", { textContent: matchRes.match.name }),
+            make("p", { className: "catalog-status", textContent: "Already in your trolley." }),
+            make("div", { className: "am-actions" },
+              btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
+              btn("Done", closeBarcodeScanner, "add-btn")
+            )
+          )
+        );
+        return;
+      }
+      closeBarcodeScanner();
+      tickMatchedItemWithUndo(matchRes.match, cleanCode);
+      return;
+    }
+
+    if (matchRes.status === "ambiguous" && matchRes.candidates.length) {
+      barcodeStatus.textContent = `${found?.name ? `Scanned “${found.name}”. ` : ""}Which item on your list is this?`;
+      const showAddNew = () => renderBarcodeAddNew(cleanCode, found, livePrice, sid);
+      barcodeResultBox.replaceChildren(
+        make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
+          make("div", { className: "am-list-pick-rows", style: "margin:.15rem 0 .5rem" },
+            ...matchRes.candidates.map((cand) =>
+              make("button", {
+                type: "button",
+                className: "am-list-pick-row",
+                onclick: () => {
+                  rememberBarcodeLink(cleanCode, cand.name);
+                  closeBarcodeScanner();
+                  tickMatchedItemWithUndo(cand, cleanCode);
+                },
+              },
+                make("span", {},
+                  make("strong", { textContent: cand.name + (cand.qty > 1 ? ` ×${cand.qty}` : "") }),
+                  make("small", { textContent: cand.aisleTitle || "" })
+                ),
+                make("span", { textContent: "Tick" })
+              )
+            )
+          ),
+          make("div", { className: "am-actions" },
+            btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
+            btn("Add as new", showAddNew, "list-btn")
+          )
+        )
+      );
+      return;
+    }
+
+    renderBarcodeAddNew(cleanCode, found, livePrice, sid);
+  }
+
+  function renderBarcodeAddNew(code, found, livePrice, sid) {
     if (found) {
       const resolved = found.aisleId && getStoreAisles(sid).some((a) => a.id === found.aisleId)
         ? { aisleId: found.aisleId, verified: Boolean(found.source === "manual" || isAisleVerified(found.name, sid)) }
         : resolveAisle(found.name, found.categories || [], sid);
-      barcodeStatus.textContent = found.fromCache
-        ? `Found in offline cache (${code}).`
-        : `Found on Open Food Facts & saved for offline (${code}).`;
+      barcodeStatus.textContent = `Not on your list. Add this item?`;
       const est = estimatePrice({ name: found.name, aisleId: resolved.aisleId });
       const priceText = livePrice?.found
-        ? `Live price: £${livePrice.latestPrice.toFixed(2)} · ${formatLiveSource(livePrice)}${livePrice.reports > 1 ? ` (median £${livePrice.medianPrice.toFixed(2)} across ${livePrice.reports})` : ""}`
+        ? `Live price: £${livePrice.latestPrice.toFixed(2)} · ${formatLiveSource(livePrice)}`
         : `Estimated UK price: ~£${est.unit.toFixed(2)}`;
       barcodeResultBox.replaceChildren(
         make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
@@ -1561,6 +1736,7 @@
             textContent: priceText,
           }),
           make("div", { className: "am-actions" },
+            btn("Cancel", closeBarcodeScanner, "list-btn"),
             btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
             btn("Add to list", () => {
               addSmartItems([{
@@ -1573,6 +1749,7 @@
                 note: found.quantity || "",
                 ...(livePrice?.found ? { price: livePrice.latestPrice } : {}),
               }]);
+              rememberBarcodeLink(code, found.name);
               toast(`Added ${found.name}${livePrice?.found ? ` (£${livePrice.latestPrice.toFixed(2)})` : ""}`);
               closeBarcodeScanner();
             }, "add-btn")
@@ -1581,7 +1758,7 @@
       );
       return;
     }
-    barcodeStatus.textContent = `No match for ${code} (unknown or offline). Save it manually for next time:`;
+    barcodeStatus.textContent = `No match for ${code} (unknown or offline). Save & add it?`;
     const nameInput = make("input", { type: "text", placeholder: "Product name", ariaLabel: "Product name" });
     const sizeInput = make("input", { type: "text", placeholder: "Size / weight (optional, e.g. 500g)", ariaLabel: "Size" });
     const aisleSel = make("select", { ariaLabel: "Aisle" }, ...getStoreAisles(sid).map((a) => new Option(a.title, a.id)));
@@ -1589,6 +1766,7 @@
       make("div", { className: "add-panel am-edit-grid", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
         nameInput, sizeInput, aisleSel,
         make("div", { className: "am-actions" },
+          btn("Cancel", closeBarcodeScanner, "list-btn"),
           btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
           btn("Save & add", () => {
             const nm = nameInput.value.trim();
@@ -1596,6 +1774,7 @@
             store.barcodes[code] = { code, name: nm, quantity: sizeInput.value.trim(), aisleId: aisleSel.value, source: "manual" };
             store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
             store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
+            rememberBarcodeLink(code, nm);
             addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: true, note: sizeInput.value.trim() }]);
             toast(`Saved & added ${nm}`);
             closeBarcodeScanner();
@@ -2669,7 +2848,7 @@
         ),
         make("div", { className: "am-info-row" },
           make("strong", { textContent: "Offline & custom prices" }),
-          "Items without a live price fall back to ~est. UK guides. Tap ✎ on any item or More details to save your own price."
+          "Items without a live price fall back to ~est. UK guides. Press and hold any item or tap More details to save your own price."
         )
       ),
       make("div", { className: "am-actions" },
@@ -3642,11 +3821,143 @@
     }
   }
 
+  // Long-press action sheet (Edit / Delete) shared by both List and Shop (tour) views
+  const itemActionDialog = make("dialog", { id: "amItemActionDialog", className: "am-dialog" });
+  itemActionDialog.setAttribute("aria-labelledby", "amItemActionTitle");
+  document.body.append(itemActionDialog);
+
+  function confirmDeleteItem(sec, it, { onDeleted } = {}) {
+    const qtyText = it.qty > 1 || (it.unit && it.unit !== "each")
+      ? ` (${it.unit && it.unit !== "each" ? `${it.qty}${it.unit}` : `×${it.qty}`})`
+      : "";
+    showConfirm(
+      `Delete “${it.name}”?`,
+      `Remove “${it.name}”${qtyText} from ${sec.title}?`,
+      "Delete",
+      () => {
+        const list = activeList();
+        const before = JSON.stringify(list);
+        const idx = sec.items.indexOf(it);
+        if (idx >= 0) sec.items.splice(idx, 1);
+        doneSet().delete(itemKey(sec.id, it.name));
+        persistDone();
+        redrawAll();
+        onDeleted?.();
+        toast(`Removed ${it.name}`, () => {
+          Object.assign(list, JSON.parse(before));
+          list._done = null;
+          persistDone();
+          redrawAll();
+        });
+      },
+      true
+    );
+  }
+
+  function openItemActionMenu(sec, it) {
+    try { navigator.vibrate?.(14); } catch {}
+    itemActionDialog.replaceChildren(
+      make("h3", { id: "amItemActionTitle", textContent: it.name }),
+      make("p", {
+        className: "catalog-status",
+        textContent: sec.title + (it.qty > 1 || (it.unit && it.unit !== "each") ? ` · ${it.unit && it.unit !== "each" ? `${it.qty}${it.unit}` : `×${it.qty}`}` : ""),
+      }),
+      make("div", { className: "am-item-action-list" },
+        btn("Edit", () => {
+          itemActionDialog.close();
+          openEnhancedEdit(sec, it);
+        }, "add-btn"),
+        btn("Delete", () => {
+          itemActionDialog.close();
+          confirmDeleteItem(sec, it);
+        }, "list-btn danger")
+      ),
+      make("div", { className: "am-actions", style: "margin-top:.55rem" },
+        btn("Cancel", () => itemActionDialog.close(), "list-btn")
+      )
+    );
+    itemActionDialog.showModal();
+  }
+
+  function attachItemLongPress(row, sec, it) {
+    let pressTimer = 0;
+    let startX = 0;
+    let startY = 0;
+    let fired = false;
+    let suppressUntil = 0;
+    let activePointerId = null;
+
+    const cancelPress = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = 0;
+      }
+      row.classList.remove("am-item-pressing");
+      activePointerId = null;
+    };
+
+    const onScrollCancel = () => cancelPress();
+
+    row.addEventListener("pointerdown", (e) => {
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest("button, a, select, input[type=text], input[type=number]")) return;
+      fired = false;
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      row.classList.add("am-item-pressing");
+      window.addEventListener("scroll", onScrollCancel, { passive: true, once: true, capture: true });
+      pressTimer = setTimeout(() => {
+        pressTimer = 0;
+        fired = true;
+        suppressUntil = Date.now() + 700;
+        row.classList.remove("am-item-pressing");
+        window.removeEventListener("scroll", onScrollCancel, true);
+        openItemActionMenu(sec, it);
+      }, 480);
+    });
+
+    row.addEventListener("pointermove", (e) => {
+      if (!pressTimer || e.pointerId !== activePointerId) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+        cancelPress();
+        window.removeEventListener("scroll", onScrollCancel, true);
+      }
+    });
+
+    const endPress = () => {
+      cancelPress();
+      window.removeEventListener("scroll", onScrollCancel, true);
+    };
+    row.addEventListener("pointerup", endPress);
+    row.addEventListener("pointercancel", endPress);
+    row.addEventListener("pointerleave", endPress);
+
+    row.addEventListener("click", (e) => {
+      if (fired || Date.now() < suppressUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        fired = false;
+      }
+    }, true);
+
+    row.addEventListener("contextmenu", (e) => {
+      if (e.target.closest("input[type=text], input[type=number], textarea")) return;
+      e.preventDefault();
+      if (!fired && Date.now() >= suppressUntil) {
+        suppressUntil = Date.now() + 400;
+        openItemActionMenu(sec, it);
+      }
+    });
+  }
+
   // Override renderItemRow to show clean unboxed "Saved" status when remembered,
-  // accurate GBP price, quiet within-aisle order tracking, and Smart Aisle Skip.
+  // accurate GBP price, quiet within-aisle order tracking, Smart Aisle Skip, and long-press Edit/Delete.
   const baseRenderItemRow = renderItemRow;
   renderItemRow = (sec, it, opts) => {
     const row = baseRenderItemRow(sec, it, opts);
+    attachItemLongPress(row, sec, it);
     const cb = row.querySelector("input[type=checkbox]");
     if (cb) {
       cb.addEventListener("change", () => {
@@ -3721,15 +4032,6 @@
           }));
         }
       }
-    }
-    const editBtn = row.querySelector(".item-actions .qty-btn");
-    if (editBtn && editBtn.textContent === "✎") {
-      editBtn.setAttribute("aria-label", `Edit or move ${it.name}`);
-      editBtn.title = "Edit or move aisle";
-      editBtn.onclick = (e) => {
-        e.preventDefault();
-        openEnhancedEdit(sec, it);
-      };
     }
     return row;
   };
@@ -4548,17 +4850,8 @@
       ),
       make("div", { className: "am-actions" },
         btn("Delete", () => {
-          const list = activeList();
-          const before = JSON.stringify(list);
-          take();
-          persistDone();
-          redrawAll();
           editDialog.close();
-          toast(`Removed ${it.name}`, () => {
-            Object.assign(list, JSON.parse(before));
-            list._done = null;
-            redrawAll();
-          });
+          confirmDeleteItem(sec, it);
         }, "list-btn danger"),
         make("span", { className: "spacer" }),
         btn("Cancel", () => editDialog.close(), "list-btn"),
@@ -4945,6 +5238,190 @@
     );
   }
 
+  const DRAG_GRIP_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.65"/><circle cx="15" cy="6" r="1.65"/><circle cx="9" cy="12" r="1.65"/><circle cx="15" cy="12" r="1.65"/><circle cx="9" cy="18" r="1.65"/><circle cx="15" cy="18" r="1.65"/></svg>';
+  const aisleLiveRegion = make("div", { className: "am-sr-only", "aria-live": "polite", "aria-atomic": "true" });
+  document.body.append(aisleLiveRegion);
+
+  function announceAisleMove(title, pos, total) {
+    aisleLiveRegion.textContent = "";
+    requestAnimationFrame(() => {
+      aisleLiveRegion.textContent = `Moved ${title} to position ${pos + 1} of ${total}.`;
+    });
+  }
+
+  function findScrollContainer(el) {
+    let cur = el?.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const style = getComputedStyle(cur);
+      if (/(auto|scroll)/.test(style.overflowY) && cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return window;
+  }
+
+  function attachAisleDragHandlers(listEl, sid, aisles) {
+    let dragState = null;
+    let scrollRaf = 0;
+
+    const stopAutoScroll = () => {
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+    };
+
+    const getRowEls = () => [...listEl.querySelectorAll(".am-aisle-row")];
+
+    const updateShifts = (pointerClientY) => {
+      if (!dragState) return;
+      const { rowEl, startIndex, startY, rowHeight, rects, rows } = dragState;
+      const scroller = dragState.scroller;
+      const scrollDelta = scroller === window
+        ? window.scrollY - dragState.startScrollTop
+        : scroller.scrollTop - dragState.startScrollTop;
+      const dy = (pointerClientY - startY) + scrollDelta;
+      rowEl.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
+
+      const draggedCenter = rects[startIndex].top + rects[startIndex].height / 2 + dy;
+      let targetIndex = startIndex;
+      for (let i = 0; i < rects.length; i++) {
+        if (i === startIndex) continue;
+        const mid = rects[i].top + rects[i].height / 2;
+        if (startIndex < i && draggedCenter > mid) targetIndex = i;
+        else if (startIndex > i && draggedCenter < mid && i < targetIndex) targetIndex = i;
+      }
+
+      if (targetIndex !== dragState.targetIndex) {
+        dragState.targetIndex = targetIndex;
+        try { navigator.vibrate?.(6); } catch {}
+        rows.forEach((el, i) => {
+          if (i === startIndex) return;
+          el.classList.add("am-aisle-shift");
+          let shift = 0;
+          if (startIndex < targetIndex && i > startIndex && i <= targetIndex) shift = -rowHeight;
+          else if (startIndex > targetIndex && i >= targetIndex && i < startIndex) shift = rowHeight;
+          el.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : "";
+          const numEl = el.querySelector(".am-aisle-num");
+          if (numEl) {
+            const displayIdx = i === targetIndex
+              ? (startIndex < targetIndex ? i - 1 : i + 1)
+              : (shift < 0 ? i - 1 : shift > 0 ? i + 1 : i);
+            numEl.textContent = String(displayIdx + 1);
+          }
+        });
+        const activeNum = rowEl.querySelector(".am-aisle-num");
+        if (activeNum) activeNum.textContent = String(targetIndex + 1);
+      }
+    };
+
+    const runAutoScroll = () => {
+      if (!dragState) { scrollRaf = 0; return; }
+      const { lastClientY, scroller } = dragState;
+      const edge = 72;
+      let speed = 0;
+      if (scroller === window) {
+        const vh = window.innerHeight || document.documentElement.clientHeight;
+        if (lastClientY < edge) speed = -Math.ceil((1 - lastClientY / edge) * 14);
+        else if (lastClientY > vh - edge) speed = Math.ceil((1 - (vh - lastClientY) / edge) * 14);
+        if (speed) window.scrollBy(0, speed);
+      } else {
+        const box = scroller.getBoundingClientRect();
+        const topDist = lastClientY - box.top;
+        const botDist = box.bottom - lastClientY;
+        if (topDist < edge) speed = -Math.ceil((1 - Math.max(0, topDist) / edge) * 14);
+        else if (botDist < edge) speed = Math.ceil((1 - Math.max(0, botDist) / edge) * 14);
+        if (speed) scroller.scrollTop += speed;
+      }
+      if (speed) updateShifts(lastClientY);
+      scrollRaf = requestAnimationFrame(runAutoScroll);
+    };
+
+    const finishDrag = (commit) => {
+      if (!dragState) return;
+      stopAutoScroll();
+      const { rowEl, handleEl, pointerId, startIndex, targetIndex, rows } = dragState;
+      try { handleEl.releasePointerCapture(pointerId); } catch {}
+      rowEl.classList.remove("am-aisle-dragging");
+      rows.forEach((el) => {
+        el.classList.remove("am-aisle-shift");
+        el.style.transform = "";
+      });
+      dragState = null;
+
+      if (commit && targetIndex !== startIndex) {
+        try { navigator.vibrate?.(10); } catch {}
+        const moved = aisles[startIndex];
+        const next = window.ShoppingCore?.reorderAisles
+          ? window.ShoppingCore.reorderAisles(aisles, startIndex, targetIndex)
+          : (() => {
+              const copy = [...aisles];
+              const [item] = copy.splice(startIndex, 1);
+              copy.splice(targetIndex, 0, item);
+              return copy;
+            })();
+        applyAislesChange(sid, next);
+        announceAisleMove(moved?.title || "Aisle", targetIndex, next.length);
+      } else {
+        rows.forEach((el, i) => {
+          const numEl = el.querySelector(".am-aisle-num");
+          if (numEl) numEl.textContent = String(i + 1);
+        });
+      }
+    };
+
+    listEl.addEventListener("pointerdown", (e) => {
+      const handleEl = e.target.closest(".am-aisle-handle");
+      if (!handleEl || (e.button && e.button !== 0)) return;
+      const rowEl = handleEl.closest(".am-aisle-row");
+      const rows = getRowEls();
+      const startIndex = rows.indexOf(rowEl);
+      if (startIndex < 0 || rows.length < 2) return;
+
+      e.preventDefault();
+      try { handleEl.setPointerCapture(e.pointerId); } catch {}
+      try { navigator.vibrate?.(12); } catch {}
+      const scroller = findScrollContainer(listEl);
+      const startScrollTop = scroller === window ? window.scrollY : scroller.scrollTop;
+      const rects = rows.map((el) => el.getBoundingClientRect());
+      rowEl.classList.add("am-aisle-dragging");
+
+      dragState = {
+        pointerId: e.pointerId,
+        handleEl,
+        rowEl,
+        rows,
+        rects,
+        rowHeight: rects[startIndex].height || 52,
+        startIndex,
+        targetIndex: startIndex,
+        startY: e.clientY,
+        lastClientY: e.clientY,
+        scroller,
+        startScrollTop,
+      };
+      scrollRaf = requestAnimationFrame(runAutoScroll);
+    });
+
+    listEl.addEventListener("pointermove", (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      e.preventDefault();
+      dragState.lastClientY = e.clientY;
+      updateShifts(e.clientY);
+    });
+
+    listEl.addEventListener("pointerup", (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      finishDrag(true);
+    });
+
+    listEl.addEventListener("pointercancel", (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      finishDrag(false);
+    });
+  }
+
   const storePanel = make("div", { className: "add-panel", id: "amStorePanel" });
   function renderStorePanel() {
     const sid = activeStoreId();
@@ -4953,12 +5430,24 @@
     const aisles = getStoreAisles(sid);
     const overrideCount = Object.keys(store.aisleOverrides?.[sid] || {}).length;
 
-    const moveAisle = (idx, delta) => {
-      const nextIdx = idx + delta;
-      if (nextIdx < 0 || nextIdx >= aisles.length) return;
-      const next = [...aisles];
-      [next[idx], next[nextIdx]] = [next[nextIdx], next[idx]];
+    const moveAisleTo = (fromIdx, toIdx) => {
+      const clamped = Math.max(0, Math.min(aisles.length - 1, toIdx));
+      if (clamped === fromIdx) return;
+      const moved = aisles[fromIdx];
+      const next = window.ShoppingCore?.reorderAisles
+        ? window.ShoppingCore.reorderAisles(aisles, fromIdx, clamped)
+        : (() => {
+            const copy = [...aisles];
+            const [item] = copy.splice(fromIdx, 1);
+            copy.splice(clamped, 0, item);
+            return copy;
+          })();
       applyAislesChange(sid, next);
+      announceAisleMove(moved?.title || "Aisle", clamped, next.length);
+      requestAnimationFrame(() => {
+        const targetHandle = storePanel.querySelector(`.am-aisle-row[data-aisle-id="${CSS.escape ? CSS.escape(moved.id) : moved.id}"] .am-aisle-handle`);
+        targetHandle?.focus();
+      });
     };
 
     const shopChips = make("div", { className: "am-store-grid" },
@@ -4977,23 +5466,29 @@
       ] : [])
     );
 
-    const aisleListEl = make("div", { className: "am-aisle-list" },
-      ...aisles.map((a, idx) =>
-        make("div", { className: "am-aisle-row" },
+    const aisleListEl = make("div", { className: "am-aisle-list", role: "list", "aria-label": `${sName} walking order` },
+      ...aisles.map((a, idx) => {
+        const handle = make("button", {
+          type: "button",
+          className: "am-aisle-handle",
+          "aria-label": `Drag to reorder ${a.title} (position ${idx + 1} of ${aisles.length}). Use arrow keys to move.`,
+          title: "Drag to reorder (or use arrow keys)",
+        });
+        handle.innerHTML = DRAG_GRIP_SVG;
+        handle.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowUp") { e.preventDefault(); moveAisleTo(idx, idx - 1); }
+          else if (e.key === "ArrowDown") { e.preventDefault(); moveAisleTo(idx, idx + 1); }
+          else if (e.key === "Home") { e.preventDefault(); moveAisleTo(idx, 0); }
+          else if (e.key === "End") { e.preventDefault(); moveAisleTo(idx, aisles.length - 1); }
+        });
+        return make("div", { className: "am-aisle-row", role: "listitem", "data-aisle-id": a.id },
+          handle,
           make("span", { className: "am-aisle-num", textContent: String(idx + 1) }),
           make("div", { className: "am-aisle-copy" },
             make("strong", { textContent: a.title }),
             a.tip ? make("small", { textContent: a.tip }) : null
           ),
           make("div", { className: "am-aisle-btns" },
-            btn("↑", () => moveAisle(idx, -1), "am-icon-btn", {
-              "aria-label": `Move ${a.title} up`,
-              ...(idx === 0 ? { disabled: "" } : {}),
-            }),
-            btn("↓", () => moveAisle(idx, 1), "am-icon-btn", {
-              "aria-label": `Move ${a.title} down`,
-              ...(idx === aisles.length - 1 ? { disabled: "" } : {}),
-            }),
             btn("✎", () => openEditAisleDialog(sid, idx), "am-icon-btn", {
               "aria-label": `Edit ${a.title}`,
             }),
@@ -5002,9 +5497,10 @@
               ...(aisles.length <= 1 ? { disabled: "" } : {}),
             })
           )
-        )
-      )
+        );
+      })
     );
+    attachAisleDragHandlers(aisleListEl, sid, aisles);
 
     const aisleDrawer = make("details", { className: "am-aisle-drawer", open: aisleEditorOpen },
       make("summary", { textContent: `Customise ${sName} aisles (${aisles.length})` }),
@@ -5418,11 +5914,17 @@
     );
   }
 
-  // ---------- 7a. DISCREET QUIET-TAB ADS & £5 AD-FREE UPGRADE ----------
+  // ---------- 7a. ADS (BANNER, INTERSTITIAL, REWARDED INTERSTITIAL) & REMOVE-ADS ----------
   const monetizationCfg = window.AisleMateMonetizationConfig || {};
-  const QUIET_AD_TABS = new Set(Array.isArray(monetizationCfg.quietTabs) ? monetizationCfg.quietTabs : ["list", "recipes", "lists"]);
-  const FALLBACK_PRICE_LABEL = String(monetizationCfg.adFreePriceLabel || "£5");
+  const FALLBACK_PRICE_LABEL = String(monetizationCfg.adFreePriceLabel || "£2.99");
+  const INTERSTITIAL_COOLDOWN_MS = Math.max(0, Number(monetizationCfg.interstitialCooldownMs) || 2 * 60 * 1000);
+  const REWARD_INTERVAL_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardIntervalMs) || 15 * 60 * 1000);
+  const REWARD_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardFreeDurationMs) || 15 * 60 * 1000);
+  const REWARD_INTRO_SECONDS = Math.max(1, Number(monetizationCfg.rewardIntroSeconds) || 5);
+  const REWARD_PRELOAD_LEAD_MS = 2 * 60 * 1000;
+  const MON_TIMERS_KEY = "aislemate_mon_timers_v1";
   const nativeMon = window.NativeMonetization || null;
+
   let currentMonTab = (() => {
     try {
       const vl = document.getElementById("viewList");
@@ -5437,6 +5939,34 @@
   let adsenseInjected = false;
   let adsensePushed = false;
   let localMonStatus = "";
+  let rewardCountdownTimer = null;
+  let rewardSchedulerTimer = null;
+  let activeRewardOverlay = null;
+
+  function loadMonTimers() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MON_TIMERS_KEY) || "{}");
+      return {
+        lastInterstitialAt: Number(raw.lastInterstitialAt) || 0,
+        lastRewardOfferAt: Number(raw.lastRewardOfferAt) || 0,
+        rewardFreeUntil: Number(raw.rewardFreeUntil) || 0,
+      };
+    } catch {
+      return { lastInterstitialAt: 0, lastRewardOfferAt: 0, rewardFreeUntil: 0 };
+    }
+  }
+
+  function saveMonTimers(next) {
+    try {
+      localStorage.setItem(MON_TIMERS_KEY, JSON.stringify(next));
+    } catch {}
+  }
+
+  const monTimers = loadMonTimers();
+  if (!monTimers.lastRewardOfferAt) {
+    monTimers.lastRewardOfferAt = Date.now();
+    saveMonTimers(monTimers);
+  }
 
   function readMonState() {
     if (nativeMon && typeof nativeMon.getStateJson === "function") {
@@ -5445,15 +5975,24 @@
         return {
           native: true,
           adFree: Boolean(parsed.adFree),
-          rewardActive: Boolean(parsed.rewardActive),
-          rewardedReady: Boolean(parsed.rewardedReady),
-          adError: String(parsed.adError || ""),
           priceLabel: String(parsed.priceLabel || FALLBACK_PRICE_LABEL),
           billingReady: Boolean(parsed.billingReady),
           billingBusy: Boolean(parsed.billingBusy),
           statusMessage: String(parsed.statusMessage || ""),
           privacyOptionsRequired: Boolean(parsed.privacyOptionsRequired),
+          consentStatus: String(parsed.consentStatus || "unknown"),
+          canRequestAds: Boolean(parsed.canRequestAds),
+          mobileAdsInitialized: Boolean(parsed.mobileAdsInitialized),
           isTestAds: Boolean(parsed.isTestAds),
+          bannerLoaded: Boolean(parsed.bannerLoaded),
+          bannerError: String(parsed.bannerError || ""),
+          interstitialReady: Boolean(parsed.interstitialReady),
+          interstitialError: String(parsed.interstitialError || ""),
+          rewardedReady: Boolean(parsed.rewardedReady),
+          rewardedError: String(parsed.rewardedError || ""),
+          fullScreenShowing: Boolean(parsed.fullScreenShowing),
+          lastInterstitialShownAt: Number(parsed.lastInterstitialShownAt) || 0,
+          rewardFreeUntil: Number(parsed.rewardFreeUntil) || 0,
         };
       } catch {}
     }
@@ -5465,8 +6004,36 @@
       billingBusy: false,
       statusMessage: localMonStatus,
       privacyOptionsRequired: false,
+      consentStatus: "web",
+      canRequestAds: true,
+      mobileAdsInitialized: false,
       isTestAds: true,
+      bannerLoaded: false,
+      bannerError: "",
+      interstitialReady: false,
+      interstitialError: "",
+      rewardedReady: false,
+      rewardedError: "",
+      fullScreenShowing: false,
+      lastInterstitialShownAt: monTimers.lastInterstitialAt,
+      rewardFreeUntil: monTimers.rewardFreeUntil,
     };
+  }
+
+  function effectiveLastInterstitialAt(st) {
+    return st.native ? (st.lastInterstitialShownAt || 0) : Math.max(monTimers.lastInterstitialAt || 0, st.lastInterstitialShownAt || 0);
+  }
+
+  function effectiveRewardFreeUntil(st) {
+    return st.native ? (st.rewardFreeUntil || 0) : Math.max(monTimers.rewardFreeUntil || 0, st.rewardFreeUntil || 0);
+  }
+
+  function isRewardFreeActive(st, now = Date.now()) {
+    return effectiveRewardFreeUntil(st) > now;
+  }
+
+  function isBannerAllowedForTab(tab) {
+    return String(tab || "tour") !== "tour";
   }
 
   function isRealPublicWebHost() {
@@ -5490,6 +6057,7 @@
     if (photoDlg && !photoDlg.hidden) return true;
     const shoutOv = document.querySelector(".am-shout-overlay");
     if (shoutOv && !shoutOv.hidden) return true;
+    if (document.querySelector(".am-interstitial-overlay, .am-reward-overlay")) return true;
     return false;
   }
 
@@ -5546,7 +6114,7 @@
       const preview = make("div", { className: "am-ad-preview" },
         make("span", { className: "am-ad-preview-copy" },
           make("span", { className: "am-ad-preview-tag", textContent: "Ad preview" }),
-          make("span", { textContent: "Quiet tabs only" })
+          make("span", { textContent: "Shown outside Shop" })
         ),
         removeBtn
       );
@@ -5557,7 +6125,12 @@
 
   function syncAdBanner() {
     const st = readMonState();
-    const shouldShow = currentMonTab !== "tour" && navigator.onLine && !st.adFree;
+    const shouldShow = isBannerAllowedForTab(currentMonTab)
+      && navigator.onLine
+      && !document.hidden
+      && !st.adFree
+      && !st.fullScreenShowing
+      && !hasOpenBlockingDialog();
     if (nativeMon && typeof nativeMon.setAdBannerVisible === "function") {
       if (!webAdSlot.hidden) webAdSlot.hidden = true;
       document.body.classList.remove("am-has-ad-banner");
@@ -5575,14 +6148,186 @@
     }
   }
 
+  function clearRewardCountdown() {
+    if (rewardCountdownTimer !== null) {
+      clearInterval(rewardCountdownTimer);
+      rewardCountdownTimer = null;
+    }
+  }
+
+  function cancelRewardOffer() {
+    clearRewardCountdown();
+    if (activeRewardOverlay) {
+      activeRewardOverlay.remove();
+      activeRewardOverlay = null;
+    }
+    syncAdBanner();
+  }
+
+  function closeAllAdOverlays() {
+    cancelRewardOffer();
+    document.querySelectorAll(".am-interstitial-overlay").forEach((el) => el.remove());
+    syncAdBanner();
+  }
+
+  function startRewardAdNow() {
+    cancelRewardOffer();
+    monTimers.lastRewardOfferAt = Date.now();
+    saveMonTimers(monTimers);
+    const st = readMonState();
+    if (st.adFree || currentMonTab === "tour" || document.hidden || !navigator.onLine) return;
+    if (nativeMon && typeof nativeMon.showRewardedAd === "function") {
+      try {
+        const started = Boolean(nativeMon.showRewardedAd());
+        if (!started) {
+          localMonStatus = st.rewardedError
+            ? `Rewarded ad not ready (${st.rewardedError}).`
+            : "Rewarded ad isn't ready yet — trying again shortly.";
+          renderAdFreeCard();
+        }
+      } catch {}
+      return;
+    }
+    // Web preview simulation (no AdMob in browser): grant 15 min full-screen pause; banners stay.
+    monTimers.rewardFreeUntil = Date.now() + REWARD_FREE_MS;
+    saveMonTimers(monTimers);
+    localMonStatus = "Preview: full-screen ads paused for 15 minutes (banners stay on).";
+    renderAdFreeCard();
+  }
+
+  function showRewardOffer(force = false) {
+    const st = readMonState();
+    const now = Date.now();
+    if (st.adFree) return false;
+    if (currentMonTab === "tour" && !force) return false;
+    if (document.hidden || !navigator.onLine) return false;
+    if (st.fullScreenShowing || activeRewardOverlay || hasOpenBlockingDialog()) return false;
+    if (!force && isRewardFreeActive(st, now)) return false;
+
+    if (st.native) {
+      if (!st.rewardedReady) {
+        if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+          try { nativeMon.prepareRewardedAd(); } catch {}
+        }
+        if (force) {
+          localMonStatus = st.rewardedError
+            ? `Rewarded ad not ready (${st.rewardedError}).`
+            : "Rewarded ad is still loading — please try again in a moment.";
+          renderAdFreeCard();
+        }
+        return false;
+      }
+      if (currentMonTab === "tour") return false;
+    }
+
+    monTimers.lastRewardOfferAt = now;
+    saveMonTimers(monTimers);
+
+    let remaining = REWARD_INTRO_SECONDS;
+    const countdownEl = make("span", {
+      className: "am-reward-countdown",
+      textContent: `Starting in ${remaining}s…`,
+    });
+
+    const overlay = make("div", {
+      className: "am-interstitial-overlay am-reward-overlay",
+      role: "dialog",
+      ariaModal: "true",
+      ariaLabel: "Optional rewarded ad offer",
+    },
+      make("div", { className: "am-interstitial-card" },
+        make("button", {
+          type: "button",
+          className: "am-popup-close",
+          ariaLabel: "Skip rewarded ad",
+          textContent: "✕",
+          onclick: cancelRewardOffer,
+        }),
+        make("span", { className: "am-interstitial-badge", textContent: "Optional reward" }),
+        make("h3", { className: "am-interstitial-title", textContent: "Pause full-screen ads for 15 min?" }),
+        make("p", {
+          className: "am-interstitial-desc",
+          textContent: "Watch a short ad to pause full-screen ads for 15 minutes. Quiet bottom banners stay on.",
+        }),
+        countdownEl,
+        make("div", { className: "am-interstitial-actions" },
+          make("button", {
+            type: "button",
+            className: "am-interstitial-btn",
+            textContent: "Watch now",
+            onclick: startRewardAdNow,
+          }),
+          make("button", {
+            type: "button",
+            className: "am-interstitial-skip",
+            textContent: "Skip",
+            onclick: cancelRewardOffer,
+          })
+        )
+      )
+    );
+    activeRewardOverlay = overlay;
+    document.body.append(overlay);
+    syncAdBanner();
+
+    clearRewardCountdown();
+    rewardCountdownTimer = setInterval(() => {
+      if (document.hidden || currentMonTab === "tour" || !navigator.onLine || readMonState().adFree) {
+        cancelRewardOffer();
+        return;
+      }
+      remaining -= 1;
+      if (remaining <= 0) {
+        startRewardAdNow();
+        return;
+      }
+      countdownEl.textContent = `Starting in ${remaining}s…`;
+    }, 1000);
+    return true;
+  }
+
+  function tickRewardScheduler() {
+    const st = readMonState();
+    if (st.adFree) {
+      stopRewardScheduler();
+      return;
+    }
+    if (document.hidden || !navigator.onLine) return;
+    const now = Date.now();
+    if (isRewardFreeActive(st, now)) return;
+    const elapsed = now - (monTimers.lastRewardOfferAt || 0);
+    if (elapsed >= (REWARD_INTERVAL_MS - REWARD_PRELOAD_LEAD_MS) && st.native && !st.rewardedReady) {
+      if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+        try { nativeMon.prepareRewardedAd(); } catch {}
+      }
+    }
+    if (elapsed >= REWARD_INTERVAL_MS && currentMonTab !== "tour" && !st.fullScreenShowing && !hasOpenBlockingDialog()) {
+      showRewardOffer(false);
+    }
+  }
+
+  function startRewardScheduler() {
+    if (rewardSchedulerTimer !== null || readMonState().adFree) return;
+    rewardSchedulerTimer = setInterval(tickRewardScheduler, 30 * 1000);
+  }
+
+  function stopRewardScheduler() {
+    if (rewardSchedulerTimer !== null) {
+      clearInterval(rewardSchedulerTimer);
+      rewardSchedulerTimer = null;
+    }
+  }
+
   const proStatusEl = make("p", { className: "am-pro-status" });
   const proNoteEl = make("p", { className: "am-pro-note" });
+  const proErrorsEl = make("p", { className: "am-pro-errors" });
   const proBuyBtn = make("button", { type: "button", className: "add-btn" });
   const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore purchase" });
-  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Watch an ad · no full-screen ads for 15 minutes" });
+  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Test interstitial" });
+  const proPreviewRewardBtn = make("button", { type: "button", className: "list-btn", textContent: "Test reward offer" });
   const proPrivacyBtn = make("button", { type: "button", className: "am-pro-privacy", textContent: "Privacy & ad choices", hidden: true });
-  const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn, proPreviewAdBtn);
-  const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proPrivacyBtn);
+  const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn, proPreviewAdBtn, proPreviewRewardBtn);
+  const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proErrorsEl, proPrivacyBtn);
   const adFreeDetails = makeSettingCard(
     "amAdFreeDetails",
     "Ad-free version",
@@ -5591,16 +6336,11 @@
   );
 
   proPreviewAdBtn.addEventListener("click", () => {
-    if (!nativeMon) return showPopUpAd();
-    const st = readMonState();
-    localMonStatus = "";
-    if (st.rewardActive) localMonStatus = "Full-screen ads are already paused.";
-    else if (st.rewardedReady) showRewardOffer();
-    else {
-      localMonStatus = st.adError || "The ad is still loading. Try again in a moment.";
-      try { nativeMon.prepareRewardedAd(); } catch {}
-    }
-    renderAdFreeCard();
+    triggerInterstitial(true);
+  });
+
+  proPreviewRewardBtn.addEventListener("click", () => {
+    showRewardOffer(true);
   });
 
   proBuyBtn.addEventListener("click", () => {
@@ -5640,32 +6380,43 @@
     const st = readMonState();
     const price = st.priceLabel || FALLBACK_PRICE_LABEL;
     if (st.adFree) {
-      adFreeDetails._setSub?.("Active · ads removed");
+      stopRewardScheduler();
+      closeAllAdOverlays();
+      adFreeDetails._setSub?.("Active · all ads removed");
       proStatusEl.className = "am-pro-status active";
-      proStatusEl.textContent = "Ad-free unlocked — thank you for supporting AisleMate.";
-      proNoteEl.textContent = "Banner ads stay hidden across every tab on this Google Play account.";
+      proStatusEl.textContent = "Ad-free unlocked — thank you for supporting AisleAgent.";
+      proNoteEl.textContent = "Banner, interstitial, and rewarded ads are disabled across every tab on this Google Play account.";
+      proErrorsEl.textContent = "";
       proActionsEl.hidden = true;
     } else {
+      startRewardScheduler();
       adFreeDetails._setSub?.(`${price} one-time · removes all ads`);
-      const msg = st.statusMessage || localMonStatus;
-      proStatusEl.className = "am-pro-status";
+      const rewardLeftMs = Math.max(0, effectiveRewardFreeUntil(st) - Date.now());
+      const rewardMsg = rewardLeftMs > 0
+        ? `Full-screen ads paused for ${Math.ceil(rewardLeftMs / 60000)} min (banners stay on).`
+        : "";
+      const msg = st.statusMessage || localMonStatus || rewardMsg;
+      proStatusEl.className = rewardLeftMs > 0 && !st.statusMessage && !localMonStatus ? "am-pro-status active" : "am-pro-status";
       proStatusEl.textContent = msg;
       proNoteEl.textContent = st.native
-        ? "One-time purchase via Google Play (no subscription). Removes the banner and all full-screen ads."
-        : "One-time purchase on Android via Google Play (no subscription). Removes the banner and all full-screen ads.";
+        ? `One-time purchase via Google Play (no subscription). Removes banners, interstitials, and rewarded offers. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
+        : "One-time purchase on Android via Google Play (no subscription). Removes banners, interstitials, and rewarded offers. Ads never show while walking the aisles.";
       proActionsEl.hidden = false;
-      const checkoutUrl = String(monetizationCfg.webCheckoutUrl || "").trim();
-      if (st.native) {
-        proBuyBtn.disabled = st.billingBusy || !st.billingReady;
-        proBuyBtn.textContent = st.billingBusy ? "Opening Google Play…" : `Remove ads · ${price}`;
-      } else if (checkoutUrl && /^https:\/\//i.test(checkoutUrl)) {
-        proBuyBtn.disabled = false;
-        proBuyBtn.textContent = `Remove ads · ${price}`;
-      } else {
-        proBuyBtn.disabled = false;
-        proBuyBtn.textContent = `Remove ads · ${price}`;
-      }
+      proBuyBtn.disabled = Boolean(st.native && (st.billingBusy || !st.billingReady));
+      proBuyBtn.textContent = st.native && st.billingBusy ? "Opening Google Play…" : `Remove all ads · ${price}`;
       proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
+      proPreviewAdBtn.hidden = Boolean(st.native && !st.isTestAds);
+      proPreviewRewardBtn.hidden = Boolean(st.native && !st.isTestAds);
+      if (st.native && st.isTestAds) {
+        const errs = [
+          st.bannerError ? `banner: ${st.bannerError}` : "",
+          st.interstitialError ? `interstitial: ${st.interstitialError}` : "",
+          st.rewardedError ? `rewarded: ${st.rewardedError}` : "",
+        ].filter(Boolean);
+        proErrorsEl.textContent = errs.join(" | ");
+      } else {
+        proErrorsEl.textContent = "";
+      }
     }
     proPrivacyBtn.hidden = !(st.native && st.privacyOptionsRequired);
     syncAdBanner();
@@ -5687,121 +6438,131 @@
   syncSettingSubtitles();
   renderAdFreeCard();
 
-  let lastInterstitialTime = Date.now();
   function triggerInterstitial(force = false) {
+    const st = readMonState();
     const now = Date.now();
-    if (!force && (now - lastInterstitialTime < 900000)) return;
-    const st = readMonState();
-    if (st.adFree || st.rewardActive) return;
+    if (st.adFree || st.fullScreenShowing) return false;
+    if (!force && (isRewardFreeActive(st, now) || document.hidden || !navigator.onLine || hasOpenBlockingDialog())) return false;
+    if (!force && (now - effectiveLastInterstitialAt(st)) < INTERSTITIAL_COOLDOWN_MS) return false;
 
-    if (nativeMon) {
-      if (st.rewardedReady) {
-        lastInterstitialTime = now;
-        showRewardOffer();
-      } else {
-        try { nativeMon.prepareRewardedAd(); } catch {}
+    if (st.native) {
+      if (nativeMon && typeof nativeMon.showInterstitialAd === "function") {
+        try {
+          const started = Boolean(nativeMon.showInterstitialAd());
+          if (!started && force) {
+            localMonStatus = st.interstitialError
+              ? `Interstitial not ready (${st.interstitialError}).`
+              : "Interstitial isn't ready yet — check cooldown/load state and retry.";
+            renderAdFreeCard();
+          }
+          return started;
+        } catch {}
       }
-      return;
+      return false;
     }
-    lastInterstitialTime = now;
-    // Web browser preview & fallback pop-up ad:
-    showPopUpAd();
+
+    // Web preview modal only (never shown inside Android native shell).
+    monTimers.lastInterstitialAt = now;
+    saveMonTimers(monTimers);
+    showWebInterstitialPreview();
+    return true;
   }
 
-  // Rewarded interstitials need a skippable intro; the ad starts by itself when the countdown ends.
-  function showRewardOffer() {
-    if (document.querySelector(".am-interstitial-overlay")) return;
-    let seconds = 5;
-    let timer = 0;
-    const close = () => { clearInterval(timer); overlay.remove(); };
-    const countdown = make("p", { className: "am-interstitial-desc", textContent: `Starting in ${seconds}…` });
-    const overlay = make("div", { className: "am-interstitial-overlay", role: "dialog", ariaModal: "true" },
-      make("div", { className: "am-interstitial-card" },
-        make("h3", { className: "am-interstitial-title", textContent: "Short ad coming up: watch it for 15 minutes without full-screen ads" }),
-        countdown,
-        make("div", { className: "am-interstitial-actions" },
-          make("button", { type: "button", className: "am-interstitial-skip", textContent: "No thanks", onclick: close })
-        )
-      )
-    );
-    document.body.append(overlay);
-    timer = setInterval(() => {
-      if (!overlay.isConnected || document.hidden) return close();
-      seconds -= 1;
-      countdown.textContent = `Starting in ${seconds}…`;
-      if (seconds > 0) return;
-      close();
-      try { nativeMon.showRewardedAd(); } catch {}
-    }, 1000);
-  }
-
-  function showPopUpAd() {
+  function showWebInterstitialPreview() {
     const st = readMonState();
-    if (st.adFree) return;
-    if (document.querySelector(".am-interstitial-overlay")) return;
+    if (st.adFree || document.querySelector(".am-interstitial-overlay")) return;
     const price = st.priceLabel || FALLBACK_PRICE_LABEL;
-
-    const overlay = make("div", { className: "am-interstitial-overlay", role: "dialog", ariaModal: "true" },
+    const overlay = make("div", {
+      className: "am-interstitial-overlay",
+      role: "dialog",
+      ariaModal: "true",
+      ariaLabel: "Interstitial preview",
+    },
       make("div", { className: "am-interstitial-card" },
         make("button", {
           type: "button",
           className: "am-popup-close",
-          ariaLabel: "Close ad",
+          ariaLabel: "Close preview",
           textContent: "✕",
-          onclick: () => overlay.remove(),
+          onclick: () => { overlay.remove(); syncAdBanner(); },
         }),
-        make("span", { className: "am-interstitial-badge", textContent: "Sponsored Pop-Up Ad" }),
+        make("span", { className: "am-interstitial-badge", textContent: "Web preview · Interstitial" }),
         make("div", { className: "am-popup-ad-body" },
-          make("div", { className: "am-popup-ad-pill", textContent: "Featured Partner" }),
-          make("h3", { className: "am-interstitial-title", textContent: "Discover Supermarket Savings & Fresh Groceries" }),
-          make("p", { className: "am-interstitial-desc", textContent: "Find great deals on fresh produce, pantry staples, and bakery favourites across UK supermarkets." })
+          make("div", { className: "am-popup-ad-pill", textContent: "Android AdMob slot" }),
+          make("h3", { className: "am-interstitial-title", textContent: "Full-screen interstitial ad" }),
+          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows your AdMob interstitial on entering Recipes or More (minimum 2 min apart)." })
         ),
         make("div", { className: "am-interstitial-actions" },
           make("button", {
             type: "button",
             className: "am-interstitial-btn",
             textContent: `Remove all ads · ${price}`,
-            onclick: () => {
-              overlay.remove();
-              openAdFreeCard();
-            }
+            onclick: () => { overlay.remove(); openAdFreeCard(); },
           }),
           make("button", {
             type: "button",
             className: "am-interstitial-skip",
-            textContent: "Continue to app",
-            onclick: () => overlay.remove()
+            textContent: "Close preview",
+            onclick: () => { overlay.remove(); syncAdBanner(); },
           })
         )
       )
     );
     document.body.append(overlay);
+    syncAdBanner();
   }
-  // Also due every 15 minutes while the app stays open, but never mid-aisle or over a dialog.
-  setInterval(() => {
-    if (!document.hidden && QUIET_AD_TABS.has(currentMonTab) && !hasOpenBlockingDialog()) triggerInterstitial(false);
-  }, 30000);
+
   window.AisleMateShowUpgrade = () => triggerInterstitial(true);
   window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
+  window.AisleMateShowRewardOffer = (force = true) => showRewardOffer(Boolean(force));
 
   if (typeof showView === "function") {
     const baseMonShowView = showView;
     showView = (which) => {
-      const previousTab = currentMonTab;
-      currentMonTab = String(which || "tour");
+      const nextTab = String(which || "tour");
+      currentMonTab = nextTab;
+      if (nextTab === "tour") {
+        cancelRewardOffer();
+      }
       baseMonShowView(which);
       syncAdBanner();
-      // Standard pop-up ad on each visit to Recipes or More.
-      if (previousTab !== currentMonTab && (which === "recipes" || which === "lists")) {
-        const st = readMonState();
-        if (!st.adFree && !st.rewardActive && !document.querySelector(".am-interstitial-overlay")) {
-          try { nativeMon?.showInterstitialAd?.(); } catch {}
+      if (nextTab === "recipes" || nextTab === "lists") {
+        if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+          try { nativeMon.prepareRewardedAd(); } catch {}
         }
+        triggerInterstitial(false);
       }
     };
   }
-  window.addEventListener("online", syncAdBanner);
-  window.addEventListener("offline", syncAdBanner);
+
+  window.addEventListener("online", () => {
+    if (nativeMon && typeof nativeMon.retryAdInit === "function") {
+      try { nativeMon.retryAdInit(); } catch {}
+    }
+    syncAdBanner();
+  });
+  window.addEventListener("offline", () => {
+    cancelRewardOffer();
+    syncAdBanner();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      cancelRewardOffer();
+      syncAdBanner();
+    } else {
+      renderAdFreeCard();
+      syncAdBanner();
+      tickRewardScheduler();
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    clearRewardCountdown();
+    stopRewardScheduler();
+  });
+  window.addEventListener("pageshow", () => {
+    if (!readMonState().adFree) startRewardScheduler();
+    syncAdBanner();
+  });
   window.addEventListener("aislemate-monetization-updated", renderAdFreeCard);
   try {
     const dlgObserver = new MutationObserver((mutations) => {
@@ -5814,6 +6575,7 @@
     });
     dlgObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open", "hidden"] });
   } catch {}
+  startRewardScheduler();
 
   // Put a subtle one-tap offline strip at top of #app only when offline
   const offlineBar = make("div", {
@@ -5948,7 +6710,186 @@
   renderStorePanel();
   renderListsManager();
 
-  // ---------- 8. RECIPE SERVING SCALER & ON-LIST CHECK (NO PANTRY) ----------
+  // ---------- 8. RECIPE SERVING SCALER, LIST PICKER & ON-LIST CHECK (NO PANTRY) ----------
+  const recipeListDialog = make("dialog", { id: "amRecipeListDialog", className: "am-dialog" });
+  recipeListDialog.setAttribute("aria-labelledby", "amRecipeListTitle");
+  document.body.append(recipeListDialog);
+
+  function addRecipeIntoSpecificList(meal, targetList, chosenItems, multiplier = 1, { onDone } = {}) {
+    if (!targetList || !meal) return;
+    const sid = targetList.storeId || activeStoreId();
+    hydrateListSectionsForStore(targetList, sid, { reApplyOverrides: false });
+    const mealId = `${meal.id}-${Date.now()}`;
+    const rawAdditions = Array.isArray(chosenItems) && chosenItems.length
+      ? chosenItems.map((d) => {
+          const scaledQty = Math.round((Number(d.qty) || 1) * multiplier * 100) / 100;
+          const res = resolveAisle(d.name, [], sid);
+          return {
+            name: d.name,
+            qty: scaledQty,
+            unit: d.unit || "each",
+            aisleId: res.aisleId,
+            aisleVerified: res.verified,
+            source: { id: `${mealId}:${d.name}`, type: "meal", mealId, mealName: meal.name, label: meal.name, qty: scaledQty, unit: d.unit || "each" },
+          };
+        })
+      : (meal.ingredients || [])
+          .map((item) => ShoppingCore.shoppingIngredient(item))
+          .filter((item) => !/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name))
+          .map((item, idx) => {
+            const scaledQty = Math.round((Number(item.qty) || 1) * multiplier * 100) / 100;
+            const res = resolveAisle(item.name, [], sid);
+            return {
+              name: item.name,
+              qty: scaledQty,
+              unit: item.unit || "each",
+              aisleId: res.aisleId,
+              aisleVerified: res.verified,
+              source: { id: `${mealId}:${idx}`, type: "meal", mealId, mealName: meal.name, label: meal.name, qty: scaledQty, unit: item.unit || "each" },
+            };
+          });
+
+    const mealRecord = {
+      ...meal,
+      servings: Math.round((Number(meal.servings) || 4) * multiplier * 10) / 10,
+    };
+    const result = window.ShoppingCore?.mergeRecipeIntoList
+      ? window.ShoppingCore.mergeRecipeIntoList(targetList, mealRecord, rawAdditions)
+      : (() => {
+          targetList.meals = Array.isArray(targetList.meals) ? targetList.meals : [];
+          if (!targetList.meals.some((e) => e.recipeId === meal.id)) {
+            const ingredients = (meal.ingredients || []).map((i) => ({ ...i }));
+            targetList.meals.push({
+              id: mealId, recipeId: meal.id, name: meal.name, thumbnail: meal.thumbnail || "",
+              servings: mealRecord.servings, ingredientCount: ingredients.length, ingredients,
+              cuisine: meal.cuisine || "", method: meal.method || "", instructions: meal.instructions || "",
+              video: meal.video || "", sourceUrl: meal.sourceUrl || meal.attribution?.url || "",
+            });
+          }
+          mergeIntoList(targetList, rawAdditions);
+          return { addedCount: rawAdditions.length, mergedCount: 0 };
+        })();
+
+    saveStore();
+    if (targetList.id === store.activeId) {
+      redrawAll();
+    }
+    renderListsManager();
+    updateHeader();
+    renderPlannedMeals?.();
+    updateMealSelectionIndicators?.();
+
+    const parts = [];
+    if (result.addedCount) parts.push(`${result.addedCount} added`);
+    if (result.mergedCount) parts.push(`${result.mergedCount} merged`);
+    const detail = parts.length ? ` (${parts.join(", ")})` : "";
+    toast(`Added ${meal.name} to “${targetList.name}”${detail}`);
+    if (mealStatus) mealStatus.textContent = `Added ${meal.name} to “${targetList.name}”${detail}.`;
+    onDone?.(targetList, result);
+  }
+
+  function openRecipeListPicker(meal, { chosenItems = null, multiplier = 1, onComplete = null } = {}) {
+    if (!meal) return;
+
+    const showPickerMain = () => {
+      const rows = store.lists.map((list) => {
+        const count = (list.sections || []).reduce((n, s) => n + (s.items || []).length, 0);
+        const sName = activeStoreName(list.storeId || "tesco");
+        const isCurrent = list.id === store.activeId;
+        return make("button", {
+          type: "button",
+          className: `am-list-pick-row${isCurrent ? " current" : ""}`,
+          onclick: () => {
+            recipeListDialog.close();
+            addRecipeIntoSpecificList(meal, list, chosenItems, multiplier, { onDone: onComplete });
+          },
+        },
+          make("span", {},
+            make("strong", { textContent: list.name }),
+            make("small", { textContent: `${sName} · ${count} item${count === 1 ? "" : "s"}${isCurrent ? " · Current" : ""}` })
+          ),
+          make("span", { textContent: "Add" })
+        );
+      });
+
+      const newListBtn = make("button", {
+        type: "button",
+        className: "am-list-pick-row new-list",
+        textContent: "+ New list",
+        onclick: showNewListForm,
+      });
+
+      recipeListDialog.replaceChildren(
+        make("h3", { id: "amRecipeListTitle", textContent: `Add “${meal.name}” to…` }),
+        make("p", { className: "catalog-status", textContent: "Pick a shopping list or create a new one. Duplicate ingredients will be merged." }),
+        make("div", { className: "am-list-pick-rows" }, ...rows, newListBtn),
+        make("div", { className: "am-actions" },
+          btn("Cancel", () => recipeListDialog.close(), "list-btn")
+        )
+      );
+    };
+
+    const showNewListForm = () => {
+      const storeSel = make("select", { ariaLabel: "Store" },
+        ...allStores().map((s) => new Option(s.name + (s.builtIn ? "" : " (custom)"), s.id))
+      );
+      storeSel.value = activeStoreId();
+      const nameIn = make("input", {
+        type: "text",
+        maxlength: 48,
+        placeholder: "e.g. Weekend dinner shop",
+        ariaLabel: "List name",
+      });
+      const errEl = make("p", { className: "catalog-status", style: "color:var(--red);margin:0", textContent: "" });
+
+      const createAndAdd = () => {
+        const nm = nameIn.value.trim();
+        if (!nm) {
+          errEl.textContent = "Please enter a list name.";
+          nameIn.focus();
+          return;
+        }
+        const chosenStore = storeSel.value || activeStoreId();
+        const defs = getStoreAisles(chosenStore);
+        const newId = `list-${Date.now()}`;
+        const newList = {
+          id: newId,
+          name: nm,
+          storeId: chosenStore,
+          meals: [],
+          sections: defs.map((a) => ({ id: a.id, title: a.title, tip: a.tip || "", items: [] })),
+          done: [],
+          aisleVersion: AISLE_VERSION,
+        };
+        store.lists.push(newList);
+        saveStore();
+        recipeListDialog.close();
+        addRecipeIntoSpecificList(meal, newList, chosenItems, multiplier, { onDone: onComplete });
+      };
+      nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); createAndAdd(); } });
+
+      recipeListDialog.replaceChildren(
+        make("h3", { id: "amRecipeListTitle", textContent: "New shopping list" }),
+        make("div", { className: "am-edit-grid" },
+          make("label", {}, "Store", storeSel),
+          make("label", {}, "List name", nameIn),
+          errEl
+        ),
+        make("div", { className: "am-actions" },
+          btn("Back", showPickerMain, "list-btn"),
+          make("span", { className: "spacer" }),
+          btn("Cancel", () => recipeListDialog.close(), "list-btn"),
+          btn("Create & add", createAndAdd, "add-btn")
+        )
+      );
+      setTimeout(() => nameIn.focus(), 20);
+    };
+
+    showPickerMain();
+    recipeListDialog.showModal();
+  }
+  window._amOpenRecipeListPicker = (meal, opts) => openRecipeListPicker(meal, opts);
+
   const recipeDialog = $("#recipeDialog");
   const recipeAddBtn = $("#recipeAdd");
   const staticIngredientsUl = $("#recipeIngredients");
@@ -5977,7 +6918,7 @@
     });
     const syncAddLabel = () => {
       const n = draft.filter((d) => d.include).length;
-      recipeAddBtn.textContent = n ? `Add ${n} ingredient${n === 1 ? "" : "s"}` : "Nothing selected";
+      recipeAddBtn.textContent = n ? `Add ${n} ingredient${n === 1 ? "" : "s"}…` : "Nothing selected";
       recipeAddBtn.disabled = n === 0;
     };
     const drawChecks = () => {
@@ -6008,37 +6949,14 @@
 
     recipeAddBtn.onclick = () => {
       const chosen = draft.filter((d) => d.include);
-      if (!chosen.length) { toast("Every ingredient is already on your list."); recipeDialog.close(); return; }
-      const list = activeList();
-      list.meals ||= [];
-      const mealId = `${meal.id}-${Date.now()}`;
-      if (!list.meals.some((existing) => existing.recipeId === meal.id)) {
-        const ingredients = (meal.ingredients || []).map((item) => ({ ...item }));
-        list.meals.push({
-          id: mealId,
-          recipeId: meal.id,
-          name: meal.name,
-          thumbnail: meal.thumbnail || "",
-          servings: Math.round((Number(meal.servings) || 4) * multiplier * 10) / 10,
-          ingredientCount: ingredients.length,
-          ingredients,
-          cuisine: meal.cuisine || "",
-          method: meal.method || "",
-          instructions: meal.instructions || "",
-          video: meal.video || "",
-          sourceUrl: meal.sourceUrl || meal.attribution?.url || "",
-        });
-      }
-      addSmartItems(chosen.map((d) => ({
-        name: d.name,
-        qty: Math.round(d.qty * multiplier * 100) / 100,
-        unit: d.unit,
-        source: { id: `${mealId}:${d.name}`, type: "meal", mealId, mealName: meal.name, label: meal.name, qty: Math.round(d.qty * multiplier * 100) / 100, unit: d.unit },
-      })));
-      renderPlannedMeals?.();
-      updateMealSelectionIndicators?.();
-      toast(`Added ${chosen.length} ingredient${chosen.length === 1 ? "" : "s"} from ${meal.name}`);
-      recipeDialog.close();
+      if (!chosen.length) { toast("Select at least one ingredient to add."); return; }
+      openRecipeListPicker(meal, {
+        chosenItems: chosen,
+        multiplier,
+        onComplete: () => {
+          if (recipeDialog.open) recipeDialog.close();
+        },
+      });
     };
   };
 
@@ -6046,8 +6964,8 @@
   const exitDialog = make("dialog", { id: "exitDialog", className: "am-dialog" });
   exitDialog.setAttribute("aria-labelledby", "exitDialogTitle");
   exitDialog.append(
-    make("h3", { id: "exitDialogTitle", textContent: "Exit AisleMate?" }),
-    make("p", { className: "catalog-status", textContent: "Are you sure you want to close AisleMate?" }),
+    make("h3", { id: "exitDialogTitle", textContent: "Exit AisleAgent?" }),
+    make("p", { className: "catalog-status", textContent: "Are you sure you want to close AisleAgent?" }),
     make("div", { className: "am-exit-actions" },
       btn("Cancel", () => exitDialog.close(), "list-btn"),
       btn("Exit", () => {
@@ -6064,6 +6982,8 @@
     if (window.AisleMateLiveScan?.isActive?.()) { window.AisleMateLiveScan.stop(); return true; }
     if (!shoutOverlay.hidden) { hideShoutOverlay(); return true; }
     if (confirmDialog.open) { confirmDialog.close(); return true; }
+    if (itemActionDialog.open) { itemActionDialog.close(); return true; }
+    if (recipeListDialog.open) { recipeListDialog.close(); return true; }
     if (forgotDialog.open) { forgotDialog.close(); return true; }
     if (barcodeDialog.open) { closeBarcodeScanner(); return true; }
     if (voiceDialog.open) { try { speechRec?.stop(); } catch {} voiceDialog.close(); return true; }

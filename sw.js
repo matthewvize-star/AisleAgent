@@ -1,4 +1,4 @@
-const CACHE = "aislemate-v63";
+const CACHE = "aislemate-v62";
 const EXTERNAL_CACHE = "aislemate-network-v1";
 const ASSETS = ["./", "./index.html", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./assets/hero-aisles.jpg", "./assets/icon.png"];
 const CACHED_EXTERNAL_HOSTS = new Set([
@@ -8,6 +8,22 @@ const CACHED_EXTERNAL_HOSTS = new Set([
   "cdn.jsdelivr.net",
   "storage.googleapis.com"
 ]);
+// Never intercept or cache Google Ads, AdMob, UMP consent, or Play endpoints.
+const NEVER_CACHE_HOST_SUFFIXES = [
+  "doubleclick.net",
+  "googlesyndication.com",
+  "googleadservices.com",
+  "adservice.google.com",
+  "fundingchoicesmessages.google.com",
+  "googleapis.com",
+  "gstatic.com"
+];
+
+function isNeverCacheHost(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  if (host === "storage.googleapis.com") return false;
+  return NEVER_CACHE_HOST_SUFFIXES.some(suffix => host === suffix || host.endsWith("." + suffix));
+}
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
@@ -26,7 +42,7 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const requestUrl = new URL(event.request.url);
   if (requestUrl.origin !== self.location.origin) {
-    if(!CACHED_EXTERNAL_HOSTS.has(requestUrl.hostname))return;
+    if (isNeverCacheHost(requestUrl.hostname) || !CACHED_EXTERNAL_HOSTS.has(requestUrl.hostname)) return;
     event.respondWith((async()=>{
       const cache=await caches.open(EXTERNAL_CACHE);
       try{

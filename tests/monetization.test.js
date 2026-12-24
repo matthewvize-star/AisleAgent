@@ -1,0 +1,201 @@
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
+const test = require('node:test');
+
+const root = path.resolve(__dirname, '..');
+
+test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
+  const src = await readFile(path.join(root, 'monetization-config.js'), 'utf8');
+  const ctx = { window: {} };
+  new Function('window', src)(ctx.window);
+  const cfg = ctx.window.AisleMateMonetizationConfig;
+
+  assert.equal(cfg.interstitialCooldownMs, 2 * 60 * 1000);
+  assert.equal(cfg.rewardIntervalMs, 15 * 60 * 1000);
+  assert.equal(cfg.rewardFreeDurationMs, 15 * 60 * 1000);
+  assert.equal(cfg.rewardIntroSeconds, 5);
+  assert.equal(cfg.removeAdsProductId, 'remove_ads');
+  assert.equal(cfg.adFreePriceLabel, '£2.99');
+  assert.equal(cfg.admobBannerUnitId, 'ca-app-pub-7997044317239968/1896862871');
+  assert.equal(cfg.admobInterstitialUnitId, 'ca-app-pub-7997044317239968/4596187565');
+  assert.equal(cfg.admobRewardedInterstitialUnitId, 'ca-app-pub-7997044317239968/8480727722');
+});
+
+test('build.gradle uses API 36, AGP 8.13.2, upgraded SDKs, app.aisleagent.shopping, R8 off, and all AdMob IDs', async () => {
+  const rootGradle = await readFile(path.join(root, 'shopguide-android/build.gradle'), 'utf8');
+  assert.ok(rootGradle.includes("version '8.13.2'"), 'Expected AGP 8.13.2');
+
+  const gradle = await readFile(path.join(root, 'shopguide-android/app/build.gradle'), 'utf8');
+  for (const needle of [
+    "namespace 'app.aisleagent.shopping'",
+    "applicationId 'app.aisleagent.shopping'",
+    'compileSdk 36',
+    'targetSdk 36',
+    'minSdk 26',
+    'minifyEnabled false',
+    "com.google.android.gms:play-services-ads:25.6.0",
+    "com.android.billingclient:billing:9.2.1",
+    "com.google.android.ump:user-messaging-platform:4.0.0",
+    "ca-app-pub-3940256099942544~3347511713",
+    "ca-app-pub-3940256099942544/9214589741",
+    "ca-app-pub-3940256099942544/1033173712",
+    "ca-app-pub-3940256099942544/5354046379",
+    "ca-app-pub-7997044317239968~3048649676",
+    "ca-app-pub-7997044317239968/1896862871",
+    "ca-app-pub-7997044317239968/4596187565",
+    "ca-app-pub-7997044317239968/8480727722",
+    "SHOPGUIDE_USE_TEST_ADS",
+    "SHOPGUIDE_ADMOB_APP_ID",
+    "SHOPGUIDE_ADMOB_BANNER_ID",
+    "SHOPGUIDE_ADMOB_INTERSTITIAL_ID",
+    "SHOPGUIDE_ADMOB_REWARDED_INTERSTITIAL_ID",
+    "'ADMOB_BANNER_UNIT_ID'",
+    "'INTERSTITIAL_AD_UNIT_ID'",
+    "'REWARDED_INTERSTITIAL_AD_UNIT_ID'",
+    "'REMOVE_ADS_PRODUCT_ID'",
+    "'IS_TEST_ADS'",
+    "proguard-rules.pro",
+  ]) {
+    assert.ok(gradle.includes(needle), `Missing ${needle} in app/build.gradle`);
+  }
+  assert.match(gradle, /debug\s*\{[\s\S]*?IS_TEST_ADS[\s\S]*?'true'/);
+});
+
+test('MainActivity bridge matches every method called by aislemate-features.js and supports API 36 predictive back', async () => {
+  const java = await readFile(
+    path.join(root, 'shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java'),
+    'utf8'
+  );
+  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+
+  assert.ok(java.includes('package app.aisleagent.shopping;'));
+  assert.ok(java.includes('OnBackInvokedCallback'));
+  assert.ok(java.includes('adContainer.setPadding(0, 0, 0, 0);'));
+  assert.ok(java.includes('Exit AisleAgent?'));
+
+  const called = new Set([...js.matchAll(/nativeMon\.(\w+)\s*\(/g)].map((m) => m[1]));
+  assert.ok(called.size >= 7, `Expected bridge calls in JS, found ${[...called].join(', ')}`);
+  for (const method of called) {
+    assert.match(
+      java,
+      new RegExp(`@JavascriptInterface\\s+public\\s+(?:String|boolean|void)\\s+${method}\\s*\\(`),
+      `Missing @JavascriptInterface method ${method} in MainActivity.NativeMonetization`
+    );
+  }
+});
+
+test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, fail-closed consent, 1h expiry, and guards', async () => {
+  const java = await readFile(
+    path.join(root, 'shopguide-android/app/src/main/java/app/aisleagent/shopping/MonetizationManager.java'),
+    'utf8'
+  );
+
+  assert.ok(java.includes('package app.aisleagent.shopping;'));
+  assert.ok(java.includes('QueryProductDetailsResult'));
+  assert.ok(java.includes('getProductDetailsList()'));
+  assert.ok(java.includes('enableAutoServiceReconnection()'));
+  assert.ok(java.includes('AdSize.getLargeAnchoredAdaptiveBannerAdSize'));
+  assert.ok(!java.includes('getCurrentOrientationAnchoredAdaptiveBannerAdSize'));
+  assert.ok(java.includes('!bannerLoaded'));
+  assert.ok(java.includes('adContainer.setPadding(0, 0, 0, 0);'));
+  assert.ok(java.includes('adContainer.setPadding(0, bannerPadV, 0, bannerPadV);'));
+  assert.match(java, /return consentInfo != null && consentInfo\.canRequestAds\(\);/);
+  assert.doesNotMatch(java, /consentInfo == null \|\| consentInfo\.canRequestAds/);
+  assert.match(java, /INTERSTITIAL_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
+  assert.match(java, /REWARDED_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
+  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*2L \* 60L \* 1000L/);
+  assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*15L \* 60L \* 1000L/);
+  assert.match(java, /private volatile boolean fullScreenShowing\s*=\s*false;/);
+  assert.match(java, /RewardedInterstitialAd\.load/);
+  assert.match(java, /KEY_LAST_INTERSTITIAL_SHOWN_AT/);
+  assert.match(java, /KEY_REWARD_FREE_UNTIL/);
+  assert.match(java, /Log\.e\(TAG, "Interstitial failed to show:/);
+  assert.match(java, /Log\.e\(TAG, "Rewarded interstitial failed to show:/);
+  assert.match(java, /pendingUserRestore/);
+
+  for (const key of [
+    'adFree', 'priceLabel', 'billingReady', 'billingBusy', 'statusMessage',
+    'privacyOptionsRequired', 'consentStatus', 'canRequestAds',
+    'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerError',
+    'interstitialReady', 'interstitialError', 'rewardedReady', 'rewardedError',
+    'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil',
+  ]) {
+    assert.ok(java.includes(`obj.put("${key}"`), `Missing ${key} in getStateJson()`);
+  }
+});
+
+test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, and MONETIZATION.md are aligned to AisleAgent', async () => {
+  const manifest = await readFile(path.join(root, 'shopguide-android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.ok(manifest.includes('android:label="AisleAgent"'));
+  assert.ok(manifest.includes('android:authorities="app.aisleagent.shopping.photos"'));
+  assert.ok(manifest.includes('android.permission.ACCESS_NETWORK_STATE'));
+  assert.ok(manifest.includes('com.google.android.gms.permission.AD_ID'));
+  assert.ok(manifest.includes('com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION'));
+  assert.ok(manifest.includes('com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING'));
+  assert.ok(manifest.includes('orientation|screenSize|screenLayout|keyboardHidden'));
+
+  const provider = await readFile(
+    path.join(root, 'shopguide-android/app/src/main/java/app/aisleagent/shopping/PhotoProvider.java'),
+    'utf8'
+  );
+  assert.ok(provider.includes('package app.aisleagent.shopping;'));
+  assert.ok(provider.includes('AUTHORITY = "app.aisleagent.shopping.photos"'));
+
+  const rules = await readFile(path.join(root, 'shopguide-android/app/proguard-rules.pro'), 'utf8');
+  assert.ok(rules.includes('app.aisleagent.shopping.MainActivity$NativeMonetization'));
+  assert.ok(rules.includes('app.aisleagent.shopping.MainActivity$NativeTts'));
+  assert.ok(rules.includes('com.google.android.gms.ads.**'));
+  assert.ok(rules.includes('com.google.android.ump.**'));
+  assert.ok(rules.includes('com.android.billingclient.**'));
+  assert.ok(rules.includes('androidx.room.RoomDatabase'));
+  assert.ok(rules.includes('androidx.work.InputMerger'));
+
+  const appJson = JSON.parse(await readFile(path.join(root, 'app.json'), 'utf8'));
+  assert.equal(appJson.expo.name, 'AisleAgent');
+  assert.equal(appJson.expo.android.package, 'app.aisleagent.shopping');
+  assert.equal(appJson.expo.ios.bundleIdentifier, 'app.aisleagent.shopping');
+
+  const sh = await readFile(path.join(root, 'build-apk.sh'), 'utf8');
+  assert.ok(sh.includes('bundleRelease assembleRelease'));
+  assert.ok(sh.includes('dist/AisleAgent.aab'));
+  assert.ok(sh.includes('dist/AisleAgent.apk'));
+
+  const yml = await readFile(path.join(root, '.github/workflows/build-apk.yml'), 'utf8');
+  assert.ok(yml.includes('Build signed AisleAgent AAB & APK'));
+  assert.ok(yml.includes("gradle-version: '8.13'"));
+  assert.ok(yml.includes('platforms;android-36'));
+  assert.ok(yml.includes('dist/AisleAgent.aab'));
+  assert.ok(yml.includes('dist/AisleAgent.apk'));
+  assert.ok(yml.includes("app.aisleagent.shopping"));
+
+  const doc = await readFile(path.join(root, 'MONETIZATION.md'), 'utf8');
+  assert.ok(doc.includes('£2.99'));
+  assert.ok(!doc.includes('£5'));
+  assert.ok(doc.includes('9.2.1'));
+  assert.ok(doc.includes('25.6.0'));
+  assert.ok(doc.includes('Rewarded Interstitial'));
+  assert.ok(doc.includes('app.aisleagent.shopping'));
+});
+
+test('sw.js never caches Google Ads, DoubleClick, or UMP consent hosts', async () => {
+  const sw = await readFile(path.join(root, 'sw.js'), 'utf8');
+  const fnMatch = sw.match(/const NEVER_CACHE_HOST_SUFFIXES = \[[\s\S]*?\n\];\s*\nfunction isNeverCacheHost[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'Expected isNeverCacheHost helper in sw.js');
+  const isNeverCacheHost = new Function(`${fnMatch[0]}; return isNeverCacheHost;`)();
+
+  for (const host of [
+    'googleads.g.doubleclick.net',
+    'pagead2.googlesyndication.com',
+    'tpc.googlesyndication.com',
+    'www.googleadservices.com',
+    'adservice.google.com',
+    'fundingchoicesmessages.google.com',
+    'firebaseinstallations.googleapis.com',
+    'www.gstatic.com',
+  ]) {
+    assert.equal(isNeverCacheHost(host), true, `Expected ${host} to be excluded from SW cache`);
+  }
+  assert.equal(isNeverCacheHost('storage.googleapis.com'), false);
+  assert.equal(isNeverCacheHost('world.openfoodfacts.org'), false);
+});

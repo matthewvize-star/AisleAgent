@@ -1,6 +1,12 @@
-name: Build signed AisleMate APK
+name: Build signed AisleAgent AAB & APK
 on:
   workflow_dispatch:
+    inputs:
+      use_test_ads:
+        description: 'Build signed AAB & APK with Google TEST AdMob IDs for device QA'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,18 +26,9 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.10.2'
-      - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Rename app to AisleMate
-        shell: bash
-        run: |
-          set -euo pipefail
-          { grep -rlIi "shop guide" . --exclude-dir=.git --exclude-dir=.github || true; } |
-          while IFS= read -r file; do
-            sed -i -e 's/Tesco Shop Guide/AisleMate/gI' -e 's/Shop Guide/AisleMate/gI' "$file"
-            echo "Renamed in $file"
-          done
+          gradle-version: '8.13'
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
       - name: Fetch handwriting reader (PP-OCRv5 + ONNX Runtime, pinned and checked)
         shell: bash
         run: |
@@ -52,9 +49,9 @@ jobs:
           cp ort/package/dist/{ort.wasm.min.js,ort-wasm-simd-threaded.mjs,ort-wasm-simd-threaded.wasm} ../ocr/
           mkdir zx && tar xzf zxing-library-0.21.3.tgz -C zx
           cp zx/package/umd/index.min.js ../ocr/zxing.js
-      - name: Compile debug APK
+      - name: Compile debug APK (Google test ads forced)
         run: gradle -p shopguide-android --no-daemon -Dorg.gradle.dependency.verification=lenient assembleDebug
-      - name: Build and verify signed APK
+      - name: Build and verify signed AAB and APK
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -62,6 +59,11 @@ jobs:
           SHOPGUIDE_KEY_ALIAS: ${{ secrets.SHOPGUIDE_KEY_ALIAS }}
           SHOPGUIDE_KEY_PASSWORD: ${{ secrets.SHOPGUIDE_KEY_PASSWORD }}
           SHOPGUIDE_KEYSTORE: ${{ runner.temp }}/shopguide-signing.jks
+          SHOPGUIDE_USE_TEST_ADS: ${{ inputs.use_test_ads && 'true' || 'false' }}
+          SHOPGUIDE_ADMOB_APP_ID: ${{ vars.SHOPGUIDE_ADMOB_APP_ID }}
+          SHOPGUIDE_ADMOB_BANNER_ID: ${{ vars.SHOPGUIDE_ADMOB_BANNER_ID }}
+          SHOPGUIDE_ADMOB_INTERSTITIAL_ID: ${{ vars.SHOPGUIDE_ADMOB_INTERSTITIAL_ID }}
+          SHOPGUIDE_ADMOB_REWARDED_INTERSTITIAL_ID: ${{ vars.SHOPGUIDE_ADMOB_REWARDED_INTERSTITIAL_ID }}
         run: |
           set -euo pipefail
           trap 'rm -f "$SHOPGUIDE_KEYSTORE"' EXIT
@@ -73,15 +75,20 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SHOPGUIDE_KEYSTORE"
           unset KEYSTORE_BASE64
           bash ./build-apk.sh
-      - name: Check app name and rename APK
+      - name: Verify app name and package ID
         shell: bash
         run: |
           set -euo pipefail
-          badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/ShopGuide.apk)"
-          grep -q "application-label:'AisleMate'" <<< "$badging" || { echo "App name was not changed" >&2; exit 1; }
-          cp dist/ShopGuide.apk dist/AisleMate.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          [[ -x "$aapt" ]] || aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          badging="$("$aapt" dump badging dist/AisleAgent.apk)"
+          grep -q "application-label:'AisleAgent'" <<< "$badging" || { echo "App name is not AisleAgent" >&2; exit 1; }
+          grep -q "package: name='app.aisleagent.shopping'" <<< "$badging" || { echo "Package ID is not app.aisleagent.shopping" >&2; exit 1; }
+          test -s dist/AisleAgent.aab || { echo "Missing AisleAgent.aab" >&2; exit 1; }
       - uses: actions/upload-artifact@v6
         with:
-          name: AisleMate-v1.1
-          path: dist/AisleMate.apk
+          name: ${{ inputs.use_test_ads && 'AisleAgent-v1.1-test-ads' || 'AisleAgent-v1.1' }}
+          path: |
+            dist/AisleAgent.aab
+            dist/AisleAgent.apk
           if-no-files-found: error

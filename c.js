@@ -280,7 +280,7 @@ function refreshVoiceOptions(){
   const optionExists=[...voiceSelect.options].some(option=>option.value===selected);
   voiceSelect.value=optionExists?selected:"";
   voiceHelp.textContent=neuralAvailable
-    ?"HD voices are free and sound natural online. If signal drops in a shop, AisleMate switches to your best phone voice automatically."
+    ?"HD voices are free and sound natural online. If signal drops in a shop, AisleAgent switches to your best phone voice automatically."
     :english.length
       ?"Uses voices installed on your device. Automatic picks the clearest British English voice available."
       :"No English voices are currently available on this device.";
@@ -457,7 +457,7 @@ const LINES={
     (i)=>`Not yet — missing: ${i}. You can’t move on yet — tap All aisles to go back.`
   ],
   allDone:["That’s the lot. Head to the tills.","All done. Nice work."],
-  cameraOn:["Live scan on."],
+  cameraOn:["Barcode scanner on."],
   add:["Added"],
   switch:["Switched list.","List ready."]
 };
@@ -612,8 +612,12 @@ function mergeIntoList(list,additions){
     if(additions.some(entry=>ShoppingCore.normalizeName(entry.name)===ShoppingCore.normalizeName(item.name)))doneSet().delete(itemKey(item.aisleId,item.name))
   }
 }
-function addMealToList(meal){
-  const list=activeList();list.meals ||= [];
+function addMealToList(meal,opts={}){
+  if(!opts.direct&&typeof window._amOpenRecipeListPicker==="function"){
+    window._amOpenRecipeListPicker(meal);
+    return;
+  }
+  const list=opts.targetList||activeList();list.meals ||= [];
   if(list.meals.some(existing=>existing.recipeId===meal.id)){
     mealStatus.textContent=`${meal.name} is already on this list.`;return
   }
@@ -1251,7 +1255,7 @@ function stopCamera(){
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
  pip.classList.remove("active","scanning","hit","miss");$("#btnCam").classList.remove("active");
  const scanIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg>';
- $("#btnCam").innerHTML=scanIcon+'<span>Live scan</span>';camVideo.srcObject=null
+ $("#btnCam").innerHTML=scanIcon+'<span>Scan barcode</span>';camVideo.srcObject=null
 }
 async function toggleCamera(){
   if(cameraStream){stopCamera();setGuide("Camera off.");return}
@@ -1506,107 +1510,11 @@ function clearScan(){
  scanMatches.replaceChildren();scanPanel.hidden=true;setBadge('idle','Camera off')
 }
 function loadScript(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error(src));document.head.append(e)})}
-function loadLibs(){
- if(libsP)return libsP;
- libsP=(async()=>{
-  scanStatus.textContent='Starting live vision and label reading…';
-  const jobs=[
-   (async()=>{await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js');await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');cocoModel=await cocoSsd.load()})(),
-   (async()=>{await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');ocrW=await Tesseract.createWorker('eng');await ocrW.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'})})()
-  ];
-  await Promise.allSettled(jobs);
-  if(!cocoModel&&!ocrW){libsP=null;throw new Error('No vision readers loaded')}
- })();
- return libsP;
-}
-function unticked(list){const out=[];for(const sec of list.sections)for(const it of sec.items){const key=itemKey(sec.id,it.name);if(!(list.done||[]).includes(key))out.push({sec,it,key})}return out}
-function findMatches(text,objects,list){
- const found=new Map();
- for(const r of unticked(list)){
-  const aliases=[r.it.name,...(labelAliases[r.it.name.toLowerCase()]||[])];
-  for(const alias of aliases){
-   const confidence=phraseConfidence(text,alias);
-   if(confidence&&(!found.has(r.key)||confidence>found.get(r.key).confidence)){
-    found.set(r.key,{...r,via:confidence>.9?'Name read in camera':'Text looks close — check the label',confidence})
-   }
-  }
-  for(const object of objects){
-   const possible=(COCO_MAP[object.class]||[]).includes(r.it.name.toLowerCase());
-   if(possible&&(!found.has(r.key)||object.score*.72>found.get(r.key).confidence)){
-    found.set(r.key,{...r,via:`Looks like ${object.class} — confirm the item`,confidence:object.score*.72})
-   }
-  }
- }
- return [...found.values()]
-}
-function showMatches(matches,version,list){
- const sig=matches.map(m=>m.key+':'+m.via).join('|');
- if(sig===lastSig)return;
- lastSig=sig;scanMatches.replaceChildren();
- for(const {sec,it,key,via} of matches.slice(0,4)){
-  const row=document.createElement('div');row.className='scan-match';
-  const copy=document.createElement('div');copy.className='scan-match-copy';
-  const name=document.createElement('div');name.className='scan-match-name';name.textContent=it.name+(it.qty>1?' ×'+it.qty:'');
-  const reason=document.createElement('div');reason.className='scan-match-reason';reason.textContent=via;copy.append(name,reason);
-  const b=document.createElement('button');b.type='button';b.className='list-btn';b.textContent='Got it';
-  b.onclick=()=>{if(version!==scanVersion||activeList()!==list||!sec.items.includes(it)||doneSet().has(key))return;
-   const markDone=()=>{doneSet().add(key);persistDone();candidateMemory.delete(key);refreshCurrent();if(!viewList.hidden)renderFullList();if(!viewLists.hidden)renderListsManager();lastSig='';publishCandidates(version,list)};
-   if(it.qty>1&&typeof window._amConfirm==="function"){window._amConfirm(`Picked up all ${it.qty}?`,`Mark “${it.name}” (×${it.qty}) as in the trolley?`,"Mark done",markDone);return}
-   markDone()};
-  row.append(copy,b);scanMatches.append(row)
- }
-}
-function publishCandidates(version,list){
- const now=Date.now();
- for(const match of [...textCandidates,...visualCandidates])candidateMemory.set(match.key,{...match,seenAt:now});
- for(const [key,match] of candidateMemory)if(now-match.seenAt>7000||doneSet().has(key))candidateMemory.delete(key);
- const matches=[...candidateMemory.values()].sort((a,b)=>b.confidence-a.confidence);
- scanPanel.hidden=matches.length===0;
- showMatches(matches,version,list);
- if(matches.length&&pip.dataset.dragged!=='true'&&pip.classList.contains('active'))placePipDefault();
- if(matches.length){setBadge('hit',matches.length===1?'Possible match':'Possible matches');scanStatus.textContent='Check the item name, then tap “Got it” to mark it collected.'}
- else{setBadge('scan','Analyzing live view');scanStatus.textContent='Looking for items on your list and similar-looking products.'}
-}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function runVisionLoop(version,list){
- while(version===scanVersion&&cameraStream&&activeList()===list){
-  try{
-   if(cocoModel&&camVideo.videoWidth){
-    const predictions=await cocoModel.detect(camVideo,10,.45);
-    if(version!==scanVersion)return;
-    const objects=predictions.filter(x=>x.score>=.4).map(x=>({class:x.class,score:x.score}));
-    visualCandidates=findMatches('',objects,list);
-    publishCandidates(version,list)
-   }
-  }catch(error){if(version===scanVersion)console.warn('Live object detection failed',error)}
-  await sleep(450)
- }
-}
-async function runLabelLoop(version,list){
- const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
- while(version===scanVersion&&cameraStream&&activeList()===list){
-  try{
-   if(ocrW&&camVideo.videoWidth){
-    const w=camVideo.videoWidth,h=camVideo.videoHeight,scale=Math.min(1,1600/Math.max(w,h));
-    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
-    ctx.filter='grayscale(1) contrast(1.35)';ctx.drawImage(camVideo,0,0,canvas.width,canvas.height);ctx.filter='none';
-    const result=await ocrW.recognize(canvas);
-    if(version!==scanVersion)return;
-    textCandidates=findMatches(result.data.text||'',[],list);
-    publishCandidates(version,list)
-   }
-  }catch(error){if(version===scanVersion)console.warn('Live label reading failed',error)}
-  await sleep(1300)
- }
-}
+// Continuous shelf/label analysis (COCO-SSD & Tesseract OCR) has been removed.
+// Barcode-only scanning is managed by live-scan.js when the camera overlay is opened.
 async function detectLoop(){
- const version=++scanVersion,list=activeList();
- setBadge('load','Warming up camera scan');
- try{await loadLibs()}catch(error){if(version===scanVersion){setBadge('err','Scanner unavailable');scanStatus.textContent='Could not load live recognition. Check your connection and try the camera again.'}return}
- if(version!==scanVersion)return;
- scanStatus.textContent='Looking for list items and similar-looking products.';
- if(cocoModel)runVisionLoop(version,list);
- if(ocrW)runLabelLoop(version,list);
+ setBadge('scan','Point at a barcode');
+ scanStatus.textContent='Barcode scanning only — hold a barcode steady inside the frame.';
 }
 
 document.querySelector("#btnVoice").addEventListener("click",()=>{window.AisleMateVoice.setEnabled(!voiceOn);if(voiceOn)speak("Voice on. Ready to guide you.",{force:true})});
@@ -1621,7 +1529,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 }
 
-// ---- AisleMate shell: bottom tabs, usuals, week plan, shop mode, share and backup
+// ---- AisleAgent shell: bottom tabs, usuals, week plan, shop mode, share and backup
 (function(){
   const css=document.createElement("style");
   css.textContent=`.mode-bar,.utility-bar #btnVoice,#guide .avatar{display:none}#app{padding-bottom:6rem}
@@ -1746,12 +1654,12 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const applyRestore=()=>{localStorage.setItem(STORE_KEY,JSON.stringify(saved));location.reload()};
       if(typeof window._amConfirm==="function"){window._amConfirm("Restore backup?","This replaces the saved lists and settings on this device with the backup text.","Restore",applyRestore,true);return}
       applyRestore()
-    }catch{status("That isn’t a complete AisleMate backup.")}
+    }catch{status("That isn’t a complete AisleAgent backup.")}
   };
   showView("tour")
 })();
 
-// ---- AisleMate brand, item editing, scan review, shopping memory and barcodes
+// ---- AisleAgent brand, item editing, scan review, shopping memory and barcodes
 (function(){
   const mark=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#D2ECD9"/><g fill="none" stroke="#146B46" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 33h9l9.5 34.5a4 4 0 0 0 3.9 2.9h29.5a4 4 0 0 0 3.8-2.8L84 44H59"/><path d="M40 44h11"/><path d="M42 56h37"/><path d="M51 44l3 26M66 44l-2 26"/><path d="M44 70l-3.5 9.5h36"/></g><circle cx="43.5" cy="84" r="5" fill="#146B46"/><circle cx="71.5" cy="84" r="5" fill="#146B46"/><path d="M54 20c-8.3 0-15 6.6-15 14.7 0 10.1 15 24.3 15 24.3s15-14.2 15-24.3C69 26.6 62.3 20 54 20z" fill="#B86800"/><circle cx="54" cy="34.5" r="5.5" fill="#D2ECD9"/></svg>`;
   $(".brand-mark").innerHTML=mark;$(".brand-mark").style.cssText="background:none;padding:0;overflow:hidden";
@@ -1797,7 +1705,6 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   const baseRow=renderItemRow;
   renderItemRow=(sec,it,opts)=>{
     const row=baseRow(sec,it,opts);
-    row.querySelector(".item-actions").append(button("✎",e=>{e.preventDefault();edit(sec,it)},"qty-btn"));
     row.querySelector("input").addEventListener("change",()=>{
       if(doneCount()!==totalItems())return;
       if(Date.now()-(store.history.at(-1)?.t||0)<36e5)store.history.pop();

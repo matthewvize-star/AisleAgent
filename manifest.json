@@ -1,6 +1,6 @@
 {
-  "name": "AisleMate",
-  "short_name": "AisleMate",
+  "name": "AisleAgent",
+  "short_name": "AisleAgent",
   "description": "Plan. Find. Shop Smarter. An offline-first UK supermarket shopping guide with customisable aisles.",
   "start_url": "./",
   "scope": "./",
