@@ -143,6 +143,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean showRewardedAd() {
             return monetization != null && monetization.showRewardedAd();
         }
+        @JavascriptInterface public boolean showRewardedAdForFeature() {
+            return monetization != null && monetization.showRewardedAdForFeature();
+        }
         @JavascriptInterface public void retryAdInit() {
             if (monetization != null) monetization.retryAdInit();
         }

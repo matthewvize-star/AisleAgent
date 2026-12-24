@@ -3,10 +3,10 @@
 AisleAgent uses **three AdMob formats** plus a **£2.99 one-time ad-free unlock** via Google Play Billing:
 
 1. **Banner (Large Anchored Adaptive)** — shown at the bottom of **List**, **Recipes**, and **More** (hidden on the in-store **Shop / tour** view, when offline, when any blocking dialog/camera overlay is open, while a full-screen ad is showing, and while loading or on no-fill so no empty strip appears).
-2. **Rewarded Interstitial** — shown when pressing **Recipes** or **More (Settings)** if the user has not yet earned the rewarded ad (after a skippable **5-second** intro). If it isn't ready yet, a normal interstitial is shown if loaded.
-3. **Interstitial** — once the user has earned the rewarded ad, shown **every time** they press **Recipes** or **More (Settings)** (no cooldown, **1-hour** ad expiry).
+2. **Rewarded Interstitial** — protects **Recipes** and **More (Settings)** with a **15-minute** unlock window (after a skippable **5-second** intro). Skipping on **Recipes** returns you to your previous tab; skipping on **More** leaves Settings open and asks again next press. Also powers **Plan 5 dinners for me**, which is **always locked** behind a watch-to-unlock prompt with no timer (separate from the 15-minute tab timer).
+3. **Interstitial** — while the **15-minute** tab window is active, shown when pressing **Recipes** or **More (Settings)** with a **2-minute** minimum cooldown and **1-hour** ad expiry.
 
-Purchasing **`remove_ads`** disables **all three ad formats** immediately on Android.
+Purchasing **`remove_ads`** disables **all three ad formats** and removes all locks immediately on Android.
 
 Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs** (`ca-app-pub-3940256099942544`) so you can safely test before publishing.
 

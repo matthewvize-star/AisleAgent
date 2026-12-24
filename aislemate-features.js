@@ -5947,6 +5947,10 @@
   let lastUnlockedTab = currentMonTab === "recipes" ? "tour" : currentMonTab;
   let awaitingRecipesRewardDismiss = false;
   let prevFullScreenShowing = false;
+  let activeFeatureOverlay = null;
+  let pendingDinnerPlanUnlock = null;
+  let pendingDinnerPlanStartEarnCount = 0;
+  let awaitingDinnerPlanReward = false;
 
   function loadMonTimers() {
     try {
@@ -6000,6 +6004,7 @@
           lastInterstitialShownAt: Number(parsed.lastInterstitialShownAt) || 0,
           rewardFreeUntil: Number(parsed.rewardFreeUntil) || 0,
           rewardedAdEarned: Boolean(parsed.rewardedAdEarned),
+          rewardEarnCount: Number(parsed.rewardEarnCount) || 0,
         };
       } catch {}
     }
@@ -6025,6 +6030,7 @@
       lastInterstitialShownAt: monTimers.lastInterstitialAt,
       rewardFreeUntil: monTimers.rewardFreeUntil,
       rewardedAdEarned: Boolean(monTimers.rewardedAdEarned),
+      rewardEarnCount: 0,
     };
   }
 
@@ -6180,17 +6186,29 @@
     syncAdBanner();
   }
 
+  function cancelFeatureOverlay() {
+    if (activeFeatureOverlay) {
+      activeFeatureOverlay.remove();
+      activeFeatureOverlay = null;
+    }
+    syncAdBanner();
+  }
+
   function skipRewardOffer() {
     const fromTab = rewardOfferForTab;
     cancelRewardOffer();
-    if (fromTab === "recipes" && !readMonState().rewardedAdEarned && !readMonState().adFree) {
+    const st = readMonState();
+    if (fromTab === "recipes" && !isRewardFreeActive(st) && !st.adFree) {
       goBackFromLockedRecipes();
     }
   }
 
   function closeAllAdOverlays() {
     awaitingRecipesRewardDismiss = false;
+    awaitingDinnerPlanReward = false;
+    pendingDinnerPlanUnlock = null;
     cancelRewardOffer();
+    cancelFeatureOverlay();
     document.querySelectorAll(".am-interstitial-overlay").forEach((el) => el.remove());
     syncAdBanner();
   }
@@ -6203,7 +6221,7 @@
     const st = readMonState();
     if (st.adFree || currentMonTab === "tour" || document.hidden || !navigator.onLine) return;
     if (nativeMon && typeof nativeMon.showRewardedAd === "function") {
-      awaitingRecipesRewardDismiss = fromTab === "recipes" && !st.rewardedAdEarned;
+      awaitingRecipesRewardDismiss = fromTab === "recipes" && !isRewardFreeActive(st);
       try {
         const started = Boolean(nativeMon.showRewardedAd());
         if (!started) {
@@ -6218,12 +6236,12 @@
       }
       return;
     }
-    // Web preview simulation (no AdMob in browser): mark rewarded ad earned so normal interstitials follow.
+    // Web preview simulation (no AdMob in browser): unlock Recipes & More for 15 minutes.
     awaitingRecipesRewardDismiss = false;
     monTimers.rewardedAdEarned = true;
     monTimers.rewardFreeUntil = Date.now() + REWARD_FREE_MS;
     saveMonTimers(monTimers);
-    localMonStatus = "Preview: rewarded ad completed — normal interstitials now show on Recipes and More.";
+    localMonStatus = "Preview: unlocked Recipes & More for 15 minutes (regular ads every 2 minutes).";
     renderAdFreeCard();
   }
 
@@ -6279,13 +6297,13 @@
         make("span", { className: "am-interstitial-badge", textContent: "Rewarded ad" }),
         make("h3", {
           className: "am-interstitial-title",
-          textContent: lockRecipes ? "Watch a quick ad to unlock Recipes" : "Watch a quick rewarded ad?",
+          textContent: lockRecipes ? "Watch a quick ad to unlock Recipes (15 min)" : "Watch a quick ad for 15 min access?",
         }),
         make("p", {
           className: "am-interstitial-desc",
           textContent: lockRecipes
-            ? "Skipping returns you to your previous tab. After completing this once, Recipes and More will show a regular ad each time."
-            : "After completing this rewarded ad, opening Recipes or More will show a regular ad each time.",
+            ? "Skipping returns you to your previous tab. Completing this unlocks Recipes and More for 15 minutes (regular ads every 2 minutes)."
+            : "Completing this unlocks Recipes and More for 15 minutes (regular ads every 2 minutes).",
         }),
         countdownEl,
         make("div", { className: "am-interstitial-actions" },
@@ -6412,15 +6430,19 @@
     } else {
       startRewardScheduler();
       adFreeDetails._setSub?.(`${price} one-time · removes all ads`);
-      const rewardMsg = st.rewardedAdEarned
-        ? "Rewarded ad completed — regular interstitials show when opening Recipes or More."
+      const tabUnlocked = isRewardFreeActive(st);
+      const minsLeft = tabUnlocked
+        ? Math.max(1, Math.ceil((effectiveRewardFreeUntil(st) - Date.now()) / 60000))
+        : 0;
+      const rewardMsg = tabUnlocked
+        ? `Recipes & More unlocked for ${minsLeft} min more (regular ads every 2 minutes).`
         : "";
       const msg = st.statusMessage || localMonStatus || rewardMsg;
-      proStatusEl.className = st.rewardedAdEarned && !st.statusMessage && !localMonStatus ? "am-pro-status active" : "am-pro-status";
+      proStatusEl.className = tabUnlocked && !st.statusMessage && !localMonStatus ? "am-pro-status active" : "am-pro-status";
       proStatusEl.textContent = msg;
       proNoteEl.textContent = st.native
-        ? `One-time purchase via Google Play (no subscription). Removes banners, interstitials, and rewarded offers. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
-        : "One-time purchase on Android via Google Play (no subscription). Removes banners, interstitials, and rewarded offers. Ads never show while walking the aisles.";
+        ? `One-time purchase via Google Play (no subscription). Removes banners, interstitials, rewarded locks, and unlocks Plan 5 dinners. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
+        : "One-time purchase on Android via Google Play (no subscription). Removes banners, interstitials, rewarded locks, and unlocks Plan 5 dinners. Ads never show while walking the aisles.";
       proActionsEl.hidden = false;
       proBuyBtn.disabled = Boolean(st.native && (st.billingBusy || !st.billingReady));
       proBuyBtn.textContent = st.native && st.billingBusy ? "Opening Google Play…" : `Remove all ads · ${price}`;
@@ -6443,11 +6465,22 @@
     const wasFullScreen = prevFullScreenShowing;
     prevFullScreenShowing = Boolean(st.fullScreenShowing);
     if (awaitingRecipesRewardDismiss) {
-      if (st.rewardedAdEarned || st.adFree) {
+      if (isRewardFreeActive(st) || st.adFree) {
         awaitingRecipesRewardDismiss = false;
       } else if (wasFullScreen && !st.fullScreenShowing && !st.rewardedError) {
         awaitingRecipesRewardDismiss = false;
         if (currentMonTab === "recipes") goBackFromLockedRecipes();
+      }
+    }
+    if (awaitingDinnerPlanReward) {
+      if (st.adFree || st.rewardEarnCount > pendingDinnerPlanStartEarnCount) {
+        const cb = pendingDinnerPlanUnlock;
+        awaitingDinnerPlanReward = false;
+        pendingDinnerPlanUnlock = null;
+        if (typeof cb === "function") cb();
+      } else if (wasFullScreen && !st.fullScreenShowing) {
+        awaitingDinnerPlanReward = false;
+        pendingDinnerPlanUnlock = null;
       }
     }
   }
@@ -6482,7 +6515,7 @@
           if (!started && force) {
             localMonStatus = st.interstitialError
               ? `Interstitial not ready (${st.interstitialError}).`
-              : "Interstitial isn't ready yet — still loading, please retry.";
+              : "Interstitial isn't ready yet — check cooldown/load state and retry.";
             renderAdFreeCard();
           }
           return started;
@@ -6520,7 +6553,7 @@
         make("div", { className: "am-popup-ad-body" },
           make("div", { className: "am-popup-ad-pill", textContent: "Android AdMob slot" }),
           make("h3", { className: "am-interstitial-title", textContent: "Full-screen interstitial ad" }),
-          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows your AdMob interstitial every time you open Recipes or More after the rewarded ad is earned." })
+          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows your AdMob interstitial when opening Recipes or More (at most once every 2 minutes) while the 15-minute unlock is active." })
         ),
         make("div", { className: "am-interstitial-actions" },
           make("button", {
@@ -6542,6 +6575,131 @@
     syncAdBanner();
   }
 
+  function showDinnerPlanAdGate(onUnlock) {
+    const initialSt = readMonState();
+    if (initialSt.adFree) {
+      if (typeof onUnlock === "function") onUnlock();
+      return;
+    }
+    if (activeFeatureOverlay) return;
+    if (initialSt.native && nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+      try { nativeMon.prepareRewardedAd(); } catch {}
+    }
+    const price = initialSt.priceLabel || FALLBACK_PRICE_LABEL;
+    const statusEl = make("p", {
+      className: "am-pro-status",
+      textContent: !navigator.onLine ? "You're offline — reconnect to watch an ad and unlock 5 dinners." : "",
+    });
+    const overlay = make("div", {
+      className: "am-interstitial-overlay am-reward-overlay",
+      role: "dialog",
+      ariaModal: "true",
+      ariaLabel: "Watch ad to unlock 5 dinners",
+    },
+      make("div", { className: "am-interstitial-card" },
+        make("button", {
+          type: "button",
+          className: "am-popup-close",
+          ariaLabel: "Cancel",
+          textContent: "✕",
+          onclick: cancelFeatureOverlay,
+        }),
+        make("span", { className: "am-interstitial-badge", textContent: "Watch to unlock" }),
+        make("h3", { className: "am-interstitial-title", textContent: "Watch a quick ad for 5 dinners" }),
+        make("p", {
+          className: "am-interstitial-desc",
+          textContent: "Watch one short ad to plan 5 dinners for you (required each time). Removing ads unlocks this straight away.",
+        }),
+        statusEl,
+        make("div", { className: "am-interstitial-actions" },
+          make("button", {
+            type: "button",
+            className: "am-interstitial-btn",
+            textContent: "Watch ad",
+            onclick: () => {
+              const st = readMonState();
+              if (st.adFree) {
+                cancelFeatureOverlay();
+                if (typeof onUnlock === "function") onUnlock();
+                return;
+              }
+              if (!navigator.onLine) {
+                statusEl.textContent = "You're offline — reconnect to watch an ad and unlock 5 dinners.";
+                return;
+              }
+              if (st.native) {
+                if (!st.rewardedReady) {
+                  if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+                    try { nativeMon.prepareRewardedAd(); } catch {}
+                  }
+                  statusEl.textContent = st.rewardedError
+                    ? `Ad not ready (${st.rewardedError}) — please try again shortly.`
+                    : "Ad is still loading — please try again in a moment.";
+                  return;
+                }
+                if (st.fullScreenShowing) {
+                  statusEl.textContent = "Another ad is currently showing — try again in a moment.";
+                  return;
+                }
+                pendingDinnerPlanStartEarnCount = st.rewardEarnCount || 0;
+                pendingDinnerPlanUnlock = onUnlock;
+                awaitingDinnerPlanReward = true;
+                cancelFeatureOverlay();
+                try {
+                  const started = Boolean(nativeMon.showRewardedAdForFeature());
+                  if (!started) {
+                    awaitingDinnerPlanReward = false;
+                    pendingDinnerPlanUnlock = null;
+                    localMonStatus = st.rewardedError
+                      ? `Ad not ready (${st.rewardedError}).`
+                      : "Ad isn't ready yet — please try again in a moment.";
+                    renderAdFreeCard();
+                  }
+                } catch {
+                  awaitingDinnerPlanReward = false;
+                  pendingDinnerPlanUnlock = null;
+                }
+                return;
+              }
+              // Web preview simulation (no AdMob in browser): unlock this single dinner plan only.
+              cancelFeatureOverlay();
+              if (typeof onUnlock === "function") onUnlock();
+            },
+          }),
+          make("button", {
+            type: "button",
+            className: "am-interstitial-skip",
+            textContent: "Cancel",
+            onclick: cancelFeatureOverlay,
+          }),
+          make("button", {
+            type: "button",
+            className: "am-interstitial-skip",
+            textContent: `Remove all ads · ${price}`,
+            onclick: () => { cancelFeatureOverlay(); openAdFreeCard(); },
+          })
+        )
+      )
+    );
+    activeFeatureOverlay = overlay;
+    document.body.append(overlay);
+    syncAdBanner();
+  }
+
+  const planWeekBtn = document.getElementById("planWeek");
+  if (planWeekBtn) {
+    const origPlanWeekClick = planWeekBtn.onclick;
+    planWeekBtn.onclick = () => {
+      if (readMonState().adFree) {
+        if (typeof origPlanWeekClick === "function") origPlanWeekClick.call(planWeekBtn);
+        return;
+      }
+      showDinnerPlanAdGate(() => {
+        if (typeof origPlanWeekClick === "function") origPlanWeekClick.call(planWeekBtn);
+      });
+    };
+  }
+
   window.AisleMateShowUpgrade = () => triggerInterstitial(true);
   window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
   window.AisleMateShowRewardOffer = (force = true) => showRewardOffer(Boolean(force));
@@ -6556,6 +6714,7 @@
       currentMonTab = nextTab;
       if (nextTab === "tour") {
         cancelRewardOffer();
+        cancelFeatureOverlay();
       }
       baseMonShowView(which);
       syncAdBanner();
@@ -6565,7 +6724,7 @@
         } else {
           const monSt = readMonState();
           if (!monSt.adFree && navigator.onLine && !document.hidden) {
-            if (!monSt.rewardedAdEarned) {
+            if (!isRewardFreeActive(monSt)) {
               if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
                 try { nativeMon.prepareRewardedAd(); } catch {}
               }

@@ -11,7 +11,7 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   new Function('window', src)(ctx.window);
   const cfg = ctx.window.AisleMateMonetizationConfig;
 
-  assert.equal(cfg.interstitialCooldownMs, 0);
+  assert.equal(cfg.interstitialCooldownMs, 2 * 60 * 1000);
   assert.equal(cfg.rewardIntervalMs, 15 * 60 * 1000);
   assert.equal(cfg.rewardFreeDurationMs, 15 * 60 * 1000);
   assert.equal(cfg.rewardIntroSeconds, 5);
@@ -104,7 +104,7 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.doesNotMatch(java, /consentInfo == null \|\| consentInfo\.canRequestAds/);
   assert.match(java, /INTERSTITIAL_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
   assert.match(java, /REWARDED_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
-  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*0L/);
+  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*2L \* 60L \* 1000L/);
   assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*15L \* 60L \* 1000L/);
   assert.match(java, /private volatile boolean fullScreenShowing\s*=\s*false;/);
   assert.match(java, /RewardedInterstitialAd\.load/);
@@ -121,23 +121,27 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
     'privacyOptionsRequired', 'consentStatus', 'canRequestAds',
     'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerError',
     'interstitialReady', 'interstitialError', 'rewardedReady', 'rewardedError',
-    'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil', 'rewardedAdEarned',
+    'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil', 'rewardedAdEarned', 'rewardEarnCount',
   ]) {
     assert.ok(java.includes(`obj.put("${key}"`), `Missing ${key} in getStateJson()`);
   }
+  assert.ok(java.includes('boolean showRewardedAdForFeature()'));
 });
 
-test('aislemate-features.js shows rewarded interstitial first then normal interstitial on every Recipes/More press', async () => {
+test('aislemate-features.js locks Recipes/More on a 15-min timer and always locks Plan 5 dinners behind an ad', async () => {
   const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
   assert.ok(js.includes('monetizationCfg.interstitialCooldownMs ?? 0'));
-  assert.ok(js.includes('if (!monSt.rewardedAdEarned)'));
+  assert.ok(js.includes('if (!isRewardFreeActive(monSt))'));
   assert.ok(js.includes('const offered = showRewardOffer(false, nextTab);'));
   assert.ok(js.includes('if (!offered && !activeRewardOverlay && !monSt.fullScreenShowing)'));
   assert.ok(js.includes('function skipRewardOffer()'));
   assert.ok(js.includes('function goBackFromLockedRecipes()'));
   assert.ok(js.includes('awaitingRecipesRewardDismiss'));
+  assert.ok(js.includes('function showDinnerPlanAdGate(onUnlock)'));
+  assert.ok(js.includes('nativeMon.showRewardedAdForFeature()'));
+  assert.ok(js.includes('awaitingDinnerPlanReward'));
   assert.ok(js.includes('suppressNextTabAd = true;'));
-  assert.ok(js.includes('rewardedAdEarned: Boolean(raw.rewardedAdEarned)'));
+  assert.ok(js.includes('rewardEarnCount: Number(parsed.rewardEarnCount) || 0'));
 });
 
 test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, and MONETIZATION.md are aligned to AisleAgent', async () => {

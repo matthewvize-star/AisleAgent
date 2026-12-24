@@ -46,10 +46,10 @@ import java.util.List;
 
 /**
  * Coordinates Google UMP UK/GDPR consent, anchored adaptive bottom AdMob banner
- * (all views except "tour"), AdMob rewarded interstitial ads (shown on Recipes/More
- * until earned), AdMob full-screen interstitial ads (shown on every Recipes/More press
- * once the rewarded ad is earned, 1 hour expiry), and the one-time Google Play Billing
- * remove_ads unlock.
+ * (all views except "tour"), AdMob rewarded interstitial ads (15-min tab window on
+ * Recipes/More, or per-use unlock for Plan 5 dinners), AdMob full-screen interstitial
+ * ads (minimum 2 min cooldown while tab window is active, 1 hour expiry), and the
+ * one-time Google Play Billing remove_ads unlock.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     static final String TAG = "AisleAgentAds";
@@ -61,7 +61,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     static final long INTERSTITIAL_EXPIRY_MS = 60L * 60L * 1000L;
     static final long REWARDED_EXPIRY_MS = 60L * 60L * 1000L;
-    static final long INTERSTITIAL_COOLDOWN_MS = 0L;
+    static final long INTERSTITIAL_COOLDOWN_MS = 2L * 60L * 1000L;
     static final long REWARD_FREE_DURATION_MS = 15L * 60L * 1000L;
     private static final long BANNER_RETRY_BACKOFF_MS = 30L * 1000L;
     private static final String DEFAULT_PRICE_LABEL = "£2.99";
@@ -114,6 +114,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private volatile long rewardedLoadedAtMs = 0L;
     private volatile long rewardFreeUntilMs = 0L;
     private volatile boolean rewardedAdEarned = false;
+    private volatile int rewardEarnCount = 0;
     private volatile String rewardedError = "";
 
     // Shared guard so two full-screen formats can never overlap
@@ -280,7 +281,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         lastInterstitialShownAtMs = System.currentTimeMillis();
                         prefs.edit().putLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, lastInterstitialShownAtMs).apply();
                         interstitialError = "";
-                        Log.i(TAG, "Interstitial showed");
+                        Log.i(TAG, "Interstitial showed (2 min cooldown started)");
                         notifyListener();
                     });
                 }
@@ -331,10 +332,22 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     }
 
     /**
-     * Attempts to show a loaded, non-expired rewarded interstitial ad.
-     * Safe to invoke from the WebView JavaBridge thread.
+     * Attempts to show a loaded, non-expired rewarded interstitial ad that grants
+     * the 15-minute Recipes/More tab unlock window.
      */
     boolean showRewardedAd() {
+        return showRewardedAdInternal(true);
+    }
+
+    /**
+     * Attempts to show a loaded, non-expired rewarded interstitial ad for a single
+     * feature unlock (e.g. Plan 5 dinners) without altering the 15-minute tab window.
+     */
+    boolean showRewardedAdForFeature() {
+        return showRewardedAdInternal(false);
+    }
+
+    private boolean showRewardedAdInternal(final boolean grantTabWindow) {
         if (destroyed || adFree) return false;
         if (!canShowAds() || !mobileAdsInitialized) {
             Log.d(TAG, "showRewardedAd skipped: consent/init not ready");
@@ -388,7 +401,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 public void onAdShowedFullScreenContent() {
                     runOnUi(() -> {
                         rewardedError = "";
-                        Log.i(TAG, "Rewarded interstitial showed");
+                        Log.i(TAG, "Rewarded interstitial showed (grantTabWindow=" + grantTabWindow + ")");
                         notifyListener();
                     });
                 }
@@ -425,16 +438,21 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
             try {
                 ad.show(activity, rewardItem -> runOnUi(() -> {
-                    rewardedAdEarned = true;
-                    rewardFreeUntilMs = System.currentTimeMillis() + REWARD_FREE_DURATION_MS;
-                    prefs.edit()
-                        .putBoolean(KEY_REWARDED_AD_EARNED, true)
-                        .putLong(KEY_REWARD_FREE_UNTIL, rewardFreeUntilMs)
-                        .apply();
+                    rewardEarnCount += 1;
+                    if (grantTabWindow) {
+                        rewardedAdEarned = true;
+                        rewardFreeUntilMs = System.currentTimeMillis() + REWARD_FREE_DURATION_MS;
+                        prefs.edit()
+                            .putBoolean(KEY_REWARDED_AD_EARNED, true)
+                            .putLong(KEY_REWARD_FREE_UNTIL, rewardFreeUntilMs)
+                            .apply();
+                    }
                     rewardedError = "";
                     Log.i(TAG, "Reward earned: type=" + rewardItem.getType()
                         + " amount=" + rewardItem.getAmount()
-                        + " rewardedAdEarned=true");
+                        + " count=" + rewardEarnCount
+                        + " grantTabWindow=" + grantTabWindow
+                        + " rewardFreeUntil=" + rewardFreeUntilMs);
                     if (!hasFreshInterstitial()) {
                         loadInterstitialAd();
                     }
@@ -476,6 +494,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             obj.put("lastInterstitialShownAt", lastInterstitialShownAtMs);
             obj.put("rewardFreeUntil", rewardFreeUntilMs);
             obj.put("rewardedAdEarned", rewardedAdEarned);
+            obj.put("rewardEarnCount", rewardEarnCount);
             return obj.toString();
         } catch (Exception e) {
             return "{}";
