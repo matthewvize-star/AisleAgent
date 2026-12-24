@@ -70,10 +70,11 @@ h1{margin:0;font:800 1.35rem/1.2 Nunito,system-ui,sans-serif}
 .section-card{background:var(--paper);border-radius:14px;padding:.25rem 1rem .9rem;margin-bottom:.9rem;box-shadow:0 3px 12px rgba(0,0,0,.08)}
 .section-card h2{font:800 1.15rem Nunito,system-ui,sans-serif;color:var(--head);margin:.6rem 0 .12rem}
 .aisle-meta{font-size:.82rem;color:var(--muted);margin-bottom:.35rem}
-label.item{display:flex;align-items:center;gap:.7rem;min-height:3rem;border-top:1px solid var(--line);cursor:pointer;padding:.12rem 0}
-input[type=checkbox]{appearance:none;flex:none;width:1.55rem;height:1.55rem;margin:0;border-radius:50%;border:2px solid var(--muted);display:grid;place-content:center;cursor:pointer}
-input:checked{border-color:var(--red);background:radial-gradient(circle at 35% 30%,#ff8a9a,#b3122e 55%)}
-input:checked::after{content:"✓";color:#fff;font-weight:800;font-size:.9rem}
+label.item{display:flex;align-items:center;gap:.6rem;min-height:3.2rem;border-top:1px solid var(--line);cursor:pointer;padding:.2rem 0}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:48px;height:48px;min-width:48px;min-height:48px;margin:-4px 0 -4px -10px;border:0;background:transparent;display:grid;place-content:center;cursor:pointer}
+input[type=checkbox]::before{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);background:transparent;box-sizing:border-box}
+input[type=checkbox]:checked::before{border-color:var(--red);background:radial-gradient(circle at 35% 30%,#ff8a9a,#b3122e 55%)}
+input[type=checkbox]:checked::after{content:"✓";position:absolute;inset:0;display:grid;place-content:center;color:#fff;font-weight:800;font-size:.9rem;line-height:1}
 input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .item-body{flex:1;min-width:0}
 .item-name{font-weight:700}
@@ -81,7 +82,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline
 .item-note{display:block;color:var(--muted);font-size:.78rem;font-weight:500}
 input:checked+.item-body .item-name{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;color:var(--muted)}
 .item-actions{display:flex;gap:.25rem}
-.qty-btn{width:1.6rem;height:1.6rem;border-radius:7px;border:1.5px solid var(--muted);background:transparent;color:var(--ink);font-weight:800;font-size:.95rem;display:grid;place-content:center;cursor:pointer;padding:0}
+.qty-btn{width:48px;height:48px;min-width:48px;min-height:48px;border-radius:10px;border:1.5px solid var(--muted);background:transparent;color:var(--ink);font-weight:800;font-size:1.05rem;display:grid;place-content:center;cursor:pointer;padding:0}
 .qty-btn:disabled{opacity:.35}
 .nav-row{display:flex;gap:.55rem;margin:.9rem 0 .4rem}
 .nav-btn{flex:1;background:var(--accent);color:#222;box-shadow:0 2px 0 #c99a1a}
@@ -146,12 +147,13 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .preference-category summary{font-weight:750;color:var(--ink);cursor:pointer}
 .preference-children{display:grid;gap:.45rem;margin-top:.5rem}
 .preference-child summary{font-weight:700;cursor:pointer;color:var(--ink)}
-.preference-ingredient{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:.3rem;padding:.55rem 0;border-top:1px solid var(--line)}
+.preference-ingredient{display:grid;grid-template-columns:repeat(auto-fit,minmax(3.4rem,1fr));align-items:center;gap:.35rem;padding:.55rem 0;border-top:1px solid var(--line)}
 .preference-ingredient label{grid-column:1/-1;font-size:.84rem;font-weight:700;color:var(--ink)}
-.preference-ingredient button{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:2.2rem;padding:.3rem .15rem;font-size:.7rem;font-weight:700;cursor:pointer}
+.preference-ingredient button{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:48px;padding:.35rem .25rem;font-size:.74rem;font-weight:700;cursor:pointer}
 .preference-ingredient button.active{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:var(--primary-btn)}
-.dietary-grid{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
-.dietary-grid label{display:flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:700}
+.dietary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:.35rem}
+.dietary-grid label{display:flex;align-items:center;gap:.35rem;min-height:48px;font-size:.82rem;font-weight:700;cursor:pointer}
+.dietary-grid input[type=checkbox]{margin:0 0 0 -8px}
 .photo-dialog{position:fixed;z-index:70;inset:12vh .7rem auto;max-width:34rem;margin:auto;padding:1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);box-shadow:0 16px 50px rgba(0,0,0,.35)}
 .photo-dialog[hidden]{display:none}
 .photo-dialog textarea{width:100%;min-height:13rem;margin:.55rem 0;padding:.65rem;border:1px solid var(--line);border-radius:10px;font:600 .9rem Nunito,system-ui,sans-serif}
@@ -173,36 +175,37 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 html,body{min-height:100%;height:auto}
 body{background:var(--bg);font-size:1rem}
 header{display:block;padding:.75rem 1rem;background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
-.header-inner{display:grid;grid-template-columns:42px minmax(0,1fr) minmax(105px,150px);align-items:center;gap:.7rem;max-width:42rem;margin:0 auto;text-align:left}
-.brand-mark{width:40px;height:40px;border-radius:14px;background:var(--mint);display:grid;place-items:center;color:var(--on-mint);font-size:1.35rem;font-weight:850}
-.header-copy{min-width:0}
-h1{font:750 1.12rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.025em}
-#listName{margin:.12rem 0 0;color:var(--muted);font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:1}
-.list-switch{display:inline-flex;align-items:center;gap:.34rem;max-width:100%;min-height:1.95rem;margin-top:.16rem;padding:.24rem .62rem .24rem .74rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--primary);font:700 .82rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;text-align:left}
+.header-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem .7rem;max-width:42rem;margin:0 auto;text-align:left}
+.brand-mark{flex:none;width:40px;height:40px;border-radius:14px;background:var(--mint);display:grid;place-items:center;color:var(--on-mint);font-size:1.35rem;font-weight:850}
+.header-copy{flex:1 1 10.5rem;min-width:0}
+h1{font:750 1.12rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.025em;overflow-wrap:break-word}
+#listName{margin:.12rem 0 0;color:var(--muted);font-size:.82rem;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;opacity:1}
+.list-switch{display:inline-flex;align-items:center;gap:.34rem;max-width:100%;min-height:48px;margin-top:.16rem;padding:.35rem .74rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--primary);font:700 .82rem/1.25 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;text-align:left}
 .list-switch:after{content:"";display:block;flex:none;width:.82rem;height:.82rem;background:currentColor;opacity:.75;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
 .list-switch:hover{background:var(--mint);color:var(--on-mint)}
 #listChoices{display:flex;flex-direction:column;gap:.45rem;margin:.75rem 0}
-#listChoices .list-choice{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:left;font:650 .92rem Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+#listChoices .list-choice{display:flex;align-items:center;justify-content:space-between;gap:.6rem;min-height:48px;padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:left;font:650 .92rem Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
 #listChoices .list-choice.current{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
 #listChoices .list-choice small{display:block;margin-top:.15rem;color:var(--muted);font-weight:500}
 #listChooser .chooser-new{display:flex;gap:.45rem;margin-top:.8rem}
 #listChooser .chooser-new input{flex:1;min-width:0}
-.header-progress{min-width:0}
-#count{margin:0;color:var(--muted);font-size:.68rem;font-weight:700;text-align:right}
+.header-progress{flex:1 1 8.5rem;min-width:0;max-width:100%}
+#count{display:block;margin:0;color:var(--muted);font-size:.74rem;font-weight:700;text-align:left;overflow-wrap:break-word}
+@media(min-width:440px){.header-progress{flex:0 1 auto;min-width:7.5rem}#count{text-align:right}}
 .progress{height:5px;margin-top:.32rem;background:var(--line);border-radius:999px}
 .progress>i{background:var(--primary);border-radius:999px}
 #app{max-width:44rem;padding:1rem 1rem 8rem}
 .mode-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:.25rem;padding:.28rem;margin:0 0 .65rem;background:var(--paper);border:1px solid var(--line);border-radius:16px}
-.mode-bar button{min-height:2.7rem;padding:.5rem .7rem;border-radius:12px;background:transparent;color:var(--muted);box-shadow:none;font:700 .9rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.mode-bar button{min-height:48px;padding:.5rem .7rem;border-radius:12px;background:transparent;color:var(--muted);box-shadow:none;font:700 .9rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .mode-bar button.active{background:var(--card);color:var(--primary);box-shadow:0 2px 6px rgba(0,0,0,.09)}
 .utility-bar{display:flex;gap:.55rem;margin:0 0 .65rem}
-.utility-btn{min-height:2.65rem;flex:1;padding:.55rem .85rem;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:700 .87rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.035)}
+.utility-btn{min-height:48px;flex:1;padding:.55rem .85rem;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:700 .87rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.035)}
 .camera-btn{background:var(--primary-btn);border-color:var(--primary-btn);color:var(--primary-btn-fg)}
 .camera-btn.active{background:#0b3f2f}
 #voiceSettings{margin:0 0 1rem;padding:.65rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 #voiceSettings summary{color:var(--muted);font-size:.82rem;font-weight:700}
-.voice-controls select{min-height:2.5rem}
-.voice-controls button{min-height:2.5rem;background:var(--primary-btn);color:var(--primary-btn-fg)}
+.voice-controls select{min-height:48px}
+.voice-controls button{min-height:48px;background:var(--primary-btn);color:var(--primary-btn-fg)}
 #guide{gap:.8rem;align-items:center;margin-bottom:1rem;padding:.9rem 1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
 .avatar{width:2.5rem;height:2.5rem;border:0;background:var(--mint);color:var(--on-mint)}
 .speech strong{color:var(--muted);font-size:.72rem;letter-spacing:.04em;text-transform:uppercase}
@@ -210,26 +213,26 @@ h1{font:750 1.12rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-s
 .section-card{margin-bottom:1rem;padding:.6rem 1rem 1rem;border:1px solid var(--line);border-radius:19px;background:var(--card);box-shadow:var(--shadow)}
 .section-card h2{margin:.5rem 0 .12rem;color:var(--ink);font:750 1.2rem/1.3 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.025em}
 .aisle-meta{margin-top:.25rem;color:var(--muted);font-size:.84rem;line-height:1.45}
-label.item{min-height:3.35rem;gap:.75rem;padding:.3rem 0;border-top:1px solid var(--line)}
-input[type=checkbox]{width:1.35rem;height:1.35rem;border:2px solid var(--muted)}
-input:checked{border-color:var(--primary-btn);background:var(--primary-btn)}
-input:checked::after{font-size:.8rem}
+label.item{min-height:3.35rem;gap:.6rem;padding:.25rem 0;border-top:1px solid var(--line)}
+input[type=checkbox]{width:48px;height:48px;min-width:48px;min-height:48px;border:0}
+input[type=checkbox]:checked::before{border-color:var(--primary-btn);background:var(--primary-btn)}
+input[type=checkbox]:checked::after{font-size:.85rem}
 .item-name{font-weight:650}
 .item-name .qty{background:var(--mint);color:var(--on-mint);font-size:.72rem}
 .item-note{font-size:.77rem}
 .nav-row{gap:.65rem;margin:1rem 0 .3rem}
-.nav-btn{min-height:3rem;border-radius:14px;background:var(--primary-btn);color:var(--primary-btn-fg);box-shadow:none;font:700 .9rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.nav-btn{min-height:48px;border-radius:14px;background:var(--primary-btn);color:var(--primary-btn-fg);box-shadow:none;font:700 .9rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .nav-btn.secondary{border:1px solid var(--line);background:var(--card);color:var(--primary)}
 .nav-btn:disabled{opacity:.42}
 .add-panel,.lists-panel{padding:1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
 .add-panel h3,.lists-panel h3{font-size:1.05rem;letter-spacing:-.015em}
-.add-row input[type=text],.add-row select,.list-row input[type=text]{min-height:2.8rem;border:1px solid var(--line);border-radius:12px;font:550 .95rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.add-btn,.list-btn.primary{min-height:2.7rem;border-radius:12px;background:var(--primary-btn);color:var(--primary-btn-fg);font:700 .88rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.list-btn{min-height:2.45rem;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--primary);font:700 .82rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.add-row input[type=text],.add-row select,.list-row input[type=text]{min-height:48px;border:1px solid var(--line);border-radius:12px;font:550 .95rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.add-btn,.list-btn.primary{min-height:48px;border-radius:12px;background:var(--primary-btn);color:var(--primary-btn-fg);font:700 .88rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.list-btn{min-height:48px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--primary);font:700 .82rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .list-btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
 .list-item{min-height:3.7rem;border-color:var(--line)}
 .list-item .name{font-size:.95rem}
-.ghost-btn{min-height:2.8rem;border:1px solid var(--line);border-radius:12px;color:var(--muted);font:650 .85rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.ghost-btn{min-height:48px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font:650 .85rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .host-tip{border:1px solid rgba(255,255,255,.2);background:#173e31;border-radius:16px}
 #shout{display:none!important}
 #pip{width:min(46vw,230px);min-width:150px;aspect-ratio:3/4;border:1px solid rgba(255,255,255,.55);border-radius:22px;box-shadow:0 14px 40px rgba(12,24,18,.3);background:#101715}
@@ -270,10 +273,10 @@ input:checked::after{font-size:.8rem}
 .badge.err{background:transparent;color:var(--red)}
 @media(max-width:420px){
   header{padding:.7rem .8rem}
-  .header-inner{grid-template-columns:38px minmax(0,1fr) minmax(100px,128px);gap:.55rem}
+  .header-inner{gap:.45rem .55rem}
   .brand-mark{width:36px;height:36px;border-radius:12px}
-  #app{padding: .8rem .75rem 7rem}
-  .mode-bar button{min-height:2.55rem}
+  #app{padding:.8rem .75rem 7rem}
+  .mode-bar button{min-height:48px}
   #pip{min-width:138px}
 }
 @media(prefers-reduced-motion:reduce){
@@ -367,7 +370,7 @@ input:checked::after{font-size:.8rem}
         <button type="button" id="mealRetry" class="retry-btn" hidden>Retry</button>
       </div>
       <p class="catalog-status" id="mealStatus" aria-live="polite"></p>
-      <p class="catalog-note">Fewer-ingredient meals shown first.</p>
+      <p class="catalog-note">Fewer-ingredient meals shown first · Always check the label.</p>
       <div id="mealResults"></div>
       <div id="plannedMeals" hidden>
         <h4>Meals on this list</h4>
@@ -444,7 +447,7 @@ input:checked::after{font-size:.8rem}
     </details>
     <details class="lists-panel am-dietary-panel">
       <summary>Dietary requirements</summary>
-      <p class="catalog-note">Checked first · always verify packet labels.</p>
+      <p class="catalog-note">Checked first · Always check the label.</p>
       <div id="dietaryRequirements" class="dietary-grid"></div>
     </details>
   </div>
@@ -474,6 +477,8 @@ input:checked::after{font-size:.8rem}
     <button type="button" class="list-btn" id="recipeClose">Close</button>
   </div>
   <p class="catalog-status" id="recipeMeta"></p>
+  <p class="catalog-status" id="recipeDietaryWarning" hidden style="padding:.6rem .8rem;border-radius:12px;background:var(--danger-bg);color:var(--red);font-weight:700"></p>
+  <p class="catalog-note" id="recipeLabelNote">Always check the label — product ingredients and allergens may vary.</p>
   <img id="recipeImage" alt="">
   <h4>Ingredients</h4>
   <ul id="recipeIngredients"></ul>
@@ -484,7 +489,7 @@ input:checked::after{font-size:.8rem}
 </dialog>
 <dialog id="pairingDialog" aria-labelledby="pairingTitle">
   <h3 id="pairingTitle"></h3>
-  <p class="catalog-note" id="pairingCheck">Check packet labels against your dietary requirements.</p>
+  <p class="catalog-note" id="pairingCheck">Always check the label for allergens and dietary suitability.</p>
   <div id="pairingList"></div>
   <button type="button" class="list-btn" id="pairingClose">Done</button>
 </dialog>
@@ -512,7 +517,7 @@ header h1{font-size:1.5rem;font-weight:800;letter-spacing:-.03em}.header-progres
 #app :is(input:not([type=checkbox]),select,textarea){border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:12px;min-height:3rem;font-size:1rem;min-width:0}
 #app :is(input,select,textarea,button):focus-visible,#tabs button:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
 #app :is(.add-btn,.nav-btn){background:var(--primary-btn);color:var(--primary-btn-fg);border-radius:999px;min-height:3rem;border:0}
-#app :is(.list-btn,.chips button),#app .nav-btn.secondary{background:var(--card);color:var(--primary);border:1.5px solid var(--line);border-radius:999px;min-height:2.75rem}
+#app :is(.list-btn,.chips button),#app .nav-btn.secondary{background:var(--card);color:var(--primary);border:1.5px solid var(--line);border-radius:999px;min-height:48px}
 #app .nav-btn:disabled{display:none}
 #guide,body:not(.in-aisle) .utility-bar,#viewTour[hidden]~*.never{display:none}
 body.in-aisle:not(:has(#viewTour[hidden])) #guide{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:none;padding:.72rem .95rem;margin:0 0 .75rem}
@@ -520,7 +525,7 @@ body.in-aisle:not(:has(#viewTour[hidden])) #guide.shout{background:var(--danger-
 body.in-aisle:not(:has(#viewTour[hidden])) #guide.shout #guideText{color:var(--red);font-weight:750}
 #guide .speech{background:none;border:0;box-shadow:none;padding:0}#guide .speech>:not(#guideText){display:none}#guideText{font-size:.94rem;font-weight:600;color:var(--muted);line-height:1.38}
 #guide.gentle #guideText{color:var(--amber)}
-body:has(#viewTour[hidden]) .utility-bar{display:none}#app .camera-btn{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;min-height:2.75rem}
+body:has(#viewTour[hidden]) .utility-bar{display:none}#app .camera-btn{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;min-height:48px}
 #route{background:var(--hero-bg);color:var(--hero-fg);border-radius:24px;padding:1.4rem 1.25rem .6rem;margin-bottom:1rem;border:1px solid var(--hero-border)}
 #route .big{font-size:4.5rem;font-weight:850;letter-spacing:-.06em;line-height:.9;color:var(--primary)}#route p{margin:.4rem 0 1.2rem;font-size:1.05rem;color:var(--hero-muted)}
 #route button{position:relative;display:flex;align-items:center;gap:.9rem;width:100%;background:none;border:0;color:var(--hero-fg);font-size:1.02rem;font-weight:650;padding:.75rem 0;text-align:left}
@@ -529,16 +534,16 @@ body:has(#viewTour[hidden]) .utility-bar{display:none}#app .camera-btn{backgroun
 #route button span{flex:1}#route button small{color:var(--muted);font-size:.9rem}#route button.done i{background:var(--primary);border-color:var(--primary)}#route button.done span{color:var(--muted);text-decoration:line-through}
 body:not(.in-aisle) #viewTour .section-card{display:none}#secTitle{font-size:1.5rem;line-height:1.2;font-weight:800;letter-spacing:-.025em;margin:.15rem 0 .2rem}
 body:not(.in-aisle) #btnPrev{display:none}body:not(.in-aisle) #btnNext{flex:1}
-#app label.item{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;padding:.72rem 0;margin:0;min-height:3.5rem}#app label.item:last-child{border:0}
-label.item input[type=checkbox]{accent-color:var(--primary);width:1.4rem;height:1.4rem}.item-name{font-weight:600;font-size:1.02rem}
-#app .qty-btn{border:0;background:var(--paper);border-radius:50%;width:2.75rem;height:2.75rem;color:var(--ink);font-size:1.05rem}
+#app label.item{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;padding:.45rem 0;margin:0;min-height:3.5rem}#app label.item:last-child{border:0}
+label.item input[type=checkbox]{accent-color:var(--primary);width:48px;height:48px;min-width:48px;min-height:48px}.item-name{font-weight:600;font-size:1.02rem}
+#app .qty-btn{border:0;background:var(--paper);border-radius:50%;width:48px;height:48px;min-width:48px;min-height:48px;color:var(--ink);font-size:1.1rem}
 #app #manualForm{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.55rem}#manualForm>*{width:100%!important;grid-column:span 3}
 #manualForm>#manualName,#manualForm>button{grid-column:span 6}#manualForm>#manualQty{grid-column:span 2}#manualForm>#manualUnit{grid-column:span 4}
 #app #manualForm~p:empty{display:none}#manualForm{margin-top:.7rem}
 #app .add-panel>.add-btn:has(+input[type=file]){width:100%;background:var(--mint);color:var(--on-mint);font-weight:750}
-.meal-panel .catalog-note{display:none}
+.meal-panel .catalog-note{margin:.2rem 0 .65rem}
 #tabs{background:var(--card);border-top:1px solid var(--line);padding:.45rem .4rem calc(.45rem + env(safe-area-inset-bottom))}
-#tabs button{display:grid;justify-items:center;gap:.2rem;padding:.2rem 0;box-shadow:none;font:650 .8rem Figtree,system-ui;color:var(--muted);background:none;border:0}
+#tabs button{min-height:48px;display:grid;justify-items:center;gap:.2rem;padding:.2rem 0;box-shadow:none;font:650 .8rem Figtree,system-ui;color:var(--muted);background:none;border:0}
 #tabs svg{width:3.4rem;height:2rem;padding:.3rem 1rem;border-radius:99px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;box-sizing:border-box}
 #tabs button.on{color:var(--primary)}#tabs button.on svg{background:var(--mint);color:var(--on-mint)}
 body:not(.in-aisle) #viewTour .nav-row{position:sticky;bottom:5.8rem;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:999px;background:transparent}
@@ -596,7 +601,7 @@ refreshCurrent()
 #planWeek{width:100%;min-height:2.95rem;padding:.7rem 1rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--on-mint);font:750 .95rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem}
 #planWeek svg{width:1.05rem;height:1.05rem;flex:none}
 </style>
-<dialog id="week"><h3>Your dinners</h3><div id="weekList"></div><div class="am-week-actions"><button type="button" class="list-btn" id="weekClose">Cancel</button><button type="button" class="add-btn" id="weekAdd">Add all to my list</button></div></dialog>
+<dialog id="week"><h3>Your dinners</h3><p class="catalog-note" id="weekLabelNote">Filtered by your dietary settings · Always check the label.</p><div id="weekList"></div><div class="am-week-actions"><button type="button" class="list-btn" id="weekClose">Cancel</button><button type="button" class="add-btn" id="weekAdd">Add all to my list</button></div></dialog>
 <script>
 (function(){
 // one-tap week of dinners
@@ -647,7 +652,7 @@ const priceFor=name=>{
   return{price:hit?hit[1]:AISLE[ShoppingCore.assignAisle(name)]||1.5,est:true}
 };
 const show=p=>`${p.est?"~":""}£${p.price.toFixed(2)}`;
-const packs=it=>!it.unit||it.unit==="each"?Math.max(1,Math.ceil(Number(it.qty)||1)):1;
+const packs=it=>(window.ShoppingCore&&typeof ShoppingCore.calculatePackCount==="function")?ShoppingCore.calculatePackCount(it,reported):(!it.unit||it.unit==="each"?Math.max(1,Math.ceil(Number(it.qty)||1)):1);
 const tag=(el,text)=>{const s=document.createElement("small");s.className="price";s.style.cssText="margin-left:.5rem;opacity:.7;font-weight:600";s.textContent=text;el.append(s)};
 const row=renderItemRow;
 renderItemRow=(sec,it,opts)=>{const el=row(sec,it,opts),p=priceFor(it.name);tag(el.querySelector(".item-name"),show({price:p.price*packs(it),est:p.est}));return el};
