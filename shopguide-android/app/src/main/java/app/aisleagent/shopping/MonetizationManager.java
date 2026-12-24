@@ -45,11 +45,10 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Coordinates Google UMP UK/GDPR consent, anchored adaptive bottom AdMob banner
- * (all views except "tour"), AdMob rewarded interstitial ads (15-min tab window on
- * Recipes/More, or per-use unlock for Plan 5 dinners), AdMob full-screen interstitial
- * ads (minimum 2 min cooldown while tab window is active, 1 hour expiry), and the
- * one-time Google Play Billing remove_ads unlock.
+ * Coordinates Google UMP UK/GDPR consent, compact 50dp AdMob banner positioned above the
+ * bottom navigation bar (on List, Recipes, More — never on Shop/tour), AdMob rewarded
+ * interstitial ads (for Plan 5 dinners, granting a 15-min interstitial grace window),
+ * respectful 5-min cooldown interstitials, and Google Play Billing remove_ads unlock.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     static final String TAG = "AisleAgentAds";
@@ -93,6 +92,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     // Banner state (main-thread confined except volatile snapshots read by getStateJson)
     private AdView adView;
     private int currentBannerWidthDp = 0;
+    private volatile int bannerBottomOffsetDp = 0;
     private volatile boolean bannerAllowed = false;
     private volatile boolean bannerLoading = false;
     private volatile boolean bannerLoaded = false;
@@ -136,7 +136,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         this.adContainer = adContainer;
         this.listener = listener;
         this.prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        this.bannerPadV = Math.round(activity.getResources().getDisplayMetrics().density * 4f);
+        this.bannerPadV = Math.round(activity.getResources().getDisplayMetrics().density * 2f);
         this.adFree = prefs.getBoolean(KEY_AD_FREE_CACHE, false);
         this.lastInterstitialShownAtMs = prefs.getLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, 0L);
         this.rewardFreeUntilMs = prefs.getLong(KEY_REWARD_FREE_UNTIL, 0L);
@@ -166,6 +166,15 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 ensureAdViewLoaded(false);
             }
             syncBannerVisibility();
+        });
+    }
+
+    void setBannerBottomOffsetDp(int offsetDp) {
+        final int clamped = Math.max(0, offsetDp);
+        runOnUi(() -> {
+            if (bannerBottomOffsetDp == clamped) return;
+            bannerBottomOffsetDp = clamped;
+            applyBannerBottomMargin();
         });
     }
 
@@ -224,6 +233,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             Log.d(TAG, "showInterstitialAd skipped: another full-screen ad is showing");
             return false;
         }
+        if (rewardFreeUntilMs > 0L && now < rewardFreeUntilMs) {
+            Log.d(TAG, "showInterstitialAd skipped: post-reward grace period active");
+            return false;
+        }
         if (INTERSTITIAL_COOLDOWN_MS > 0L
             && lastInterstitialShownAtMs > 0L
             && (now - lastInterstitialShownAtMs) < INTERSTITIAL_COOLDOWN_MS) {
@@ -250,6 +263,9 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 return;
             }
             long uiNow = System.currentTimeMillis();
+            if (rewardFreeUntilMs > 0L && uiNow < rewardFreeUntilMs) {
+                return;
+            }
             if (INTERSTITIAL_COOLDOWN_MS > 0L
                 && lastInterstitialShownAtMs > 0L
                 && (uiNow - lastInterstitialShownAtMs) < INTERSTITIAL_COOLDOWN_MS) {
@@ -281,7 +297,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         lastInterstitialShownAtMs = System.currentTimeMillis();
                         prefs.edit().putLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, lastInterstitialShownAtMs).apply();
                         interstitialError = "";
-                        Log.i(TAG, "Interstitial showed (2 min cooldown started)");
+                        Log.i(TAG, "Interstitial showed (5 min cooldown started)");
                         notifyListener();
                     });
                 }
@@ -439,12 +455,17 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             try {
                 ad.show(activity, rewardItem -> runOnUi(() -> {
                     rewardEarnCount += 1;
+                    long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis() + REWARD_FREE_DURATION_MS);
+                    rewardFreeUntilMs = graceUntil;
                     if (grantTabWindow) {
                         rewardedAdEarned = true;
-                        rewardFreeUntilMs = System.currentTimeMillis() + REWARD_FREE_DURATION_MS;
                         prefs.edit()
                             .putBoolean(KEY_REWARDED_AD_EARNED, true)
-                            .putLong(KEY_REWARD_FREE_UNTIL, rewardFreeUntilMs)
+                            .putLong(KEY_REWARD_FREE_UNTIL, graceUntil)
+                            .apply();
+                    } else {
+                        prefs.edit()
+                            .putLong(KEY_REWARD_FREE_UNTIL, graceUntil)
                             .apply();
                     }
                     rewardedError = "";
@@ -485,6 +506,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             obj.put("mobileAdsInitialized", mobileAdsInitialized);
             obj.put("isTestAds", BuildConfig.IS_TEST_ADS);
             obj.put("bannerLoaded", bannerLoaded);
+            obj.put("bannerHeightDp", computeVisibleBannerHeightDp());
             obj.put("bannerError", bannerError);
             obj.put("interstitialReady", hasFreshInterstitial());
             obj.put("interstitialError", interstitialError);
@@ -578,10 +600,12 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     void onConfigurationChanged() {
         runOnUi(() -> {
+            applyBannerBottomMargin();
             if (adFree || adView == null || !bannerAllowed || !canShowAds()) return;
             int widthDp = computeBannerWidthDp();
-            if (widthDp > 0 && Math.abs(widthDp - currentBannerWidthDp) >= 24) {
-                Log.d(TAG, "Adaptive banner width changed " + currentBannerWidthDp + "dp -> " + widthDp + "dp; recreating AdView");
+            AdSize targetSize = computeCompactBannerSize(widthDp);
+            if (!targetSize.equals(adView.getAdSize())) {
+                Log.d(TAG, "Compact banner width changed " + currentBannerWidthDp + "dp -> " + widthDp + "dp; recreating AdView");
                 destroyAdView();
                 ensureAdViewLoaded(true);
                 syncBannerVisibility();
@@ -913,6 +937,39 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         return Math.max(0, (int) (px / dm.density));
     }
 
+    private AdSize computeCompactBannerSize(int widthDp) {
+        if (widthDp > 0 && widthDp < 320) {
+            return AdSize.getInlineAdaptiveBannerAdSize(widthDp, 50);
+        }
+        return AdSize.BANNER;
+    }
+
+    private int computeVisibleBannerHeightDp() {
+        if (destroyed || adFree || !bannerAllowed || adView == null || !bannerLoaded || !canShowAds() || fullScreenShowing) {
+            return 0;
+        }
+        DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+        float density = Math.max(1f, dm.density);
+        AdSize size = adView.getAdSize();
+        int adHeightPx = size != null ? size.getHeightInPixels(appContext) : Math.round(50f * density);
+        if (adHeightPx <= 0) adHeightPx = Math.round(50f * density);
+        int totalPx = adHeightPx + (bannerPadV * 2);
+        return Math.max(50, (int) Math.ceil(totalPx / density));
+    }
+
+    private void applyBannerBottomMargin() {
+        android.view.ViewGroup.LayoutParams rawLp = adContainer.getLayoutParams();
+        if (!(rawLp instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
+        float density = Math.max(1f, activity.getResources().getDisplayMetrics().density);
+        int marginPx = Math.round(bannerBottomOffsetDp * density);
+        if (lp.bottomMargin != marginPx || lp.gravity != Gravity.BOTTOM) {
+            lp.gravity = Gravity.BOTTOM;
+            lp.bottomMargin = marginPx;
+            adContainer.setLayoutParams(lp);
+        }
+    }
+
     private void ensureAdViewLoaded(boolean forceRetry) {
         if (destroyed || adFree || !mobileAdsInitialized || !canShowAds()) return;
         if (BuildConfig.ADMOB_BANNER_UNIT_ID == null || BuildConfig.ADMOB_BANNER_UNIT_ID.isEmpty()) {
@@ -922,9 +979,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         }
         if (adView == null) {
             int widthDp = computeBannerWidthDp();
-            AdSize size = widthDp > 0
-                ? AdSize.getLargeAnchoredAdaptiveBannerAdSize(activity, widthDp)
-                : AdSize.BANNER;
+            AdSize size = computeCompactBannerSize(widthDp);
             currentBannerWidthDp = widthDp;
             adView = new AdView(activity);
             adView.setAdSize(size);
@@ -1023,6 +1078,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     }
 
     private void syncBannerVisibility() {
+        applyBannerBottomMargin();
         if (destroyed || adFree || !bannerAllowed || adView == null || !bannerLoaded || !canShowAds() || fullScreenShowing) {
             adContainer.setPadding(0, 0, 0, 0);
             adContainer.setVisibility(View.GONE);

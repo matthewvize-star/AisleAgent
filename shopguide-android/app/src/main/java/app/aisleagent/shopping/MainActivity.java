@@ -134,6 +134,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setAdBannerVisible(boolean visible) {
             if (monetization != null) monetization.setBannerVisible(visible);
         }
+        @JavascriptInterface public void setAdBannerBottomOffset(int bottomDp) {
+            if (monetization != null) monetization.setBannerBottomOffsetDp(bottomDp);
+        }
         @JavascriptInterface public boolean showInterstitialAd() {
             return monetization != null && monetization.showInterstitialAd();
         }
@@ -314,16 +317,33 @@ public class MainActivity extends Activity {
         boolean darkMode = (getResources().getConfiguration().uiMode
             & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         root.setBackgroundColor(darkMode ? 0xFF0E1612 : 0xFFFBFDFA);
-        android.widget.LinearLayout.LayoutParams webParams = new android.widget.LinearLayout.LayoutParams(
+        android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
+        android.widget.LinearLayout.LayoutParams stageParams = new android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(webView, webParams);
+        root.addView(stage, stageParams);
+        stage.addView(webView, new android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
         android.widget.FrameLayout adContainer = new android.widget.FrameLayout(this);
-        adContainer.setBackgroundColor(darkMode ? 0xFF16211C : 0xFFFFFFFF);
+        int adBgColor = darkMode ? 0xFF16211C : 0xFFFFFFFF;
+        int adBorderColor = darkMode ? 0xFF2A3932 : 0xFFDCE5DE;
+        android.graphics.drawable.GradientDrawable topLine = new android.graphics.drawable.GradientDrawable();
+        topLine.setColor(adBorderColor);
+        android.graphics.drawable.GradientDrawable cardFill = new android.graphics.drawable.GradientDrawable();
+        cardFill.setColor(adBgColor);
+        android.graphics.drawable.LayerDrawable adBg = new android.graphics.drawable.LayerDrawable(
+            new android.graphics.drawable.Drawable[]{topLine, cardFill});
+        int dividerPx = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
+        adBg.setLayerInset(1, 0, dividerPx, 0, 0);
+        adContainer.setBackground(adBg);
         adContainer.setVisibility(android.view.View.GONE);
         adContainer.setPadding(0, 0, 0, 0);
-        root.addView(adContainer, new android.widget.LinearLayout.LayoutParams(
-            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+        android.widget.FrameLayout.LayoutParams adParams = new android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.BOTTOM);
+        stage.addView(adContainer, adParams);
         setContentView(root);
         // Keep the page and banner clear of the status bar, navigation bar and keyboard
         if (android.os.Build.VERSION.SDK_INT >= 30) {

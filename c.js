@@ -28,8 +28,59 @@ const CHRISTMAS_ITEMS={
   house:[{name:"Tin foil",qty:1},{name:"Washing up liquid",qty:1}],
   frozen:[{name:"Roasters (goose fat)",qty:2},{name:"Yorkshire puds",qty:3},{name:"Strawberry gateau",qty:1},{name:"Black Forest gateau",qty:1}]
 };
+const LIST_TEMPLATES=[
+  {
+    id:"christmas",
+    name:"Christmas shop",
+    description:"Festive roast dinner, trimmings, snacks & treats",
+    items:CHRISTMAS_ITEMS
+  },
+  {
+    id:"weekly-essentials",
+    name:"Weekly essentials",
+    description:"Everyday UK staples: milk, eggs, bread, veg, pasta & loo roll",
+    items:{
+      fruit:[{name:"Bananas",qty:6},{name:"Potatoes",qty:1},{name:"Onions",qty:3},{name:"Carrots",qty:6},{name:"Apples",qty:6}],
+      meat:[{name:"Chicken breast",qty:1}],
+      dairy:[{name:"Milk",qty:1},{name:"Eggs",qty:6},{name:"Butter",qty:1},{name:"Cheddar cheese",qty:1}],
+      bakery:[{name:"Wholemeal bread",qty:1}],
+      cupboard:[{name:"Baked beans",qty:2},{name:"Chopped tomatoes",qty:2},{name:"Pasta",qty:1}],
+      house:[{name:"Toilet roll",qty:9}]
+    }
+  },
+  {
+    id:"sunday-roast",
+    name:"Sunday roast",
+    description:"Whole chicken, spuds, veg, stuffing, Yorkshires & gravy",
+    items:{
+      fruit:[{name:"Potatoes",qty:1},{name:"Carrots",qty:6},{name:"Broccoli",qty:1},{name:"Parsnips",qty:1},{name:"Onions",qty:3}],
+      meat:[{name:"Whole chicken",qty:1}],
+      dairy:[{name:"Butter",qty:1}],
+      cupboard:[{name:"Stuffing",qty:1},{name:"Chicken gravy",qty:1},{name:"Mint sauce",qty:1}],
+      frozen:[{name:"Yorkshire puddings",qty:1}]
+    }
+  },
+  {
+    id:"bbq-weekend",
+    name:"BBQ & weekend",
+    description:"Burgers, sausages, rolls, salad, dips, crisps & firelighters",
+    items:{
+      meat:[{name:"Beef burgers",qty:1},{name:"Pork sausages",qty:1}],
+      bakery:[{name:"Burger buns",qty:1}],
+      fruit:[{name:"Lettuce",qty:1},{name:"Tomatoes",qty:6},{name:"Onions",qty:3}],
+      chilled:[{name:"Coleslaw",qty:1}],
+      dairy:[{name:"Cheese slices",qty:1}],
+      cupboard:[{name:"Ketchup",qty:1}],
+      treats:[{name:"Crisps",qty:1}],
+      drinks:[{name:"Lemonade",qty:1}],
+      house:[{name:"Firelighters",qty:1}]
+    }
+  }
+];
 function emptySections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:[]}))}
-function christmasSections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:structuredClone(CHRISTMAS_ITEMS[a.id]||[])}))}
+function templateSections(tmpl){const map=(tmpl&&tmpl.items)||{};return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:structuredClone(map[a.id]||[])}))}
+function getTemplateItemCount(tmpl){return Object.values((tmpl&&tmpl.items)||{}).reduce((sum,list)=>sum+(Array.isArray(list)?list.length:0),0)}
+function christmasSections(){return templateSections(LIST_TEMPLATES[0])}
 const STORE_KEY="aislemate-store-v1";
 const LEGACY_STORE_KEY="tesco-shop-store-v1";
 const SHOP_KEY="aislemate-store-id";
@@ -87,6 +138,95 @@ store.preferences.cuisines=store.preferences.cuisines&&typeof store.preferences.
 store.preferences.methods=store.preferences.methods&&typeof store.preferences.methods==="object"?store.preferences.methods:{};
 store.dietaryRequirements=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
 if(typeof store.showCelebrations!=="boolean")store.showCelebrations=true;
+store.templateOverrides=store.templateOverrides&&typeof store.templateOverrides==="object"?store.templateOverrides:{};
+store.customTemplates=Array.isArray(store.customTemplates)?store.customTemplates:[];
+function normalizeTemplateItemsMap(raw){
+  const out={};
+  for(const [aid,arr] of Object.entries(raw&&typeof raw==="object"?raw:{})){
+    if(!Array.isArray(arr)||!arr.length)continue;
+    const cleaned=arr.map(it=>({
+      name:String(it?.name||"").trim(),
+      qty:Math.max(0.1,Number(it?.qty)||1),
+      ...(it?.unit&&it.unit!=="each"?{unit:String(it.unit).trim()}:{}),
+      ...(it?.note?{note:String(it.note).trim()}:{})
+    })).filter(it=>it.name);
+    if(cleaned.length)out[aid]=cleaned;
+  }
+  return out
+}
+function getListTemplates(){
+  const ov=store.templateOverrides||{};
+  const builtIn=LIST_TEMPLATES.map(t=>{
+    const custom=ov[t.id];
+    if(!custom)return{...t,items:structuredClone(t.items),builtIn:true,customized:false};
+    return{
+      id:t.id,
+      name:String(custom.name||t.name).trim()||t.name,
+      description:custom.description!==undefined?String(custom.description):t.description,
+      items:normalizeTemplateItemsMap(custom.items||t.items),
+      builtIn:true,
+      customized:true
+    }
+  });
+  const customList=(store.customTemplates||[]).filter(t=>t&&t.id).map(t=>({
+    id:String(t.id),
+    name:String(t.name||"Custom template").trim()||"Custom template",
+    description:String(t.description||""),
+    items:normalizeTemplateItemsMap(t.items),
+    builtIn:false,
+    customized:false
+  }));
+  return[...builtIn,...customList]
+}
+function saveListTemplate(draft){
+  const rawId=String(draft?.id||"").trim();
+  const isBuiltIn=LIST_TEMPLATES.some(t=>t.id===rawId);
+  const id=rawId||`tmpl-${Date.now()}`;
+  const baseBuiltIn=isBuiltIn?LIST_TEMPLATES.find(t=>t.id===id):null;
+  const cleanName=String(draft?.name||baseBuiltIn?.name||"Custom template").trim()||(baseBuiltIn?.name||"Custom template");
+  const cleanDesc=String(draft?.description??baseBuiltIn?.description??"").trim();
+  const cleanItems=normalizeTemplateItemsMap(draft?.items);
+  if(isBuiltIn){
+    store.templateOverrides=store.templateOverrides||{};
+    store.templateOverrides[id]={name:cleanName,description:cleanDesc,items:cleanItems};
+  }else{
+    store.customTemplates=Array.isArray(store.customTemplates)?store.customTemplates:[];
+    const idx=store.customTemplates.findIndex(t=>t.id===id);
+    const entry={id,name:cleanName,description:cleanDesc,items:cleanItems};
+    if(idx>=0)store.customTemplates[idx]=entry;
+    else store.customTemplates.push(entry);
+  }
+  saveStore();
+  const saved=getListTemplates().find(t=>t.id===id);
+  window.dispatchEvent(new CustomEvent("aislemate-templates-updated",{detail:{template:saved}}));
+  return saved
+}
+function resetOrDeleteTemplate(id){
+  const isBuiltIn=LIST_TEMPLATES.some(t=>t.id===id);
+  if(isBuiltIn){
+    if(store.templateOverrides)delete store.templateOverrides[id];
+  }else if(Array.isArray(store.customTemplates)){
+    store.customTemplates=store.customTemplates.filter(t=>t.id!==id);
+  }
+  saveStore();
+  window.dispatchEvent(new CustomEvent("aislemate-templates-updated",{detail:{id,deleted:!isBuiltIn,reset:isBuiltIn}}));
+}
+function saveListAsTemplate(sourceList=activeList(),customName=""){
+  const list=sourceList||activeList();
+  const items={};
+  for(const sec of (list?.sections||[])){
+    if(Array.isArray(sec.items)&&sec.items.length){
+      items[sec.id]=sec.items.map(it=>({
+        name:it.name,
+        qty:Number(it.qty)||1,
+        ...(it.unit&&it.unit!=="each"?{unit:it.unit}:{}),
+        ...(it.note?{note:it.note}:{})
+      }));
+    }
+  }
+  const nm=String(customName||list?.name||"Saved shop template").trim()||"Saved shop template";
+  return saveListTemplate({name:nm,description:`Saved from “${list?.name||nm}”`,items})
+}
 function activeList(){return store.lists.find(l=>l.id===store.activeId)||store.lists[0]}
 function sections(){return activeList().sections}
 function doneSet(){const list=activeList();if(!(list._done instanceof Set))list._done=new Set(list.done||[]);return list._done}
@@ -551,6 +691,30 @@ function formatDietaryWarning(dietary){
   parts.push(dietary.checkLabelNote||"Always check the label");
   return parts.join(" · ");
 }
+function isRecipeBookmarked(meal){
+  if(!meal)return false;
+  store.bookmarkedRecipes=store.bookmarkedRecipes||[];
+  return store.bookmarkedRecipes.includes(meal.id)||store.bookmarkedRecipes.includes(meal.name);
+}
+function toggleRecipeBookmark(meal){
+  if(!meal)return;
+  store.bookmarkedRecipes=store.bookmarkedRecipes||[];
+  const key=meal.id||meal.name;
+  const idx=store.bookmarkedRecipes.findIndex(x=>x===meal.id||x===meal.name);
+  if(idx>=0){
+    store.bookmarkedRecipes.splice(idx,1);
+    if(typeof toast==="function")toast(`Removed “${meal.name}” from My Recipes`);
+  }else{
+    store.bookmarkedRecipes.push(key);
+    if(typeof toast==="function")toast(`★ Saved “${meal.name}” to My Recipes`);
+  }
+  persistDone();
+  searchMeals();
+  if(typeof window.renderMyRecipesTab==="function")window.renderMyRecipesTab();
+}
+window.isRecipeBookmarked=isRecipeBookmarked;
+window.toggleRecipeBookmark=toggleRecipeBookmark;
+
 function renderMealResults(meals){
   mealResults.replaceChildren();
   const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
@@ -577,7 +741,14 @@ function renderMealResults(meals){
     }
     const body=document.createElement("div");body.className="meal-card-body";
     const copy=document.createElement("div");copy.className="meal-card-copy";
-    const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;copy.append(name);
+    const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;
+    if(isRecipeBookmarked(meal)){
+      const flag=document.createElement("span");
+      flag.className="am-recipe-saved-flag";
+      flag.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>Saved';
+      name.append(flag);
+    }
+    copy.append(name);
     const meta=document.createElement("div");meta.className="meal-card-meta";
     meta.textContent=`${meal.ingredients.length} ingredients${meal.attribution?.provider?` · ${meal.attribution.provider}`:""}${activeReqs.length?" · Always check the label":""}`;
     copy.append(meta);
@@ -586,13 +757,21 @@ function renderMealResults(meals){
       explanation.textContent=meal.preferenceExplanation.join(" · ");copy.append(explanation)
     }
     const actions=document.createElement("div");actions.className="meal-card-actions";
+    const starBtn=document.createElement("button");starBtn.type="button";
+    starBtn.className="am-bookmark-btn"+(isRecipeBookmarked(meal)?" on":"");
+    starBtn.setAttribute("aria-label",isRecipeBookmarked(meal)?`Remove ${meal.name} from My Recipes`:`Save ${meal.name} to My Recipes`);
+    starBtn.setAttribute("title",isRecipeBookmarked(meal)?"In My Recipes (tap to remove)":"Save to My Recipes");
+    starBtn.innerHTML=isRecipeBookmarked(meal)
+      ?'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'
+      :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
+    starBtn.onclick=(e)=>{e.stopPropagation();toggleRecipeBookmark(meal)};
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add meal ${meal.name}`);
     add.addEventListener("click",()=>addMealToList(meal));
     const view=document.createElement("button");view.type="button";view.className="list-btn";view.textContent="View";
     view.setAttribute("aria-label",`View recipe ${meal.name}`);
     view.addEventListener("click",()=>openRecipe(meal));
-    actions.append(view,add);
+    actions.append(starBtn,view,add);
     body.append(copy,actions);
     card.append(media,body);mealResults.append(card)
   }
@@ -714,7 +893,22 @@ const HOUSE_MEAL_PHOTOS={
   "Burgers and chips":"./assets/meals/burgers-and-chips.jpg",
   "Jacket potatoes":"./assets/meals/jacket-potatoes.jpg",
   "Tuna pasta bake":"./assets/meals/tuna-pasta-bake.jpg",
-  "Beef tacos":"./assets/meals/beef-tacos.jpg"
+  "Beef tacos":"./assets/meals/beef-tacos.jpg",
+  "Tuscan Garlic Butter Salmon Bake":"https://images.pexels.com/photos/5014596/pexels-photo-5014596.jpeg",
+  "Lemon Herb Roast Chicken Traybake":"https://images.pexels.com/photos/4589138/pexels-photo-4589138.jpeg",
+  "Honey Soy Glazed Ribs":"https://images.pexels.com/photos/35325869/pexels-photo-35325869.jpeg",
+  "Halloumi & Roasted Vegetable Bake":"https://images.pexels.com/photos/8751405/pexels-photo-8751405.jpeg",
+  "Classic Lasagne al Forno":"https://images.pexels.com/photos/28908099/pexels-photo-28908099.jpeg",
+  "Chicken Parmentier":"https://www.themealdb.com/images/media/meals/uwvxpv1511557015.jpg",
+  "Brown Stew Chicken":"https://www.themealdb.com/images/media/meals/sypxpx1515365095.jpg",
+  "Spanish Chicken Pie":"https://www.themealdb.com/images/media/meals/8ovxf41763253962.jpg",
+  "Thai Green Chicken Soup":"https://www.themealdb.com/images/media/meals/7kb44y1763589084.jpg",
+  "Greek Moussaka":"https://images.pexels.com/photos/5410411/pexels-photo-5410411.jpeg",
+  "Spanish Paella Bake":"https://images.pexels.com/photos/628776/pexels-photo-628776.jpeg",
+  "Cajun Roasted Salmon Traybake":"https://images.pexels.com/photos/3763847/pexels-photo-3763847.jpeg",
+  "Moroccan Spiced Lamb Traybake":"https://images.pexels.com/photos/5779361/pexels-photo-5779361.jpeg",
+  "Sweet Chilli Chicken Traybake":"https://images.pexels.com/photos/262945/pexels-photo-262945.jpeg",
+  "Creamy Mushroom & Spinach Gnocchi Bake":"https://images.pexels.com/photos/1279330/pexels-photo-1279330.jpeg"
 };
 const HOUSE_MEALS=[
 ["Spaghetti bolognese","Italian","500g beef mince|400g spaghetti|2 chopped tomatoes|1 tomato puree|1 onion|2 carrots|1 garlic|1 parmesan","Brown the mince with onion, carrot and garlic.\nAdd tomatoes and puree; simmer 30 minutes.\nBoil the spaghetti and serve with parmesan.","Garlic bread:bakery|Side salad:fruit"],
@@ -743,11 +937,31 @@ const HOUSE_MEALS=[
 ["Beef tacos","Mexican","500g beef mince|1 taco kit|1 lettuce|2 tomatoes|1 cheese","Brown mince with the seasoning.\nFill the shells.","Guacamole:chilled|Sour cream:chilled"],
 ].map(([name,cuisine,ingredients,instructions,sides],n)=>({id:`am-${n+1}`,name,cuisine,method:"Complete meal",thumbnail:HOUSE_MEAL_PHOTOS[name]||"",emoji:"🍽️",servings:4,instructions,sides:sides.split("|"),
   ingredients:ingredients.split("|").map(text=>{const p=ShoppingCore.parseIngredient(text);return{name:p.name,qty:p.qty,unit:p.unit,display:text}})}));
+function customRecipeMeals(query){
+  const words=query.toLowerCase().split(/\s+/).filter(Boolean);
+  return (store.customRecipes||[]).map(r=>({
+    id:`custom-${r.id||Date.now()}`,
+    name:r.name,
+    cuisine:r.cuisine||"Custom",
+    method:"Custom recipe",
+    thumbnail:r.thumbnail||"",
+    emoji:"🍳",
+    servings:r.servings||4,
+    instructions:r.instructions||"",
+    sides:[],
+    ingredients:(r.ingredients||[]).map(text=>{
+      const p=ShoppingCore.parseIngredient(text);
+      return{name:p.name,qty:p.qty,unit:p.unit,display:text};
+    })
+  })).filter(m=>words.every(w=>`${m.name} ${m.cuisine} ${m.ingredients.map(i=>i.name).join(" ")}`.toLowerCase().includes(w)));
+}
+
 function houseMeals(query){
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
   const found=HOUSE_MEALS.filter(m=>words.every(w=>`${m.name} ${m.cuisine} ${m.ingredients.map(i=>i.name).join(" ")}`.toLowerCase().includes(w)));
+  const custom=customRecipeMeals(query);
   const weekly=words.length?(window.RECIPE_CATALOG?.recipes||[]).filter(m=>words.every(w=>`${m.name} ${m.cuisine}`.toLowerCase().includes(w))):[];
-  return ShoppingCore.rankRecipes([...found,...weekly],store.preferences,store.dietaryRequirements).slice(0,40)
+  return ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes([...custom,...found,...weekly]),store.preferences,store.dietaryRequirements).slice(0,40)
 }
 // Partners for single items added by hand
 const ITEM_PAIRS=[
@@ -917,7 +1131,8 @@ function scheduleMealSearch(){
 mealSearch.addEventListener("input",scheduleMealSearch);
 mealRetry.addEventListener("click",searchMeals);
 let openRecipeId=null;
-function showRecipe(meal){
+function showRecipe(meal, opts = {}){
+  if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   $("#recipeTitle").textContent=meal.name;
   $("#recipeMeta").textContent=[meal.cuisine,meal.method,`${meal.ingredients.length} ingredients`].filter(Boolean).join(" · ");
   const warnEl=$("#recipeDietaryWarning"),labelEl=$("#recipeLabelNote");
@@ -943,21 +1158,46 @@ function showRecipe(meal){
   $("#recipeSteps").replaceChildren(...(steps.length?steps:["No method saved for this recipe."]).map(text=>{
     const li=document.createElement("li");li.textContent=text;return li
   }));
-  const links=[["Watch video",meal.video],["Original recipe",meal.sourceUrl||meal.attribution?.url]].filter(([,url])=>String(url||"").startsWith("https://"));
+  const links=[
+    ["Watch video",meal.video],
+    ["Original recipe",meal.sourceUrl||meal.attribution?.url],
+    ["BBC Good Food",`https://www.bbcgoodfood.com/search?q=${encodeURIComponent(meal.name)}`],
+    ["Google Recipes",`https://www.google.com/search?q=${encodeURIComponent(meal.name+" recipe")}`],
+    ["Allrecipes",`https://www.allrecipes.com/search?q=${encodeURIComponent(meal.name)}`],
+    ["YouTube Cooking",`https://www.youtube.com/results?search_query=${encodeURIComponent(meal.name+" recipe how to cook")}`]
+  ].filter(([,url])=>String(url||"").startsWith("https://"));
   $("#recipeLinks").replaceChildren(...links.map(([label,url])=>{
     const a=document.createElement("a");a.textContent=label;a.href=url;a.target="_blank";a.rel="noopener";return a
   }));
+  let headBookmarkBtn = $("#recipeBookmarkToggle");
+  if(!headBookmarkBtn){
+    headBookmarkBtn = document.createElement("button");
+    headBookmarkBtn.type = "button";
+    headBookmarkBtn.id = "recipeBookmarkToggle";
+    headBookmarkBtn.className = "list-btn";
+    $("#recipeClose").before(headBookmarkBtn);
+  }
+  const isBookmarked = isRecipeBookmarked(meal);
+  headBookmarkBtn.className = "list-btn" + (isBookmarked ? " active" : "");
+  headBookmarkBtn.innerHTML = isBookmarked ? "★ Saved in My Recipes" : "☆ Save to My Recipes";
+  headBookmarkBtn.onclick = () => {
+    toggleRecipeBookmark(meal);
+    const nowBookmarked = isRecipeBookmarked(meal);
+    headBookmarkBtn.className = "list-btn" + (nowBookmarked ? " active" : "");
+    headBookmarkBtn.innerHTML = nowBookmarked ? "★ Saved in My Recipes" : "☆ Save to My Recipes";
+  };
   $("#recipeAdd").hidden=(activeList().meals||[]).some(item=>item.recipeId===meal.id);
   $("#recipeAdd").onclick=()=>{addMealToList(meal);$("#recipeDialog").close()}
 }
-async function openRecipe(meal){
-  openRecipeId=meal.id;showRecipe(meal);$("#recipeDialog").showModal();
+async function openRecipe(meal, opts = {}){
+  if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
+  openRecipeId=meal.id;showRecipe(meal, opts);$("#recipeDialog").showModal();
   // Recipes saved before this update have no method: fetch it from TheMealDB (numeric ids)
   if(meal.instructions||!/^\d+$/.test(meal.id))return;
   try{
     const response=await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${meal.id}`);
     const full=normalizeMealDbMeal((await response.json()).meals?.[0]);
-    if(full&&openRecipeId===meal.id&&full.name===meal.name)showRecipe(full)
+    if(full&&openRecipeId===meal.id&&full.name===meal.name)showRecipe(full, opts)
   }catch(error){console.warn("Recipe details unavailable",error)}
 }
 $("#recipeClose").addEventListener("click",()=>$("#recipeDialog").close());
@@ -1248,18 +1488,66 @@ function createShoppingList(name){
   window.dispatchEvent(new CustomEvent("aislemate-list-created",{detail:{list:created}}));
   return created
 }
-function loadChristmasTemplate(){
-  const existing=store.lists.find(l=>l.id==="christmas");
-  if(existing){switchList(existing.id);return existing}
-  const id="christmas";
-  const created={id,name:"Christmas shop",storeId:selectedSupermarket,meals:[],sections:christmasSections(),done:[],aisleVersion:AISLE_VERSION};
-  resortAisles({lists:[created]});
-  store.lists.push(created);
-  store.activeId=id;saveStore();aisleIndex=-1;
-  window.dispatchEvent(new CustomEvent("aislemate-list-created",{detail:{list:created}}));
-  renderListsManager();updateHeader();refreshCurrent();showList();
-  return created
+function findExistingTemplateList(tmpl){
+  if(!tmpl)return null;
+  const targetName=String(tmpl.name||"").trim().toLowerCase();
+  return store.lists.find(l=>l.id===tmpl.id||(targetName&&String(l.name||"").trim().toLowerCase()===targetName))||null
 }
+function applyTemplateAsFresh(tmpl,existing,opts={}){
+  const freshSections=templateSections(tmpl);
+  const count=getTemplateItemCount(tmpl);
+  let target=existing;
+  let overwritten=false;
+  if(target){
+    target.name=tmpl.name;
+    target.storeId=selectedSupermarket;
+    target.meals=[];
+    target.sections=freshSections;
+    target.done=[];
+    target._done=new Set();
+    target.aisleVersion=AISLE_VERSION;
+    overwritten=true;
+  }else{
+    target={id:tmpl.id,name:tmpl.name,storeId:selectedSupermarket,meals:[],sections:freshSections,done:[],aisleVersion:AISLE_VERSION};
+    store.lists.push(target);
+  }
+  resortAisles({lists:[target]});
+  if(typeof window._amHydrateList==="function")window._amHydrateList(target,target.storeId);
+  clearScan();
+  store.activeId=target.id;
+  saveStore();
+  aisleIndex=-1;
+  window.dispatchEvent(new CustomEvent(overwritten?"aislemate-template-loaded":"aislemate-list-created",{detail:{list:target,overwritten,count}}));
+  setGuide(overwritten?`Reset “${target.name}” as fresh and switched to it.`:`Loaded “${target.name}” (${count} items).`,{face:"🧭"});
+  renderListsManager();updateHeader();renderFullList();refreshCurrent();showList();
+  opts.onDone?.({list:target,overwritten,loaded:true,count});
+  return{list:target,overwritten,loaded:true,count}
+}
+function loadListTemplate(templateId="christmas",opts={}){
+  const tmpl=getListTemplates().find(t=>t.id===templateId);
+  if(!tmpl)return null;
+  const existing=findExistingTemplateList(tmpl);
+  const freshCount=getTemplateItemCount(tmpl);
+  if(existing&&!opts.forceOverwrite){
+    const existingTotal=(existing.sections||[]).reduce((n,s)=>n+(s.items||[]).length,0);
+    const existingDone=(existing.done||[]).length;
+    const msg=`“${existing.name}” already exists${existingTotal?` (${existingTotal} item${existingTotal===1?"":"s"}${existingDone?`, ${existingDone} ticked`:""})`:""}. Overwrite it as a fresh ${freshCount}-item list and switch to it?`;
+    if(typeof window._amConfirm==="function"){
+      window._amConfirm(`Overwrite “${existing.name}”?`,msg,"Overwrite & switch",()=>applyTemplateAsFresh(tmpl,existing,opts),true);
+    }
+    return{pendingConfirmation:true,existing,count:freshCount}
+  }
+  return applyTemplateAsFresh(tmpl,existing,opts)
+}
+function loadChristmasTemplate(opts={}){return loadListTemplate("christmas",opts)}
+window._amListTemplates=LIST_TEMPLATES;
+window._amGetListTemplates=getListTemplates;
+window._amGetTemplateItemCount=getTemplateItemCount;
+window._amSaveListTemplate=saveListTemplate;
+window._amResetOrDeleteTemplate=resetOrDeleteTemplate;
+window._amSaveListAsTemplate=saveListAsTemplate;
+window._amFindTemplateList=findExistingTemplateList;
+window._amLoadListTemplate=loadListTemplate;
 window._amLoadChristmasTemplate=loadChristmasTemplate;
 function renderListChooser(){
   const container=$("#listChoices");if(!container)return;
@@ -1652,23 +1940,328 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   #tabs button{border:0;background:none;padding:.9rem 0;font:700 .85rem system-ui;color:var(--muted)}
   #tabs button.on{color:var(--primary);box-shadow:inset 0 3px var(--primary)}
   .chips{display:flex;flex-wrap:wrap;gap:.45rem}.chips button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.55rem .85rem;font-weight:700;color:var(--primary)}
-  #restoreText{width:100%;min-height:5rem;margin:.5rem 0}label.item{min-height:3.8rem}`;
+  #restoreText{width:100%;min-height:5rem;margin:.5rem 0}label.item{min-height:3.8rem}
+  .am-recipe-subtabs{display:flex;gap:.35rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:0 0 .85rem}
+  .am-subtab-btn{flex:1;min-height:2.65rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .82rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:all .15s ease}
+  .am-subtab-btn.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  .am-recipe-saved-flag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--mint,#d8f3dc);color:var(--on-mint,#1b4332);margin-left:6px;vertical-align:middle;box-shadow:0 1px 2px rgba(0,0,0,0.05)}
+  .am-bookmark-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:all .15s ease;padding:0}
+  .am-bookmark-btn:hover{color:var(--ink);border-color:var(--ink)}
+  .am-bookmark-btn.on{color:#e67e22;background:#fef5e7;border-color:#f8c471}`;
   document.head.append(css);
   $(".brand-mark").textContent="A";
   const panel=(title,html="")=>{const el=document.createElement("div");el.className="add-panel";el.innerHTML=`<h3>${title}</h3>${html}`;return el};
   const recipes=document.createElement("div");recipes.hidden=true;$("#app").append(recipes);
-  recipes.append($(".meal-panel"));
+
+  const subtabsBar = document.createElement("div");
+  subtabsBar.className = "am-recipe-subtabs";
+  subtabsBar.innerHTML = `
+    <button type="button" class="am-subtab-btn active" data-sub="browse">🍽️ Browse</button>
+    <button type="button" class="am-subtab-btn" data-sub="planner">🗓️ Dinner Planner</button>
+    <button type="button" class="am-subtab-btn" data-sub="myrecipes">🔖 My Recipes</button>
+  `;
+  recipes.append(subtabsBar);
+
+  const plannerCard = panel("5-Day Dinner Planner", `
+    <p class="catalog-note" style="margin:0 0 .75rem">Auto-generate 5 balanced, easy oven-cooked meals matched to your dietary preferences. Customize any recipe and check your cupboard before shopping.</p>
+    <div id="amPlannerHost"></div>
+    <div id="amPlannerActiveSummary" style="margin-top:.85rem"></div>
+  `);
+  plannerCard.id = "amPlannerSection";
+  plannerCard.hidden = true;
+
+  const myRecipesCard = panel("My Recipes & Web Inspiration", `
+    <div id="amMyRecipesContainer"></div>
+  `);
+  myRecipesCard.id = "amMyRecipesSection";
+  myRecipesCard.hidden = true;
+
+  recipes.append($(".meal-panel"), plannerCard, myRecipesCard);
+
+  function openCustomRecipeDialog(){
+    let dialog = document.getElementById("customRecipeDialog");
+    if(!dialog){
+      dialog = document.createElement("dialog");
+      dialog.id = "customRecipeDialog";
+      dialog.className = "photo-dialog";
+      document.body.append(dialog);
+    }
+    dialog.replaceChildren(
+      document.createRange().createContextualFragment(`
+        <h3>Upload or Add Custom Recipe</h3>
+        <p class="catalog-status">Create your own recipe to add to your meal plan and shopping list.</p>
+        <form id="customRecipeForm" style="display:grid; gap:.5rem; margin-top:.5rem;">
+          <label style="font-size:.82rem; font-weight:700;">Recipe Name<input type="text" id="crName" required placeholder="e.g. Grandma's Roast Beef" style="width:100%; padding:.5rem; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink);"></label>
+          <label style="font-size:.82rem; font-weight:700;">Cuisine / Style<input type="text" id="crCuisine" placeholder="e.g. British / Italian" style="width:100%; padding:.5rem; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink);"></label>
+          <label style="font-size:.82rem; font-weight:700;">Ingredients (one per line)<textarea id="crIngredients" required placeholder="500g beef mince&#10;1kg potatoes&#10;2 carrots" style="width:100%; min-height:5rem; padding:.5rem; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink);"></textarea></label>
+          <label style="font-size:.82rem; font-weight:700;">Instructions<textarea id="crInstructions" placeholder="Roast at 200°C for 45 minutes..." style="width:100%; min-height:4rem; padding:.5rem; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink);"></textarea></label>
+          <label style="font-size:.82rem; font-weight:700;">Image URL (optional)<input type="url" id="crThumbnail" placeholder="https://images.pexels.com/..." style="width:100%; padding:.5rem; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink);"></label>
+          <div class="photo-actions" style="display:flex; gap:.5rem; justify-content:flex-end; margin-top:.75rem;">
+            <button type="button" class="list-btn" id="crCancel">Cancel</button>
+            <button type="submit" class="add-btn">Save recipe</button>
+          </div>
+        </form>
+      `)
+    );
+    dialog.querySelector("#crCancel").onclick = () => dialog.close();
+    dialog.querySelector("#customRecipeForm").onsubmit = e => {
+      e.preventDefault();
+      const name = dialog.querySelector("#crName").value.trim();
+      const cuisine = dialog.querySelector("#crCuisine").value.trim();
+      const ingredientsText = dialog.querySelector("#crIngredients").value.trim();
+      const instructions = dialog.querySelector("#crInstructions").value.trim();
+      const thumbnail = dialog.querySelector("#crThumbnail").value.trim();
+      if(!name || !ingredientsText) return;
+      const ingredients = ingredientsText.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      store.customRecipes = store.customRecipes || [];
+      store.customRecipes.push({id:`cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail});
+      saveStore();
+      dialog.close();
+      searchMeals();
+      mealStatus.textContent = `Saved custom recipe “${name}”!`;
+      renderMyRecipesTab();
+    };
+    dialog.showModal();
+  }
+
+  const customRecipeBtn = document.createElement("button");
+  customRecipeBtn.type = "button";
+  customRecipeBtn.className = "add-btn";
+  customRecipeBtn.textContent = "+ Add custom recipe";
+  customRecipeBtn.style.cssText = "width:100%; margin-bottom:.75rem;";
+  customRecipeBtn.onclick = openCustomRecipeDialog;
+  $(".meal-panel").prepend(customRecipeBtn);
+
+  let activeRecipeSubtab = "browse";
+  function renderPlannerSubtab(){
+    const host = $("#amPlannerHost");
+    const planBtn = $("#planWeek");
+    if(host && planBtn && !host.contains(planBtn)) host.append(planBtn);
+    const summary = $("#amPlannerActiveSummary");
+    if(!summary) return;
+    const meals = activeList().meals || [];
+    if(!meals.length){
+      summary.innerHTML = '<p class="catalog-note">No dinners planned on your active list yet. Tap above to plan 5 dinners!</p>';
+    } else {
+      summary.innerHTML = `<h4>Current planned dinners (${meals.length})</h4><div id="plannerCardsGrid" style="display:grid;gap:.5rem;margin-top:.45rem"></div>`;
+      const grid = summary.querySelector("#plannerCardsGrid");
+      meals.forEach((m) => {
+        const row = document.createElement("div");
+        row.className = "am-dinner-card";
+        row.style.margin = "0";
+        row.innerHTML = `
+          <div class="am-dinner-info">
+            <div class="am-dinner-title">${m.name}</div>
+            <div class="am-dinner-meta">${m.ingredientCount || m.ingredients?.length || 0} ingredients · In active list</div>
+          </div>
+          <div class="am-dinner-actions">
+            <button type="button" class="list-btn" onclick="openRecipe({id:'${m.recipeId}',name:'${m.name}'})">View</button>
+          </div>
+        `;
+        grid.append(row);
+      });
+    }
+  }
+
+  function renderMyRecipesTab(){
+    const container = $("#amMyRecipesContainer");
+    if(!container) return;
+    const bookmarks = store.bookmarkedRecipes || [];
+    const allMeals = [...(typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []), ...(store.customRecipes || [])];
+    const saved = allMeals.filter(m => isRecipeBookmarked(m));
+    const customs = store.customRecipes || [];
+
+    const section = document.createElement("div");
+    section.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem">
+        <h4 style="margin:0;font-size:1rem;font-weight:750">Saved Recipes (${saved.length})</h4>
+        <span class="catalog-note" style="margin:0">${bookmarks.length} bookmarked</span>
+      </div>
+      <div id="savedRecipesGrid" style="display:grid;gap:.6rem;margin-bottom:1.25rem"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem">
+        <h4 style="margin:0;font-size:1rem;font-weight:750">Your Custom Recipes (${customs.length})</h4>
+        <button type="button" class="list-btn" id="amMyAddCustomBtn" style="min-height:32px;padding:.2rem .65rem;font-size:.8rem">+ Add new</button>
+      </div>
+      <div id="customRecipesGrid" style="display:grid;gap:.6rem;margin-bottom:1.25rem"></div>
+
+      <h4 style="margin:0 0 .35rem;font-size:1rem;font-weight:750">Search Recipe Websites & Inspiration</h4>
+      <p class="catalog-note" style="margin:0 0 .65rem">Find original recipes and video guides from leading cooking sites.</p>
+      <div style="display:flex;gap:.45rem;margin-bottom:.65rem">
+        <input type="search" id="webRecipeQuery" placeholder="Search recipe, e.g. Sunday roast" style="flex:1;min-width:0;padding:.45rem .75rem;border:1px solid var(--line);border-radius:10px;font-size:.9rem">
+        <button type="button" class="add-btn" id="btnWebRecipeSearch" style="min-height:40px;padding:.3rem .85rem;font-size:.84rem">Search</button>
+      </div>
+      <div id="webSearchLinkButtons" style="display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.85rem"></div>
+      <div style="font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:.35rem">Popular oven dish ideas:</div>
+      <div id="popularWebChips" style="display:flex;flex-wrap:wrap;gap:.35rem"></div>
+    `;
+
+    const savedGrid = section.querySelector("#savedRecipesGrid");
+    if(!saved.length){
+      savedGrid.innerHTML = `
+        <div style="padding:1rem;border:1px dashed var(--line);border-radius:14px;background:var(--paper);text-align:center;">
+          <p style="margin:0 0 .4rem;font-weight:700;color:var(--ink)">No saved recipes yet</p>
+          <p class="catalog-note" style="margin:0 0 .65rem">Tap the star button (☆) on any recipe in Browse to save it here for later.</p>
+          <div style="display:flex;justify-content:center;gap:.4rem;flex-wrap:wrap;">
+            <button type="button" class="list-btn" onclick="toggleRecipeBookmark({name:'Shepherd’s pie'});renderMyRecipesTab();">+ Shepherd's pie</button>
+            <button type="button" class="list-btn" onclick="toggleRecipeBookmark({name:'Carbonara'});renderMyRecipesTab();">+ Carbonara</button>
+            <button type="button" class="list-btn" onclick="toggleRecipeBookmark({name:'Macaroni cheese'});renderMyRecipesTab();">+ Macaroni cheese</button>
+          </div>
+        </div>
+      `;
+    } else {
+      saved.forEach(m => {
+        const card = document.createElement("article");
+        card.className = "am-dinner-card";
+        card.style.margin = "0";
+        const imgUrl = (typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[m.name]) || m.thumbnail;
+        const mediaHtml = imgUrl ? `<img src="${imgUrl}" alt="${m.name}" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">` : `<span class="placeholder">🍽️</span>`;
+        card.innerHTML = `
+          <div class="am-dinner-media">${mediaHtml}</div>
+          <div class="am-dinner-info">
+            <div style="display:flex;align-items:center;gap:.35rem">
+              <span class="am-dinner-title">${m.name}</span>
+              <span class="am-recipe-saved-flag">★ Saved</span>
+            </div>
+            <div class="am-dinner-meta">${m.cuisine || "Global"} · ${m.ingredients?.length || 0} ingredients</div>
+          </div>
+          <div class="am-dinner-actions">
+            <button type="button" class="list-btn" onclick="openRecipe(HOUSE_MEALS.find(x=>x.name==='${m.name}')||${JSON.stringify(m).replace(/"/g,'&quot;')})">View</button>
+            <button type="button" class="list-btn danger" onclick="toggleRecipeBookmark({id:'${m.id}',name:'${m.name}'});renderMyRecipesTab();" title="Remove bookmark">✕</button>
+          </div>
+        `;
+        savedGrid.append(card);
+      });
+    }
+
+    const customGrid = section.querySelector("#customRecipesGrid");
+    if(!customs.length){
+      customGrid.innerHTML = `<p class="catalog-note" style="margin:0">No custom recipes added yet. Tap "+ Add new" to create one.</p>`;
+    } else {
+      customs.forEach(m => {
+        const card = document.createElement("article");
+        card.className = "am-dinner-card";
+        card.style.margin = "0";
+        card.innerHTML = `
+          <div class="am-dinner-info">
+            <div class="am-dinner-title">${m.name}</div>
+            <div class="am-dinner-meta">${m.cuisine || "Custom"} · ${m.ingredients?.length || 0} ingredients</div>
+          </div>
+          <div class="am-dinner-actions">
+            <button type="button" class="list-btn" onclick="openRecipe(${JSON.stringify(m).replace(/"/g,'&quot;')})">View</button>
+          </div>
+        `;
+        customGrid.append(card);
+      });
+    }
+
+    const myAddCustomBtn = section.querySelector("#amMyAddCustomBtn");
+    if(myAddCustomBtn) myAddCustomBtn.onclick = openCustomRecipeDialog;
+
+    const webQuery = section.querySelector("#webRecipeQuery");
+    const webBtn = section.querySelector("#btnWebRecipeSearch");
+    const linkBtns = section.querySelector("#webSearchLinkButtons");
+    const popularChips = section.querySelector("#popularWebChips");
+
+    function updateSearchLinks(q){
+      const term = q.trim() || "dinner recipes";
+      linkBtns.innerHTML = `
+        <a href="https://www.bbcgoodfood.com/search?q=${encodeURIComponent(term)}" target="_blank" rel="noopener" class="list-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🇬🇧 BBC Good Food</a>
+        <a href="https://www.google.com/search?q=${encodeURIComponent(term + ' recipe')}" target="_blank" rel="noopener" class="list-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🌐 Google Recipes</a>
+        <a href="https://www.allrecipes.com/search?q=${encodeURIComponent(term)}" target="_blank" rel="noopener" class="list-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🍳 Allrecipes</a>
+        <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(term + ' recipe how to cook')}" target="_blank" rel="noopener" class="list-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">📺 YouTube Cooking</a>
+      `;
+    }
+    updateSearchLinks("");
+    webBtn.onclick = () => updateSearchLinks(webQuery.value);
+    webQuery.oninput = () => updateSearchLinks(webQuery.value);
+
+    const ideas = ["Oven roast chicken", "Crispy pork belly", "Vegetarian lasagna", "Baked salmon", "Spanish paella", "Beef bourguignon"];
+    ideas.forEach(idea => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "list-btn";
+      chip.style.cssText = "min-height:28px;padding:.2rem .6rem;font-size:.76rem;border-radius:999px";
+      chip.textContent = idea;
+      chip.onclick = () => {
+        webQuery.value = idea;
+        updateSearchLinks(idea);
+      };
+      popularChips.append(chip);
+    });
+
+    container.replaceChildren(section);
+  }
+  window.renderMyRecipesTab = renderMyRecipesTab;
+
+  function switchRecipeSubtab(tab){
+    activeRecipeSubtab = tab;
+    subtabsBar.querySelectorAll(".am-subtab-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.sub === tab);
+    });
+    const mealPanel = $(".meal-panel");
+    const planBtn = $("#planWeek");
+    if(tab === "browse"){
+      mealPanel.hidden = false;
+      if(planBtn){
+        planBtn.hidden = false;
+        mealPanel.before(planBtn);
+      }
+      plannerCard.hidden = true;
+      myRecipesCard.hidden = true;
+    } else if(tab === "planner"){
+      mealPanel.hidden = true;
+      plannerCard.hidden = false;
+      myRecipesCard.hidden = true;
+      renderPlannerSubtab();
+    } else if(tab === "myrecipes"){
+      mealPanel.hidden = true;
+      plannerCard.hidden = true;
+      myRecipesCard.hidden = false;
+      renderMyRecipesTab();
+    }
+  }
+  subtabsBar.onclick = (e) => {
+    const btn = e.target.closest(".am-subtab-btn");
+    if(btn && btn.dataset.sub) switchRecipeSubtab(btn.dataset.sub);
+  };
   const usuals=panel("Your usuals",'<div class="chips"></div>');
   viewList.prepend(usuals,$("#manualForm").parentElement);
   const data=panel("Share and back up",'<div class="chips"><button id="shareList">Share list</button><button id="backup">Back up</button><button id="restore">Restore</button></div><textarea id="restoreText" placeholder="Paste a backup here, then tap Restore" aria-label="Backup text"></textarea><p class="catalog-status" id="dataStatus"></p>');
-  viewLists.append(data,$("#voiceSettings"),$("#btnVoice"));
+  const appSharePanel = panel("Share AisleAgent & Grow", `
+    <p class="catalog-note" style="margin:0 0 .65rem">Help friends stop zig-zagging across supermarkets. 100% free, privacy-focused & offline.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button type="button" class="add-btn" id="amBtnShareApp" style="min-height:38px;padding:.35rem .95rem;font-size:.85rem">📲 Share AisleAgent</button>
+      <a href="https://play.google.com/store/apps/details?id=app.aisleagent.shopping" target="_blank" rel="noopener" class="list-btn" style="min-height:38px;padding:.35rem .85rem;font-size:.85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">⭐ Rate on Play Store</a>
+    </div>
+  `);
+  viewLists.append(data, appSharePanel, $("#voiceSettings"), $("#btnVoice"));
+  appSharePanel.querySelector("#amBtnShareApp").onclick = async () => {
+    const shareData = {
+      title: "AisleAgent: Smart Grocery List & Meal Planner",
+      text: "I've been using AisleAgent to sort my shopping list into exact supermarket aisle order so I stop zig-zagging across the store! Free and works offline:",
+      url: window.location.href,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareData.text} ${shareData.url}`);
+        toast("Share link copied to clipboard!");
+      }
+    } catch {}
+  };
   const nav=document.createElement("nav");nav.id="tabs";document.body.append(nav);
   const native=window.NativeTts||{};
   let view="tour";
   const baseShow=showView;
   showView=which=>{
     view=which;baseShow(which);recipes.hidden=which!=="recipes";
-    if(which==="recipes")renderPlannedMeals();
+    if(which==="recipes"){
+      renderPlannedMeals();
+      if(activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
+      if(activeRecipeSubtab==="planner")renderPlannerSubtab();
+    }
     if(which==="list")renderUsuals();
     for(const b of nav.children)b.classList.toggle("on",b.dataset.view===which);
     native.keepAwake?.(which==="tour");window.scrollTo(0,0)

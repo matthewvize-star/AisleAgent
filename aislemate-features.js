@@ -692,6 +692,7 @@
       .list-item .name{min-width:0;font-size:.94rem;line-height:1.25}
       .list-item .meta{display:block;margin-top:.12rem;font-size:.76rem;color:var(--muted)}
       #toast{bottom:calc(5.2rem + env(safe-area-inset-bottom,0px))!important;max-width:38rem;margin:0 auto}
+      body.am-has-ad-banner #toast{bottom:calc(5.2rem + var(--am-ad-banner-h,54px) + env(safe-area-inset-bottom,0px))!important}
 
       #tabs{background:var(--card)!important;border-top:1px solid var(--line)!important}
       #tabs button{color:var(--muted)!important}
@@ -1067,13 +1068,31 @@
       .am-item-action-list{display:grid;gap:.5rem;margin:.75rem 0 .25rem}
       .am-item-action-list button{width:100%;min-height:2.85rem;margin:0!important;justify-content:center;display:flex;align-items:center;gap:.45rem;font-weight:750}
       .am-list-pick-rows{display:grid;gap:.45rem;margin:.65rem 0;max-height:46vh;overflow-y:auto}
-      .am-list-pick-row{display:flex;align-items:center;justify-content:space-between;gap:.65rem;width:100%;padding:.72rem .88rem;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .14s ease,background-color .14s ease}
+      .am-list-pick-row{display:flex;align-items:center;justify-content:space-between;gap:.65rem;width:100%;min-height:48px;padding:.72rem .88rem;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .14s ease,background-color .14s ease}
       .am-list-pick-row:hover,.am-list-pick-row:focus-visible{border-color:var(--primary);background:color-mix(in srgb,var(--mint) 35%,var(--card));outline:none}
       .am-list-pick-row.current{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
       .am-list-pick-row strong{display:block;font-size:.94rem}
       .am-list-pick-row small{display:block;font-size:.76rem;color:var(--muted);font-weight:600}
       .am-list-pick-row.current small{color:var(--on-mint);opacity:.86}
       .am-list-pick-row.new-list{border-style:dashed;border-color:var(--primary);color:var(--primary);font-weight:750;justify-content:center}
+      .am-tmpl-head-actions{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:.65rem}
+      .am-tmpl-head-actions .list-btn{width:100%;min-height:48px!important;padding:.45rem .6rem!important;font-size:.82rem!important}
+      .am-tmpl-list{display:grid;gap:.55rem}
+      .am-tmpl-card{display:grid;gap:.5rem;padding:.75rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
+      .am-tmpl-copy{display:grid;gap:.16rem}
+      .am-tmpl-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem}
+      .am-tmpl-title-row strong{font-size:.95rem}
+      .am-tmpl-meta{font-size:.78rem;color:var(--muted);line-height:1.35}
+      .am-tmpl-actions{display:flex;flex-wrap:wrap;gap:.45rem;justify-content:flex-end}
+      .am-tmpl-actions button{min-height:48px!important;padding:.4rem .8rem!important;font-size:.82rem!important}
+      .am-tmpl-edit-items{display:grid;gap:.4rem;max-height:36vh;overflow-y:auto;margin:.45rem 0;padding-right:.15rem}
+      .am-tmpl-item-row{display:flex;align-items:center;gap:.4rem;padding:.35rem .5rem;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+      .am-tmpl-item-copy{flex:1;min-width:0}
+      .am-tmpl-item-copy strong{display:block;font-size:.86rem;overflow-wrap:anywhere}
+      .am-tmpl-item-copy small{display:block;font-size:.72rem;color:var(--muted)}
+      .am-tmpl-item-ctrl{display:flex;align-items:center;gap:.25rem;flex:none}
+      .am-tmpl-item-ctrl button{min-width:48px!important;min-height:48px!important;padding:0!important;font-size:1rem!important;border-radius:10px!important}
+      .am-tmpl-item-qty{min-width:1.6rem;text-align:center;font-weight:750;font-size:.85rem}
 
       .am-edit-grid{display:grid;gap:.55rem;margin:.6rem 0}
       .am-edit-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
@@ -1208,8 +1227,8 @@
       #route .am-fsd-shell .am-map-step b{flex:none;font-size:.7rem;padding:.08rem .44rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-variant-numeric:tabular-nums}
       .am-spot-chip{display:inline-block;margin-left:.38rem;padding:.05rem .42rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.68rem;font-weight:700;vertical-align:middle}
       body.am-compact .am-spot-chip{display:none}
-      /* Discreet quiet-tab ad banner (List, Recipes, More only; never on Shop/tour) */
-      .am-ad-slot{position:fixed;left:0;right:0;bottom:calc(4.45rem + env(safe-area-inset-bottom,0px));z-index:25;min-height:54px;display:flex;align-items:center;justify-content:center;padding:4px 10px;background:var(--card);border-top:1px solid var(--line);box-sizing:border-box}
+      /* Discreet compact 50dp banner right above the bottom nav bar (List, Recipes, More only; never on Shop/tour) */
+      .am-ad-slot{position:fixed;left:0;right:0;bottom:var(--am-tabs-h,calc(4.45rem + env(safe-area-inset-bottom,0px)));z-index:25;min-height:54px;display:flex;align-items:center;justify-content:center;padding:4px 10px;background:var(--card);border-top:1px solid var(--line);box-sizing:border-box}
       .am-ad-slot[hidden]{display:none!important}
       .am-ad-slot .adsbygoogle{display:block;width:100%;max-width:728px;height:50px;overflow:hidden}
       .am-ad-preview{width:100%;max-width:34rem;height:44px;padding:0 .65rem 0 .8rem;border-radius:11px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.6rem;color:var(--muted);font-size:.76rem;box-sizing:border-box}
@@ -1218,7 +1237,7 @@
       .am-ad-preview-tag{flex:none;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.14rem .42rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
       .am-ad-preview-link{flex:none;min-height:1.85rem;padding:0 .65rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font-size:.72rem;font-weight:750;cursor:pointer;white-space:nowrap}
       .am-ad-preview-link:hover,.am-ad-preview-link:focus-visible{background:var(--mint);color:var(--on-mint);border-color:transparent;outline:none}
-      body.am-has-ad-banner #app{padding-bottom:9.85rem!important}
+      body.am-has-ad-banner #app{padding-bottom:calc(6.5rem + var(--am-ad-banner-h,54px) + env(safe-area-inset-bottom,0px))!important}
       .am-pro-panel{display:grid;gap:.68rem}
       .am-pro-note{margin:0;font-size:.86rem;line-height:1.45;color:var(--muted)}
       .am-pro-status{margin:0;padding:.52rem .72rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-size:.8rem;font-weight:650;color:var(--ink)}
@@ -4235,10 +4254,14 @@
             renderFullList();
           }, "list-btn"),
         ] : (!listFilterQuery && totalCount === 0 ? [
-          btn("Load Christmas shop (27 items)", () => {
-            const res = window._amLoadChristmasTemplate?.();
-            toast(res?.loaded ? "Loaded Christmas shop (27 items)" : "Switched to Christmas shop");
-          }, "list-btn"),
+          make("div", { className: "am-route-empty-actions", style: "margin-top:.65rem" },
+            btn("Load Christmas shop (27 items)", () => {
+              window._amLoadChristmasTemplate?.({
+                onDone: (res) => toast(res?.overwritten ? "Reset Christmas shop fresh & switched to it" : "Loaded Christmas shop (27 items)"),
+              });
+            }, "list-btn"),
+            btn("List templates", () => openTemplatesDialog(), "list-btn")
+          ),
         ] : []))
       );
       target.append(emptyBox);
@@ -4458,8 +4481,55 @@
         })()
       : null;
 
+    let reviewTriggerNode = null;
+    if (runStats && runStats.percent === 100 && !store.reviewPromptAnswered) {
+      const card = make("div", {
+        className: "am-review-trigger-card",
+        style: "margin-top:.75rem;padding:.75rem .85rem;border-radius:14px;background:var(--paper);border:1px solid var(--line);text-align:left;",
+      });
+      card.innerHTML = `
+        <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.25rem">Did AisleAgent save you time today?</div>
+        <p class="catalog-note" style="margin:0 0 .55rem">Your feedback helps us keep the app free and optimize supermarket walking layouts.</p>
+        <div style="display:flex;gap:.45rem;flex-wrap:wrap">
+          <button type="button" class="list-btn" id="amReviewNoBtn" style="min-height:34px;padding:.25rem .75rem;font-size:.8rem">Not really</button>
+          <button type="button" class="add-btn" id="amReviewYesBtn" style="min-height:34px;padding:.25rem .85rem;font-size:.8rem">⭐ Yes, loved it!</button>
+        </div>
+      `;
+      card.querySelector("#amReviewYesBtn").onclick = () => {
+        store.reviewPromptAnswered = true;
+        persistDone();
+        card.innerHTML = `
+          <div style="font-weight:750;font-size:.9rem;color:var(--primary);margin-bottom:.25rem">🎉 Thank you so much!</div>
+          <p class="catalog-note" style="margin:0 0 .55rem">A quick 5-star rating on Google Play / App Store helps other shoppers find AisleAgent.</p>
+          <div style="display:flex;gap:.45rem">
+            <a href="https://play.google.com/store/apps/details?id=app.aisleagent.shopping" target="_blank" rel="noopener" class="add-btn" style="min-height:34px;padding:.25rem .85rem;font-size:.8rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">⭐ Rate 5 Stars</a>
+            <button type="button" class="list-btn" id="amReviewDismissBtn" style="min-height:34px;padding:.25rem .65rem;font-size:.8rem">Done</button>
+          </div>
+        `;
+        card.querySelector("#amReviewDismissBtn")?.addEventListener("click", () => card.remove());
+      };
+      card.querySelector("#amReviewNoBtn").onclick = () => {
+        store.reviewPromptAnswered = true;
+        persistDone();
+        card.innerHTML = `
+          <div style="font-weight:750;font-size:.88rem;color:var(--ink);margin-bottom:.25rem">How can we make your next shop faster?</div>
+          <form style="display:flex;gap:.35rem;margin-top:.35rem" id="amFeedbackForm">
+            <input type="text" placeholder="e.g. aisle order in my local Lidl..." style="flex:1;min-width:0;padding:.35rem .6rem;border-radius:8px;border:1px solid var(--line);font-size:.82rem" id="amFeedbackText">
+            <button type="submit" class="add-btn" style="min-height:34px;padding:.25rem .75rem;font-size:.8rem">Send</button>
+          </form>
+        `;
+        card.querySelector("#amFeedbackForm").onsubmit = (e) => {
+          e.preventDefault();
+          toast("Thank you! Feedback recorded.");
+          card.remove();
+        };
+      };
+      reviewTriggerNode = card;
+    }
+
     const summary = make("div", { className: "am-summary" },
       ...(trophyNode ? [trophyNode] : []),
+      ...(reviewTriggerNode ? [reviewTriggerNode] : []),
       make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
       make("div", { className: "am-summary-stats" },
         make("div", { className: "am-summary-stat" },
@@ -4501,6 +4571,7 @@
       renderEndOfShopSummary(secs);
       if (forgotBar) forgotBar.hidden = true;
       try { localStorage.setItem(window.AisleMateKeys?.AISLE_POS_KEY || "aislemate-aisle-pos", `${store.activeId}|${aisleIndex}`); } catch {}
+      try { window.dispatchEvent(new CustomEvent("aislemate-shop-completed")); } catch {}
       return;
     }
 
@@ -4590,9 +4661,11 @@
         btn("Add items", () => showView("list"), "primary"),
         btn("Pick a recipe", () => showView("recipes"), ""),
         btn("Christmas shop (27 items)", () => {
-          const res = window._amLoadChristmasTemplate?.();
-          toast(res?.loaded ? "Loaded Christmas shop (27 items)" : "Switched to Christmas shop");
-        }, "")
+          window._amLoadChristmasTemplate?.({
+            onDone: (res) => toast(res?.overwritten ? "Reset Christmas shop fresh & switched to it" : "Loaded Christmas shop (27 items)"),
+          });
+        }, ""),
+        btn("List templates", () => openTemplatesDialog(), "")
       ) : (leftCount === 0 ? make("div", { className: "am-route-empty-actions" },
         btn("Before the tills", () => { aisleIndex = secs.length; refreshCurrent(); scrollTo(0, 0); }, "primary"),
         btn("Start fresh", () => {
@@ -5699,8 +5772,9 @@
     const tmplBtn = $("#amChristmasTemplateBtn");
     if (tmplBtn) {
       const hasXmas = store.lists.some((l) => l.id === "christmas");
-      tmplBtn.textContent = hasXmas ? "Open Christmas shop (27 items)" : "Load Christmas shop template (27 items)";
+      tmplBtn.textContent = hasXmas ? "Reload Christmas shop fresh (27 items)" : "Load Christmas shop template (27 items)";
     }
+    renderTemplatesPanels?.();
   };
 
   // Also show each list's shop in the header List Chooser modal
@@ -5721,8 +5795,394 @@
     };
   }
 
+  // ---------- 6c. LIST TEMPLATES (BROWSER, EDITABLE TEMPLATES, OVERWRITE CONFIRMATION) ----------
+  window._amHydrateList = (list, sid) => hydrateListSectionsForStore(list, sid || activeStoreId(), { reApplyOverrides: true });
+
+  const templatesDialog = make("dialog", { id: "amTemplatesDialog", className: "am-dialog" });
+  templatesDialog.setAttribute("aria-labelledby", "amTemplatesDialogTitle");
+  document.body.append(templatesDialog);
+
+  const templateEditDialog = make("dialog", { id: "amTemplateEditDialog", className: "am-dialog" });
+  templateEditDialog.setAttribute("aria-labelledby", "amTemplateEditTitle");
+  document.body.append(templateEditDialog);
+
+  function getEffectiveTemplates() {
+    return typeof window._amGetListTemplates === "function"
+      ? window._amGetListTemplates()
+      : (window._amListTemplates || []);
+  }
+
+  function templateItemCount(tmpl) {
+    if (typeof window._amGetTemplateItemCount === "function") return window._amGetTemplateItemCount(tmpl);
+    return Object.values(tmpl?.items || {}).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0);
+  }
+
+  function triggerLoadTemplate(templateId, { closeModal } = {}) {
+    window._amLoadListTemplate?.(templateId, {
+      onDone: (res) => {
+        closeModal?.();
+        renderTemplatesPanels();
+        syncSettingSubtitles?.();
+        toast(res.overwritten
+          ? `Reset “${res.list.name}” fresh & switched to it`
+          : `Loaded “${res.list.name}” (${res.count} items)`);
+      },
+    });
+  }
+
+  function openTemplateEditor(templateId = null, { initialDraft = null, onSaved } = {}) {
+    const existingTmpl = templateId ? getEffectiveTemplates().find((t) => t.id === templateId) : null;
+    const draft = initialDraft
+      ? structuredClone(initialDraft)
+      : existingTmpl
+        ? structuredClone(existingTmpl)
+        : { id: "", name: "", description: "", items: {}, builtIn: false, customized: false };
+
+    const flatItems = [];
+    for (const [aid, arr] of Object.entries(draft.items || {})) {
+      for (const it of (Array.isArray(arr) ? arr : [])) {
+        if (it?.name) {
+          flatItems.push({
+            aisleId: aid,
+            name: String(it.name),
+            qty: Number(it.qty) || 1,
+            unit: it.unit || "each",
+            note: it.note || "",
+          });
+        }
+      }
+    }
+
+    const nameInput = make("input", {
+      type: "text",
+      value: draft.name || "",
+      maxlength: 48,
+      placeholder: "e.g. Weekend staples",
+      ariaLabel: "Template name",
+    });
+    const descInput = make("input", {
+      type: "text",
+      value: draft.description || "",
+      maxlength: 90,
+      placeholder: "Short description (optional)",
+      ariaLabel: "Template description",
+    });
+    const addItemInput = make("input", {
+      type: "text",
+      placeholder: "Add item (e.g. 2 milk, satsumas, toilet roll x 9)",
+      ariaLabel: "Add item to template",
+      autocomplete: "off",
+    });
+    const itemsBox = make("div", { className: "am-tmpl-edit-items" });
+    const countLabel = make("small", { className: "catalog-status" });
+    const errEl = make("p", { className: "catalog-status", style: "color:var(--red);margin:0", textContent: "" });
+
+    const drawItems = () => {
+      countLabel.textContent = `${flatItems.length} item${flatItems.length === 1 ? "" : "s"} in template`;
+      if (!flatItems.length) {
+        itemsBox.replaceChildren(
+          make("p", { className: "catalog-status", textContent: "No items yet — add items above." })
+        );
+        return;
+      }
+      itemsBox.replaceChildren(
+        ...flatItems.map((it, idx) => {
+          const decBtn = make("button", {
+            type: "button",
+            className: "list-btn",
+            textContent: "−",
+            ariaLabel: `Decrease ${it.name} quantity`,
+            onclick: () => {
+              if (it.qty > 1) it.qty = Math.max(1, Math.round((it.qty - 1) * 10) / 10);
+              else flatItems.splice(idx, 1);
+              drawItems();
+            },
+          });
+          const incBtn = make("button", {
+            type: "button",
+            className: "list-btn",
+            textContent: "+",
+            ariaLabel: `Increase ${it.name} quantity`,
+            onclick: () => {
+              it.qty = Math.round((it.qty + 1) * 10) / 10;
+              drawItems();
+            },
+          });
+          const remBtn = make("button", {
+            type: "button",
+            className: "list-btn danger",
+            textContent: "×",
+            ariaLabel: `Remove ${it.name}`,
+            onclick: () => {
+              flatItems.splice(idx, 1);
+              drawItems();
+            },
+          });
+          return make("div", { className: "am-tmpl-item-row" },
+            make("div", { className: "am-tmpl-item-copy" },
+              make("strong", { textContent: it.name }),
+              make("small", { textContent: `${aisleTitleFor(it.aisleId)}${it.unit && it.unit !== "each" ? ` · ${it.unit}` : ""}` })
+            ),
+            make("div", { className: "am-tmpl-item-ctrl" },
+              decBtn,
+              make("span", { className: "am-tmpl-item-qty", textContent: String(it.qty) }),
+              incBtn,
+              remBtn
+            )
+          );
+        })
+      );
+    };
+
+    const appendFromInput = () => {
+      const raw = addItemInput.value.trim();
+      if (!raw) return;
+      const parsed = ShoppingCore.parseVoiceInput ? ShoppingCore.parseVoiceInput(raw) : [{ name: raw, qty: 1, unit: "each" }];
+      const entries = parsed.length ? parsed : [{ name: raw, qty: 1, unit: "each" }];
+      const sid = activeStoreId();
+      for (const entry of entries) {
+        const cleanName = String(entry.name || "").trim();
+        if (!cleanName) continue;
+        const unit = entry.unit || "each";
+        const qty = Number(entry.qty) || 1;
+        const res = resolveAisle(cleanName, [], sid, unit);
+        const existingIdx = flatItems.findIndex(
+          (x) => ShoppingCore.normalizeName(x.name) === ShoppingCore.normalizeName(cleanName) && (x.unit || "each") === unit
+        );
+        if (existingIdx >= 0) {
+          flatItems[existingIdx].qty += qty;
+        } else {
+          flatItems.unshift({ aisleId: res.aisleId, name: cleanName, qty, unit, note: "" });
+        }
+      }
+      addItemInput.value = "";
+      errEl.textContent = "";
+      drawItems();
+      addItemInput.focus();
+    };
+
+    const addForm = make("form", { className: "am-quick-add" },
+      addItemInput,
+      make("button", { type: "submit", textContent: "Add" })
+    );
+    addForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      appendFromInput();
+    });
+
+    const buildItemsMap = () => {
+      const map = {};
+      for (const it of flatItems) {
+        const aid = it.aisleId || "other";
+        if (!map[aid]) map[aid] = [];
+        map[aid].push({
+          name: it.name,
+          qty: Number(it.qty) || 1,
+          ...(it.unit && it.unit !== "each" ? { unit: it.unit } : {}),
+          ...(it.note ? { note: it.note } : {}),
+        });
+      }
+      return map;
+    };
+
+    const persistDraft = ({ loadAfter = false } = {}) => {
+      const nm = nameInput.value.trim();
+      if (!nm) {
+        errEl.textContent = "Please enter a template name.";
+        nameInput.focus();
+        return;
+      }
+      if (!flatItems.length) {
+        errEl.textContent = "Add at least one item to the template.";
+        addItemInput.focus();
+        return;
+      }
+      const saved = window._amSaveListTemplate?.({
+        id: draft.id || undefined,
+        name: nm,
+        description: descInput.value.trim(),
+        items: buildItemsMap(),
+      });
+      templateEditDialog.close();
+      renderTemplatesPanels();
+      syncSettingSubtitles?.();
+      onSaved?.(saved);
+      if (loadAfter && saved) {
+        triggerLoadTemplate(saved.id, {
+          closeModal: () => { if (templatesDialog.open) templatesDialog.close(); },
+        });
+      } else if (saved) {
+        toast(`Saved template “${saved.name}”`);
+      }
+    };
+
+    const resetOrDelBtn = existingTmpl
+      ? (existingTmpl.builtIn
+          ? (existingTmpl.customized
+              ? btn("Reset default", () => {
+                  showConfirm(
+                    `Reset “${existingTmpl.name}”?`,
+                    "Restore this built-in template back to its original items?",
+                    "Reset default",
+                    () => {
+                      window._amResetOrDeleteTemplate?.(existingTmpl.id);
+                      templateEditDialog.close();
+                      renderTemplatesPanels();
+                      syncSettingSubtitles?.();
+                      toast(`Reset “${existingTmpl.name}” to default`);
+                    },
+                    true
+                  );
+                }, "list-btn danger")
+              : null)
+          : btn("Delete", () => {
+              showConfirm(
+                `Delete “${existingTmpl.name}”?`,
+                "Remove this saved template? Any shopping lists already created stay untouched.",
+                "Delete template",
+                () => {
+                  window._amResetOrDeleteTemplate?.(existingTmpl.id);
+                  templateEditDialog.close();
+                  renderTemplatesPanels();
+                  syncSettingSubtitles?.();
+                  toast(`Deleted template “${existingTmpl.name}”`);
+                },
+                true
+              );
+            }, "list-btn danger"))
+      : null;
+
+    drawItems();
+    templateEditDialog.replaceChildren(
+      make("h3", { id: "amTemplateEditTitle", textContent: existingTmpl ? `Edit “${existingTmpl.name}”` : "New list template" }),
+      make("div", { className: "am-edit-grid" },
+        make("label", {}, "Template name", nameInput),
+        make("label", {}, "Description", descInput)
+      ),
+      addForm,
+      countLabel,
+      itemsBox,
+      errEl,
+      make("div", { className: "am-actions" },
+        ...(resetOrDelBtn ? [resetOrDelBtn] : []),
+        make("span", { className: "spacer" }),
+        btn("Cancel", () => templateEditDialog.close(), "list-btn"),
+        btn("Save", () => persistDraft({ loadAfter: false }), "list-btn"),
+        btn("Save & load fresh", () => persistDraft({ loadAfter: true }), "add-btn")
+      )
+    );
+    templateEditDialog.showModal();
+    setTimeout(() => (existingTmpl ? addItemInput : nameInput).focus(), 30);
+  }
+
+  function buildTemplatesContent({ inDialog = false } = {}) {
+    const templates = getEffectiveTemplates();
+    const curList = activeList();
+    const curCount = (curList?.sections || []).reduce((n, s) => n + (s.items || []).length, 0);
+
+    const headActions = make("div", { className: "am-tmpl-head-actions" },
+      btn("+ New template", () => {
+        if (inDialog && templatesDialog.open) templatesDialog.close();
+        openTemplateEditor(null);
+      }, "list-btn"),
+      btn(
+        curCount ? "+ Save current list" : "+ From current list",
+        () => {
+          if (!curCount) {
+            toast("Add items to your current list first.");
+            return;
+          }
+          if (inDialog && templatesDialog.open) templatesDialog.close();
+          const curItemsMap = {};
+          for (const sec of (curList.sections || [])) {
+            if (sec.items?.length) curItemsMap[sec.id] = structuredClone(sec.items);
+          }
+          openTemplateEditor(null, {
+            initialDraft: {
+              id: "",
+              name: curList.name && curList.name !== "My shopping list" ? `${curList.name} template` : "Weekly template",
+              description: `Saved from “${curList.name}”`,
+              items: curItemsMap,
+            },
+          });
+        },
+        "list-btn"
+      )
+    );
+
+    const cards = templates.map((tmpl) => {
+      const existing = window._amFindTemplateList?.(tmpl) || null;
+      const isCurrent = Boolean(existing && existing.id === store.activeId);
+      const existingCount = existing ? (existing.sections || []).reduce((n, s) => n + (s.items || []).length, 0) : 0;
+      const count = templateItemCount(tmpl);
+      const badges = [];
+      if (isCurrent) badges.push(make("span", { className: "am-badge verified", textContent: "Active list" }));
+      else if (existing) badges.push(make("span", { className: "am-badge est", textContent: `Exists (${existingCount})` }));
+      if (!tmpl.builtIn) badges.push(make("span", { className: "am-badge est", textContent: "Custom" }));
+      else if (tmpl.customized) badges.push(make("span", { className: "am-badge est", textContent: "Edited" }));
+
+      return make("div", { className: "am-tmpl-card", "data-template-id": tmpl.id },
+        make("div", { className: "am-tmpl-copy" },
+          make("div", { className: "am-tmpl-title-row" },
+            make("strong", { textContent: tmpl.name }),
+            ...badges
+          ),
+          make("span", {
+            className: "am-tmpl-meta",
+            textContent: `${count} item${count === 1 ? "" : "s"}${tmpl.description ? ` · ${tmpl.description}` : ""}`,
+          })
+        ),
+        make("div", { className: "am-tmpl-actions" },
+          btn("Edit", () => {
+            if (inDialog && templatesDialog.open) templatesDialog.close();
+            openTemplateEditor(tmpl.id);
+          }, "list-btn"),
+          btn(existing ? "Load fresh (overwrite)" : "Load fresh", () => {
+            triggerLoadTemplate(tmpl.id, {
+              closeModal: () => { if (templatesDialog.open) templatesDialog.close(); },
+            });
+          }, "add-btn")
+        )
+      );
+    });
+
+    return [headActions, make("div", { className: "am-tmpl-list" }, ...cards)];
+  }
+
+  const templatesPanel = make("div", { id: "amTemplatesPanel" });
+  function renderTemplatesPanels() {
+    templatesPanel.replaceChildren(...buildTemplatesContent({ inDialog: false }));
+    if (templatesDialog.open) {
+      openTemplatesDialog({ alreadyOpen: true });
+    }
+  }
+
+  function openTemplatesDialog({ alreadyOpen = false } = {}) {
+    templatesDialog.replaceChildren(
+      make("h3", { id: "amTemplatesDialogTitle", textContent: "List templates" }),
+      make("p", {
+        className: "catalog-status",
+        textContent: "Pick a template to start a fresh shop, or edit its items. Existing lists ask to confirm before overwriting.",
+      }),
+      ...buildTemplatesContent({ inDialog: true }),
+      make("div", { className: "am-actions" },
+        btn("Close", () => templatesDialog.close(), "list-btn")
+      )
+    );
+    if (!alreadyOpen) templatesDialog.showModal();
+  }
+  window._amOpenTemplatesDialog = openTemplatesDialog;
+
+  const chooserBrowseBtn = $("#chooserBrowseTemplates");
+  if (chooserBrowseBtn) {
+    chooserBrowseBtn.addEventListener("click", () => {
+      $("#listChooser")?.close();
+      openTemplatesDialog();
+    });
+  }
+
   // Wrap all More tab settings sections into uniform collapsible cards (all closed by default)
-  // Order: Your lists → Shops & aisles → Voice guide → Food preferences → Dietary requirements → Share & back up
+  // Order: Your lists → List templates → Shops & aisles → Voice guide → Food preferences → Dietary requirements → Celebrations → Share & back up
   function makeSettingSummary(title, subtitle = "") {
     const titleEl = make("strong", { textContent: title });
     const subEl = make("small", { textContent: subtitle, hidden: !subtitle });
@@ -5759,6 +6219,11 @@
     return `${cur} · ${n} list${n === 1 ? "" : "s"}`;
   }
 
+  function templatesSummaryText() {
+    const n = getEffectiveTemplates().length;
+    return `${n} editable template${n === 1 ? "" : "s"} · tap to load or edit`;
+  }
+
   function storeSummaryText() {
     const sid = activeStoreId();
     const sName = activeStoreName(sid);
@@ -5782,22 +6247,39 @@
 
   const listsPanelEl = viewLists.querySelector(":scope > .lists-panel:not(details)");
   if (listsPanelEl && !$("#amChristmasTemplateBtn")) {
+    const openAllTemplatesBtn = btn(
+      "Browse & edit list templates…",
+      () => openTemplatesDialog(),
+      "list-btn",
+      { id: "amOpenTemplatesBtn", style: "width:100%;margin-top:.55rem" }
+    );
     const xmasBtn = btn(
       store.lists.some((l) => l.id === "christmas")
-        ? "Open Christmas shop (27 items)"
+        ? "Reload Christmas shop fresh (27 items)"
         : "Load Christmas shop template (27 items)",
       () => {
-        const res = window._amLoadChristmasTemplate?.();
-        toast(res?.loaded ? "Loaded Christmas shop (27 items)" : "Switched to Christmas shop");
+        window._amLoadChristmasTemplate?.({
+          onDone: (res) => toast(res?.overwritten ? "Reset Christmas shop fresh & switched to it" : "Loaded Christmas shop (27 items)"),
+        });
       },
       "list-btn",
-      { id: "amChristmasTemplateBtn", style: "width:100%;margin-top:.55rem" }
+      { id: "amChristmasTemplateBtn", style: "width:100%;margin-top:.45rem" }
     );
-    listsPanelEl.append(xmasBtn);
+    listsPanelEl.append(openAllTemplatesBtn, xmasBtn);
   }
   const listsDetails = listsPanelEl
     ? makeSettingCard("amListsDetails", "Your lists", listsSummaryText(), listsPanelEl)
     : null;
+  const templatesDetails = makeSettingCard(
+    "amTemplatesDetails",
+    "List templates",
+    templatesSummaryText(),
+    templatesPanel
+  );
+  templatesDetails.addEventListener("toggle", () => {
+    if (templatesDetails.open) renderTemplatesPanels();
+  });
+  renderTemplatesPanels();
   const storeDetails = makeSettingCard("amStoreDetails", "Shops & aisles", storeSummaryText(), storePanel);
 
   function celebrationsSummaryText() {
@@ -5808,6 +6290,7 @@
   // Sync dynamic subtitles whenever lists or stores change
   const syncSettingSubtitles = () => {
     listsDetails?._setSub?.(listsSummaryText());
+    templatesDetails?._setSub?.(templatesSummaryText());
     storeDetails?._setSub?.(storeSummaryText());
     prefDetailsEl?._setSub?.(prefSummaryText());
     dietDetailsEl?._setSub?.(dietarySummaryText());
@@ -6120,6 +6603,7 @@
   let rewardSchedulerTimer = null;
   let activeRewardOverlay = null;
   let suppressNextTabAd = false;
+  let completedShopPendingAd = false;
   let rewardOfferForTab = "";
   let lastUnlockedTab = currentMonTab === "recipes" ? "tour" : currentMonTab;
   let awaitingRecipesRewardDismiss = false;
@@ -6172,6 +6656,7 @@
           mobileAdsInitialized: Boolean(parsed.mobileAdsInitialized),
           isTestAds: Boolean(parsed.isTestAds),
           bannerLoaded: Boolean(parsed.bannerLoaded),
+          bannerHeightDp: Math.max(0, Number(parsed.bannerHeightDp) || 0),
           bannerError: String(parsed.bannerError || ""),
           interstitialReady: Boolean(parsed.interstitialReady),
           interstitialError: String(parsed.interstitialError || ""),
@@ -6198,6 +6683,7 @@
       mobileAdsInitialized: false,
       isTestAds: true,
       bannerLoaded: false,
+      bannerHeightDp: 0,
       bannerError: "",
       interstitialReady: false,
       interstitialError: "",
@@ -6315,27 +6801,56 @@
     }
   }
 
+  function measureNavBarHeightPx() {
+    const tabsEl = document.getElementById("tabs");
+    if (!tabsEl || tabsEl.hidden) return 0;
+    const rect = tabsEl.getBoundingClientRect();
+    const h = Math.max(0, Math.round(rect.height || 0));
+    if (h > 0) {
+      document.documentElement.style.setProperty("--am-tabs-h", `${h}px`);
+    }
+    return h;
+  }
+
+  function isKeyboardCramped() {
+    const active = document.activeElement;
+    const isInput = Boolean(active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName || ""));
+    return isInput && window.innerHeight > 0 && window.innerHeight < 460;
+  }
+
   function syncAdBanner() {
     const st = readMonState();
+    const tabsH = measureNavBarHeightPx();
     const shouldShow = isBannerAllowedForTab(currentMonTab)
       && navigator.onLine
       && !document.hidden
       && !st.adFree
       && !st.fullScreenShowing
+      && !isKeyboardCramped()
       && !hasOpenBlockingDialog();
     if (nativeMon && typeof nativeMon.setAdBannerVisible === "function") {
       if (!webAdSlot.hidden) webAdSlot.hidden = true;
-      document.body.classList.remove("am-has-ad-banner");
+      if (typeof nativeMon.setAdBannerBottomOffset === "function" && tabsH > 0) {
+        try { nativeMon.setAdBannerBottomOffset(tabsH); } catch {}
+      }
       try { nativeMon.setAdBannerVisible(Boolean(shouldShow)); } catch {}
+      const nativeBannerShowing = Boolean(shouldShow && st.bannerLoaded);
+      document.documentElement.style.setProperty(
+        "--am-ad-banner-h",
+        `${nativeBannerShowing ? (st.bannerHeightDp || 54) : 0}px`
+      );
+      document.body.classList.toggle("am-has-ad-banner", nativeBannerShowing);
       return;
     }
     const wantVisible = shouldShow && (hasLiveAdSenseConfig() || monetizationCfg.showWebPreviewBanner !== false);
     if (wantVisible) {
       ensureWebAdContent();
       if (webAdSlot.hidden) webAdSlot.hidden = false;
+      document.documentElement.style.setProperty("--am-ad-banner-h", "54px");
       document.body.classList.add("am-has-ad-banner");
     } else {
       if (!webAdSlot.hidden) webAdSlot.hidden = true;
+      document.documentElement.style.setProperty("--am-ad-banner-h", "0px");
       document.body.classList.remove("am-has-ad-banner");
     }
   }
@@ -6606,20 +7121,20 @@
       proActionsEl.hidden = true;
     } else {
       startRewardScheduler();
-      adFreeDetails._setSub?.(`${price} one-time · removes all ads`);
+      adFreeDetails._setSub?.(`${price} one-time · removes all ads & unlocks planner`);
       const tabUnlocked = isRewardFreeActive(st);
       const minsLeft = tabUnlocked
         ? Math.max(1, Math.ceil((effectiveRewardFreeUntil(st) - Date.now()) / 60000))
         : 0;
       const rewardMsg = tabUnlocked
-        ? `Recipes & More unlocked for ${minsLeft} min more (regular ads every 2 minutes).`
+        ? `Pop-up ad break active for ${minsLeft} min more (thank you for watching a rewarded ad).`
         : "";
       const msg = st.statusMessage || localMonStatus || rewardMsg;
       proStatusEl.className = tabUnlocked && !st.statusMessage && !localMonStatus ? "am-pro-status active" : "am-pro-status";
       proStatusEl.textContent = msg;
       proNoteEl.textContent = st.native
-        ? `One-time purchase via Google Play (no subscription). Removes banners, interstitials, rewarded locks, and unlocks Plan 5 dinners. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
-        : "One-time purchase on Android via Google Play (no subscription). Removes banners, interstitials, rewarded locks, and unlocks Plan 5 dinners. Ads never show while walking the aisles.";
+        ? `One-time purchase via Google Play (no subscription). Removes all banners and pop-ups, and unlocks Plan 5 dinners straight away. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
+        : "One-time purchase on Android via Google Play (no subscription). Removes all banners and pop-ups, and unlocks Plan 5 dinners straight away. Ads never show while walking the aisles.";
       proActionsEl.hidden = false;
       proBuyBtn.disabled = Boolean(st.native && (st.billingBusy || !st.billingReady));
       proBuyBtn.textContent = st.native && st.billingBusy ? "Opening Google Play…" : `Remove all ads · ${price}`;
@@ -6662,9 +7177,10 @@
     }
   }
 
-  // Assemble More tab in the requested order: Your lists first, Ad-free at the bottom!
+  // Assemble More tab in the requested order: Your lists first, List templates next, Ad-free at the bottom!
   const orderedMore = [
     listsDetails,
+    templatesDetails,
     storeDetails,
     voiceDetails,
     prefDetailsEl,
@@ -6731,7 +7247,7 @@
         make("div", { className: "am-popup-ad-body" },
           make("div", { className: "am-popup-ad-pill", textContent: "Android AdMob slot" }),
           make("h3", { className: "am-interstitial-title", textContent: "Full-screen interstitial ad" }),
-          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows your AdMob interstitial when opening Recipes or More (at most once every 2 minutes) while the 15-minute unlock is active." })
+          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows occasionally at natural pauses (e.g. browsing Recipes or after completing a shop, at most once every 5 minutes and never during a 15-minute reward window)." })
         ),
         make("div", { className: "am-interstitial-actions" },
           make("button", {
@@ -6786,7 +7302,7 @@
         make("h3", { className: "am-interstitial-title", textContent: "Watch a quick ad for 5 dinners" }),
         make("p", {
           className: "am-interstitial-desc",
-          textContent: "Watch one short ad to plan 5 dinners for you (required each time). Removing ads unlocks this straight away.",
+          textContent: "Watch one short ad to plan 5 dinners for you (also pauses pop-up ads for 15 minutes). Removing ads unlocks this straight away.",
         }),
         statusEl,
         make("div", { className: "am-interstitial-actions" },
@@ -6839,8 +7355,11 @@
                 }
                 return;
               }
-              // Web preview simulation (no AdMob in browser): unlock this single dinner plan only.
+              // Web preview simulation (no AdMob in browser): unlock dinner plan + start 15-min grace window.
+              monTimers.rewardFreeUntil = Math.max(monTimers.rewardFreeUntil || 0, Date.now() + REWARD_FREE_MS);
+              saveMonTimers(monTimers);
               cancelFeatureOverlay();
+              renderAdFreeCard();
               if (typeof onUnlock === "function") onUnlock();
             },
           }),
@@ -6918,6 +7437,16 @@
       }
     };
   }
+  window.addEventListener("resize", syncAdBanner);
+  window.addEventListener("focusin", syncAdBanner);
+  window.addEventListener("focusout", syncAdBanner);
+  try {
+    const tabsEl = document.getElementById("tabs");
+    if (tabsEl && typeof ResizeObserver === "function") {
+      const tabsResizeObs = new ResizeObserver(() => syncAdBanner());
+      tabsResizeObs.observe(tabsEl);
+    }
+  } catch {}
 
   window.addEventListener("online", () => {
     if (nativeMon && typeof nativeMon.retryAdInit === "function") {
@@ -6959,6 +7488,7 @@
     });
     dlgObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open", "hidden"] });
   } catch {}
+  syncAdBanner();
   startRewardScheduler();
 
   // Put a subtle one-tap offline strip at top of #app only when offline
@@ -7279,12 +7809,37 @@
   const staticIngredientsUl = $("#recipeIngredients");
   const staticIngredientsH4 = staticIngredientsUl?.previousElementSibling;
   const baseShowRecipe = showRecipe;
-  showRecipe = (meal) => {
-    baseShowRecipe(meal);
+  showRecipe = (meal, opts = {}) => {
+    opts = opts || {};
+    baseShowRecipe(meal, opts);
     recipeDialog.querySelector("#amRecipeControls")?.remove();
     const baseServings = Number(meal.servings) || 4;
     let multiplier = 1;
+    let activeSubView = "edit"; // "edit" | "review"
     const onListSet = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
+
+    // Snapshot original ingredients for change detection and reset
+    const initialIngredients = (meal.ingredients || []).map((ing) => {
+      const parsed = ShoppingCore.shoppingIngredient(ing);
+      const norm = ShoppingCore.normalizeName(parsed.name);
+      const onList = onListSet.has(norm);
+      return {
+        origName: parsed.name,
+        origQty: parsed.qty,
+        origUnit: parsed.unit,
+        name: parsed.name,
+        qty: parsed.qty,
+        unit: parsed.unit,
+        onList,
+        include: !onList,
+        inCupboard: false,
+        isEdited: false,
+        isCustomAdded: false,
+        _editing: false,
+      };
+    });
+    let draft = JSON.parse(JSON.stringify(initialIngredients));
+
     const scaleSel = make("select", { ariaLabel: "Recipe serving size" },
       new Option(`½× (${Math.max(1, Math.round(baseServings * 0.5))} servings)`, "0.5"),
       new Option(`1× (${baseServings} servings)`, "1"),
@@ -7293,47 +7848,395 @@
       new Option(`4× (${baseServings * 4} servings)`, "4")
     );
     scaleSel.value = "1";
-    const checksBox = make("div", { className: "am-review-list" });
-    const draft = (meal.ingredients || []).map((ing) => {
-      const parsed = ShoppingCore.shoppingIngredient(ing);
-      const norm = ShoppingCore.normalizeName(parsed.name);
-      const onList = onListSet.has(norm);
-      return { ...parsed, onList, include: !onList };
+
+    const changeBanner = make("div", {
+      className: "am-recipe-change-banner",
+      style: "display:none;align-items:center;justify-content:space-between;padding:.5rem .75rem;border-radius:12px;background:var(--paper);border:1px solid var(--line);margin:.4rem 0 .65rem;font-size:.82rem;font-weight:600;",
     });
+
+    const checksBox = make("div", { className: "am-review-list" });
+    const cupboardReviewBox = make("div", { style: "display:none;margin-top:.45rem" });
+
+    function countChanges() {
+      let count = 0;
+      if (multiplier !== 1) count++;
+      draft.forEach((d) => {
+        if (d.isCustomAdded) count++;
+        else if (d.isEdited) count++;
+      });
+      if (draft.length < initialIngredients.length) {
+        count += (initialIngredients.length - draft.length);
+      }
+      return count;
+    }
+
+    function syncChangeBanner() {
+      const changes = countChanges();
+      if (changes > 0) {
+        changeBanner.style.display = "flex";
+        changeBanner.replaceChildren(
+          make("span", { style: "display:inline-flex;align-items:center;gap:.35rem;" },
+            make("span", { textContent: "✏️" }),
+            make("span", {}, `Recipe customized · `, make("strong", { textContent: `${changes} edit${changes === 1 ? "" : "s"}` }))
+          ),
+          btn("Reset to default", () => {
+            draft = JSON.parse(JSON.stringify(initialIngredients));
+            multiplier = 1;
+            scaleSel.value = "1";
+            syncChangeBanner();
+            drawChecks();
+            toast("Reset recipe ingredients to default");
+          }, "list-btn", { style: "min-height:30px;padding:.2rem .6rem;font-size:.76rem" })
+        );
+      } else {
+        changeBanner.style.display = "none";
+        changeBanner.replaceChildren();
+      }
+    }
+
     const syncAddLabel = () => {
-      const n = draft.filter((d) => d.include).length;
-      recipeAddBtn.textContent = n ? `Add ${n} ingredient${n === 1 ? "" : "s"}…` : "Nothing selected";
-      recipeAddBtn.disabled = n === 0;
+      const buyItems = draft.filter((d) => d.include && !d.inCupboard);
+      const n = buyItems.length;
+      if (opts.onDinnerPlanSave) {
+        recipeAddBtn.textContent = n ? `Save to 5-day plan (${n} item${n === 1 ? "" : "s"})` : "Save dinner to plan";
+        recipeAddBtn.disabled = false;
+      } else {
+        recipeAddBtn.textContent = n ? `Add ${n} ingredient${n === 1 ? "" : "s"}…` : "Nothing to add";
+        recipeAddBtn.disabled = n === 0;
+      }
     };
+
     const drawChecks = () => {
+      syncChangeBanner();
+      if (activeSubView === "review") {
+        checksBox.style.display = "none";
+        cupboardReviewBox.style.display = "block";
+        drawCupboardReview();
+        return;
+      }
+      checksBox.style.display = "block";
+      cupboardReviewBox.style.display = "none";
+
       checksBox.replaceChildren(
-        ...draft.map((d) => {
+        ...draft.map((d, idx) => {
+          if (d._editing) {
+            // Inline edit row
+            const qtyIn = make("input", {
+              type: "number",
+              min: "0.1",
+              step: "any",
+              value: String(d.qty),
+              style: "width:4.2rem;padding:.35rem;border-radius:8px;border:1px solid var(--line);font-size:.86rem;",
+              ariaLabel: "Ingredient quantity",
+            });
+            const unitIn = make("input", {
+              type: "text",
+              value: d.unit === "each" ? "" : d.unit,
+              placeholder: "unit",
+              style: "width:4.2rem;padding:.35rem;border-radius:8px;border:1px solid var(--line);font-size:.86rem;",
+              ariaLabel: "Ingredient unit",
+            });
+            const nameIn = make("input", {
+              type: "text",
+              value: d.name,
+              style: "flex:1;min-width:0;padding:.35rem;border-radius:8px;border:1px solid var(--line);font-size:.86rem;",
+              ariaLabel: "Ingredient name",
+            });
+            const saveBtn = btn("✓ Save", () => {
+              const newName = nameIn.value.trim();
+              const newQty = Number(qtyIn.value) || d.qty;
+              const newUnit = unitIn.value.trim() || "each";
+              if (!newName) return;
+              d.name = newName;
+              d.qty = newQty;
+              d.unit = newUnit;
+              d.isEdited = (d.name !== d.origName || d.qty !== d.origQty || d.unit !== d.origUnit);
+              d._editing = false;
+              drawChecks();
+            }, "add-btn", { style: "min-height:34px;padding:.25rem .65rem;font-size:.78rem;" });
+            const cancelBtn = btn("✕", () => {
+              d._editing = false;
+              drawChecks();
+            }, "list-btn", { style: "min-height:34px;padding:.25rem .5rem;font-size:.78rem;" });
+
+            return make("div", {
+              className: "am-ingredient-edit-row",
+              style: "display:flex;gap:.35rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--line);",
+            }, qtyIn, unitIn, nameIn, saveBtn, cancelBtn);
+          }
+
           const scaled = Math.round(d.qty * multiplier * 100) / 100;
           const cb = make("input", { type: "checkbox", checked: d.include, ariaLabel: `Add ${d.name}` });
           cb.onchange = () => { d.include = cb.checked; syncAddLabel(); };
-          const status = d.onList ? make("span", { className: "am-badge est", textContent: "On list" }) : null;
+
           const unitLabel = d.unit && d.unit !== "each" ? `${d.unit} ` : "";
-          return make("label", { className: "am-checkline" }, cb, `${scaled} ${unitLabel}${d.name}`, status);
+          const lineText = make("span", { style: "flex:1;min-width:0;font-size:.88rem;" }, `${scaled} ${unitLabel}${d.name}`);
+
+          const badges = [];
+          if (d.onList) badges.push(make("span", { className: "am-badge est", textContent: "On list" }));
+          if (d.isCustomAdded) badges.push(make("span", { className: "am-badge", style: "background:#e8f4fd;color:#0b6bcb;border:1px solid #c7e1f9;", textContent: "+ Added" }));
+          else if (d.isEdited) badges.push(make("span", { className: "am-badge", style: "background:#fef7e0;color:#b06000;border:1px solid #fce8a6;", textContent: "Edited" }));
+
+          const editBtn = make("button", {
+            type: "button",
+            className: "list-btn",
+            style: "min-height:30px;padding:.15rem .5rem;font-size:.78rem;",
+            ariaLabel: `Edit ${d.name}`,
+            textContent: "✏️ Edit",
+            onclick: () => { d._editing = true; drawChecks(); },
+          });
+
+          const delBtn = make("button", {
+            type: "button",
+            className: "list-btn danger",
+            style: "min-height:30px;padding:.15rem .5rem;font-size:.78rem;",
+            ariaLabel: `Remove ${d.name}`,
+            textContent: "✕",
+            onclick: () => {
+              draft.splice(idx, 1);
+              drawChecks();
+            },
+          });
+
+          return make("label", {
+            className: "am-checkline",
+            style: "display:flex;align-items:center;gap:.5rem;padding:.38rem 0;border-bottom:1px solid var(--line);",
+          }, cb, lineText, ...badges, editBtn, delBtn);
         })
       );
       syncAddLabel();
     };
-    scaleSel.onchange = () => { multiplier = Number(scaleSel.value) || 1; drawChecks(); };
+
+    function drawCupboardReview() {
+      const buyItems = draft.filter((d) => d.include && !d.inCupboard);
+      const cupboardItems = draft.filter((d) => d.inCupboard || !d.include);
+
+      cupboardReviewBox.replaceChildren(
+        make("div", { className: "am-cupboard-box", style: "padding:.75rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);" },
+          make("h4", { textContent: "Check your cupboard & fridge", style: "margin:0 0 .3rem;font-size:.92rem;font-weight:750" }),
+          make("p", { className: "catalog-note", textContent: "Untick any items you already have at home so you don't buy duplicates.", style: "margin:0 0 .4rem" }),
+          btn("⚡ Untick common staples (oil, salt, pepper, flour, spices)", () => {
+            const stapleRegex = /oil|salt|pepper|flour|sugar|butter|stock|garlic|vinegar|spice|herb|paprika|cumin|oregano/i;
+            let tagged = 0;
+            draft.forEach((d) => {
+              if (stapleRegex.test(d.name)) {
+                d.inCupboard = true;
+                d.include = false;
+                tagged++;
+              }
+            });
+            drawCupboardReview();
+            syncAddLabel();
+            toast(`Marked ${tagged} staples as already in your cupboard`);
+          }, "am-cupboard-helper-btn", { style: "display:inline-flex;padding:.35rem .75rem;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:.78rem;font-weight:700;color:var(--primary);cursor:pointer;margin-bottom:.65rem;" }),
+          make("div", { className: "am-review-list" },
+            ...draft.map((d) => {
+              const scaled = Math.round(d.qty * multiplier * 100) / 100;
+              const unitLabel = d.unit && d.unit !== "each" ? `${d.unit} ` : "";
+              const cb = make("input", {
+                type: "checkbox",
+                checked: d.include && !d.inCupboard,
+                ariaLabel: `Need to buy ${d.name}`,
+              });
+              cb.onchange = () => {
+                if (cb.checked) {
+                  d.include = true;
+                  d.inCupboard = false;
+                } else {
+                  d.inCupboard = true;
+                  d.include = false;
+                }
+                syncAddLabel();
+              };
+              const status = d.inCupboard
+                ? make("span", { className: "am-badge", style: "background:#f3e8fd;color:#702cb5;border:1px solid #e1cbf9;", textContent: "In cupboard" })
+                : (d.onList ? make("span", { className: "am-badge est", textContent: "On list" }) : null);
+
+              return make("label", { className: "am-checkline", style: "display:flex;align-items:center;gap:.5rem;padding:.35rem 0;border-bottom:1px solid var(--line);" },
+                cb,
+                make("span", { style: `flex:1;min-width:0;font-size:.88rem;${d.inCupboard ? "text-decoration:line-through;color:var(--muted)" : ""}` }, `${scaled} ${unitLabel}${d.name}`),
+                status
+              );
+            })
+          ),
+          make("div", { style: "display:flex;justify-content:space-between;align-items:center;margin-top:.75rem;" },
+            btn("← Back to customize", () => {
+              activeSubView = "edit";
+              reviewToggleBtn.textContent = "Check cupboard & review →";
+              drawChecks();
+            }, "list-btn", { style: "min-height:34px;padding:.3rem .75rem;font-size:.8rem;" }),
+            make("span", { style: "font-size:.8rem;font-weight:700;color:var(--muted);" }, `${buyItems.length} to buy · ${cupboardItems.length} in cupboard`)
+          )
+        )
+      );
+      syncAddLabel();
+    }
+
+    scaleSel.onchange = () => {
+      multiplier = Number(scaleSel.value) || 1;
+      drawChecks();
+    };
+
+    // Form to add different item or extra ingredient
+    const addCustomRow = make("div", { style: "margin:.75rem 0 .45rem;padding:.65rem;border:1px dashed var(--line);border-radius:12px;background:var(--paper);" },
+      make("div", { style: "font-size:.82rem;font-weight:750;margin-bottom:.4rem;color:var(--ink);" }, "+ Add different item or ingredient"),
+      make("form", {
+        style: "display:flex;gap:.35rem;flex-wrap:wrap;",
+        onsubmit: (e) => {
+          e.preventDefault();
+          const nameInput = e.target.querySelector(".am-add-name");
+          const qtyInput = e.target.querySelector(".am-add-qty");
+          const unitInput = e.target.querySelector(".am-add-unit");
+          const name = nameInput.value.trim();
+          const qty = Number(qtyInput.value) || 1;
+          const unit = unitInput.value.trim() || "each";
+          if (!name) return;
+          draft.push({
+            origName: name,
+            origQty: qty,
+            origUnit: unit,
+            name,
+            qty,
+            unit,
+            include: true,
+            inCupboard: false,
+            isEdited: false,
+            isCustomAdded: true,
+            _editing: false,
+          });
+          nameInput.value = "";
+          qtyInput.value = "1";
+          unitInput.value = "";
+          drawChecks();
+          toast(`Added “${name}” to recipe`);
+        },
+      },
+        make("input", {
+          className: "am-add-qty",
+          type: "number",
+          min: "0.1",
+          step: "any",
+          value: "1",
+          placeholder: "Qty",
+          style: "width:3.8rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;font-size:.86rem;",
+          ariaLabel: "New ingredient quantity",
+        }),
+        make("input", {
+          className: "am-add-unit",
+          type: "text",
+          placeholder: "unit (e.g. pack)",
+          style: "width:5.5rem;padding:.4rem;border:1px solid var(--line);border-radius:8px;font-size:.86rem;",
+          ariaLabel: "New ingredient unit",
+        }),
+        make("input", {
+          className: "am-add-name",
+          type: "text",
+          placeholder: "e.g. garlic bread, parmesan, extra chillies",
+          style: "flex:1;min-width:140px;padding:.4rem;border:1px solid var(--line);border-radius:8px;font-size:.86rem;",
+          ariaLabel: "New ingredient name",
+          required: true,
+        }),
+        make("button", {
+          type: "submit",
+          className: "add-btn",
+          style: "min-height:36px;padding:.3rem .75rem;font-size:.82rem;",
+          textContent: "Add item",
+        })
+      )
+    );
+
+    // Suggested optional additions chips
+    const suggestions = ["Crusty bread", "Side salad", "Garlic bread", "Grated parmesan", "Sour cream", "Fresh lemon"];
+    const suggestionChips = make("div", { style: "display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin:.4rem 0 .65rem;" },
+      make("span", { style: "font-size:.76rem;font-weight:700;color:var(--muted);margin-right:.2rem;" }, "Optional extras:"),
+      ...suggestions.map((extra) => {
+        const btnChip = make("button", {
+          type: "button",
+          className: "list-btn",
+          style: "min-height:28px;padding:.15rem .55rem;border-radius:999px;font-size:.76rem;background:var(--paper);",
+          textContent: `+ ${extra}`,
+          onclick: () => {
+            if (draft.some((d) => d.name.toLowerCase() === extra.toLowerCase())) {
+              toast(`"${extra}" is already in this recipe`);
+              return;
+            }
+            draft.push({
+              origName: extra,
+              origQty: 1,
+              origUnit: "each",
+              name: extra,
+              qty: 1,
+              unit: "each",
+              include: true,
+              inCupboard: false,
+              isEdited: false,
+              isCustomAdded: true,
+              _editing: false,
+            });
+            drawChecks();
+            toast(`Added “${extra}” to recipe`);
+          },
+        });
+        return btnChip;
+      })
+    );
+
+    const reviewToggleBtn = make("button", {
+      type: "button",
+      className: "list-btn",
+      style: "width:100%;min-height:36px;margin-top:.45rem;font-size:.82rem;",
+      textContent: "Check cupboard & review →",
+      onclick: () => {
+        activeSubView = activeSubView === "edit" ? "review" : "edit";
+        reviewToggleBtn.textContent = activeSubView === "edit" ? "Check cupboard & review →" : "← Back to customize";
+        drawChecks();
+      },
+    });
+
     drawChecks();
-    // Hide the duplicate static list so ingredients appear once cleanly
+
     if (staticIngredientsUl) staticIngredientsUl.classList.add("am-recipe-hidden");
     if (staticIngredientsH4 && staticIngredientsH4.tagName === "H4") staticIngredientsH4.classList.add("am-recipe-hidden");
+
     const controls = make("div", { id: "amRecipeControls", className: "add-panel", style: "margin:.75rem 0;border:1px solid var(--line)" },
       make("h4", { textContent: "Ingredients & serving size", style: "margin:0 0 .45rem" }),
       scaleSel,
-      checksBox
+      changeBanner,
+      checksBox,
+      cupboardReviewBox,
+      addCustomRow,
+      suggestionChips,
+      reviewToggleBtn
     );
     if (staticIngredientsH4) staticIngredientsH4.before(controls);
     else recipeAddBtn.before(controls);
 
     recipeAddBtn.onclick = () => {
-      const chosen = draft.filter((d) => d.include);
-      if (!chosen.length) { toast("Select at least one ingredient to add."); return; }
+      const chosen = draft.filter((d) => d.include && !d.inCupboard);
+      if (!chosen.length && !opts.onDinnerPlanSave) {
+        toast("Select at least one ingredient to add.");
+        return;
+      }
+
+      // If opened from 5-day dinner plan, commit back to the dinner plan!
+      if (typeof opts.onDinnerPlanSave === "function") {
+        opts.onDinnerPlanSave({
+          ...meal,
+          ingredients: draft.map((d) => ({
+            name: d.name,
+            qty: d.qty * multiplier,
+            unit: d.unit,
+            include: d.include,
+            inCupboard: d.inCupboard,
+          })),
+          servings: Math.round(baseServings * multiplier),
+          isCustomized: true,
+        });
+        if (recipeDialog.open) recipeDialog.close();
+        toast(`Updated “${meal.name}” in your 5-day dinners!`);
+        return;
+      }
+
       const openPicker = () => openRecipeListPicker(meal, {
         chosenItems: chosen,
         multiplier,
@@ -7341,6 +8244,7 @@
           if (recipeDialog.open) recipeDialog.close();
         },
       });
+
       const activeDiet = Array.isArray(store.dietaryRequirements) ? store.dietaryRequirements : [];
       if (activeDiet.length && ShoppingCore.applyDietaryRestrictions) {
         const evalRes = ShoppingCore.applyDietaryRestrictions(
@@ -7396,6 +8300,8 @@
     if (shopDialog.open) { shopDialog.close(); return true; }
     if (shopSwitchDialog.open) { shopSwitchDialog.close(); return true; }
     if (listRenameDialog.open) { listRenameDialog.close(); return true; }
+    if (templateEditDialog.open) { templateEditDialog.close(); return true; }
+    if (templatesDialog.open) { templatesDialog.close(); return true; }
     if (exitDialog.open) { exitDialog.close(); return true; }
     if ($("#photoDialog") && !$("#photoDialog").hidden) { $("#photoCancel")?.click(); return true; }
     if (typeof prevAppBack === "function") {
@@ -7436,6 +8342,7 @@
     if (which === "lists") {
       renderStorePanel();
       renderListsManager();
+      renderTemplatesPanels();
     }
   };
 
@@ -7458,8 +8365,8 @@
     refreshCurrent();
   };
 
-  // Keep newly created lists synced with custom shop aisles & refreshed UI
-  window.addEventListener("aislemate-list-created", (e) => {
+  // Keep newly created / template-overwritten lists synced with custom shop aisles & refreshed UI
+  const syncAfterListLoad = (e) => {
     const created = e?.detail?.list || activeList();
     const sid = created?.storeId || activeStoreId();
     addPanelOpen = false;
@@ -7472,6 +8379,14 @@
     renderFavouritesBar();
     renderFullList();
     refreshCurrent();
+    renderTemplatesPanels();
+    syncSettingSubtitles();
+  };
+  window.addEventListener("aislemate-list-created", syncAfterListLoad);
+  window.addEventListener("aislemate-template-loaded", syncAfterListLoad);
+  window.addEventListener("aislemate-templates-updated", () => {
+    renderTemplatesPanels();
+    syncSettingSubtitles();
   });
 
   window.addEventListener("aislemate-fsd-updated", () => {

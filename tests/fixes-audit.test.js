@@ -165,7 +165,7 @@ test("Fix #7 (P1): fresh install starts empty with optional 27-item Christmas sh
   assert.ok(!loadStoreSlice.includes("christmasSections()"));
 
   // Verify optional template helper + UI triggers exist
-  assert.ok(cjs.includes("function loadChristmasTemplate()"));
+  assert.ok(cjs.includes("function loadChristmasTemplate("));
   assert.ok(cjs.includes("window._amLoadChristmasTemplate=loadChristmasTemplate"));
   assert.ok(features.includes("Load Christmas shop (27 items)"));
   assert.ok(features.includes("amChristmasTemplateBtn"));
@@ -212,3 +212,114 @@ test("Fix #12 (P2): optional points, trophy and confetti setting + prefers-reduc
   assert.ok(features.includes('id: "amCelebrationsSwitch"'));
   assert.ok(features.includes("@media(prefers-reduced-motion:reduce)"));
 });
+
+test("List templates: UI placement, editable templates, confirmation before fresh overwrite, and active list switch", () => {
+  const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
+
+  // UI entry points in More tab, Your lists, List Chooser, and Editor dialogs
+  assert.ok(html.includes('id="chooserBrowseTemplates"'));
+  assert.ok(features.includes('id: "amTemplatesDialog"'));
+  assert.ok(features.includes('id: "amTemplateEditDialog"'));
+  assert.ok(features.includes('"amTemplatesDetails"'));
+  assert.ok(features.includes("Save & load fresh"));
+
+  // Extract pure template management functions from c.js and exercise them in an isolated sandbox
+  const fnStart = cjs.indexOf("const AISLE_TEMPLATE=[");
+  const fnEnd = cjs.indexOf("const STORE_KEY=", fnStart);
+  const storeFnStart = cjs.indexOf("function normalizeTemplateItemsMap(");
+  const storeFnEnd = cjs.indexOf("function activeList()", storeFnStart);
+  const loadStart = cjs.indexOf("function findExistingTemplateList(");
+  const loadEnd = cjs.indexOf("function renderListChooser()", loadStart);
+  assert.ok(fnStart >= 0 && fnEnd > fnStart && storeFnStart > fnEnd && storeFnEnd > storeFnStart && loadStart > storeFnEnd && loadEnd > loadStart);
+
+  const confirmCalls = [];
+  const dispatchedEvents = [];
+  const store = {
+    activeId: "list-1",
+    lists: [
+      { id: "list-1", name: "My shopping list", storeId: "tesco", meals: [], sections: [], done: [], aisleVersion: 3 },
+    ],
+    templateOverrides: {},
+    customTemplates: [],
+  };
+
+  const sandboxCode = `
+    ${cjs.slice(fnStart, fnEnd)}
+    let aisleIndex = 0;
+    let selectedSupermarket = "tesco";
+    const window = {
+      _amConfirm: (title, msg, confirmLabel, onConfirm, danger) => {
+        __confirmCalls.push({ title, msg, confirmLabel, onConfirm, danger });
+      },
+      dispatchEvent: (ev) => __events.push(ev),
+    };
+    const CustomEvent = function(type, init) { return { type, detail: init?.detail }; };
+    const saveStore = () => {};
+    const resortAisles = () => {};
+    const clearScan = () => {};
+    const setGuide = () => {};
+    const renderListsManager = () => {};
+    const updateHeader = () => {};
+    const renderFullList = () => {};
+    const refreshCurrent = () => {};
+    const showList = () => {};
+    const activeList = () => store.lists.find((l) => l.id === store.activeId) || store.lists[0];
+    ${cjs.slice(storeFnStart, storeFnEnd)}
+    ${cjs.slice(loadStart, loadEnd)}
+    return { getListTemplates, saveListTemplate, resetOrDeleteTemplate, saveListAsTemplate, loadListTemplate };
+  `;
+
+  const api = new Function("store", "__confirmCalls", "__events", sandboxCode)(store, confirmCalls, dispatchedEvents);
+
+  // 1) Editing a built-in template persists and changes loaded items
+  const sunday = api.getListTemplates().find((t) => t.id === "sunday-roast");
+  assert.ok(sunday);
+  const edited = api.saveListTemplate({
+    id: "sunday-roast",
+    name: "Sunday roast",
+    description: sunday.description,
+    items: { ...sunday.items, treats: [{ name: "Mint Viennetta", qty: 1 }] },
+  });
+  assert.equal(edited.customized, true);
+
+  // 2) Loading a template that doesn't exist yet creates it immediately and switches activeId
+  const firstLoad = api.loadListTemplate("sunday-roast");
+  assert.equal(firstLoad.loaded, true);
+  assert.equal(firstLoad.overwritten, false);
+  assert.equal(store.activeId, "sunday-roast");
+  const roastList = store.lists.find((l) => l.id === "sunday-roast");
+  assert.ok(roastList);
+  assert.ok(roastList.sections.find((s) => s.id === "treats").items.some((i) => i.name === "Mint Viennetta"));
+
+  // 3) Mutate & tick items on the loaded list, switch away to list-1, then load the template again:
+  // MUST ask for confirmation FIRST before overwriting or switching
+  roastList.done = ["meat::Whole chicken"];
+  roastList.sections.find((s) => s.id === "other").items.push({ name: "Extra candle", qty: 1 });
+  store.activeId = "list-1";
+
+  const secondLoad = api.loadListTemplate("sunday-roast");
+  assert.equal(secondLoad.pendingConfirmation, true);
+  assert.equal(confirmCalls.length, 1);
+  assert.match(confirmCalls[0].title, /Overwrite/);
+  // Before user confirms: existing items, ticks, and activeId remain untouched
+  assert.equal(store.activeId, "list-1");
+  assert.deepEqual(roastList.done, ["meat::Whole chicken"]);
+  assert.equal(roastList.sections.find((s) => s.id === "other").items.length, 1);
+
+  // Confirm overwrite -> resets fresh (no ticks, no extra item, keeps edited template item) & switches activeId!
+  confirmCalls[0].onConfirm();
+  assert.equal(store.activeId, "sunday-roast");
+  assert.deepEqual(roastList.done, []);
+  assert.equal(roastList.sections.find((s) => s.id === "other").items.length, 0);
+  assert.ok(roastList.sections.find((s) => s.id === "treats").items.some((i) => i.name === "Mint Viennetta"));
+
+  // 4) Custom template creation + saveListAsTemplate + delete
+  const customSaved = api.saveListAsTemplate(roastList, "Family roast");
+  assert.equal(customSaved.builtIn, false);
+  assert.ok(api.getListTemplates().some((t) => t.name === "Family roast"));
+  api.resetOrDeleteTemplate(customSaved.id);
+  assert.equal(api.getListTemplates().some((t) => t.name === "Family roast"), false);
+});
+

@@ -72,6 +72,7 @@ test('MainActivity bridge matches every method called by aislemate-features.js a
   assert.ok(java.includes('package app.aisleagent.shopping;'));
   assert.ok(java.includes('OnBackInvokedCallback'));
   assert.ok(java.includes('adContainer.setPadding(0, 0, 0, 0);'));
+  assert.ok(java.includes('Gravity.BOTTOM'));
   assert.ok(java.includes('Exit AisleAgent?'));
 
   const called = new Set([...js.matchAll(/nativeMon\.(\w+)\s*\(/g)].map((m) => m[1]));
@@ -95,8 +96,10 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.ok(java.includes('QueryProductDetailsResult'));
   assert.ok(java.includes('getProductDetailsList()'));
   assert.ok(java.includes('enableAutoServiceReconnection()'));
-  assert.ok(java.includes('AdSize.getLargeAnchoredAdaptiveBannerAdSize'));
+  assert.ok(java.includes('AdSize.BANNER'));
+  assert.ok(!java.includes('getLargeAnchoredAdaptiveBannerAdSize'));
   assert.ok(!java.includes('getCurrentOrientationAnchoredAdaptiveBannerAdSize'));
+  assert.ok(java.includes('setBannerBottomOffsetDp'));
   assert.ok(java.includes('!bannerLoaded'));
   assert.ok(java.includes('adContainer.setPadding(0, 0, 0, 0);'));
   assert.ok(java.includes('adContainer.setPadding(0, bannerPadV, 0, bannerPadV);'));
@@ -111,7 +114,7 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.match(java, /KEY_LAST_INTERSTITIAL_SHOWN_AT/);
   assert.match(java, /KEY_REWARD_FREE_UNTIL/);
   assert.match(java, /KEY_REWARDED_AD_EARNED/);
-  assert.doesNotMatch(java, /if\s*\(\s*isRewardFreeActive\s*\(/);
+  assert.ok(java.includes('now < rewardFreeUntilMs'));
   assert.match(java, /Log\.e\(TAG, "Interstitial failed to show:/);
   assert.match(java, /Log\.e\(TAG, "Rewarded interstitial failed to show:/);
   assert.match(java, /pendingUserRestore/);
@@ -119,7 +122,7 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   for (const key of [
     'adFree', 'priceLabel', 'billingReady', 'billingBusy', 'statusMessage',
     'privacyOptionsRequired', 'consentStatus', 'canRequestAds',
-    'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerError',
+    'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerHeightDp', 'bannerError',
     'interstitialReady', 'interstitialError', 'rewardedReady', 'rewardedError',
     'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil', 'rewardedAdEarned', 'rewardEarnCount',
   ]) {

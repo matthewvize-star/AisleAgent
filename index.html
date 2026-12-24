@@ -7,8 +7,33 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1612">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>AisleAgent</title>
-<meta name="description" content="Plan. Find. Shop Smarter. Offline-first UK supermarket shopping guide with customisable shop aisles, live barcode scanning, handwriting OCR, voice entry, and budget estimates.">
+<title>AisleAgent: Smart Grocery List & Meal Planner</title>
+<meta name="description" content="Sort your shopping list by real supermarket aisle order. Plan 5 dinners, check cupboard staples, scan barcodes, and shop faster at Tesco, Aldi, Sainsbury’s, Asda, Lidl, and Morrisons.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AisleAgent: Smart Grocery List & Meal Planner">
+<meta property="og:description" content="Stop zig-zagging across the store! Sorts your shopping list by real supermarket aisle order and plans 5 easy dinners with cupboard checks.">
+<meta property="og:site_name" content="AisleAgent">
+<meta property="og:image" content="./assets/icon.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AisleAgent: Smart Grocery List & Meal Planner">
+<meta name="twitter:description" content="Stop zig-zagging across the store! Sorts your shopping list by real supermarket aisle order and plans 5 easy dinners with cupboard checks.">
+<meta name="twitter:image" content="./assets/icon.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "AisleAgent",
+  "alternateName": "AisleAgent: Smart Grocery List & Meal Planner",
+  "applicationCategory": "ShoppingApplication",
+  "operatingSystem": "All",
+  "description": "Smart supermarket shopping list that sorts items by real walking aisle order. Includes 5-day oven meal planning with interactive cupboard checks and barcode scanning.",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "GBP"
+  }
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="branding/favicon.svg">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="manifest" href="manifest.json">
@@ -469,6 +494,7 @@ input[type=checkbox]:checked::after{font-size:.85rem}
     <input type="text" id="chooserNewListName" placeholder="New list name" autocomplete="off" aria-label="New list name">
     <button type="submit" class="list-btn primary">Add list</button>
   </form>
+  <button type="button" class="list-btn" id="chooserBrowseTemplates" style="width:100%;margin-top:.55rem">Load a list template…</button>
   <button type="button" class="list-btn" id="listChooserClose" style="margin-top:.65rem">Cancel</button>
 </dialog>
 <dialog id="recipeDialog" aria-labelledby="recipeTitle">
@@ -595,41 +621,289 @@ refreshCurrent()
 })();
 </script>
 <style>
-#week{width:calc(100% - 1.4rem);max-width:30rem;border:1px solid var(--line);border-radius:20px;padding:1.1rem;background:var(--card);color:var(--ink)}
-#week h3{margin:0 0 .45rem}
+#week{width:calc(100% - 1.4rem);max-width:34rem;max-height:88vh;overflow-y:auto;border:1px solid var(--line);border-radius:22px;padding:1.15rem;background:var(--card);color:var(--ink)}
+#week h3{margin:0 0 .3rem;font-size:1.28rem;font-weight:800;letter-spacing:-.02em}
+.am-week-subtabs{display:flex;gap:.35rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:.75rem 0 .85rem}
+.am-week-subtab{flex:1;min-height:2.45rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .82rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:all .15s ease}
+.am-week-subtab.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.am-week-custom-banner{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:12px;background:var(--mint,#d8f3dc);color:var(--on-mint,#1b4332);font-size:.82rem;font-weight:700;margin-bottom:.85rem}
+.am-dinner-card{display:flex;gap:.75rem;padding:.75rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.65rem;align-items:center}
+.am-dinner-media{width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none;background:var(--card);display:flex;align-items:center;justify-content:center}
+.am-dinner-media img{width:100%;height:100%;object-fit:cover;display:block}
+.am-dinner-media .placeholder{font-size:1.8rem}
+.am-dinner-info{flex:1;min-width:0}
+.am-dinner-header{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin-bottom:.2rem}
+.am-dinner-day{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--primary);background:var(--mint);padding:2px 7px;border-radius:999px}
+.am-dinner-title{font-weight:750;font-size:.96rem;line-height:1.25;color:var(--ink)}
+.am-dinner-meta{font-size:.78rem;color:var(--muted);margin-top:.2rem}
+.am-dinner-actions{display:flex;flex-direction:column;gap:.35rem;flex:none}
+.am-dinner-actions button{min-height:36px;padding:.3rem .75rem;font-size:.82rem}
+.am-cupboard-box{padding:.8rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.85rem}
+.am-cupboard-box h4{margin:0 0 .3rem;font-size:.95rem;font-weight:750}
+.am-cupboard-helper-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.4rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font:700 .78rem inherit;cursor:pointer;margin:.4rem 0 .7rem}
+.am-cupboard-item{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.am-cupboard-item:last-child{border-bottom:0}
+.am-cupboard-item label{display:flex;align-items:center;gap:.55rem;cursor:pointer;flex:1;min-width:0}
+.am-cupboard-item input[type=checkbox]{width:22px;height:22px;accent-color:var(--primary)}
+.am-cupboard-meals{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
 .am-week-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.85rem;flex-wrap:wrap}
 #planWeek{width:100%;min-height:2.95rem;padding:.7rem 1rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--on-mint);font:750 .95rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem}
 #planWeek svg{width:1.05rem;height:1.05rem;flex:none}
 </style>
-<dialog id="week"><h3>Your dinners</h3><p class="catalog-note" id="weekLabelNote">Filtered by your dietary settings · Always check the label.</p><div id="weekList"></div><div class="am-week-actions"><button type="button" class="list-btn" id="weekClose">Cancel</button><button type="button" class="add-btn" id="weekAdd">Add all to my list</button></div></dialog>
+<dialog id="week">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+    <h3>Your dinners</h3>
+    <button type="button" class="list-btn" id="weekCloseHeader" style="min-height:36px;padding:.2rem .65rem" aria-label="Close dinners dialog">✕</button>
+  </div>
+  <p class="catalog-note" id="weekLabelNote">Filtered by your dietary settings · Always check the label.</p>
+  <div class="am-week-subtabs">
+    <button type="button" class="am-week-subtab active" id="amWeekTabDinners">🍽️ 5 Dinners</button>
+    <button type="button" class="am-week-subtab" id="amWeekTabCupboard">🛒 Ingredients & Cupboard Check</button>
+  </div>
+  <div id="weekCustomBanner" class="am-week-custom-banner" hidden></div>
+  <div id="weekList"></div>
+  <div id="weekCupboardView" hidden></div>
+  <div class="am-week-actions">
+    <button type="button" class="list-btn" id="weekClose">Cancel</button>
+    <button type="button" class="list-btn" id="weekToggleReviewBtn">Review cupboard →</button>
+    <button type="button" class="add-btn" id="weekAdd">Add all to my list</button>
+  </div>
+</dialog>
 <script>
 (function(){
 // one-tap week of dinners
 const $=s=>document.querySelector(s);let picks=[];
+let activeWeekTab="dinners";
+const cupboardChecked=new Set();
+
 const pool=()=>ShoppingCore.rankRecipes(HOUSE_MEALS.filter(m=>!/breakfast/i.test(m.name)),store.preferences,store.dietaryRequirements)
   .filter(m=>!(activeList().meals||[]).some(x=>x.recipeId===m.id)&&!picks.some(p=>p.id===m.id)).sort(()=>Math.random()-.5);
-function draw(){
-  $("#weekList").replaceChildren(...picks.map((m,i)=>{
-    const row=document.createElement("div");row.className="planned-meal";
-    const t=document.createElement("span");t.textContent=`${i+1}. ${m.name}`;
-    const swap=document.createElement("button");swap.type="button";swap.className="list-btn";swap.textContent="Swap";
-    swap.onclick=()=>{const other=pool()[0];if(other){picks[i]=other;draw()}};
-    row.append(t,swap);return row
-  }));
-  $("#weekAdd").disabled=!picks.length;
-  if(!picks.length)$("#weekList").textContent="No new dinners fit this list and your dietary settings."
+
+function getConsolidatedIngredients(){
+  const map=new Map();
+  picks.forEach((meal)=>{
+    const ings=meal.ingredients||[];
+    ings.forEach((ing)=>{
+      const parsed=ShoppingCore.shoppingIngredient(ing);
+      const norm=ShoppingCore.normalizeName(parsed.name);
+      if(!map.has(norm)){
+        map.set(norm,{norm,name:parsed.name,qty:parsed.qty||1,unit:parsed.unit||"each",meals:[meal.name]});
+      }else{
+        const entry=map.get(norm);
+        entry.qty+=parsed.qty||1;
+        if(!entry.meals.includes(meal.name))entry.meals.push(meal.name);
+      }
+    });
+  });
+  return [...map.values()];
 }
-const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg><span>Plan 5 dinners for me</span>';
-$(".meal-panel").before(plan);
-plan.onclick=()=>{picks=[];picks=pool().slice(0,5);draw();$("#week").showModal()};
+
+function syncButtons(){
+  const consolidated=getConsolidatedIngredients();
+  const buyCount=consolidated.filter(it=>!cupboardChecked.has(it.norm)).length;
+  const weekAdd=$("#weekAdd");
+  const toggleBtn=$("#weekToggleReviewBtn");
+
+  if(activeWeekTab==="dinners"){
+    $("#weekList").hidden=false;
+    $("#weekCupboardView").hidden=true;
+    $("#amWeekTabDinners").classList.add("active");
+    $("#amWeekTabCupboard").classList.remove("active");
+    if(toggleBtn)toggleBtn.textContent=`Review cupboard (${consolidated.length} items) →`;
+    weekAdd.textContent="Add all to my list";
+  }else{
+    $("#weekList").hidden=true;
+    $("#weekCupboardView").hidden=false;
+    $("#amWeekTabDinners").classList.remove("active");
+    $("#amWeekTabCupboard").classList.add("active");
+    if(toggleBtn)toggleBtn.textContent="← Back to dinners";
+    weekAdd.textContent=buyCount?`Commit to shopping list (${buyCount} items)`:"Nothing to add";
+  }
+  weekAdd.disabled=!picks.length||(activeWeekTab==="cupboard"&&buyCount===0);
+  if(!picks.length)$("#weekList").textContent="No new dinners fit this list and your dietary settings.";
+}
+
+function draw(){
+  const customCount=picks.filter(p=>p.isCustomized).length;
+  const banner=$("#weekCustomBanner");
+  if(banner){
+    if(customCount>0){
+      banner.hidden=false;
+      banner.innerHTML=`✏️ <span><strong>${customCount}</strong> of 5 dinners customized with your ingredients</span>`;
+    }else{
+      banner.hidden=true;
+    }
+  }
+
+  $("#weekList").replaceChildren(...picks.map((m,i)=>{
+    const card=document.createElement("article");
+    card.className="am-dinner-card";
+
+    const media=document.createElement("div");
+    media.className="am-dinner-media";
+    const imgUrl=(typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[m.name])||m.thumbnail;
+    if(imgUrl&&(imgUrl.startsWith("http")||imgUrl.startsWith("./")||imgUrl.startsWith("/"))){
+      const img=document.createElement("img");
+      img.src=imgUrl;img.alt=m.name;img.loading="lazy";img.referrerPolicy="no-referrer";
+      img.onerror=()=>{media.innerHTML='<span class="placeholder">🍽️</span>'};
+      media.append(img);
+    }else{
+      media.innerHTML=`<span class="placeholder">${m.emoji||"🍽️"}</span>`;
+    }
+
+    const info=document.createElement("div");
+    info.className="am-dinner-info";
+
+    const head=document.createElement("div");
+    head.className="am-dinner-header";
+    const dayPill=document.createElement("span");
+    dayPill.className="am-dinner-day";
+    dayPill.textContent=`Day ${i+1}`;
+    head.append(dayPill);
+
+    if(typeof isRecipeBookmarked==="function"&&isRecipeBookmarked(m)){
+      const flag=document.createElement("span");
+      flag.className="am-recipe-saved-flag";
+      flag.textContent="★ Saved";
+      head.append(flag);
+    }
+    if(m.isCustomized){
+      const custBadge=document.createElement("span");
+      custBadge.className="am-recipe-saved-flag";
+      custBadge.style.cssText="background:#fef7e0;color:#b06000;";
+      custBadge.textContent="✏️ Customized";
+      head.append(custBadge);
+    }
+
+    const title=document.createElement("div");
+    title.className="am-dinner-title";
+    title.textContent=m.name;
+
+    const meta=document.createElement("div");
+    meta.className="am-dinner-meta";
+    meta.textContent=[m.cuisine,m.method||"Oven baked",`${m.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
+
+    info.append(head,title,meta);
+
+    const actions=document.createElement("div");
+    actions.className="am-dinner-actions";
+
+    const custBtn=document.createElement("button");
+    custBtn.type="button";
+    custBtn.className="list-btn";
+    custBtn.textContent="Customize";
+    custBtn.setAttribute("aria-label",`Customize ingredients for ${m.name}`);
+    custBtn.onclick=()=>{
+      openRecipe(m,{
+        isDinnerPlan:true,
+        dinnerIndex:i,
+        onDinnerPlanSave:(customizedMeal)=>{
+          picks[i]=customizedMeal;
+          draw();
+        }
+      });
+    };
+
+    const swapBtn=document.createElement("button");
+    swapBtn.type="button";
+    swapBtn.className="list-btn";
+    swapBtn.textContent="Swap";
+    swapBtn.setAttribute("aria-label",`Swap meal ${m.name}`);
+    swapBtn.onclick=()=>{
+      const other=pool()[0];
+      if(other){picks[i]=other;draw();}
+    };
+
+    actions.append(custBtn,swapBtn);
+    card.append(media,info,actions);
+    return card;
+  }));
+
+  const cupboardView=$("#weekCupboardView");
+  const consolidated=getConsolidatedIngredients();
+  const box=document.createElement("div");
+  box.className="am-cupboard-box";
+  box.innerHTML=`
+    <h4>Check your cupboards & fridge</h4>
+    <p class="catalog-note" style="margin:0 0 .35rem">Tick any ingredients you already have at home so they won't be added to your shopping list.</p>
+    <button type="button" class="am-cupboard-helper-btn" id="amQuickStaplesBtn">⚡ Untick common staples (oil, salt, pepper, flour, spices)</button>
+    <div id="amCupboardItemsList"></div>
+  `;
+  const itemsContainer=box.querySelector("#amCupboardItemsList");
+  consolidated.forEach(item=>{
+    const isCupboard=cupboardChecked.has(item.norm);
+    const row=document.createElement("div");
+    row.className="am-cupboard-item";
+    const label=document.createElement("label");
+    const cb=document.createElement("input");
+    cb.type="checkbox";
+    cb.checked=!isCupboard;
+    cb.onchange=()=>{
+      if(cb.checked)cupboardChecked.delete(item.norm);
+      else cupboardChecked.add(item.norm);
+      syncButtons();
+    };
+    const unitLabel=item.unit&&item.unit!=="each"?`${item.unit} `:"";
+    label.append(cb,`${Math.round(item.qty*100)/100} ${unitLabel}${item.name}`);
+    const mealsNote=document.createElement("span");
+    mealsNote.className="am-cupboard-meals";
+    mealsNote.textContent=item.meals.join(", ");
+    mealsNote.title=`Used in: ${item.meals.join(", ")}`;
+    row.append(label,mealsNote);
+    itemsContainer.append(row);
+  });
+
+  const quickStaplesBtn=box.querySelector("#amQuickStaplesBtn");
+  if(quickStaplesBtn){
+    quickStaplesBtn.onclick=()=>{
+      const stapleRegex=/oil|salt|pepper|flour|sugar|butter|stock|garlic|vinegar|spice|herb|paprika|cumin|oregano/i;
+      let tagged=0;
+      consolidated.forEach(it=>{
+        if(stapleRegex.test(it.name)||stapleRegex.test(it.norm)){
+          cupboardChecked.add(it.norm);
+          tagged++;
+        }
+      });
+      draw();
+      if(typeof toast==="function")toast(`Marked ${tagged} common staples as in your cupboard`);
+    };
+  }
+
+  cupboardView.replaceChildren(box);
+  syncButtons();
+}
+
+$("#amWeekTabDinners").onclick=()=>{activeWeekTab="dinners";syncButtons();};
+$("#amWeekTabCupboard").onclick=()=>{activeWeekTab="cupboard";syncButtons();};
+$("#weekToggleReviewBtn").onclick=()=>{
+  activeWeekTab=activeWeekTab==="dinners"?"cupboard":"dinners";
+  syncButtons();
+};
+$("#weekCloseHeader").onclick=()=>$("#week").close();
 $("#weekClose").onclick=()=>$("#week").close();
+
 $("#weekAdd").onclick=()=>{
   const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
   if(dlg&&origShow)dlg.showModal=()=>{};
-  try{picks.forEach(m=>addMealToList(m,{direct:true}))}
-  finally{if(dlg&&origShow)dlg.showModal=origShow}
-  $("#week").close();aisleIndex=-1;showView("tour")
+  try{
+    picks.forEach(m=>{
+      const filteredIngredients=(m.ingredients||[]).filter(ing=>{
+        const parsed=ShoppingCore.shoppingIngredient(ing);
+        const norm=ShoppingCore.normalizeName(parsed.name);
+        return !cupboardChecked.has(norm);
+      });
+      addMealToList({...m,ingredients:filteredIngredients},{direct:true});
+    });
+  }finally{
+    if(dlg&&origShow)dlg.showModal=origShow;
+  }
+  if(typeof toast==="function")toast("5 dinners added to your shopping list!");
+  $("#week").close();aisleIndex=-1;showView("tour");
 };
+
+const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg><span>Plan 5 dinners for me</span>';
+$(".meal-panel").before(plan);
+plan.onclick=()=>{picks=[];cupboardChecked.clear();activeWeekTab="dinners";picks=pool().slice(0,5);draw();$("#week").showModal();};
 })();
 </script>
 <script>

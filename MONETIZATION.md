@@ -2,9 +2,9 @@
 
 AisleAgent uses **three AdMob formats** plus a **£2.99 one-time ad-free unlock** via Google Play Billing:
 
-1. **Banner (Large Anchored Adaptive)** — shown at the bottom of **List**, **Recipes**, and **More** (hidden on the in-store **Shop / tour** view, when offline, when any blocking dialog/camera overlay is open, while a full-screen ad is showing, and while loading or on no-fill so no empty strip appears).
-2. **Rewarded Interstitial** — protects **Recipes** and **More (Settings)** with a **15-minute** unlock window (after a skippable **5-second** intro). Skipping on **Recipes** returns you to your previous tab; skipping on **More** leaves Settings open and asks again next press. Also powers **Plan 5 dinners for me**, which is **always locked** behind a watch-to-unlock prompt with no timer (separate from the 15-minute tab timer).
-3. **Interstitial** — while the **15-minute** tab window is active, shown when pressing **Recipes** or **More (Settings)** with a **2-minute** minimum cooldown and **1-hour** ad expiry.
+1. **Banner (Compact `50dp` standard banner)** — anchored **above** the bottom navigation bar on **List**, **Recipes**, and **More** (never below `#tabs`; hidden on the in-store **Shop / tour** view, when offline, when typing on a small keyboard-cramped screen, when any blocking dialog/camera overlay is open, while a full-screen ad is showing, and while loading or on no-fill so no empty strip appears).
+2. **Rewarded Interstitial** — protects **Plan 5 dinners for me** as a voluntary high-value watch-to-unlock feature (no timer lock on Recipes or Settings/More). Watching any rewarded ad also grants a **15-minute** pause from full-screen pop-up interstitials.
+3. **Interstitial** — shown only at relaxed, natural pauses (opening **Recipes** or leaving a finished shop) with a **2-minute** opening grace period, **5-minute** minimum cooldown, **15-minute** post-reward pause, and **1-hour** ad expiry. Never shown mid-shop or while opening Settings/More.
 
 Purchasing **`remove_ads`** disables **all three ad formats** and removes all locks immediately on Android.
 
@@ -16,7 +16,7 @@ Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs*
    - **App name:** `AisleAgent`
    - **Package name:** `app.aisleagent.shopping`
 2. Create these three ad units (production IDs currently set as defaults in `shopguide-android/app/build.gradle`, `build-apk.sh`, and `monetization-config.js`):
-   - **Banner (Adaptive):** `ca-app-pub-7997044317239968/1896862871`
+   - **Banner (Compact 50dp):** `ca-app-pub-7997044317239968/1896862871`
    - **Interstitial:** `ca-app-pub-7997044317239968/4596187565`
    - **Rewarded Interstitial:** `ca-app-pub-7997044317239968/8480727722`
    - **App ID:** `ca-app-pub-7997044317239968~3048649676`
@@ -31,7 +31,7 @@ Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs*
    Check **GitHub → Settings → Secrets and variables → Actions → Variables** to ensure no stale IDs override the defaults.
 4. In AdMob → **Privacy & messaging**, create and publish a **GDPR / UK consent message** for your app so Google's UMP consent prompt (wired in `MonetizationManager.java`, `user-messaging-platform:4.0.0`) shows automatically for UK & EU users.
 5. Host an `app-ads.txt` file on the root of the developer website listed in your Google Play Console listing.
-6. The banner container stays completely collapsed (`0px` height and zero padding) until an ad actually loads, and sits cleanly below the bottom navigation tabs inside system bar / IME insets.
+6. The banner container stays completely collapsed (`0px` height and zero padding) until an ad actually loads, and floats right **above** `#tabs` inside system bar / IME insets.
 
 ## 2. Android — £2.99 Ad-Free One-Time Purchase (Google Play Billing 9.2.1)
 

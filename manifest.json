@@ -1,7 +1,7 @@
 {
-  "name": "AisleAgent",
+  "name": "AisleAgent: Smart Grocery List & Meal Planner",
   "short_name": "AisleAgent",
-  "description": "Plan. Find. Shop Smarter. An offline-first UK supermarket shopping guide with customisable aisles.",
+  "description": "Sort your shopping list by real supermarket aisle order. Plan 5 dinners, check cupboard staples, scan barcodes, and shop faster at Tesco, Aldi, Sainsbury’s, Asda, Lidl, and Morrisons.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
