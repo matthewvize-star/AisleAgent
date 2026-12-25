@@ -7,6 +7,16 @@ on:
         required: false
         type: boolean
         default: false
+      version_code:
+        description: 'Optional Play versionCode (leave empty to auto-increment every build)'
+        required: false
+        type: string
+        default: ''
+      version_name:
+        description: 'Visible Play versionName (e.g. 1.3)'
+        required: false
+        type: string
+        default: '1.3'
 
 permissions:
   contents: read
@@ -49,6 +59,27 @@ jobs:
           cp ort/package/dist/{ort.wasm.min.js,ort-wasm-simd-threaded.mjs,ort-wasm-simd-threaded.wasm} ../ocr/
           mkdir zx && tar xzf zxing-library-0.21.3.tgz -C zx
           cp zx/package/umd/index.min.js ../ocr/zxing.js
+      - name: Compute AAB version
+        id: ver
+        shell: bash
+        env:
+          INPUT_VC: ${{ inputs.version_code }}
+          INPUT_VN: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          vc="${INPUT_VC// /}"
+          if [[ -z "$vc" ]]; then
+            vc=$(( 10 + GITHUB_RUN_NUMBER ))
+          elif [[ ! "$vc" =~ ^[0-9]+$ || "$vc" -lt 1 ]]; then
+            echo "Invalid version_code '$vc': must be a positive integer." >&2
+            exit 1
+          fi
+          vn="${INPUT_VN#"${INPUT_VN%%[![:space:]]*}"}"
+          vn="${vn%"${vn##*[![:space:]]}"}"
+          vn="${vn:-1.3}"
+          echo "code=$vc" >> "$GITHUB_OUTPUT"
+          echo "name=$vn" >> "$GITHUB_OUTPUT"
+          echo "Using versionName=$vn versionCode=$vc"
       - name: Build and verify signed Google Play AAB
         shell: bash
         env:
@@ -57,6 +88,8 @@ jobs:
           SHOPGUIDE_KEY_ALIAS: ${{ secrets.SHOPGUIDE_KEY_ALIAS }}
           SHOPGUIDE_KEY_PASSWORD: ${{ secrets.SHOPGUIDE_KEY_PASSWORD }}
           SHOPGUIDE_KEYSTORE: ${{ runner.temp }}/shopguide-signing.jks
+          SHOPGUIDE_VERSION_CODE: ${{ steps.ver.outputs.code }}
+          SHOPGUIDE_VERSION_NAME: ${{ steps.ver.outputs.name }}
           SHOPGUIDE_USE_TEST_ADS: ${{ inputs.use_test_ads && 'true' || 'false' }}
           SHOPGUIDE_ADMOB_APP_ID: ${{ vars.SHOPGUIDE_ADMOB_APP_ID }}
           SHOPGUIDE_ADMOB_BANNER_ID: ${{ vars.SHOPGUIDE_ADMOB_BANNER_ID }}
@@ -82,6 +115,6 @@ jobs:
         run: test -s dist/AisleAgent.aab
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ inputs.use_test_ads && 'AisleAgent-v1.1-test-ads-aab' || 'AisleAgent-v1.1-aab' }}
+          name: ${{ format('AisleAgent-v{0}-vc{1}{2}-aab', steps.ver.outputs.name, steps.ver.outputs.code, inputs.use_test_ads && '-test-ads' || '') }}
           path: dist/AisleAgent.aab
           if-no-files-found: error

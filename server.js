@@ -633,6 +633,14 @@ app.get("/off-product/:code", async (req, res) => {
 app.use("/assets", express.static(path.join(ROOT, "assets"), { dotfiles: "ignore" }));
 app.use("/branding", express.static(path.join(ROOT, "branding"), { dotfiles: "ignore" }));
 app.use("/ocr", express.static(path.join(ROOT, "ocr"), { dotfiles: "ignore" }));
+app.use("/play-store-assets", express.static(path.join(ROOT, "play-store-assets"), {
+  dotfiles: "ignore",
+  setHeaders(res, filePath) {
+    if (/\.(png|jpe?g)$/i.test(filePath)) {
+      res.setHeader("Content-Disposition", `attachment; filename="${path.basename(filePath)}"`);
+    }
+  },
+}));
 
 app.get("/", (_req, res) => {
   res.sendFile(path.join(ROOT, "index.html"));
