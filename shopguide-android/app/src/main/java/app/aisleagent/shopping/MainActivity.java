@@ -64,6 +64,49 @@ public class MainActivity extends Activity {
     private OnBackInvokedCallback backInvokedCallback;
     private volatile boolean speechReady;
 
+    private class NativeHttp {
+        @android.webkit.JavascriptInterface
+        public void get(String id, String address) {
+            new Thread(() -> {
+                String error = null;
+                String body = "";
+                java.net.HttpURLConnection connection = null;
+                try {
+                    java.net.URL url = new java.net.URL(address.replaceFirst("(?i)^http://", "https://"));
+                    if (!"https".equals(url.getProtocol())) throw new java.io.IOException("Only web links are supported");
+                    java.net.InetAddress ip = java.net.InetAddress.getByName(url.getHost());
+                    if (ip.isAnyLocalAddress() || ip.isLoopbackAddress() || ip.isSiteLocalAddress() || ip.isLinkLocalAddress())
+                        throw new java.io.IOException("Local addresses are not allowed");
+                    connection = (java.net.HttpURLConnection) url.openConnection();
+                    connection.setConnectTimeout(10000);
+                    connection.setReadTimeout(10000);
+                    connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AisleAgent RecipeImport");
+                    connection.setRequestProperty("Accept", "text/html");
+                    int status = connection.getResponseCode();
+                    if (status != 200) throw new java.io.IOException("Website returned HTTP " + status);
+                    try (java.io.InputStream in = connection.getInputStream()) {
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        byte[] buffer = new byte[8192];
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            out.write(buffer, 0, read);
+                            if (out.size() > 5_000_000) throw new java.io.IOException("Page is too large");
+                        }
+                        body = out.toString("UTF-8");
+                    }
+                } catch (Exception e) {
+                    error = "Could not load that page: " + e.getMessage();
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+                String script = "window.__amHttp[" + org.json.JSONObject.quote(id) + "]?.("
+                    + (error == null ? "null" : org.json.JSONObject.quote(error)) + ","
+                    + org.json.JSONObject.quote(body) + ")";
+                runOnUiThread(() -> webView.evaluateJavascript(script, null));
+            }).start();
+        }
+    }
+
     private class NativeTts {
         @JavascriptInterface public void buzz() {
             runOnUiThread(() -> webView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY));
@@ -459,6 +502,7 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        webView.addJavascriptInterface(new NativeHttp(), "NativeHttp");
         webView.addJavascriptInterface(new NativeTts(), "NativeTts");
         monetization = new MonetizationManager(this, adContainer, () -> {
             if (webView != null && !isDestroyed()) {
