@@ -2157,8 +2157,11 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       dialog.id = "customRecipeDialog";
       dialog.className = "am-dialog am-custom-recipe-dialog";
       document.body.append(dialog);
+      const openStyle = document.createElement("style");
+      openStyle.textContent = "#customRecipeDialog[open]{display:flex}";
+      document.head.append(openStyle);
     }
-    dialog.style.cssText = "position:fixed; inset:auto 0 0 0; width:100%; max-width:32rem; height:94dvh; max-height:94dvh; margin:0 auto; padding:0; border-radius:24px 24px 0 0; border:1px solid var(--line); border-bottom:none; background:var(--card); box-shadow:0 -10px 40px rgba(0,0,0,0.3); display:flex; flex-direction:column; overflow:hidden; z-index:80;";
+    dialog.style.cssText = "position:fixed; inset:auto 0 0 0; width:100%; max-width:32rem; height:94dvh; max-height:94dvh; margin:0 auto; padding:0; border-radius:24px 24px 0 0; border:1px solid var(--line); border-bottom:none; background:var(--card); box-shadow:0 -10px 40px rgba(0,0,0,0.3); flex-direction:column; overflow:hidden; z-index:80;";
 
     let recipeIngredients = [];
 
