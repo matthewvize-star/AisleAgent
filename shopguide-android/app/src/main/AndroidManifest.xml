@@ -10,6 +10,17 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <queries>
+        <package android:name="com.tesco.grocery.view" />
+        <package android:name="com.tesco.clubcardmobile" />
+        <package android:name="com.ga.loyalty.android.nectar.activities" />
+        <package android:name="com.newnectar.client.sainsburys" />
+        <package android:name="com.asda.rewards" />
+        <package android:name="com.morrisons.matchandmore.app" />
+        <package android:name="com.morrisons.atm.mobile.android" />
+        <package android:name="com.lidl.eci.lidlplus" />
+        <package android:name="com.waitrose.groceries" />
+    </queries>
     <application android:label="AisleAgent" android:icon="@mipmap/ic_launcher" android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
         <meta-data

@@ -149,7 +149,7 @@ test("Fix #3, #4, #5, #6 (P1): trailing x 9 quantity, 2 tins beans -> cupboard, 
   assert.equal(core.suggestTypoCorrection("bananas"), null);
 });
 
-test("Fix #7 (P1): fresh install starts empty with optional 27-item Christmas shop template", () => {
+test("Fix #7 (P1): fresh install starts completely blank with required list naming and optional templates", () => {
   const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
   const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
 
@@ -158,17 +158,29 @@ test("Fix #7 (P1): fresh install starts empty with optional 27-item Christmas sh
   const loadEnd = cjs.indexOf("function saveStore()", loadStart);
   assert.ok(start >= 0 && loadStart > start && loadEnd > loadStart);
 
-  // Verify initial list is empty "My shopping list" instead of Christmas seed
+  // Verify fresh install starts completely blank with no default list and no Christmas seed
   const loadStoreSlice = cjs.slice(loadStart, loadEnd);
-  assert.ok(loadStoreSlice.includes('id:"list-1",name:"My shopping list"'));
-  assert.ok(loadStoreSlice.includes("sections:emptySections()"));
+  assert.ok(loadStoreSlice.includes('activeId:"",lists:[],noListSelected:true'));
   assert.ok(!loadStoreSlice.includes("christmasSections()"));
+  assert.ok(!loadStoreSlice.includes("Christmas shop"));
 
-  // Verify optional template helper + UI triggers exist
-  assert.ok(cjs.includes("function loadChristmasTemplate("));
-  assert.ok(cjs.includes("window._amLoadChristmasTemplate=loadChristmasTemplate"));
-  assert.ok(features.includes("Load Christmas shop (27 items)"));
-  assert.ok(features.includes("amChristmasTemplateBtn"));
+  // Verify creating a list requires a non-empty trimmed name (no silent "New list" fallback)
+  const createStart = cjs.indexOf("function createShoppingList(");
+  const createEnd = cjs.indexOf("function findExistingTemplateList(", createStart);
+  const createSlice = cjs.slice(createStart, createEnd);
+  assert.ok(createSlice.includes("if(!name)return null;"));
+  assert.ok(!createSlice.includes('||"New list"'));
+
+  // Verify no hardcoded Christmas shop quick-load buttons clutter main empty views
+  assert.ok(!features.includes("Load Christmas shop (27 items)"));
+  assert.ok(!features.includes("amChristmasTemplateBtn"));
+  assert.ok(features.includes("Start your first list"));
+  assert.ok(features.includes("Your new list starts blank."));
+  assert.ok(features.includes("Create blank list"));
+
+  // Verify optional template helpers remain available in Templates browser
+  assert.ok(cjs.includes("function loadListTemplate(templateId,opts={})"));
+  assert.ok(cjs.includes('id:"weekly-essentials"'));
 });
 
 test("Fix #9 & #10 (P2): >=48px tap targets, transparent checkbox hit area, and wrapping non-clipped header", () => {

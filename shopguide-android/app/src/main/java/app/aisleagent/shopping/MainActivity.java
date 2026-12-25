@@ -125,6 +125,94 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void exitApp() {
             runOnUiThread(MainActivity.this::finish);
         }
+        @JavascriptInterface public boolean openLoyaltyApp(String storeId) {
+            final String id = storeId == null ? "" : storeId.trim().toLowerCase(java.util.Locale.ROOT);
+            final String[] packages;
+            final String fallbackUrl;
+            switch (id) {
+                case "tesco":
+                    packages = new String[]{"com.tesco.grocery.view", "com.tesco.clubcardmobile"};
+                    fallbackUrl = "https://www.tesco.com/clubcard";
+                    break;
+                case "sainsburys":
+                    packages = new String[]{"com.ga.loyalty.android.nectar.activities", "com.newnectar.client.sainsburys"};
+                    fallbackUrl = "https://www.nectar.com/";
+                    break;
+                case "morrisons":
+                    packages = new String[]{"com.morrisons.matchandmore.app", "com.morrisons.atm.mobile.android"};
+                    fallbackUrl = "https://my.morrisons.com/more/";
+                    break;
+                case "asda":
+                    packages = new String[]{"com.asda.rewards"};
+                    fallbackUrl = "https://www.asda.com/rewards";
+                    break;
+                case "lidl":
+                    packages = new String[]{"com.lidl.eci.lidlplus"};
+                    fallbackUrl = "https://www.lidl.co.uk/lidl-plus";
+                    break;
+                case "waitrose":
+                    packages = new String[]{"com.waitrose.groceries"};
+                    fallbackUrl = "https://www.waitrose.com/ecom/my-waitrose";
+                    break;
+                default:
+                    return false;
+            }
+            runOnUiThread(() -> launchLoyaltyPackages(packages, fallbackUrl));
+            return true;
+        }
+    }
+
+    private static final Set<String> LOYALTY_PACKAGES = new HashSet<>(Arrays.asList(
+        "com.tesco.grocery.view",
+        "com.tesco.clubcardmobile",
+        "com.ga.loyalty.android.nectar.activities",
+        "com.newnectar.client.sainsburys",
+        "com.morrisons.matchandmore.app",
+        "com.morrisons.atm.mobile.android",
+        "com.asda.rewards",
+        "com.lidl.eci.lidlplus",
+        "com.waitrose.groceries"
+    ));
+
+    private boolean launchLoyaltyPackages(String[] packages, String fallbackUrl) {
+        PackageManager pm = getPackageManager();
+        String primaryPkg = null;
+        for (String pkg : packages) {
+            if (!LOYALTY_PACKAGES.contains(pkg)) continue;
+            if (primaryPkg == null) primaryPkg = pkg;
+            Intent launch = pm.getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(launch);
+                    return true;
+                } catch (Exception ignored) {}
+            }
+        }
+        if (primaryPkg != null) {
+            try {
+                Intent market = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + primaryPkg));
+                market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(market);
+                return true;
+            } catch (ActivityNotFoundException ignored) {}
+            try {
+                Intent playWeb = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=" + primaryPkg));
+                playWeb.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(playWeb);
+                return true;
+            } catch (ActivityNotFoundException ignored) {}
+        }
+        if (fallbackUrl != null && (fallbackUrl.startsWith("https://") || fallbackUrl.startsWith("http://"))) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+                return true;
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(MainActivity.this, "No browser available", Toast.LENGTH_SHORT).show();
+            }
+        }
+        return false;
     }
 
     private class NativeMonetization {
@@ -396,6 +484,22 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) return false;
+                if ("intent".equals(uri.getScheme())) {
+                    try {
+                        Intent parsed = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
+                        String pkg = parsed.getPackage();
+                        String fallback = parsed.getStringExtra("browser_fallback_url");
+                        if (pkg != null && LOYALTY_PACKAGES.contains(pkg)) {
+                            launchLoyaltyPackages(new String[]{pkg}, fallback);
+                            return true;
+                        }
+                        if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("http://"))) {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallback)));
+                            return true;
+                        }
+                    } catch (Exception ignored) {}
+                    return true;
+                }
                 if ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, uri));

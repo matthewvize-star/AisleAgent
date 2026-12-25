@@ -25,6 +25,8 @@ const ALLOWED_FILES = new Set([
   "/monetization-config.js",
   "/sw.js",
   "/logo.svg",
+  "/privacy-policy.html",
+  "/app-ads.txt",
 ]);
 
 const NEURAL_VOICES = [

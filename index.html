@@ -200,23 +200,42 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 html,body{min-height:100%;height:auto}
 body{background:var(--bg);font-size:1rem}
 header{display:block;padding:.75rem 1rem;background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
-.header-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem .7rem;max-width:42rem;margin:0 auto;text-align:left}
-.brand-mark{flex:none;width:40px;height:40px;border-radius:14px;background:var(--mint);display:grid;place-items:center;color:var(--on-mint);font-size:1.35rem;font-weight:850}
-.header-copy{flex:1 1 10.5rem;min-width:0}
-h1{font:750 1.12rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.025em;overflow-wrap:break-word}
-#listName{margin:.12rem 0 0;color:var(--muted);font-size:.82rem;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;opacity:1}
-.list-switch{display:inline-flex;align-items:center;gap:.34rem;max-width:100%;min-height:48px;margin-top:.16rem;padding:.35rem .74rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--primary);font:700 .82rem/1.25 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;text-align:left}
-.list-switch:after{content:"";display:block;flex:none;width:.82rem;height:.82rem;background:currentColor;opacity:.75;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
-.list-switch:hover{background:var(--mint);color:var(--on-mint)}
+.header-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55rem .7rem;max-width:42rem;margin:0 auto;text-align:left}
+.header-top{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex:1 1 100%;min-width:0}
+.brand-mark{flex:none;width:40px;height:40px;border-radius:12px;background:var(--mint);display:grid;place-items:center;color:var(--on-mint);font-size:1.35rem;font-weight:850}
+.header-copy{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .65rem}
+.header-list-label{flex:none;color:var(--muted);font-size:.78rem;font-weight:600;letter-spacing:-.01em;white-space:nowrap;cursor:pointer}
+h1{margin:0;flex:1 1 auto;min-width:0;font:750 1.32rem/1.15 inherit;letter-spacing:-.025em;overflow-wrap:break-word}
+#listName{margin:0;color:var(--ink);font-size:.9rem;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;opacity:1}
+.list-switch{flex:1 1 9.5rem;display:inline-flex;align-items:center;justify-content:space-between;gap:.6rem;max-width:100%;min-width:0;min-height:48px;margin-top:0;padding:.45rem .9rem;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:700 .9rem/1.25 inherit;box-shadow:0 2px 6px rgba(17,30,23,.045);cursor:pointer;text-align:left;transition:border-color .15s ease,background-color .15s ease}
+.list-switch:after{content:"";display:block;flex:none;width:.95rem;height:.95rem;background:var(--primary);opacity:.9;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+.list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line));background:color-mix(in srgb,var(--mint) 38%,var(--card));color:var(--ink);outline:none}
 #listChoices{display:flex;flex-direction:column;gap:.45rem;margin:.75rem 0}
-#listChoices .list-choice{display:flex;align-items:center;justify-content:space-between;gap:.6rem;min-height:48px;padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:left;font:650 .92rem Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
-#listChoices .list-choice.current{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
+#listChoices .am-chooser-row{display:flex;align-items:stretch;gap:.35rem;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+#listChoices .am-chooser-row.current{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
+#listChoices .list-choice{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:.6rem;min-height:52px;padding:.65rem .75rem;border:0;border-radius:0;background:transparent;text-align:left;font:650 .92rem Inter,system-ui,sans-serif;color:inherit;cursor:pointer}
 #listChoices .list-choice small{display:block;margin-top:.15rem;color:var(--muted);font-weight:500}
-#listChooser .chooser-new{display:flex;gap:.45rem;margin-top:.8rem}
-#listChooser .chooser-new input{flex:1;min-width:0}
-.header-progress{flex:1 1 8.5rem;min-width:0;max-width:100%}
-#count{display:block;margin:0;color:var(--muted);font-size:.74rem;font-weight:700;text-align:left;overflow-wrap:break-word}
-@media(min-width:440px){.header-progress{flex:0 1 auto;min-width:7.5rem}#count{text-align:right}}
+#listChoices .am-chooser-row-actions{display:flex;align-items:center;gap:.15rem;padding-right:.35rem}
+#listChoices .am-chooser-act{min-width:44px;min-height:44px;padding:.35rem .55rem;border:0;border-radius:10px;background:transparent;color:var(--muted);font:700 .78rem Inter,system-ui,sans-serif;cursor:pointer}
+#listChoices .am-chooser-act:hover{background:rgba(0,0,0,.06);color:var(--ink)}
+#listChoices .am-chooser-act.danger{color:var(--red)}
+#listChooser .chooser-new{display:flex;flex-direction:column;gap:.5rem;margin-top:.9rem;padding-top:.85rem;border-top:1px solid var(--line)}
+#listChooser .chooser-new-row,.am-list-create-row{display:flex;gap:.45rem}
+#listChooser .chooser-new-row input,.am-list-create-row input{flex:1;min-width:0}
+.am-list-field-note{margin:0;color:var(--muted);font-size:.82rem;line-height:1.35}
+.am-list-form-error{margin:0;color:var(--red);font-size:.82rem;font-weight:700}
+.am-chooser-quick{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-top:.65rem}
+.am-list-create-box{display:flex;flex-direction:column;gap:.5rem;margin-top:.85rem;padding-top:.8rem;border-top:1px solid var(--line)}
+.am-list-store-select{width:100%;min-height:48px;padding:.55rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:600 .9rem Inter,system-ui,sans-serif}
+.am-no-list-form{display:flex;flex-direction:column;gap:.55rem;text-align:left;max-width:340px;margin:.85rem auto 0}
+.am-no-list-form label{display:flex;flex-direction:column;gap:.25rem;font:700 .8rem Inter,system-ui,sans-serif;color:var(--muted)}
+.am-no-list-form input{width:100%;min-height:48px;padding:.65rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:600 .95rem Inter,system-ui,sans-serif}
+.am-no-list-form input.invalid,.am-list-create-row input.invalid,.chooser-new-row input.invalid,#photoListName.invalid{border-color:var(--red);outline:2px solid rgba(180,35,24,.18)}
+.am-no-list-alts{display:flex;justify-content:center;gap:.5rem;flex-wrap:wrap;margin-top:.65rem}
+.am-no-list-existing{display:flex;flex-direction:column;gap:.4rem;max-width:340px;margin:.6rem auto .85rem;text-align:left}
+.header-progress{flex:0 0 auto;min-width:6.25rem;max-width:9.5rem}
+#count{display:block;margin:0;color:var(--muted);font-size:.74rem;font-weight:700;text-align:right;overflow-wrap:break-word}
+@media(min-width:440px){.header-progress{flex:0 0 auto;min-width:7.5rem}#count{text-align:right}}
 .progress{height:5px;margin-top:.32rem;background:var(--line);border-radius:999px}
 .progress>i{background:var(--primary);border-radius:999px}
 #app{max-width:44rem;padding:1rem 1rem 8rem}
@@ -297,9 +316,11 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 .badge.miss{background:transparent;color:#9a6a13}
 .badge.err{background:transparent;color:var(--red)}
 @media(max-width:420px){
-  header{padding:.7rem .8rem}
+  header{padding:.65rem .8rem}
   .header-inner{gap:.45rem .55rem}
-  .brand-mark{width:36px;height:36px;border-radius:12px}
+  .header-top{gap:.5rem}
+  .brand-mark{width:38px;height:38px;border-radius:11px}
+  .header-progress{min-width:5.5rem}
   #app{padding:.8rem .75rem 7rem}
   .mode-bar button{min-height:48px}
   #pip{min-width:138px}
@@ -336,12 +357,15 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 </div>
 <header>
   <div class="header-inner">
-  <div class="brand-mark" aria-hidden="true">A</div>
-  <div class="header-copy">
-    <h1>AisleAgent</h1>
-    <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
-  </div>
-  <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
+    <div class="header-top">
+      <div class="brand-mark" aria-hidden="true">A</div>
+      <h1>AisleAgent</h1>
+      <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
+    </div>
+    <div class="header-copy">
+      <label class="header-list-label" for="listName">Current shopping list</label>
+      <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
+    </div>
   </div>
 </header>
 <div id="app">
@@ -452,9 +476,14 @@ input[type=checkbox]:checked::after{font-size:.85rem}
     <div class="lists-panel">
       <h3>Your lists</h3>
       <div id="listsContainer"></div>
-      <div class="list-row" style="margin-top:.75rem">
-        <input type="text" id="newListName" placeholder="New list name" autocomplete="off">
-        <button type="button" class="list-btn primary" id="btnNewList">Create</button>
+      <div class="am-list-create-box">
+        <p class="am-list-field-note">Starts blank — enter a name for your new list.</p>
+        <select id="newListStore" class="am-list-store-select" aria-label="Shop for new list"></select>
+        <div class="am-list-create-row">
+          <input type="text" id="newListName" placeholder="e.g. Weekly shop, Aldi run…" autocomplete="off" maxlength="48" aria-label="New list name">
+          <button type="button" class="list-btn primary" id="btnNewList">Create</button>
+        </div>
+        <p class="am-list-form-error" id="newListNameError" role="alert" hidden></p>
       </div>
       <div class="am-photo-list-actions">
         <button type="button" class="list-btn" id="btnPhotoList">From photo</button>
@@ -480,6 +509,11 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 <div id="photoDialog" class="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photoDialogTitle" hidden>
   <h3 id="photoDialogTitle">Create a list from photo</h3>
   <p id="photoProgress" class="catalog-status" aria-live="polite">Preparing photo…</p>
+  <div style="display:flex;flex-direction:column;gap:.3rem;margin:.45rem 0 .6rem">
+    <p class="am-list-field-note">Starts a blank list with the name below and adds your ticked items.</p>
+    <input type="text" id="photoListName" placeholder="List name (required)" autocomplete="off" maxlength="48" aria-label="List name for photo import" style="width:100%;min-height:48px;padding:.6rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:600 .92rem Inter,system-ui,sans-serif">
+    <p class="am-list-form-error" id="photoListNameError" role="alert" hidden></p>
+  </div>
   <textarea id="photoText" class="ocr-preview" aria-label="Editable recognised items"></textarea>
   <div class="photo-actions">
     <button type="button" class="list-btn" id="photoCancel">Cancel</button>
@@ -488,14 +522,22 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 </div>
 <dialog id="listChooser" aria-labelledby="listChooserTitle">
   <h3 id="listChooserTitle">Your shopping lists</h3>
-  <p class="catalog-note">Tap a list to make it active, or create a new one.</p>
+  <p class="catalog-note">Tap a list to open it, or start a new blank list below.</p>
   <div id="listChoices"></div>
-  <form id="chooserNewListForm" class="chooser-new">
-    <input type="text" id="chooserNewListName" placeholder="New list name" autocomplete="off" aria-label="New list name">
-    <button type="submit" class="list-btn primary">Add list</button>
+  <form id="chooserNewListForm" class="chooser-new" novalidate>
+    <p class="am-list-field-note">New blank list — starts empty, so enter a name first.</p>
+    <select id="chooserNewListStore" class="am-list-store-select" aria-label="Shop for new list"></select>
+    <div class="chooser-new-row">
+      <input type="text" id="chooserNewListName" placeholder="e.g. Weekly shop, Aldi run…" autocomplete="off" maxlength="48" aria-label="New list name">
+      <button type="submit" class="list-btn primary">Create</button>
+    </div>
+    <p class="am-list-form-error" id="chooserNewListError" role="alert" hidden></p>
   </form>
-  <button type="button" class="list-btn" id="chooserBrowseTemplates" style="width:100%;margin-top:.55rem">Load a list template…</button>
-  <button type="button" class="list-btn" id="listChooserClose" style="margin-top:.65rem">Cancel</button>
+  <div class="am-chooser-quick">
+    <button type="button" class="list-btn" id="chooserBrowseTemplates">Templates</button>
+    <button type="button" class="list-btn" id="chooserFromPhoto">From photo</button>
+  </div>
+  <button type="button" class="list-btn" id="listChooserClose" style="width:100%;margin-top:.55rem">Close</button>
 </dialog>
 <dialog id="recipeDialog" aria-labelledby="recipeTitle">
   <div class="am-recipe-head">
@@ -572,7 +614,7 @@ label.item input[type=checkbox]{accent-color:var(--primary);width:48px;height:48
 #tabs button{min-height:48px;display:grid;justify-items:center;gap:.2rem;padding:.2rem 0;box-shadow:none;font:650 .8rem Figtree,system-ui;color:var(--muted);background:none;border:0}
 #tabs svg{width:3.4rem;height:2rem;padding:.3rem 1rem;border-radius:99px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;box-sizing:border-box}
 #tabs button.on{color:var(--primary)}#tabs button.on svg{background:var(--mint);color:var(--on-mint)}
-body:not(.in-aisle) #viewTour .nav-row{position:sticky;bottom:5.8rem;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:999px;background:transparent}
+body:not(.in-aisle) #viewTour .nav-row{position:static;margin:.35rem 0 .25rem;box-shadow:none;background:transparent}
 #route{padding-bottom:.95rem}
 body:not(.in-aisle) #viewTour{padding-bottom:1.25rem}
 dialog{border:1px solid var(--line);border-radius:24px;font-family:Figtree,system-ui;background:var(--card);color:var(--ink)}dialog::backdrop{background:rgba(10,18,14,.58)}
@@ -612,7 +654,7 @@ const base=refreshCurrent;let last=-1;
       b.type="button";b.className=n?"":"done";name.textContent=sec.title;count.textContent=n?`${n} to get`:"Done";
       b.append(document.createElement("i"),name,count);b.onclick=()=>{aisleIndex=i;refreshCurrent();scrollTo(0,0)};route.append(b)
     });
-    document.querySelector("#btnNext").textContent="Start shopping";document.querySelector("#btnNext").hidden=!total
+    document.querySelector("#btnNext").textContent="Start shopping";document.querySelector("#btnNext").hidden=!left
   };
 const shown=showView;showView=which=>{shown(which);if(which==="tour")refreshCurrent()};
 document.querySelector("#tabs button").onclick=()=>{aisleIndex=-1;showView("tour")};
@@ -647,8 +689,28 @@ refreshCurrent()
 .am-cupboard-item input[type=checkbox]{width:22px;height:22px;accent-color:var(--primary)}
 .am-cupboard-meals{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
 .am-week-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.85rem;flex-wrap:wrap}
-#planWeek{width:100%;min-height:2.95rem;padding:.7rem 1rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--on-mint);font:750 .95rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem}
-#planWeek svg{width:1.05rem;height:1.05rem;flex:none}
+#mealQuickActions{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin-bottom:.75rem}
+#planWeek,#whatsForTea{width:100%;min-height:3rem;padding:.65rem .75rem;border-radius:999px;font:750 .86rem/1.15 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.38rem;text-align:center}
+#planWeek{border:1px solid var(--line);background:var(--mint);color:var(--on-mint)}
+#whatsForTea{border:1.5px solid var(--primary);background:var(--card);color:var(--primary)}
+#planWeek svg,#whatsForTea svg{width:1.02rem;height:1.02rem;flex:none}
+#teaDialog{width:calc(100% - 1.4rem);max-width:30rem;max-height:88vh;overflow-y:auto;border:1px solid var(--line);border-radius:22px;padding:1.15rem;background:var(--card);color:var(--ink)}
+#teaDialog h3{margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-.02em}
+.am-tea-hero{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper);margin:.65rem 0}
+.am-tea-media{width:100%;height:11.5rem;background:var(--paper);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.am-tea-media img{width:100%;height:100%;object-fit:cover;display:block}
+.am-tea-media .placeholder{font-size:3rem}
+.am-tea-body{padding:.8rem .9rem}
+.am-tea-title{font-size:1.12rem;font-weight:800;color:var(--ink);margin:0 0 .2rem;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.am-tea-meta{font-size:.82rem;color:var(--muted);margin:0 0 .45rem}
+.am-tea-ings{font-size:.82rem;color:var(--ink);line-height:1.45;margin:0;padding-top:.45rem;border-top:1px solid var(--line)}
+.am-tea-pairings{margin:.75rem 0;padding:.75rem;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.am-tea-pairings h4{margin:0 0 .35rem;font-size:.9rem;font-weight:750}
+.am-tea-pair-row{display:flex;align-items:center;gap:.55rem;padding:.38rem 0;border-bottom:1px solid var(--line);font-size:.9rem;cursor:pointer}
+.am-tea-pair-row:last-child{border-bottom:0}
+.am-tea-pair-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--primary);flex:none}
+.am-tea-actions{display:flex;justify-content:flex-end;gap:.45rem;margin-top:.85rem;flex-wrap:wrap}
+.am-tea-free-tag{display:inline-flex;align-items:center;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:2px 7px;border-radius:999px;background:var(--mint);color:var(--on-mint)}
 </style>
 <dialog id="week">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
@@ -667,6 +729,22 @@ refreshCurrent()
     <button type="button" class="list-btn" id="weekClose">Cancel</button>
     <button type="button" class="list-btn" id="weekToggleReviewBtn">Review cupboard →</button>
     <button type="button" class="add-btn" id="weekAdd">Add all to my list</button>
+  </div>
+</dialog>
+<dialog id="teaDialog" aria-labelledby="teaDialogTitle">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+    <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">
+      <h3 id="teaDialogTitle">What's for dinner?</h3>
+      <span class="am-tea-free-tag">Free</span>
+    </div>
+    <button type="button" class="list-btn" id="teaCloseHeader" style="min-height:36px;padding:.2rem .65rem" aria-label="Close What's for dinner dialog">✕</button>
+  </div>
+  <p class="catalog-note" id="teaLabelNote">Filtered by your dietary settings · Always check the label.</p>
+  <div id="teaBody"></div>
+  <div class="am-tea-actions">
+    <button type="button" class="list-btn" id="teaSpin">Another idea</button>
+    <button type="button" class="list-btn" id="teaView">View & customise</button>
+    <button type="button" class="add-btn" id="teaAdd">Add to my list</button>
   </div>
 </dialog>
 <script>
@@ -901,9 +979,139 @@ $("#weekAdd").onclick=()=>{
   $("#week").close();aisleIndex=-1;showView("tour");
 };
 
+const quickActions=document.createElement("div");
+quickActions.id="mealQuickActions";
 const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg><span>Plan 5 dinners for me</span>';
-$(".meal-panel").before(plan);
+const teaBtn=document.createElement("button");teaBtn.type="button";teaBtn.id="whatsForTea";teaBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.75V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.25A7 7 0 0 0 12 2Z"/><path d="M9 21h6"/></svg><span>What\'s for dinner?</span>';
+quickActions.append(plan,teaBtn);
+$(".meal-panel").before(quickActions);
 plan.onclick=()=>{picks=[];cupboardChecked.clear();activeWeekTab="dinners";picks=pool().slice(0,5);draw();$("#week").showModal();};
+
+// Free, ad-free "What's for dinner?" single-recipe picker with pairings
+let teaPick=null;
+let teaSides=[];
+let teaSeen=new Set();
+const teaPool=()=>{
+  const custom=typeof customRecipeMeals==="function"?customRecipeMeals(""):[];
+  const all=[...HOUSE_MEALS,...custom].filter(m=>!/breakfast/i.test(m.name));
+  const ranked=ShoppingCore.rankRecipes(all,store.preferences,store.dietaryRequirements);
+  const notOnList=ranked.filter(m=>!(activeList().meals||[]).some(x=>x.recipeId===m.id));
+  const candidates=notOnList.length?notOnList:ranked;
+  let unseen=candidates.filter(m=>!teaSeen.has(m.id));
+  if(!unseen.length){teaSeen.clear();unseen=candidates;}
+  return unseen;
+};
+function pickTea(){
+  const list=teaPool();
+  if(!list.length){teaPick=null;teaSides=[];drawTea();return;}
+  teaPick=list[Math.floor(Math.random()*list.length)];
+  teaSeen.add(teaPick.id);
+  teaSides=(typeof pairingsFor==="function"?pairingsFor(teaPick):[]).map(s=>({...s,include:true}));
+  drawTea();
+}
+function syncTeaAddLabel(){
+  const addBtn=$("#teaAdd");
+  if(!teaPick){addBtn.disabled=true;addBtn.textContent="Add to my list";return;}
+  const sideCount=teaSides.filter(s=>s.include).length;
+  addBtn.disabled=false;
+  addBtn.textContent=sideCount?`Add meal + ${sideCount} pairing${sideCount===1?"":"s"}`:"Add meal to list";
+}
+function drawTea(){
+  const body=$("#teaBody");
+  const note=$("#teaLabelNote");
+  note.textContent=store.dietaryRequirements.length
+    ?"Filtered by your dietary settings · Always check the label."
+    :"Free suggestion · Always check the label for allergens.";
+  if(!teaPick){
+    const p=document.createElement("p");
+    p.className="catalog-note";
+    p.textContent="No meals match your current dietary settings.";
+    body.replaceChildren(p);
+    $("#teaView").disabled=true;
+    syncTeaAddLabel();
+    return;
+  }
+  $("#teaView").disabled=false;
+  const hero=document.createElement("article");hero.className="am-tea-hero";
+  const media=document.createElement("div");media.className="am-tea-media";
+  const imgUrl=(typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[teaPick.name])||teaPick.thumbnail;
+  if(imgUrl&&(imgUrl.startsWith("http")||imgUrl.startsWith("./")||imgUrl.startsWith("/"))){
+    const img=document.createElement("img");
+    img.src=imgUrl;img.alt=teaPick.name;img.referrerPolicy="no-referrer";
+    img.onerror=()=>{media.innerHTML='<span class="placeholder">🍽️</span>'};
+    media.append(img);
+  }else{
+    const ph=document.createElement("span");ph.className="placeholder";ph.textContent=teaPick.emoji||"🍽️";media.append(ph);
+  }
+  const info=document.createElement("div");info.className="am-tea-body";
+  const title=document.createElement("div");title.className="am-tea-title";title.textContent=teaPick.name;
+  if(typeof isRecipeBookmarked==="function"&&isRecipeBookmarked(teaPick)){
+    const flag=document.createElement("span");flag.className="am-recipe-saved-flag";flag.textContent="★ Saved";title.append(flag);
+  }
+  const meta=document.createElement("p");meta.className="am-tea-meta";
+  meta.textContent=[teaPick.cuisine,teaPick.method||"Oven / hob",`${teaPick.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
+  const ings=document.createElement("p");ings.className="am-tea-ings";
+  const ingNames=(teaPick.ingredients||[]).map(it=>ShoppingCore.shoppingIngredient(it).name).join(", ");
+  ings.textContent=`Ingredients: ${ingNames}`;
+  info.append(title,meta,ings);
+  hero.append(media,info);
+
+  const nodes=[hero];
+  if(teaSides.length){
+    const pBox=document.createElement("div");pBox.className="am-tea-pairings";
+    const ph4=document.createElement("h4");ph4.textContent="Recommended pairings";
+    const pNote=document.createElement("p");pNote.className="catalog-note";pNote.style.margin="0 0 .35rem";
+    pNote.textContent="Tick any sides or extras you want added too.";
+    pBox.append(ph4,pNote);
+    teaSides.forEach(side=>{
+      const row=document.createElement("label");row.className="am-tea-pair-row";
+      const cb=document.createElement("input");cb.type="checkbox";cb.checked=side.include;
+      cb.onchange=()=>{side.include=cb.checked;syncTeaAddLabel()};
+      const span=document.createElement("span");span.textContent=side.name;
+      row.append(cb,span);
+      pBox.append(row);
+    });
+    nodes.push(pBox);
+  }
+  body.replaceChildren(...nodes);
+  syncTeaAddLabel();
+}
+teaBtn.onclick=()=>{
+  teaSeen.clear();
+  pickTea();
+  $("#teaDialog").showModal();
+};
+$("#teaCloseHeader").onclick=()=>$("#teaDialog").close();
+$("#teaSpin").onclick=()=>pickTea();
+$("#teaView").onclick=()=>{
+  if(!teaPick)return;
+  $("#teaDialog").close();
+  openRecipe(teaPick);
+};
+$("#teaAdd").onclick=()=>{
+  if(!teaPick)return;
+  const mealToAdd=teaPick;
+  const chosenSides=teaSides.filter(s=>s.include);
+  addMealToList(mealToAdd,{direct:true,skipPairings:true});
+  if(chosenSides.length){
+    const list=activeList();
+    const sid=list.storeId||selectedSupermarket||"tesco";
+    const additions=chosenSides.map(s=>{
+      const res=typeof window._amResolveAisle==="function"
+        ?window._amResolveAisle(s.name,[],sid,"each")
+        :(ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(s.name,[],sid,store.aisleOverrides,"each"):{aisleId:s.aisleId||ShoppingCore.assignAisle(s.name,[],"each"),verified:false});
+      return {name:s.name,qty:1,unit:"each",aisleId:res.aisleId||s.aisleId||"other",aisleVerified:res.verified};
+    });
+    mergeIntoList(list,additions);
+    saveStore();updateHeader();renderFullList();
+  }
+  renderPlannedMeals();
+  mealStatus.textContent=chosenSides.length
+    ?`Added ${mealToAdd.name} + ${chosenSides.length} pairing${chosenSides.length===1?"":"s"} to your list!`
+    :`Added ${mealToAdd.name} to your list!`;
+  $("#teaDialog").close();
+  aisleIndex=-1;showView("tour");
+};
 })();
 </script>
 <script>
