@@ -756,7 +756,7 @@ function toggleRecipeBookmark(meal){
     store.bookmarkedRecipes.push(key);
     if(typeof toast==="function")toast(`★ Saved “${meal.name}” to My Recipes`);
   }
-  persistDone();
+  saveStore();
   searchMeals();
   if(typeof window.renderMyRecipesTab==="function")window.renderMyRecipesTab();
 }
@@ -2774,7 +2774,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   customRecipeBtn.className = "add-btn";
   customRecipeBtn.textContent = "+ Add custom recipe";
   customRecipeBtn.style.cssText = "width:100%; margin-bottom:.75rem;";
-  customRecipeBtn.onclick = openCustomRecipeDialog;
+  customRecipeBtn.onclick = () => openCustomRecipeDialog();
   $(".meal-panel").prepend(customRecipeBtn);
 
   let activeRecipeSubtab = "browse";
@@ -3015,7 +3015,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }
 
     const myAddCustomBtn = section.querySelector("#amMyAddCustomBtn");
-    if(myAddCustomBtn) myAddCustomBtn.onclick = openCustomRecipeDialog;
+    if(myAddCustomBtn) myAddCustomBtn.onclick = () => openCustomRecipeDialog();
 
     const webQuery = section.querySelector("#webRecipeQuery");
     const webBtn = section.querySelector("#btnWebRecipeSearch");
