@@ -739,6 +739,49 @@ function formatDietaryWarning(dietary){
   parts.push(dietary.checkLabelNote||"Always check the label");
   return parts.join(" · ");
 }
+// Recipe import: the Android app has no server, so it downloads the page natively and reads it here
+window.__amHttp={};
+function nativeFetchPage(url){
+  return new Promise((resolve,reject)=>{
+    const id=`r${Date.now()}${Math.random().toString(36).slice(2,6)}`;
+    const timer=setTimeout(()=>{delete window.__amHttp[id];reject(new Error("The website took too long to respond"))},25000);
+    window.__amHttp[id]=(error,body)=>{clearTimeout(timer);delete window.__amHttp[id];error?reject(new Error(error)):resolve(body)};
+    window.NativeHttp.get(id,url)
+  })
+}
+function parseRecipeHtml(html){
+  const doc=new DOMParser().parseFromString(html,"text/html");
+  const clean=v=>new DOMParser().parseFromString(String(v??""),"text/html").body.textContent.replace(/\s+/g," ").trim();
+  const find=node=>{
+    if(!node||typeof node!=="object")return null;
+    if([].concat(node["@type"]).includes("Recipe"))return node;
+    for(const child of Object.values(node)){const hit=find(child);if(hit)return hit}
+    return null
+  };
+  let data=null;
+  for(const script of doc.querySelectorAll('script[type="application/ld+json"]')){
+    try{data=find(JSON.parse(script.textContent.replace(/[\u0000-\u001f]+/g," ")))}catch{}
+    if(data)break
+  }
+  if(!data)throw new Error("No recipe details found on that page. Add the ingredients by hand.");
+  const steps=v=>Array.isArray(v)?v.flatMap(steps):v&&typeof v==="object"?(v.itemListElement?steps(v.itemListElement):steps(v.text||v.name)):clean(v)?[clean(v)]:[];
+  const image=[].concat(data.image||[])[0];
+  return{
+    name:clean(data.name),
+    cuisine:[].concat(data.recipeCuisine||[]).map(clean).join(", "),
+    ingredients:[].concat(data.recipeIngredient||data.ingredients||[]).map(clean).filter(Boolean),
+    instructions:steps(data.recipeInstructions).map((t,i)=>`${i+1}. ${t}`).join("\n"),
+    thumbnail:String((typeof image==="string"?image:image?.url)||"")
+  }
+}
+async function importRecipe(link){
+  if(window.NativeHttp)return parseRecipeHtml(await nativeFetchPage(link));
+  const res=await fetch(`/api/scrape-recipe?url=${encodeURIComponent(link)}`);
+  let data;
+  try{data=await res.json()}catch{throw new Error("Link import isn't available here. It needs the Android app or the Node server.")}
+  if(!res.ok||!data.success)throw new Error(data.error||"Failed to read the recipe");
+  return data.recipe
+}
 function isRecipeBookmarked(meal){
   if(!meal)return false;
   store.bookmarkedRecipes=store.bookmarkedRecipes||[];
@@ -2700,12 +2743,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       }
       statusEl.textContent = "Fetching recipe details from link…";
       try {
-        const res = await fetch(`/api/scrape-recipe?url=${encodeURIComponent(link)}`);
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          throw new Error(data.error || "Failed to parse recipe from page");
-        }
-        const rec = data.recipe;
+        const rec = await importRecipe(link);
         if (rec.name) nameInput.value = rec.name;
         if (rec.cuisine) cuisineInput.value = rec.cuisine;
         if (rec.instructions) instructionsInput.value = rec.instructions;
