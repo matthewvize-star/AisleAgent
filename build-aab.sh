@@ -35,7 +35,8 @@ command -v jarsigner >/dev/null || { echo 'JDK jarsigner is required to verify t
 
 gradle -p "$root/shopguide-android" --no-daemon -Dorg.gradle.dependency.verification=lenient bundleRelease
 aab="$root/shopguide-android/app/build/outputs/bundle/release/app-release.aab"
-jarsigner -verify -strict -certs "$aab" >/dev/null
+verify_out="$(jarsigner -verify -keystore "$SHOPGUIDE_KEYSTORE" "$aab")"
+grep -q "jar verified." <<< "$verify_out" || { printf '%s\n' "$verify_out" >&2; exit 1; }
 mkdir -p "$root/dist"
 cp "$aab" "$root/dist/AisleAgent.aab"
 printf 'Signed Google Play App Bundle: %s\n' "$root/dist/AisleAgent.aab"

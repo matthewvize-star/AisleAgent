@@ -65,12 +65,17 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rm -f "$SHOPGUIDE_KEYSTORE"' EXIT
-          if [[ -z "$KEYSTORE_BASE64" || -z "$SHOPGUIDE_STORE_PASSWORD" || -z "$SHOPGUIDE_KEY_ALIAS" || -z "$SHOPGUIDE_KEY_PASSWORD" ]]; then
-            echo "Missing signing secrets." >&2
+          missing=()
+          [[ -z "$KEYSTORE_BASE64" ]] && missing+=("KEYSTORE_BASE64")
+          [[ -z "$SHOPGUIDE_STORE_PASSWORD" ]] && missing+=("SHOPGUIDE_STORE_PASSWORD")
+          [[ -z "$SHOPGUIDE_KEY_ALIAS" ]] && missing+=("SHOPGUIDE_KEY_ALIAS")
+          [[ -z "$SHOPGUIDE_KEY_PASSWORD" ]] && missing+=("SHOPGUIDE_KEY_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "Missing GitHub Actions signing secrets: ${missing[*]}" >&2
             exit 1
           fi
           umask 077
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SHOPGUIDE_KEYSTORE"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$SHOPGUIDE_KEYSTORE"
           unset KEYSTORE_BASE64
           bash ./build-aab.sh
       - name: Verify signed AAB output
