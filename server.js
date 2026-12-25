@@ -26,6 +26,7 @@ const ALLOWED_FILES = new Set([
   "/sw.js",
   "/logo.svg",
   "/privacy-policy.html",
+  "/terms-of-service.html",
   "/app-ads.txt",
 ]);
 

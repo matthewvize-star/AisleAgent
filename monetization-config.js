@@ -32,8 +32,9 @@ window.AisleMateMonetizationConfig = {
   // Must match the one-time in-app product ID configured in Google Play Console.
   removeAdsProductId: "remove_ads",
 
-  // Public Privacy Policy URL (GitHub Pages) shown in Google Play Console & AdMob UMP.
+  // Public Privacy Policy & Terms of Service URLs (GitHub Pages).
   privacyPolicyUrl: "https://matthewvize-star.github.io/AisleAgent/privacy-policy.html",
+  termsOfServiceUrl: "https://matthewvize-star.github.io/AisleAgent/terms-of-service.html",
 
   // Production AdMob unit IDs (Android native BuildConfig is authoritative; debug builds force Google test IDs).
   admobBannerUnitId: "ca-app-pub-7997044317239968/1896862871",
