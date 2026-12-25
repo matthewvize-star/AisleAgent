@@ -223,5 +223,5 @@ test("UI wiring: drag handles, recipe list picker, long-press menu, barcode-only
   assert.ok(html.includes("Scan barcode"));
 
   // 5. Service worker cache bumped for Play Store release
-  assert.match(sw, /const CACHE = "aislemate-v72";/);
+  assert.match(sw, /const CACHE = "aislemate-v73";/);
 });
