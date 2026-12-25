@@ -129,6 +129,8 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
     assert.ok(java.includes(`obj.put("${key}"`), `Missing ${key} in getStateJson()`);
   }
   assert.ok(java.includes('boolean showRewardedAdForFeature()'));
+  assert.ok(java.includes('getOneTimePurchaseOfferDetailsList()'));
+  assert.ok(java.includes('setOfferToken(offerToken)'));
 });
 
 test('aislemate-features.js locks Recipes/More on a 15-min timer and always locks Plan 5 dinners behind an ad', async () => {

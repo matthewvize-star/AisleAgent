@@ -630,6 +630,230 @@ app.get("/off-product/:code", async (req, res) => {
   }
 });
 
+app.get("/api/scrape-recipe", async (req, res) => {
+  let targetUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+  if (targetUrl && !/^https?:\/\//i.test(targetUrl)) {
+    targetUrl = "https://" + targetUrl;
+  }
+  if (!/^https?:\/\//i.test(targetUrl)) {
+    return res.status(400).json({ error: "Invalid recipe URL" });
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 7000);
+  try {
+    const upstream = await fetch(targetUrl, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AisleAgent/1.3 RecipeParser",
+        Accept: "text/html,application/xhtml+xml",
+      },
+    });
+    if (!upstream.ok) {
+      return res.status(502).json({ error: `Website returned HTTP ${upstream.status}` });
+    }
+    const html = await upstream.text();
+    let recipeData = null;
+
+    // Extract Schema.org JSON-LD
+    const ldRegex = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    let match;
+    while ((match = ldRegex.exec(html)) !== null) {
+      try {
+        const json = JSON.parse(match[1].trim());
+        const list = Array.isArray(json) ? json : [json];
+        for (const item of list) {
+          if (!item) continue;
+          const type = item["@type"];
+          const isRecipe = Array.isArray(type) ? type.includes("Recipe") : type === "Recipe";
+          if (isRecipe) {
+            recipeData = item;
+            break;
+          }
+          // Check graph
+          if (Array.isArray(item["@graph"])) {
+            const found = item["@graph"].find(g => {
+              const gt = g["@type"];
+              return Array.isArray(gt) ? gt.includes("Recipe") : gt === "Recipe";
+            });
+            if (found) {
+              recipeData = found;
+              break;
+            }
+          }
+        }
+      } catch {}
+      if (recipeData) break;
+    }
+
+    let name = "";
+    let cuisine = "";
+    let ingredients = [];
+    let instructions = "";
+    let thumbnail = "";
+
+    if (recipeData) {
+      name = String(recipeData.name || "").trim();
+      cuisine = String(recipeData.recipeCuisine || recipeData.cuisine || "").trim();
+      if (Array.isArray(cuisine)) cuisine = cuisine.join(", ");
+      
+      const rawIngs = recipeData.recipeIngredient || recipeData.ingredients || [];
+      const flatIngs = [];
+      const processIngList = (list) => {
+        for (const i of list) {
+          if (!i) continue;
+          if (typeof i === "string") flatIngs.push(i.trim());
+          else if (Array.isArray(i)) processIngList(i);
+          else if (typeof i === "object") {
+            const val = i.text || i.name || i.description || "";
+            if (val) flatIngs.push(val.trim());
+          }
+        }
+      };
+      processIngList(Array.isArray(rawIngs) ? rawIngs : [rawIngs]);
+      ingredients = flatIngs.filter(Boolean);
+
+      let rawInst = recipeData.recipeInstructions || recipeData.instructions;
+      // If there are multiple sections and one is "FULL RECIPE", prefer that for full detailed steps
+      if (Array.isArray(rawInst)) {
+        const fullSec = rawInst.find(s => s && s["@type"] === "HowToSection" && /full recipe/i.test(s.name || ""));
+        if (fullSec && Array.isArray(fullSec.itemListElement) && fullSec.itemListElement.length) {
+          rawInst = fullSec.itemListElement;
+        }
+      }
+
+      const instList = [];
+      const processInst = (list) => {
+        let stepCount = 1;
+        for (const step of list) {
+          if (!step) continue;
+          if (typeof step === "string") {
+            instList.push(`${stepCount++}. ${step.trim()}`);
+          } else if (Array.isArray(step)) {
+            processInst(step);
+          } else if (step["@type"] === "HowToSection" && Array.isArray(step.itemListElement)) {
+            if (step.name) instList.push(`\n[${step.name}]`);
+            let subCount = 1;
+            for (const sub of step.itemListElement) {
+              const text = (sub && (sub.text || sub.name || sub.description)) || "";
+              if (text) instList.push(`${subCount++}. ${text.trim()}`);
+            }
+          } else if (typeof step === "object") {
+            const text = step.text || step.name || step.description || "";
+            if (text) instList.push(`${stepCount++}. ${text.trim()}`);
+            if (Array.isArray(step.itemListElement)) processInst(step.itemListElement);
+          }
+        }
+      };
+      if (Array.isArray(rawInst)) processInst(rawInst);
+      else if (typeof rawInst === "string") instList.push(rawInst.trim());
+      
+      instructions = instList.join("\n").trim();
+
+      const img = recipeData.image;
+      if (typeof img === "string" && img.startsWith("http")) thumbnail = img;
+      else if (Array.isArray(img) && img.length && typeof img[0] === "string") thumbnail = img[0];
+      else if (img && typeof img === "object") {
+        if (typeof img.url === "string") thumbnail = img.url;
+        else if (Array.isArray(img.url) && img.url.length) thumbnail = img.url[0];
+      }
+    }
+
+    // Decode HTML entities
+    const decodeHtml = (str) => String(str || "")
+      .replace(/&#8211;/g, "–")
+      .replace(/&#8212;/g, "—")
+      .replace(/&#8216;/g, "‘")
+      .replace(/&#8217;/g, "’")
+      .replace(/&#039;/g, "'")
+      .replace(/&apos;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">");
+
+    // Fallback to HTML parsing if JSON-LD missing or lacked ingredients
+    if (!name) {
+      const ogTitle = html.match(/<meta\b[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)
+        || html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:title["']/i);
+      if (ogTitle) name = decodeHtml(ogTitle[1].trim());
+      else {
+        const titleTag = html.match(/<title>([^<]+)<\/title>/i);
+        if (titleTag) name = decodeHtml(titleTag[1].trim());
+      }
+      name = name.replace(/\s*[\-\|\–\—]\s*[^|\-–—]+(?:Delight|Blog|Recipe|Kitchen|Food|Cooking|WordPress).*$/i, "").trim();
+    } else {
+      name = decodeHtml(name);
+    }
+
+    if (!ingredients.length) {
+      // Find Ingredients section in HTML
+      const ingMatch = html.match(/<(?:h[1-6]|p|div)\b[^>]*>[\s\S]*?Ingredients:?[\s\S]*?<\/(?:h[1-6]|p|div)>[\s\S]*?<(ol|ul)\b[^>]*>([\s\S]*?)<\/\1>/i);
+      if (ingMatch && ingMatch[2]) {
+        const lis = [...ingMatch[2].matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)];
+        for (const m of lis) {
+          const itemText = decodeHtml(m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim();
+          if (itemText && itemText.length > 1) ingredients.push(itemText);
+        }
+      }
+    }
+
+    if (!instructions) {
+      // Find Directions / Instructions / Method section in HTML
+      const ingEnd = html.search(/<(?:ol|ul)\b[^>]*>[\s\S]*?<\/ol>/i);
+      const searchScope = ingEnd !== -1 ? html.slice(ingEnd) : html;
+      const endMarker = searchScope.search(/<div class=["']sharedaddy|<div id=["']comments|<footer/i);
+      const cleanScope = endMarker !== -1 ? searchScope.slice(0, endMarker) : searchScope;
+
+      const steps = [];
+      const blocks = cleanScope.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi);
+      for (const b of blocks) {
+        const tag = b[1].toLowerCase();
+        const text = decodeHtml(b[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim();
+        if (!text) continue;
+        if (tag.startsWith("h") && /(direction|instruction|method|step|preparation|making)/i.test(text)) {
+          steps.push(`\n[${text}]`);
+        } else if (tag === "p" || tag === "li") {
+          if (text.length > 15 && !/^(Share this|Like this|Tweet|Pin|Related|Leave a Reply)/i.test(text)) {
+            steps.push(text);
+          }
+        }
+      }
+      if (steps.length) instructions = steps.join("\n\n").trim();
+    }
+
+    if (!cuisine) {
+      const catMatches = html.matchAll(/category-[a-z0-9\-]*?(nepali|tibetan|sherpa|indian|italian|mexican|chinese|thai|british|french|greek|spanish|japanese|korean|mediterranean)[a-z0-9\-]*?/gi);
+      const foundCats = new Set();
+      for (const c of catMatches) foundCats.add(c[1]);
+      if (foundCats.size) {
+        cuisine = [...foundCats].map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(" / ");
+      }
+    }
+
+    if (!thumbnail) {
+      const ogImg = html.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
+        || html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+      if (ogImg && ogImg[1].startsWith("http")) thumbnail = ogImg[1].trim();
+    }
+
+    return res.json({
+      success: true,
+      recipe: {
+        name: name || "Imported Recipe",
+        cuisine: cuisine || "General",
+        ingredients: ingredients.length ? ingredients : ["1 portion main ingredient"],
+        instructions: instructions || "Follow standard cooking instructions.",
+        thumbnail: thumbnail || "https://images.pexels.com/photos/1640777/pexels-food-photograph-1640777.jpeg?auto=compress&cs=tinysrgb&w=600",
+      }
+    });
+  } catch (err) {
+    return res.status(502).json({ error: "Could not fetch recipe from URL: " + (err?.message || "network error") });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
 app.use("/assets", express.static(path.join(ROOT, "assets"), { dotfiles: "ignore" }));
 app.use("/branding", express.static(path.join(ROOT, "branding"), { dotfiles: "ignore" }));
 app.use("/ocr", express.static(path.join(ROOT, "ocr"), { dotfiles: "ignore" }));

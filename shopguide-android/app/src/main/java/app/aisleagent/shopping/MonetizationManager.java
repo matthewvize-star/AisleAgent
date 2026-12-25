@@ -23,6 +23,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryProductDetailsResult;
 import com.android.billingclient.api.QueryPurchasesParams;
+import com.android.billingclient.api.UnfetchedProduct;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
@@ -129,6 +130,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private volatile boolean billingBusy = false;
     private volatile String priceLabel = DEFAULT_PRICE_LABEL;
     private volatile String statusMessage = "";
+    private volatile String billingIssue = "";
 
     MonetizationManager(Activity activity, FrameLayout adContainer, Listener listener) {
         this.activity = activity;
@@ -531,33 +533,55 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 notifyListener();
                 return;
             }
-            if (billingClient == null || !billingReady || removeAdsDetails == null) {
-                statusMessage = "Google Play isn't ready yet — please try again in a moment.";
+            if (billingClient == null || !billingReady) {
+                statusMessage = billingIssue.isEmpty()
+                    ? "Connecting to Google Play… please try again in a moment."
+                    : "Google Play Billing unavailable (" + billingIssue + "). Please try again.";
                 notifyListener();
-                if (billingClient == null || !billingClient.isReady()) {
-                    setupBilling();
-                } else {
-                    queryProductAndPurchases(false);
-                }
+                setupBilling();
+                return;
+            }
+            if (removeAdsDetails == null) {
+                statusMessage = billingIssue.isEmpty()
+                    ? "Loading product from Google Play… please tap again in a moment."
+                    : "Google Play couldn't load '" + BuildConfig.REMOVE_ADS_PRODUCT_ID + "' (" + billingIssue + ").";
+                notifyListener();
+                queryProductAndPurchases(false);
                 return;
             }
             billingBusy = true;
             statusMessage = "";
             notifyListener();
-            BillingFlowParams.ProductDetailsParams pdParams = BillingFlowParams.ProductDetailsParams.newBuilder()
-                .setProductDetails(removeAdsDetails)
-                .build();
+            BillingFlowParams.ProductDetailsParams.Builder pdBuilder =
+                BillingFlowParams.ProductDetailsParams.newBuilder()
+                    .setProductDetails(removeAdsDetails);
+            ProductDetails.OneTimePurchaseOfferDetails offer = resolveOneTimeOffer(removeAdsDetails);
+            String offerToken = offer != null ? offer.getOfferToken() : null;
+            if (offerToken != null && !offerToken.isEmpty()) {
+                pdBuilder.setOfferToken(offerToken);
+            }
             BillingFlowParams flowParams = BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(Collections.singletonList(pdParams))
+                .setProductDetailsParamsList(Collections.singletonList(pdBuilder.build()))
                 .build();
             BillingResult res = billingClient.launchBillingFlow(activity, flowParams);
             if (res.getResponseCode() != BillingClient.BillingResponseCode.OK) {
                 Log.w(TAG, "launchBillingFlow failed code=" + res.getResponseCode() + " msg=" + res.getDebugMessage());
                 billingBusy = false;
-                statusMessage = "Could not start Google Play checkout.";
+                statusMessage = "Could not start Google Play checkout (code " + res.getResponseCode() + ").";
                 notifyListener();
             }
         });
+    }
+
+    private ProductDetails.OneTimePurchaseOfferDetails resolveOneTimeOffer(ProductDetails details) {
+        if (details == null) return null;
+        List<ProductDetails.OneTimePurchaseOfferDetails> offers = details.getOneTimePurchaseOfferDetailsList();
+        if (offers != null && !offers.isEmpty()) {
+            for (ProductDetails.OneTimePurchaseOfferDetails o : offers) {
+                if (o != null) return o;
+            }
+        }
+        return details.getOneTimePurchaseOfferDetails();
     }
 
     void restorePurchases() {
@@ -1106,16 +1130,18 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     runOnUi(() -> {
                         billingReady = result.getResponseCode() == BillingClient.BillingResponseCode.OK;
                         if (billingReady) {
+                            billingIssue = "";
                             boolean restore = pendingUserRestore;
                             pendingUserRestore = false;
                             queryProductAndPurchases(restore);
                         } else {
+                            billingIssue = "setup code " + result.getResponseCode();
                             Log.w(TAG, "Billing setup failed code=" + result.getResponseCode()
                                 + " msg=" + result.getDebugMessage());
                             if (pendingUserRestore) {
                                 pendingUserRestore = false;
                                 billingBusy = false;
-                                statusMessage = "Could not connect to Google Play.";
+                                statusMessage = "Could not connect to Google Play (code " + result.getResponseCode() + ").";
                             }
                             notifyListener();
                         }
@@ -1149,22 +1175,31 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 List<ProductDetails> list = productDetailsResult != null
                     ? productDetailsResult.getProductDetailsList()
                     : null;
-                if (productDetailsResult != null
-                    && productDetailsResult.getUnfetchedProductList() != null
-                    && !productDetailsResult.getUnfetchedProductList().isEmpty()) {
-                    Log.w(TAG, "queryProductDetails unfetched count="
-                        + productDetailsResult.getUnfetchedProductList().size());
+                List<UnfetchedProduct> unfetched = productDetailsResult != null
+                    ? productDetailsResult.getUnfetchedProductList()
+                    : null;
+                if (unfetched != null && !unfetched.isEmpty()) {
+                    Log.w(TAG, "queryProductDetails unfetched count=" + unfetched.size()
+                        + " firstStatus=" + unfetched.get(0).getStatusCode());
                 }
                 if (result.getResponseCode() == BillingClient.BillingResponseCode.OK
                     && list != null && !list.isEmpty()) {
                     removeAdsDetails = list.get(0);
-                    ProductDetails.OneTimePurchaseOfferDetails offer = removeAdsDetails.getOneTimePurchaseOfferDetails();
+                    billingIssue = "";
+                    ProductDetails.OneTimePurchaseOfferDetails offer = resolveOneTimeOffer(removeAdsDetails);
                     if (offer != null && offer.getFormattedPrice() != null && !offer.getFormattedPrice().isEmpty()) {
                         priceLabel = offer.getFormattedPrice();
                     }
                 } else {
+                    if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                        billingIssue = "query code " + result.getResponseCode();
+                    } else if (unfetched != null && !unfetched.isEmpty()) {
+                        billingIssue = "product status " + unfetched.get(0).getStatusCode();
+                    } else {
+                        billingIssue = "product not returned by Google Play";
+                    }
                     Log.w(TAG, "queryProductDetails failed code=" + result.getResponseCode()
-                        + " msg=" + result.getDebugMessage());
+                        + " issue=" + billingIssue + " msg=" + result.getDebugMessage());
                 }
                 notifyListener();
             })
