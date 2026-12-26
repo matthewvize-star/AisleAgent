@@ -1,0 +1,151 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+
+test("Bug #1: usuals chips stabilize during rapid double-taps without shifting siblings", () => {
+  const cjs = read("c.js");
+  const features = read("aislemate-features.js");
+
+  assert.ok(cjs.includes("usualsRebuildTimer"));
+  assert.match(cjs, /b\.disabled\s*=\s*true[\s\S]{0,120}usualsRebuildTimer\s*=\s*setTimeout\(renderUsuals,\s*900\)/);
+
+  assert.ok(features.includes("pendingAddedUsuals"));
+  assert.ok(features.includes("usualsRebuildTimer"));
+  assert.match(features, /setTimeout\(\(\)\s*=>\s*\{[\s\S]{0,160}renderUsualsCard\(\{\s*force:\s*true\s*\}\)/);
+});
+
+test("Bug #2: toast renders above open modal dialogs and custom recipe dialog has no nested form", () => {
+  const cjs = read("c.js");
+  const features = read("aislemate-features.js");
+
+  assert.match(cjs, /popover.*manual|setAttribute\(["']popover["'],\s*["']manual["']\)/);
+  assert.ok(cjs.includes("showPopover"));
+  assert.ok(features.includes("showPopover"));
+  assert.match(cjs, /dialog\[open\]/);
+  assert.match(features, /dialog\[open\]/);
+
+  // Ensure #customRecipeForm does not contain a nested <form>
+  const formStart = cjs.indexOf("customRecipeForm");
+  assert.ok(formStart >= 0);
+  const customDialogStart = cjs.indexOf("function openCustomRecipeDialog");
+  assert.ok(customDialogStart >= 0);
+  const customDialogSlice = cjs.slice(customDialogStart, customDialogStart + 12000);
+  assert.equal(/make\(\s*["']form["']/.test(customDialogSlice.slice(customDialogSlice.indexOf("addForm") - 30, customDialogSlice.indexOf("addForm") + 120)), false);
+});
+
+test("Bug #3: meal search reports offline database matches accurately without false empty messages", () => {
+  const cjs = read("c.js");
+  const start = cjs.indexOf("async function searchMeals()");
+  const end = cjs.indexOf("function scheduleMealSearch()", start);
+  assert.ok(start >= 0 && end > start);
+  const fn = cjs.slice(start, end);
+
+  assert.ok(fn.includes("const localMatches=houseMeals(query);"));
+  assert.ok(fn.includes("from your offline recipe database."));
+  assert.ok(!fn.includes(".slice(0,20)"), "searchMeals must not truncate online results at 20");
+  // Catch block must also check shown/localMatches before saying no saved recipes
+  const catchPart = fn.slice(fn.indexOf("catch(error)"));
+  assert.ok(catchPart.includes("shown.length"));
+  assert.ok(catchPart.includes("Offline or unavailable · showing all ${shown.length}"));
+});
+
+test("Recipe search shows all matches without 20/40 caps, searches catalog ingredients, and protects cache on offline errors", () => {
+  const cjs = read("c.js");
+  const rStart = cjs.indexOf("function renderMealResults(meals){");
+  const rEnd = cjs.indexOf("function updateMealSelectionIndicators()", rStart);
+  assert.ok(rStart >= 0 && rEnd > rStart);
+  assert.ok(!cjs.slice(rStart, rEnd).includes(".slice(0,40)"), "renderMealResults must not slice results at 40");
+
+  const hStart = cjs.indexOf("function houseMeals(query){");
+  const hEnd = cjs.indexOf("// Partners for single items", hStart);
+  assert.ok(hStart >= 0 && hEnd > hStart);
+  const hFn = cjs.slice(hStart, hEnd);
+  assert.ok(hFn.includes("recipeIngredientText(m)"));
+  assert.ok(hFn.includes("if(!words.length)return ranked.slice(0,40);"));
+
+  const pStart = cjs.indexOf("async function searchRecipeProviders(");
+  const pEnd = cjs.indexOf("async function searchMeals()", pStart);
+  assert.ok(pStart >= 0 && pEnd > pStart);
+  assert.ok(cjs.slice(pStart, pEnd).includes("if(enabled.length&&fulfilled.every(r=>!r.ok))"));
+});
+
+test("Bug #4: older Android WebView compatibility (no unguarded structuredClone, no .at(), no logical assignment)", () => {
+  const runtimeFiles = ["c.js", "aislemate-features.js", "paddle-ocr.js"];
+  for (const file of runtimeFiles) {
+    const src = read(file);
+    assert.equal(/\.at\(\s*-?\d+\s*\)/.test(src), false, `${file} must not use Array.prototype.at()`);
+    assert.equal(/(\|\||&&|\?\?)=[^=]/.test(src), false, `${file} must not use logical assignment (||=, &&=, ??=)`);
+
+    const matches = [...src.matchAll(/structuredClone\s*\(/g)];
+    for (const m of matches) {
+      const ctx = src.slice(Math.max(0, m.index - 80), m.index + 40);
+      assert.match(ctx, /typeof\s+structuredClone\s*===?\s*["']function["']/, `${file} has unguarded structuredClone: ${ctx}`);
+    }
+  }
+
+  // Template cards expose data-template-id for reliable targeting & fallback storeId
+  const features = read("aislemate-features.js");
+  assert.ok(features.includes('card.setAttribute("data-template-id", tmpl.id)'));
+});
+
+test("Bug #5: persistDone still persists store updates with placeholder list, and add callers guard _isPlaceholder", () => {
+  const cjs = read("c.js");
+  const pdStart = cjs.indexOf("function persistDone()");
+  const pdEnd = cjs.indexOf("}", pdStart);
+  assert.ok(pdStart >= 0 && pdEnd > pdStart);
+  const pd = cjs.slice(pdStart, pdEnd + 1);
+  assert.match(pd, /if\(!list\._isPlaceholder\)/);
+  assert.ok(pd.includes("saveStore()"));
+
+  const apStart = cjs.indexOf("function addProductToList(");
+  const apEnd = cjs.indexOf("supermarketSelect.addEventListener", apStart);
+  assert.ok(apStart >= 0 && apEnd > apStart);
+  const ap = cjs.slice(apStart, apEnd);
+  assert.ok(ap.includes("if(list._isPlaceholder)"));
+
+  assert.match(cjs, /const add=items=>\{const list=activeList\(\);if\(list\._isPlaceholder\)/);
+});
+
+test("Layout #6-#11: brand mark SVG sizing, single-line title, wrapping subtabs/tips, button contrast, route order, and large-font dialog spacing", () => {
+  const html = read("index.html");
+  const cjs = read("c.js");
+  const features = read("aislemate-features.js");
+
+  // #6: .brand-mark SVG has explicit dimensions
+  assert.match(cjs, /<svg[^>]+width="100%"\s+height="100%"/);
+  assert.match(html, /\.brand-mark svg\{[^}]*width:100%;height:100%/);
+
+  // #7: AisleAgent title stays single-line
+  assert.match(html, /header h1[^{]*\{[^}]*white-space:nowrap/);
+  assert.match(features, /header h1[^{]*\{[^}]*white-space:nowrap/);
+
+  // #8: Recipe subtabs wrap at <=360px and ad preview hides secondary text on tiny screens
+  assert.match(cjs, /@media\(max-width:360px\)\{\.am-recipe-subtabs\{flex-wrap:wrap\}/);
+  assert.match(features, /@media\(max-width:380px\)\{[\s\S]{0,120}\.am-ad-preview-copy>span:last-child\{display:none\}/);
+
+  // #9: --primary-ink high contrast for light & dark themes
+  assert.match(html, /--primary-ink:#FFFFFF/i);
+  assert.match(html, /--primary-ink:#093622/i);
+  assert.match(features, /\.am-interstitial-btn\{[^}]*color:var\(--primary-ink\)/);
+
+  // #10: Aisle tips wrap instead of truncating
+  assert.match(features, /\.am-aisle-copy small\{[^}]*white-space:normal/);
+
+  // #11: Route progress sits below item subtitle
+  const subIdx = features.indexOf("...(sub ? [sub] : [])");
+  const progIdx = features.indexOf("...(routeProgress ? [routeProgress] : [])");
+  assert.ok(subIdx >= 0 && progIdx > subIdx);
+
+  // Rewarded ad close button clears badge at 320px + large font
+  assert.match(features, /\.am-interstitial-card\{[^}]*padding:3rem/);
+  assert.match(features, /\.am-interstitial-badge\{[^}]*max-width:calc\(100% - 3rem\)/);
+});
+
+test("Service worker cache bumped to aislemate-v76", () => {
+  const sw = read("sw.js");
+  assert.match(sw, /const CACHE = "aislemate-v76";/);
+});

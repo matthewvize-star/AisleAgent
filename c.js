@@ -10,13 +10,31 @@ function toast(text, undo) {
     toastBox = make("div", { id: "toast", hidden: true, role: "status" });
     document.body.append(toastBox);
   }
+  const hasPopover = typeof toastBox.showPopover === "function";
+  const openDlg = document.querySelector("dialog[open]");
+  if (hasPopover) {
+    if (toastBox.parentElement !== document.body) document.body.append(toastBox);
+    toastBox.setAttribute("popover", "manual");
+  } else {
+    const targetParent = openDlg || document.body;
+    if (toastBox.parentElement !== targetParent) targetParent.append(toastBox);
+  }
+  const hideToast = () => {
+    if (hasPopover) { try { toastBox.hidePopover(); } catch {} }
+    toastBox.hidden = true;
+    if (toastBox.parentElement !== document.body) document.body.append(toastBox);
+  };
   toastBox.replaceChildren(
     make("span", { textContent: text }),
-    ...(undo ? [button("Undo", () => { undo(); toastBox.hidden = true; }, "")] : [])
+    ...(undo ? [button("Undo", () => { undo(); hideToast(); }, "")] : [])
   );
   toastBox.hidden = false;
+  if (hasPopover) {
+    try { toastBox.hidePopover(); } catch {}
+    try { toastBox.showPopover(); } catch {}
+  }
   clearTimeout(toastBox._timer);
-  toastBox._timer = setTimeout(() => { toastBox.hidden = true; }, 5000);
+  toastBox._timer = setTimeout(hideToast, 5000);
 }
 if (typeof window !== "undefined") window.toast = toast;
 
@@ -99,8 +117,9 @@ const LIST_TEMPLATES=[
     items:CHRISTMAS_ITEMS
   }
 ];
+function cloneData(val){return typeof structuredClone==="function"?structuredClone(val):JSON.parse(JSON.stringify(val))}
 function emptySections(){return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:[]}))}
-function templateSections(tmpl){const map=(tmpl&&tmpl.items)||{};return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:structuredClone(map[a.id]||[])}))}
+function templateSections(tmpl){const map=(tmpl&&tmpl.items)||{};return AISLE_TEMPLATE.map(a=>({id:a.id,title:a.title,tip:a.tip,items:cloneData(map[a.id]||[])}))}
 function getTemplateItemCount(tmpl){return Object.values((tmpl&&tmpl.items)||{}).reduce((sum,list)=>sum+(Array.isArray(list)?list.length:0),0)}
 function christmasSections(){return templateSections(LIST_TEMPLATES.find(t=>t.id==="christmas"))}
 const STORE_KEY="aislemate-store-v1";
@@ -185,7 +204,7 @@ function getListTemplates(){
   const ov=store.templateOverrides||{};
   const builtIn=LIST_TEMPLATES.map(t=>{
     const custom=ov[t.id];
-    if(!custom)return{...t,items:structuredClone(t.items),builtIn:true,customized:false};
+    if(!custom)return{...t,items:cloneData(t.items),builtIn:true,customized:false};
     return{
       id:t.id,
       name:String(custom.name||t.name).trim()||t.name,
@@ -271,7 +290,7 @@ function activeList(){
 }
 function sections(){return activeList().sections}
 function doneSet(){const list=activeList();if(!(list._done instanceof Set))list._done=new Set(list.done||[]);return list._done}
-function persistDone(){const list=activeList();if(list._isPlaceholder)return;list.done=[...doneSet()];saveStore()}
+function persistDone(){const list=activeList();if(!list._isPlaceholder)list.done=[...doneSet()];saveStore()}
 const $=s=>document.querySelector(s);
 const listNameEl=$("#listName"),countEl=$("#count"),progBar=$("#progBar"),guideEl=$("#guide"),guideText=$("#guideText"),avatar=$("#avatar"),shoutEl=$("#shout");
 const secTitle=$("#secTitle"),secMeta=$("#secMeta"),secItems=$("#secItems"),btnNext=$("#btnNext"),btnPrev=$("#btnPrev");
@@ -695,28 +714,21 @@ function renderFullList(){
   }
   renderPlannedMeals()
 }
-function normalizeMealDbMeal(raw){
-  if(!raw?.idMeal||!raw.strMeal)return null;
-  const ingredients=[];
-  for(let index=1;index<=20;index++){
-    const name=String(raw[`strIngredient${index}`]||"").trim();
-    if(!name)continue;
-    const parsed=ShoppingCore.parseIngredient(name,String(raw[`strMeasure${index}`]||"").trim());
-    ingredients.push({name:parsed.name,qty:parsed.qty,unit:parsed.unit,display:`${String(raw[`strMeasure${index}`]||"").trim()} ${name}`.trim()})
-  }
-  return{id:String(raw.idMeal),name:String(raw.strMeal),thumbnail:String(raw.strMealThumb||""),emoji:"🍽️",ingredients,servings:4,cuisine:String(raw.strArea||""),method:String(raw.strCategory||""),instructions:String(raw.strInstructions||""),video:String(raw.strYoutube||""),sourceUrl:String(raw.strSource||""),attribution:{provider:"TheMealDB",url:`https://www.themealdb.com/meal/${raw.idMeal}`,license:"Public API",source:"TheMealDB"}}
-}
 function cachedMealSuggestions(){
   try{
+    const coveredCatalogIds=new Set((typeof HOUSE_MEALS!=="undefined"?HOUSE_MEALS:[]).map(m=>m.catalogRecipeId).filter(Boolean));
     const cache=JSON.parse(localStorage.getItem(MEAL_CACHE_KEY)||"{}"),seen=new Set(),meals=[];
     for(const entry of Object.values(cache)){
       for(const meal of entry.items||[]){
+        if(!meal||!meal.id)continue;
+        if(meal.attribution?.provider==="TheMealDB"||/^https?:\/\/(?:www\.)?themealdb\.com/i.test(meal.thumbnail||""))continue;
+        if(coveredCatalogIds.has(meal.id))continue;
         if(!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
       }
     }
     const bundled=Array.isArray(window.RECIPE_CATALOG?.recipes)?window.RECIPE_CATALOG.recipes:[];
     for(const meal of bundled){
-      if(meal&&meal.id&&!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
+      if(meal&&meal.id&&!coveredCatalogIds.has(meal.id)&&!seen.has(meal.id)){seen.add(meal.id);meals.push(meal)}
     }
     return ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes(meals),store.preferences,store.dietaryRequirements)
   }catch(error){console.warn("Saved recipes could not be loaded",error);return []}
@@ -819,7 +831,8 @@ function renderMealResults(meals){
     updateMealSelectionIndicators();
     return;
   }
-  for(const meal of filtered.slice(0,40)){
+  const frag=document.createDocumentFragment();
+  for(const meal of filtered){
     const card=document.createElement("article");card.className="meal-card";
     card.dataset.recipeId=meal.id;
     const media=document.createElement("div");media.className="meal-card-media";
@@ -841,7 +854,12 @@ function renderMealResults(meals){
     }
     copy.append(name);
     const meta=document.createElement("div");meta.className="meal-card-meta";
-    meta.textContent=`${meal.ingredients.length} ingredients${meal.attribution?.provider?` · ${meal.attribution.provider}`:""}${activeReqs.length?" · Always check the label":""}`;
+    const metaParts=[`${meal.ingredients.length} ingredients`,`${meal.servings||4} servings`];
+    if(meal.totalTimeMins)metaParts.push(`${meal.totalTimeMins}m`);
+    if(meal.category||meal.cuisine)metaParts.push(meal.category||meal.cuisine);
+    if(meal.untested)metaParts.push("Untested");
+    if(activeReqs.length)metaParts.push("Always check the label");
+    meta.textContent=metaParts.join(" · ");
     copy.append(meta);
     if(meal.preferenceExplanation?.length){
       const explanation=document.createElement("div");explanation.className="meal-card-meta";
@@ -864,8 +882,9 @@ function renderMealResults(meals){
     view.addEventListener("click",()=>openRecipe(meal));
     actions.append(starBtn,view,add);
     body.append(copy,actions);
-    card.append(media,body);mealResults.append(card)
+    card.append(media,body);frag.append(card)
   }
+  mealResults.append(frag);
   updateMealSelectionIndicators()
 }
 function updateMealSelectionIndicators(){
@@ -929,13 +948,13 @@ function addMealToList(meal,opts={}){
     window._amOpenRecipeListPicker(meal);
     return;
   }
-  const list=opts.targetList||activeList();list.meals ||= [];
+  const list=opts.targetList||activeList();if(!Array.isArray(list.meals))list.meals=[];
   if(list.meals.some(existing=>existing.recipeId===meal.id)){
     mealStatus.textContent=`${meal.name} is already on this list.`;return
   }
   const mealId=`${meal.id}-${Date.now()}`;
   const ingredients=meal.ingredients.map(item=>({...item}));
-  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",servings:meal.servings||4,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",method:meal.method||"",instructions:meal.instructions||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
+  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",imageAttribution:meal.imageAttribution||null,servings:meal.servings||4,prepTimeMins:meal.prepTimeMins||null,cookTimeMins:meal.cookTimeMins||null,totalTimeMins:meal.totalTimeMins||null,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",category:meal.category||"",method:meal.method||"",instructions:meal.instructions||"",tips:meal.tips||"",storage:meal.storage||"",equipment:meal.equipment||"",dietary:meal.dietary||null,allergenNotes:meal.allergenNotes||"",untested:Boolean(meal.untested),verificationStatus:meal.verificationStatus||"",verificationNote:meal.verificationNote||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
   const sid=list.storeId||selectedSupermarket||"tesco";
   const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>{
     const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(item.name,[],sid,item.unit):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(item.name,[],sid,store.aisleOverrides,item.unit):{aisleId:ShoppingCore.assignAisle(item.name,[],item.unit),verified:false};
@@ -960,99 +979,55 @@ const PAIRINGS=[
 ];
 const GENERAL_SIDES=["Side salad:fruit","Crusty bread:bakery","Green beans:fruit","Potatoes:fruit"];
 // Complete meals: name, cuisine, ingredients, method, sides
-const HOUSE_MEAL_PHOTOS={
-  "Spaghetti bolognese":"./assets/meals/spaghetti-bolognese.jpg",
-  "Chicken curry and rice":"./assets/meals/chicken-curry-and-rice.jpg",
-  "Roast chicken dinner":"./assets/meals/roast-chicken-dinner.jpg",
-  "Sausage and mash":"./assets/meals/sausage-and-mash.jpg",
-  "Chilli con carne":"./assets/meals/chilli-con-carne.jpg",
-  "Chicken fajitas":"./assets/meals/chicken-fajitas.jpg",
-  "Cottage pie":"./assets/meals/cottage-pie.jpg",
-  "Fish and chips tea":"./assets/meals/fish-and-chips.jpg",
-  "Chicken stir fry":"./assets/meals/chicken-stir-fry.jpg",
-  "Macaroni cheese":"./assets/meals/macaroni-cheese.jpg",
-  "Full English breakfast":"./assets/meals/full-english-breakfast.jpg",
-  "Pizza night":"./assets/meals/pizza-night.jpg",
-  "Toad in the hole":"./assets/meals/toad-in-the-hole.jpg",
-  "Shepherd's pie":"./assets/meals/shepherds-pie.jpg",
-  "Lasagne":"./assets/meals/lasagne.jpg",
-  "Chicken tikka masala":"./assets/meals/chicken-tikka-masala.jpg",
-  "Sweet and sour chicken":"./assets/meals/sweet-and-sour-chicken.jpg",
-  "Beef stew and dumplings":"./assets/meals/beef-stew-and-dumplings.jpg",
-  "Chicken and leek pie":"./assets/meals/chicken-and-leek-pie.jpg",
-  "Carbonara":"./assets/meals/carbonara.jpg",
-  "Burgers and chips":"./assets/meals/burgers-and-chips.jpg",
-  "Jacket potatoes":"./assets/meals/jacket-potatoes.jpg",
-  "Tuna pasta bake":"./assets/meals/tuna-pasta-bake.jpg",
-  "Beef tacos":"./assets/meals/beef-tacos.jpg",
-  "Tuscan Garlic Butter Salmon Bake":"https://images.pexels.com/photos/5014596/pexels-photo-5014596.jpeg",
-  "Lemon Herb Roast Chicken Traybake":"https://images.pexels.com/photos/4589138/pexels-photo-4589138.jpeg",
-  "Honey Soy Glazed Ribs":"https://images.pexels.com/photos/35325869/pexels-photo-35325869.jpeg",
-  "Halloumi & Roasted Vegetable Bake":"https://images.pexels.com/photos/8751405/pexels-photo-8751405.jpeg",
-  "Classic Lasagne al Forno":"https://images.pexels.com/photos/28908099/pexels-photo-28908099.jpeg",
-  "Chicken Parmentier":"https://www.themealdb.com/images/media/meals/uwvxpv1511557015.jpg",
-  "Brown Stew Chicken":"https://www.themealdb.com/images/media/meals/sypxpx1515365095.jpg",
-  "Spanish Chicken Pie":"https://www.themealdb.com/images/media/meals/8ovxf41763253962.jpg",
-  "Thai Green Chicken Soup":"https://www.themealdb.com/images/media/meals/7kb44y1763589084.jpg",
-  "Greek Moussaka":"https://images.pexels.com/photos/5410411/pexels-photo-5410411.jpeg",
-  "Spanish Paella Bake":"https://images.pexels.com/photos/628776/pexels-photo-628776.jpeg",
-  "Cajun Roasted Salmon Traybake":"https://images.pexels.com/photos/3763847/pexels-photo-3763847.jpeg",
-  "Moroccan Spiced Lamb Traybake":"https://images.pexels.com/photos/5779361/pexels-photo-5779361.jpeg",
-  "Sweet Chilli Chicken Traybake":"https://images.pexels.com/photos/262945/pexels-photo-262945.jpeg",
-  "Creamy Mushroom & Spinach Gnocchi Bake":"https://images.pexels.com/photos/1279330/pexels-photo-1279330.jpeg"
-};
-const HOUSE_MEALS=[
-["Spaghetti bolognese","Italian","500g beef mince|400g spaghetti|2 chopped tomatoes|1 tomato puree|1 onion|2 carrots|1 garlic|1 parmesan","Brown the mince with onion, carrot and garlic.\nAdd tomatoes and puree; simmer 30 minutes.\nBoil the spaghetti and serve with parmesan.","Garlic bread:bakery|Side salad:fruit"],
-["Chicken curry and rice","Indian","600g chicken breast|1 curry sauce|1 onion|1 pepper|300g basmati rice|4 naan bread","Fry chicken, onion and pepper.\nAdd sauce and simmer 20 minutes.\nCook the rice and warm the naans.","Poppadoms:cupboard|Mango chutney:cupboard"],
-["Roast chicken dinner","British","1 chicken|1kg potatoes|500g carrots|1 broccoli|1 stuffing|1 chicken gravy|1 yorkshire puddings","Roast the chicken at 190°C until the juices run clear, about 1½ hours.\nRoast potatoes for the last hour.\nCook veg, stuffing and Yorkshires; make gravy.","Cranberry sauce:cupboard|Sprouts:fruit"],
-["Sausage and mash","British","8 sausages|1kg potatoes|1 butter|1 milk|2 onions|1 beef gravy|1 frozen peas","Cook the sausages.\nBoil and mash potatoes with butter and milk.\nSoften onions into the gravy; cook peas.","Mustard:cupboard|Carrots:fruit"],
-["Chilli con carne","Mexican","500g beef mince|1 kidney beans|2 chopped tomatoes|1 chilli powder|1 onion|1 pepper|300g rice","Brown mince with onion and pepper.\nAdd chilli, tomatoes and beans; simmer 30 minutes.\nServe with rice.","Tortilla chips:treats|Sour cream:chilled"],
-["Chicken fajitas","Mexican","500g chicken breast|1 fajita kit|2 peppers|1 onion|1 cheese|1 lettuce","Fry chicken, peppers and onion with the seasoning.\nWarm the wraps and fill.","Guacamole:chilled|Sour cream:chilled"],
-["Cottage pie","British","500g beef mince|1kg potatoes|1 onion|2 carrots|1 beef stock|1 butter|1 cheese","Cook mince, onion, carrot and stock for 25 minutes.\nTop with mash and cheese.\nBake 25 minutes at 200°C.","Green beans:fruit|Brown sauce:cupboard"],
-["Fish and chips tea","British","4 breaded fish fillets|1 frozen chips|1 frozen peas|1 lemon|1 tartare sauce","Oven cook the fish and chips following the packets.\nBoil the peas.","Bread:bakery|Ketchup:cupboard"],
-["Chicken stir fry","Chinese","500g chicken breast|1 stir fry vegetables|1 stir fry sauce|1 noodles|1 garlic","Fry the chicken and garlic.\nAdd veg, noodles and sauce and toss until hot.","Prawn crackers:treats|Spring rolls:frozen"],
-["Macaroni cheese","British","400g macaroni pasta|300g cheddar cheese|1 milk|1 butter|1 flour","Boil the pasta.\nMake a sauce from butter, flour, milk and most of the cheese.\nCombine, top with cheese and grill.","Garlic bread:bakery|Bacon:meat"],
-["Full English breakfast","British","8 bacon|8 sausages|6 eggs|2 baked beans|1 mushrooms|4 tomatoes|1 bread","Grill sausages, bacon and tomatoes.\nFry mushrooms and eggs.\nHeat beans and toast bread.","Hash browns:frozen|Orange juice:drinks"],
-["Pizza night","Italian","2 pizza|1 garlic bread|1 coleslaw|1 salad","Cook pizzas and garlic bread following the packets.\nServe with salad and coleslaw.","Potato wedges:frozen|Ice cream:frozen"],
-["Toad in the hole","British","8 sausages|140g flour|4 eggs|1 milk|1 beef gravy|1 onion","Roast the sausages 10 minutes at 220°C.\nPour over the batter and bake 30 minutes.\nServe with onion gravy.","Peas:frozen"],
-["Shepherd's pie","British","500g lamb mince|1kg potatoes|1 onion|2 carrots|1 lamb stock|1 butter","Cook mince, onion, carrot and stock 25 minutes.\nTop with mash and bake 25 minutes at 200°C.","Green beans:fruit"],
-["Lasagne","Italian","500g beef mince|1 lasagne sheets|2 chopped tomatoes|1 white sauce|1 onion|1 cheese","Make the meat sauce.\nLayer with pasta and white sauce, top with cheese.\nBake 40 minutes at 190°C.","Garlic bread:bakery|Side salad:fruit"],
-["Chicken tikka masala","Indian","600g chicken breast|1 tikka masala sauce|1 onion|300g basmati rice|4 naan bread","Brown chicken and onion.\nSimmer in the sauce 20 minutes.\nServe with rice and naan.","Poppadoms:cupboard"],
-["Sweet and sour chicken","Chinese","500g chicken breast|1 sweet and sour sauce|1 pepper|1 onion|300g rice","Fry chicken and veg.\nAdd sauce and heat through.\nServe with rice.","Prawn crackers:treats"],
-["Beef stew and dumplings","British","500g stewing beef|500g potatoes|3 carrots|1 onion|1 beef stock|1 dumpling mix","Brown the beef and onion.\nAdd veg and stock; cook 2 hours.\nAdd dumplings for the last 25 minutes.","Crusty bread:bakery"],
-["Chicken and leek pie","British","500g chicken breast|2 leeks|1 cream|1 puff pastry|1 chicken stock","Cook chicken and leeks, stir in stock and cream.\nTop with pastry and bake 30 minutes at 200°C.","Potatoes:fruit"],
-["Carbonara","Italian","400g spaghetti|200g bacon|3 eggs|1 parmesan","Cook pasta and fry bacon.\nOff the heat, toss with beaten egg and parmesan.","Garlic bread:bakery"],
-["Burgers and chips","American","4 beef burgers|4 burger buns|1 frozen chips|1 lettuce|2 tomatoes|1 cheese","Cook burgers and chips following the packets.\nBuild the buns.","Coleslaw:chilled"],
-["Jacket potatoes","British","4 baking potatoes|2 baked beans|1 cheese|1 butter|1 salad","Bake potatoes about 1 hour at 200°C.\nFill with butter, hot beans and cheese.","Tuna:cupboard"],
-["Tuna pasta bake","British","400g pasta|2 tuna|1 sweetcorn|1 pasta bake sauce|1 cheese","Boil pasta.\nMix with tuna, corn and sauce; top with cheese.\nBake 20 minutes.","Side salad:fruit"],
-["Beef tacos","Mexican","500g beef mince|1 taco kit|1 lettuce|2 tomatoes|1 cheese","Brown mince with the seasoning.\nFill the shells.","Guacamole:chilled|Sour cream:chilled"],
-].map(([name,cuisine,ingredients,instructions,sides],n)=>({id:`am-${n+1}`,name,cuisine,method:"Complete meal",thumbnail:HOUSE_MEAL_PHOTOS[name]||"",emoji:"🍽️",servings:4,instructions,sides:sides.split("|"),
-  ingredients:ingredients.split("|").map(text=>{const p=ShoppingCore.parseIngredient(text);return{name:p.name,qty:p.qty,unit:p.unit,display:text}})}));
+const HOUSE_MEAL_IMAGE_ATTRIBUTION={"Classic Lasagne al Forno":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/28908099/pexels-photo-28908099.jpeg"},"Halloumi & Roasted Vegetable Bake":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/8751405/pexels-photo-8751405.jpeg"},"Honey Soy Glazed Ribs":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/35325869/pexels-photo-35325869.jpeg"},"Lemon Herb Roast Chicken Traybake":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/4589138/pexels-photo-4589138.jpeg"},"Moussaka":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/5410411/pexels-photo-5410411.jpeg"},"Tuscan Garlic Butter Salmon Bake":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/5014596/pexels-photo-5014596.jpeg"},"Roast chicken dinner":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/4589138/pexels-photo-4589138.jpeg"},"Lasagne":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/28908099/pexels-photo-28908099.jpeg"}};
+const HOUSE_MEAL_PHOTOS=Object.fromEntries(Object.entries(HOUSE_MEAL_IMAGE_ATTRIBUTION).map(([k,v])=>[k,v.url]));
+const HOUSE_MEALS=[{"id":"am-1","name":"Spaghetti bolognese","reviewedName":"Hidden-Veggie Bolognese","catalogRecipeId":"am-r-1","sourceId":"1","cuisine":"Italian","category":"50/50 Family","mealType":"dinner","method":"50/50 Family","description":"A rich beef and tomato sauce with mushrooms and carrot cooked down until sweet, tossed through spaghetti.","thumbnail":"","imageAttribution":null,"emoji":"🍳","servings":4,"prepTimeMins":15,"cookTimeMins":45,"totalTimeMins":60,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":true},"allergenNotes":"Gluten-containing cereals (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Finely chop the mushrooms, grate the carrots, dice the onion and mince the garlic.\nHeat 1 tbsp oil in a deep pan over medium heat. Soften the onion and carrot for 6-8 minutes, then add garlic for 1 minute.\nTurn the heat up, add the mince and break it up. Fry 5-6 minutes until browned with no pink.\nAdd the mushrooms and cook 5 minutes until their liquid has mostly gone.\nStir in puree (1 minute), then tomatoes, oregano and 100ml water. Simmer on low, part-covered, for 25 minutes, stirring now and then, until thick.\nAbout 12 minutes before the end, boil the spaghetti in salted water for 10-11 minutes. Keep a mugful of water, drain, and toss with the sauce, loosening as needed. Season.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Garlic bread:bakery","Side salad:fruit"],"ingredientsRaw":["250g lean beef mince","150g chestnut mushrooms, finely chopped","100g carrots, grated","1 onion, diced","2 cloves garlic, minced","400g chopped tomatoes","2 tbsp tomato puree","1 tsp dried oregano","300g spaghetti","1 tbsp oil","Salt and pepper"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-2","name":"Chicken curry and rice","reviewedName":"Slow Cooker Chicken Curry","catalogRecipeId":"am-r-539","sourceId":"539","cuisine":"Indian","category":"Slow Cooker","mealType":"dinner","method":"Slow Cooker","description":"Family-friendly slow-cooker coconut chicken curry with spinach and freshly cooked rice.","thumbnail":"","imageAttribution":null,"emoji":"🍛","servings":4,"prepTimeMins":20,"cookTimeMins":300,"totalTimeMins":320,"tips":"Use a mild paste for children; Thai curry pastes may contain fish or shrimp, so check labels and choose suitable varieties.","storage":"Cool chicken curry within 2 hours, refrigerate up to 48 hours or freeze portions. Cool rice ideally within 1 hour, refrigerate separately and eat within 24 hours. Reheat once until piping hot.","equipment":"Slow cooker 3–5L; frying pan; rice saucepan; thermometer; stirring spoon","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":true},"allergenNotes":"Curry paste may contain fish, crustaceans, soya or other allergens; stock may contain celery. Check product labels; coconut is not a UK 14 allergen.","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oil in a frying pan on medium; soften diced onion 4–5 minutes, add garlic and mild curry paste and stir for one minute until fragrant.\nTransfer aromatics to slow cooker, add chicken pieces, coconut milk and stock and stir. Cover and cook on LOW for 4½–5½ hours or on HIGH for about 2½–3½ hours until the chicken is tender and cooked through (75°C or 70°C held two minutes).\nStir spinach into the hot curry during the final 10–15 minutes and cook until completely wilted. If sauce is thin, uncover only near the end and let reduce, or stir in a small amount of cornflour mixed with cold water (not included).\nWash rice if preferred, then cook separately close to serving according to packet timing; fluff and spoon into four bowls. Top with curry, tasting before adding salt because the paste and stock may be salty. Do not add raw rice to the slow cooker.","sides":["Poppadoms:cupboard","Naan bread:bakery","Mango chutney:cupboard"],"ingredientsRaw":["600g boneless skinless chicken thighs, cut into large pieces","400ml coconut milk","2 tbsp mild curry paste (check allergens)","1 onion, diced","200g spinach leaves","2 garlic cloves, chopped","100ml low-salt chicken stock","300g uncooked basmati rice, cooked separately","1 tbsp neutral cooking oil"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Kitchen (original)","license":"AisleAgent curated original"}},{"id":"am-3","name":"Roast chicken dinner","reviewedName":"Lemon Herb Roast Chicken Traybake","catalogRecipeId":"am-r-402","sourceId":"402","cuisine":"British","category":"Chicken & Poultry","mealType":"dinner","method":"Chicken & Poultry","description":"Golden lemon-and-herb roasted chicken thighs with crisp potatoes, soft onions and sweet roasted garlic.","thumbnail":"https://images.pexels.com/photos/4589138/pexels-photo-4589138.jpeg","imageAttribution":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/4589138/pexels-photo-4589138.jpeg"},"emoji":"🍗","servings":4,"prepTimeMins":15,"cookTimeMins":55,"totalTimeMins":70,"tips":"Use two roasting tins if crowded; overcrowding steams the chicken and stops potatoes browning.","storage":"Cool chicken and potatoes within 2 hours, refrigerate for up to 48 hours and reheat only once until steaming hot; do not save food left on the table.","equipment":"Oven, large roasting tin (or two), tongs, meat thermometer","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":true},"allergenNotes":"No named major allergens; check any packaged seasonings.","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oven to 210°C (190°C fan). Halve large new potatoes and cut onions into wedges. Slice one lemon, juice the other and halve garlic bulbs across their centres.\nPut potatoes, onion, garlic and lemon slices in a large roasting tin. Toss with 2 tbsp olive oil, rosemary, thyme, pepper and a pinch of salt. Roast for 15 minutes to give the potatoes a head start.\nPat chicken thighs dry with kitchen paper (do not wash raw chicken); rub with remaining oil, lemon juice and a little salt and pepper. Nestle skin-side up over the vegetables without crowding.\nRoast for another 35–45 minutes, turning potatoes once, until the chicken skin is golden, the potatoes are tender and the thighs are thoroughly cooked (75°C at the thickest part away from bone, or 70°C held for 2 minutes). If skin colours too quickly, loosely cover with foil.\nRest the chicken for 5 minutes, squeeze roasted garlic from skins and spoon over the pan juices. Divide two thighs per person with potatoes and onions.","sides":["Yorkshire puddings:frozen","Stuffing:cupboard","Chicken gravy:cupboard"],"ingredientsRaw":["8 bone-in, skin-on chicken thighs (about 1.2–1.5kg total)","800g new potatoes, halved if large","2 red onions, cut into wedges","2 lemons, one sliced and one juiced","2 garlic bulbs, halved across the middle","4 sprigs rosemary and 4 sprigs thyme","3 tbsp olive oil","Salt and freshly ground black pepper"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Original","license":"AisleAgent curated original"}},{"id":"am-4","name":"Sausage and mash","reviewedName":"Sausage & Mash","catalogRecipeId":"am-r-63","sourceId":"63","cuisine":"British","category":"Beef, Pork & Lamb","mealType":"dinner","method":"Beef, Pork & Lamb","description":"Sticky roasted sausages, buttery mash and onion gravy.","thumbnail":"","imageAttribution":null,"emoji":"🍽️","servings":4,"prepTimeMins":15,"cookTimeMins":35,"totalTimeMins":50,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Milk (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oven to 200C (180C fan). Roast sausages for 25-30 minutes, turning once, until browned and cooked through.\nPeel and chunk potatoes.\nBoil in salted water for 18-20 minutes until tender.\nDrain and steam dry 2 minutes.\nMash with butter and warm milk; season.\nSimmer gravy 3 minutes and serve over.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Mustard:cupboard","Carrots:fruit"],"ingredientsRaw":["8 pork sausages","800g potatoes","50g butter","50ml milk","300ml onion gravy","Salt and pepper"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-5","name":"Chilli con carne","reviewedName":"Chilli Con Carne","catalogRecipeId":"am-r-3","sourceId":"3","cuisine":"Mexican","category":"50/50 Family","mealType":"dinner","method":"50/50 Family","description":"A thick, gently smoky chilli with beef, red lentils and kidney beans.","thumbnail":"","imageAttribution":null,"emoji":"🍲","servings":4,"prepTimeMins":15,"cookTimeMins":50,"totalTimeMins":65,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":true},"allergenNotes":"None identified from ingredient names; always check packaging labels","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Dice the onion and pepper. Rinse the lentils until the water runs fairly clear.\nHeat 1 tbsp oil in a large pan over medium heat. Cook onion and pepper for 7 minutes until soft.\nTurn up the heat, add mince and brown for 5-6 minutes.\nStir in paprika and cumin for 1 minute.\nAdd lentils, tomatoes and 400ml water or stock. Bring to the boil, cover partly and simmer for 25 minutes, stirring often as lentils catch.\nAdd the kidney beans and simmer 10 minutes until the lentils are soft. Add a splash of water if too thick; season and serve.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Tortilla chips:treats","Sour cream:chilled"],"ingredientsRaw":["250g beef mince","150g red lentils, rinsed","100g bell pepper, finely diced","1 onion, diced","400g kidney beans, drained","400g chopped tomatoes","2 tsp smoked paprika","1 tsp cumin","1 tbsp oil","400ml water or stock","Salt and pepper"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-6","name":"Chicken fajitas","reviewedName":"Chicken Fajitas","catalogRecipeId":"am-r-41","sourceId":"41","cuisine":"Mexican","category":"Chicken & Poultry","mealType":"dinner","method":"Chicken & Poultry","description":"Smoky seasoned chicken and charred peppers wrapped in warm tortillas.","thumbnail":"","imageAttribution":null,"emoji":"🌮","servings":4,"prepTimeMins":10,"cookTimeMins":15,"totalTimeMins":25,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":true},"allergenNotes":"Gluten-containing cereals (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Slice the chicken, peppers and onion into strips.\nToss the chicken with the seasoning and 1 tbsp oil.\nFry in a very hot pan for 6-7 minutes until no pink remains; set aside.\nFry peppers and onion for 5 minutes until charred but crisp.\nReturn the chicken for 1 minute.\nWarm tortillas 20 seconds a side and fill.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Guacamole:chilled","Sour cream:chilled"],"ingredientsRaw":["400g chicken breast, sliced","2 bell peppers","1 onion","2 tsp fajita seasoning","8 tortillas","1 tbsp oil"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-7","name":"Cottage pie","reviewedName":"Family Cottage Pie","catalogRecipeId":"am-r-772","sourceId":"772","cuisine":"British","category":"Family Classics","mealType":"dinner","method":"Family Classics","description":"Traditional family cottage pie with slow-simmered beef, sweet carrots and golden cheesy mash.","thumbnail":"","imageAttribution":null,"emoji":"🍽️","servings":6,"prepTimeMins":20,"cookTimeMins":55,"totalTimeMins":75,"tips":"A thick mince filling supports the mash and prevents the pie becoming soupy; freeze in individual portions.","storage":"Cool within 2 hours, refrigerate up to 48 hours, or freeze. Reheat once until piping hot through the centre.","equipment":"Oven; deep frying pan; saucepan; masher; baking dish","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Milk (butter, cheddar); Fish (if Worcestershire sauce contains anchovies); check stock and sauce labels","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oven to 200°C (180°C fan). Peel and chop potatoes; boil in lightly salted water 15–20 minutes until tender. Drain well and mash with butter and half the grated cheddar.\nWhile they cook, dice onion and carrots. Heat oil in a deep frying pan; soften vegetables for 7–8 minutes. Add beef mince and brown, breaking up lumps, for another 6–8 minutes.\nStir in tomato purée for a minute, then pour in stock and optional Worcestershire sauce. Simmer uncovered 15–20 minutes until beef is cooked thoroughly and gravy is thick, not watery.\nSpoon beef into a deep ovenproof dish, top with mash, roughen with a fork and scatter over remaining cheddar.\nBake 20–25 minutes until bubbling and golden. Rest 5 minutes before serving; check centre is piping hot.","sides":["Green beans:fruit","Brown sauce:cupboard"],"ingredientsRaw":["700g beef mince","2 carrots","1 onion","400ml stock","1kg potatoes","50g butter","50g cheddar","1 tbsp olive oil","2 tbsp tomato purée","1 tbsp Worcestershire sauce (optional; check fish allergen)"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Chef-Style (original)","license":"AisleAgent curated original"}},{"id":"am-8","name":"Fish and chips tea","reviewedName":"","catalogRecipeId":"","sourceId":"","cuisine":"British","category":"Family Classics","mealType":"dinner","method":"Complete meal","description":"","thumbnail":"","imageAttribution":null,"emoji":"🐟","servings":4,"prepTimeMins":null,"cookTimeMins":null,"totalTimeMins":null,"tips":"","storage":"","equipment":"","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Always check product labels and declared allergens.","untested":true,"notTestCooked":true,"verificationStatus":"unmatched-house-meal","verificationNote":"Existing app built-in meal (no safe reviewed replacement matched; image cleared pending rights)","instructions":"Oven cook the fish and chips following the packets.\nBoil the peas.","sides":["Bread:bakery","Ketchup:cupboard"],"ingredientsRaw":["4 breaded fish fillets","1 frozen chips","1 frozen peas","1 lemon","1 tartare sauce"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Built-In","license":"AisleAgent original"}},{"id":"am-9","name":"Chicken stir fry","reviewedName":"Chicken Stir-Fry","catalogRecipeId":"am-r-43","sourceId":"43","cuisine":"Chinese","category":"Chicken & Poultry","mealType":"dinner","method":"Chicken & Poultry","description":"A quick wok stir-fry with a glossy honey, soy and ginger sauce.","thumbnail":"","imageAttribution":null,"emoji":"🍗","servings":4,"prepTimeMins":10,"cookTimeMins":10,"totalTimeMins":20,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":true},"allergenNotes":"Gluten-containing cereals (check labels); Soya","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Slice the chicken thinly. Mix soy, honey and ginger.\nHeat 1 tbsp oil in a wok over high heat.\nStir-fry chicken for 5-6 minutes until cooked through; set aside.\nStir-fry the vegetables for 3 minutes until crisp-tender.\nReturn chicken, add sauce and bubble 1-2 minutes until glossy.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Prawn crackers:treats","Spring rolls:frozen"],"ingredientsRaw":["400g chicken breast","300g mixed stir-fry veg","3 tbsp soy sauce","1 tbsp honey","1 tsp ginger","1 tbsp oil"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-10","name":"Macaroni cheese","reviewedName":"","catalogRecipeId":"","sourceId":"","cuisine":"British","category":"Family Classics","mealType":"dinner","method":"Complete meal","description":"","thumbnail":"","imageAttribution":null,"emoji":"🍝","servings":4,"prepTimeMins":null,"cookTimeMins":null,"totalTimeMins":null,"tips":"","storage":"","equipment":"","dietary":{"vegetarian":true,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Always check product labels and declared allergens.","untested":true,"notTestCooked":true,"verificationStatus":"unmatched-house-meal","verificationNote":"Existing app built-in meal (no safe reviewed replacement matched; image cleared pending rights)","instructions":"Boil the pasta.\nMake a sauce from butter, flour, milk and most of the cheese.\nCombine, top with cheese and grill.","sides":["Garlic bread:bakery","Bacon:meat"],"ingredientsRaw":["400g macaroni pasta","300g cheddar cheese","1 milk","1 butter","1 flour"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Built-In","license":"AisleAgent original"}},{"id":"am-11","name":"Full English breakfast","reviewedName":"Full English Breakfast","catalogRecipeId":"am-r-570","sourceId":"570","cuisine":"British","category":"Breakfast","mealType":"breakfast","method":"Breakfast","description":"Full English Breakfast is a practical breakfast breakfast for 2 featuring 4 sausages, 4 bacon rashers, 4 eggs, 1 tin baked beans. It delivers comforting, balanced flavours and suits a relaxed morning or busy weekday start.","thumbnail":"","imageAttribution":null,"emoji":"🍳","servings":2,"prepTimeMins":10,"cookTimeMins":25,"totalTimeMins":35,"tips":"Roast rather than shallow-fry sausages for less hands-on work; use low-sugar beans if preferred.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":true},"allergenNotes":"Egg; wheat/gluten (toast and many sausages); check sausages, baked beans and bacon for sulphites or other declared allergens.","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oven to 200°C/180°C fan. Arrange 4 sausages on a tray and roast 20-25 minutes, turning halfway, until browned and cooked through to 75°C in the centre (or equivalent safe cooking). Add halved tomatoes and halved mushrooms to the tray for the final 12-15 minutes.\nWhile sausages roast, pan-fry bacon rashers until crisp (about 5-7 minutes). Heat baked beans in a small saucepan over low heat, stirring until piping hot.\nJust before serving, toast the four bread slices and cook four eggs in a lightly oiled non-stick pan until whites are set and yolks are cooked to the diners' needs; cook eggs fully for vulnerable people. Divide all components between two warm plates and serve at once.","sides":["Hash browns:frozen","Orange juice:drinks"],"ingredientsRaw":["4 sausages","4 bacon rashers","4 eggs","1 tin baked beans","4 mushrooms","2 tomatoes, halved","4 slices bread, to toast"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Kitchen (original)","license":"AisleAgent curated original"}},{"id":"am-12","name":"Pizza night","reviewedName":"","catalogRecipeId":"","sourceId":"","cuisine":"Italian","category":"Family Classics","mealType":"dinner","method":"Complete meal","description":"","thumbnail":"","imageAttribution":null,"emoji":"🍕","servings":4,"prepTimeMins":null,"cookTimeMins":null,"totalTimeMins":null,"tips":"","storage":"","equipment":"","dietary":{"vegetarian":true,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Always check product labels and declared allergens.","untested":true,"notTestCooked":true,"verificationStatus":"unmatched-house-meal","verificationNote":"Existing app built-in meal (no safe reviewed replacement matched; image cleared pending rights)","instructions":"Cook pizzas and garlic bread following the packets.\nServe with salad and coleslaw.","sides":["Potato wedges:frozen","Ice cream:frozen"],"ingredientsRaw":["2 pizza","1 garlic bread","1 coleslaw","1 salad"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Built-In","license":"AisleAgent original"}},{"id":"am-13","name":"Toad in the hole","reviewedName":"Toad in the Hole","catalogRecipeId":"am-r-64","sourceId":"64","cuisine":"British","category":"Beef, Pork & Lamb","mealType":"dinner","method":"Beef, Pork & Lamb","description":"Crisp, puffy batter risen around browned sausages.","thumbnail":"","imageAttribution":null,"emoji":"🍽️","servings":4,"prepTimeMins":15,"cookTimeMins":45,"totalTimeMins":60,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Milk (check labels); Eggs; Gluten-containing cereals (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Whisk flour, eggs, a pinch of salt and milk until smooth; rest while the oven heats.\nHeat oven to 220C (200C fan).\nPut oil and sausages in a metal tin and roast 12 minutes.\nWorking quickly, pour batter into the very hot fat.\nBake 30 minutes without opening the door until tall, crisp and golden and sausages are cooked.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Peas:frozen"],"ingredientsRaw":["8 pork sausages","140g plain flour","4 eggs","200ml milk","2 tbsp oil","Pinch of salt"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-14","name":"Shepherd's pie","reviewedName":"Shepherd's Pie Classic","catalogRecipeId":"am-r-73","sourceId":"73","cuisine":"British","category":"Beef, Pork & Lamb","mealType":"treat/side/drink","method":"Beef, Pork & Lamb","description":"A traditional lamb shepherd's pie with a crisp mash top.","thumbnail":"","imageAttribution":null,"emoji":"🍽️","servings":4,"prepTimeMins":20,"cookTimeMins":55,"totalTimeMins":75,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Ovenproof dish or baking tray (180C / 160C fan)","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":true},"allergenNotes":"None identified from ingredient names; always check packaging labels","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Dice onion and carrots.\nBrown lamb over high heat for 6 minutes; drain excess fat.\nAdd onion and carrots for 8 minutes.\nAdd stock and 1 tbsp tomato puree; simmer 20 minutes until thick, adding peas at the end.\nHeat oven to 200C (180C fan). Top filling with mash and fork it.\nBake 25-30 minutes until bubbling. Start with cold mash and add 5 minutes.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Green beans:fruit"],"ingredientsRaw":["500g lamb mince","1 onion","2 carrots","100g peas","400ml stock","700g mashed potato","1 tbsp tomato puree","Salt and pepper"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-15","name":"Lasagne","reviewedName":"Classic Lasagne al Forno","catalogRecipeId":"am-r-405","sourceId":"405","cuisine":"Italian","category":"Pasta & Grains","mealType":"treat/side/drink","method":"Pasta & Grains","description":"Layered lasagne al forno with a slow-simmered beef and vegetable ragù, smooth white sauce and a bubbling cheese top.","thumbnail":"https://images.pexels.com/photos/28908099/pexels-photo-28908099.jpeg","imageAttribution":{"source":"Pexels","license":"Pexels License (commercial use permitted)","credit":"Photo via Pexels","url":"https://images.pexels.com/photos/28908099/pexels-photo-28908099.jpeg"},"emoji":"🍝","servings":6,"prepTimeMins":25,"cookTimeMins":70,"totalTimeMins":95,"tips":"Keep the ragù slightly saucy so dried sheets soften; the rest before serving gives neat, satisfying squares.","storage":"Cool within 2 hours, refrigerate in shallow portions for up to 48 hours, or freeze. Reheat only once until steaming hot through the centre.","equipment":"Oven, two saucepans, whisk, deep baking dish","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Milk, wheat/gluten, celery; check cheese and pasta packaging.","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oven to 190°C (170°C fan). Finely chop onion, carrot and celery; crush garlic. Heat olive oil in a large saucepan and soften vegetables for 7–8 minutes. Add garlic for 30 seconds, then beef mince and cook 6–8 minutes, breaking it up until browned with no raw pink patches.\nStir in tomato purée for a minute. Add canned tomatoes and oregano; simmer uncovered for 15–20 minutes until thick but still spoonable. Season lightly.\nMeanwhile melt butter in another saucepan, stir in flour for 1 minute, then gradually whisk in milk. Simmer gently for 4–5 minutes, stirring, until smooth and coating the back of a spoon. Keep a little sauce for the top.\nSpread a thin layer of ragù in a 23 x 30cm baking dish. Layer with dried no-preboil pasta and white sauce; repeat, finishing with white sauce and grated cheese. Ensure all pasta is covered in moisture.\nBake for 35–40 minutes until golden and bubbling, with the pasta tender to a knife and the middle piping hot throughout. Rest 10 minutes before slicing into six portions.","sides":["Garlic bread:bakery","Side salad:fruit"],"ingredientsRaw":["500g lean beef mince","1 onion, finely chopped","1 carrot, finely diced","1 celery stick, finely diced","2 garlic cloves, crushed","2 x 400g tins chopped tomatoes","2 tbsp tomato purée","12–15 dried lasagne sheets (no-preboil type)","600ml milk","50g unsalted butter","50g plain flour","100g grated mature Cheddar (or vegetarian hard cheese)","1 tsp dried oregano","1 tbsp olive oil"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Original","license":"AisleAgent curated original"}},{"id":"am-16","name":"Chicken tikka masala","reviewedName":"Chicken Tikka Masala","catalogRecipeId":"am-r-46","sourceId":"46","cuisine":"Indian","category":"Chicken & Poultry","mealType":"dinner","method":"Chicken & Poultry","description":"Charred yogurt-marinated chicken in a creamy spiced tomato sauce.","thumbnail":"","imageAttribution":null,"emoji":"🍛","servings":4,"prepTimeMins":20,"cookTimeMins":30,"totalTimeMins":50,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":false},"allergenNotes":"Milk (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Cut chicken into 3cm pieces and mix with yogurt and paste. Chill 15 minutes or longer.\nHeat the grill to high. Spread chicken on a lined tray.\nGrill 10-12 minutes, turning once, until charred and nearly cooked.\nSimmer tomatoes in a pan for 10 minutes until thickened.\nAdd chicken and simmer 8 minutes until cooked through.\nStir in cream over low heat for 2 minutes and season.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Poppadoms:cupboard"],"ingredientsRaw":["500g chicken breast","150g yogurt","2 tbsp tikka paste","400g chopped tomatoes","100ml cream","Salt"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-17","name":"Sweet and sour chicken","reviewedName":"Jarred Sweet & Sour Chicken with Frozen Veg","catalogRecipeId":"am-r-169","sourceId":"169","cuisine":"Chinese","category":"Supermarket Quick","mealType":"dinner","method":"Supermarket Quick","description":"Jarred Sweet & Sour Chicken with Frozen Veg is a practical supermarket quick dinner for 4 featuring 400g diced chicken, 200g frozen stir-fry veg, 1 jar sweet & sour sauce, 2 pouches microwave rice. It delivers comforting, balanced flavours and suits an everyday weeknight dinner or casual weekend table.","thumbnail":"","imageAttribution":null,"emoji":"🍗","servings":4,"prepTimeMins":5,"cookTimeMins":20,"totalTimeMins":25,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":true},"allergenNotes":"None identified from ingredient names; always check packaging labels","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Pat diced chicken dry and heat a teaspoon of oil in a wide frying pan or wok.\nBrown chicken over medium-high heat for about 5–7 minutes, stirring so it colours evenly, then remove temporarily.\nAdd frozen vegetables and stir-fry 4–6 minutes until any water has evaporated and vegetables are hot.\nReturn chicken to pan, pour in sweet-and-sour sauce and simmer 7–8 minutes, stirring, until chicken reaches 75°C and sauce bubbles.\nMicrowave rice according to each pouch until steaming, fluff and serve under the hot chicken and vegetables; do not reheat cooked rice again.","sides":["Prawn crackers:treats"],"ingredientsRaw":["400g fresh chicken breast, evenly diced","200g frozen stir-fry vegetables","1 jar sweet & sour sauce","2 pouches microwave rice","1 tsp neutral oil"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-18","name":"Beef stew and dumplings","reviewedName":"Beef Stew & Dumplings","catalogRecipeId":"am-r-74","sourceId":"74","cuisine":"British","category":"Beef, Pork & Lamb","mealType":"dinner","method":"Beef, Pork & Lamb","description":"Slow-braised beef with light, fluffy suet dumplings.","thumbnail":"","imageAttribution":null,"emoji":"🍲","servings":4,"prepTimeMins":25,"cookTimeMins":160,"totalTimeMins":185,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":true},"allergenNotes":"Gluten-containing cereals (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Dust beef in 2 tbsp flour and brown in batches in 2 tbsp oil.\nAdd carrot and potato chunks, stock and beef to a casserole.\nCover and simmer gently 2 hours until nearly tender.\nMix flour, suet, salt and about 5 tbsp cold water; shape 8 dumplings.\nSit on the stew, cover and cook 20-25 minutes without lifting the lid until puffed and fluffy through.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Crusty bread:bakery"],"ingredientsRaw":["600g stewing beef","2 carrots","2 potatoes","500ml beef stock","150g self-raising flour","75g suet","2 tbsp plain flour","2 tbsp oil","5 tbsp cold water","Salt"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-19","name":"Chicken and leek pie","reviewedName":"Chicken & Leek Pie Skillet","catalogRecipeId":"am-r-647","sourceId":"647","cuisine":"British","category":"One-Pan Family","mealType":"dinner","method":"One-Pan Family","description":"Chicken & Leek Pie Skillet is a practical one-pan family dinner for 4 featuring 600g chicken thigh, cubed, 2 leeks, sliced, 300ml chicken stock, 100ml cream. It delivers comforting, balanced flavours and suits an everyday weeknight dinner or casual weekend table.","thumbnail":"","imageAttribution":null,"emoji":"🍗","servings":4,"prepTimeMins":16,"cookTimeMins":40,"totalTimeMins":56,"tips":"Cool filling for a few minutes before topping so pastry stays crisp.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Ovenproof dish or baking tray (180C / 160C fan)","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Wheat/gluten (pastry and flour), milk (butter and cream); check puff pastry and stock labels.","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Preheat oven to 210°C/190°C fan. Melt butter in a deep ovenproof skillet and soften sliced leeks over medium heat for 6-8 minutes without browning. Add diced chicken and stir for 5 minutes until the outside loses its raw colour.\nSprinkle plain flour over filling and stir for 1 minute. Slowly add chicken stock, stirring to prevent lumps; simmer 5-7 minutes until slightly thickened, and check chicken is cooked through (75°C). Stir in cream and thyme, season gently and remove from heat.\nCover filling loosely with puff pastry, tucking edges just inside the pan rim; make a steam slit in centre. Keep pastry away from an exposed hot handle.\nBake 22-27 minutes until pastry is deeply golden and crisp and filling bubbles. Rest 5 minutes before serving. The skillet must be oven-safe; otherwise transfer filling to a pie dish first.","sides":["Potatoes:fruit","Peas:frozen"],"ingredientsRaw":["600g boneless chicken thigh, cubed","2 leeks, sliced","300ml chicken stock","100ml double cream","1 ready-rolled puff pastry sheet (about 320g)","2 tbsp butter","1 tsp thyme","1 tbsp plain flour"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Kitchen (original)","license":"AisleAgent curated original"}},{"id":"am-20","name":"Carbonara","reviewedName":"Carbonara","catalogRecipeId":"am-r-24","sourceId":"24","cuisine":"Italian","category":"Pasta & Grains","mealType":"dinner","method":"Pasta & Grains","description":"The Roman classic: egg, Pecorino, crisp pancetta and black pepper clinging to spaghetti.","thumbnail":"","imageAttribution":null,"emoji":"🍝","servings":2,"prepTimeMins":10,"cookTimeMins":12,"totalTimeMins":22,"tips":"Prep aromatics and measure liquids before turning on the heat; swap herbs or spices to suit milder palates for children.","storage":"Cool leftovers within 1-2 hours, refrigerate in an airtight container for up to 48 hours, or freeze within 24 hours for up to 1-2 months where texture allows. Reheat until steaming hot throughout (UK FSA guidance). Do not reheat more than once.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Eggs; Gluten-containing cereals (check labels)","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Whisk the yolks, whole egg, finely grated Pecorino and plenty of pepper in a bowl.\nBoil the spaghetti in lightly salted water for 9-10 minutes.\nMeanwhile fry the pancetta in a dry pan over medium heat for 6-8 minutes until crisp. Take off the heat.\nKeep a mugful of pasta water, drain and toss the pasta in the pancetta pan. Let it cool for 1 minute.\nStill off the heat, add the egg mixture and toss quickly, adding water a spoonful at a time, until creamy. Serve at once. The eggs stay soft, so use British Lion eggs for vulnerable people.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75C instant or 70C for 2 minutes). Wash hands, boards and knives after handling raw meat.","sides":["Garlic bread:bakery"],"ingredientsRaw":["200g spaghetti","100g pancetta or guanciale","2 egg yolks + 1 whole egg","50g Pecorino Romano","Black pepper","Salt"],"attribution":{"provider":"AisleAgent","source":"Original Dataset (Generated)","license":"AisleAgent curated original"}},{"id":"am-21","name":"Burgers and chips","reviewedName":"","catalogRecipeId":"","sourceId":"","cuisine":"American","category":"Family Classics","mealType":"dinner","method":"Complete meal","description":"","thumbnail":"","imageAttribution":null,"emoji":"🍔","servings":4,"prepTimeMins":null,"cookTimeMins":null,"totalTimeMins":null,"tips":"","storage":"","equipment":"","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Always check product labels and declared allergens.","untested":true,"notTestCooked":true,"verificationStatus":"unmatched-house-meal","verificationNote":"Existing app built-in meal (no safe reviewed replacement matched; image cleared pending rights)","instructions":"Cook burgers and chips following the packets.\nBuild the buns.","sides":["Coleslaw:chilled"],"ingredientsRaw":["4 beef burgers","4 burger buns","1 frozen chips","1 lettuce","2 tomatoes","1 cheese"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Built-In","license":"AisleAgent original"}},{"id":"am-22","name":"Jacket potatoes","reviewedName":"Jacket Potato Bar","catalogRecipeId":"am-r-599","sourceId":"599","cuisine":"British","category":"Kid-Friendly","mealType":"dinner","method":"Kid-Friendly","description":"Jacket Potato Bar is a practical kid-friendly dinner for 4 featuring 4 baking potatoes, 100g cheddar, 1 tin baked beans, 100g tuna. It delivers comforting, balanced flavours and suits an everyday weeknight dinner or casual weekend table.","thumbnail":"","imageAttribution":null,"emoji":"🍽️","servings":4,"prepTimeMins":12,"cookTimeMins":70,"totalTimeMins":82,"tips":"Large potatoes can take 90 minutes; a skewer should slip right through.","storage":"Cool baked potatoes promptly and refrigerate within 2 hours; tuna mayonnaise refrigerated and consumed within 24 hours. Do not leave filled potatoes standing warm.","equipment":"Chopping board and sharp knife; Measuring jug and spoons; Large frying pan or saucepan with lid","dietary":{"vegetarian":false,"vegan":false,"glutenFree":true,"dairyFree":false},"allergenNotes":"Milk (cheddar/butter), fish (tuna), egg and possible mustard (mayonnaise); check baked bean labels.","untested":false,"notTestCooked":true,"verificationStatus":"editorial-not-test-cooked","verificationNote":"Editorially reviewed (AI perspectives; not physically test-cooked)","instructions":"Heat oven to 220°C/200°C fan. Scrub and dry the baking potatoes, prick each a few times with a fork, and rub skins lightly with a little of the measured butter if desired. Set directly on the oven shelf with a tray below and bake for 60-75 minutes until crisp-skinned and completely soft through the centre; large potatoes can take longer.\nNear the end, heat baked beans in a small pan until piping hot. Drain canned tuna and combine with mayonnaise in a separate bowl; grate cheddar. Keep tuna mix chilled until serving.\nSplit potatoes, fluff insides with a fork and dot with remaining butter. Offer cheddar, hot beans and chilled tuna mayonnaise in separate bowls so each diner chooses a filling. Keep hot and cold toppings separate; do not heat the mayonnaise.","sides":["Tuna:cupboard","Side salad:fruit"],"ingredientsRaw":["4 medium baking potatoes (about 250g each)","100g cheddar","1 x 400g tin baked beans","100g canned tuna, drained","4 tbsp mayonnaise","50g butter"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Kitchen (original)","license":"AisleAgent curated original"}},{"id":"am-23","name":"Tuna pasta bake","reviewedName":"","catalogRecipeId":"","sourceId":"","cuisine":"British","category":"Family Classics","mealType":"dinner","method":"Complete meal","description":"","thumbnail":"","imageAttribution":null,"emoji":"🍝","servings":4,"prepTimeMins":null,"cookTimeMins":null,"totalTimeMins":null,"tips":"","storage":"","equipment":"","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Always check product labels and declared allergens.","untested":true,"notTestCooked":true,"verificationStatus":"unmatched-house-meal","verificationNote":"Existing app built-in meal (no safe reviewed replacement matched; image cleared pending rights)","instructions":"Boil pasta.\nMix with tuna, corn and sauce; top with cheese.\nBake 20 minutes.","sides":["Side salad:fruit"],"ingredientsRaw":["400g pasta","2 tuna","1 sweetcorn","1 pasta bake sauce","1 cheese"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Built-In","license":"AisleAgent original"}},{"id":"am-24","name":"Beef tacos","reviewedName":"","catalogRecipeId":"","sourceId":"","cuisine":"Mexican","category":"Family Classics","mealType":"dinner","method":"Complete meal","description":"","thumbnail":"","imageAttribution":null,"emoji":"🌮","servings":4,"prepTimeMins":null,"cookTimeMins":null,"totalTimeMins":null,"tips":"","storage":"","equipment":"","dietary":{"vegetarian":false,"vegan":false,"glutenFree":false,"dairyFree":false},"allergenNotes":"Always check product labels and declared allergens.","untested":true,"notTestCooked":true,"verificationStatus":"unmatched-house-meal","verificationNote":"Existing app built-in meal (no safe reviewed replacement matched; image cleared pending rights)","instructions":"Brown mince with the seasoning.\nFill the shells.","sides":["Guacamole:chilled","Sour cream:chilled"],"ingredientsRaw":["500g beef mince","1 taco kit","1 lettuce","2 tomatoes","1 cheese"],"attribution":{"provider":"AisleAgent","source":"AisleAgent Built-In","license":"AisleAgent original"}}].map(({ingredientsRaw,...entry})=>({...entry,thumbnail:HOUSE_MEAL_PHOTOS[entry.name]||entry.thumbnail||"",ingredients:ingredientsRaw.map(text=>{const p=ShoppingCore.parseIngredient(text);return{name:p.name,qty:p.qty,unit:p.unit,display:text}})}));
+const HOUSE_MEALS_BY_ID=new Map(HOUSE_MEALS.map(m=>[m.id,m]));
 function customRecipeMeals(query){
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
   return (store.customRecipes||[]).map(r=>({
     id:`custom-${r.id||Date.now()}`,
     name:r.name,
     cuisine:r.cuisine||"Custom",
+    category:"Custom Recipe",
     method:"Custom recipe",
     thumbnail:r.thumbnail||"",
     emoji:"🍳",
     servings:r.servings||4,
+    prepTimeMins:r.prepTimeMins||null,
+    cookTimeMins:r.cookTimeMins||null,
+    totalTimeMins:r.totalTimeMins||null,
+    tips:r.tips||"",
+    storage:r.storage||"",
+    equipment:r.equipment||"",
+    dietary:r.dietary||null,
+    allergenNotes:r.allergenNotes||"Check product labels for any custom ingredients.",
     instructions:r.instructions||"",
     sides:[],
     ingredients:(r.ingredients||[]).map(text=>{
       const p=ShoppingCore.parseIngredient(text);
       return{name:p.name,qty:p.qty,unit:p.unit,display:text};
     })
-  })).filter(m=>words.every(w=>`${m.name} ${m.cuisine} ${m.ingredients.map(i=>i.name).join(" ")}`.toLowerCase().includes(w)));
+  })).filter(m=>words.every(w=>`${m.name} ${m.cuisine} ${m.category||""} ${m.ingredients.map(i=>i.name).join(" ")}`.toLowerCase().includes(w)));
 }
 
+function recipeIngredientText(meal){
+  return (meal?.ingredients||[]).map(i=>typeof i==="string"?i:`${i?.name||""} ${i?.display||""}`).join(" ");
+}
 function houseMeals(query){
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found=HOUSE_MEALS.filter(m=>words.every(w=>`${m.name} ${m.cuisine} ${m.ingredients.map(i=>i.name).join(" ")}`.toLowerCase().includes(w)));
+  const matches=m=>words.every(w=>`${m.name} ${m.reviewedName||""} ${m.cuisine||""} ${m.category||""} ${m.mealType||""} ${recipeIngredientText(m)}`.toLowerCase().includes(w));
+  const found=HOUSE_MEALS.filter(matches);
+  const coveredIds=new Set(found.map(m=>m.catalogRecipeId).filter(Boolean));
   const custom=customRecipeMeals(query);
-  const weekly=words.length?(window.RECIPE_CATALOG?.recipes||[]).filter(m=>words.every(w=>`${m.name} ${m.cuisine}`.toLowerCase().includes(w))):[];
-  return ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes([...custom,...found,...weekly]),store.preferences,store.dietaryRequirements).slice(0,40)
+  const weekly=words.length?(window.RECIPE_CATALOG?.recipes||[]).filter(m=>!coveredIds.has(m.id)&&matches(m)):[];
+  const ranked=ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes([...custom,...found,...weekly]),store.preferences,store.dietaryRequirements);
+  if(!words.length)return ranked.slice(0,40);
+  return ranked.sort((a,b)=>{
+    const aText=`${a.name} ${a.reviewedName||""} ${a.cuisine||""} ${a.category||""}`.toLowerCase(),bText=`${b.name} ${b.reviewedName||""} ${b.cuisine||""} ${b.category||""}`.toLowerCase();
+    const aHits=words.filter(w=>aText.includes(w)).length,bHits=words.filter(w=>bText.includes(w)).length;
+    return bHits-aHits||(b.rankScore||0)-(a.rankScore||0)||String(a.name).localeCompare(String(b.name));
+  });
 }
 // Partners for single items added by hand
 const ITEM_PAIRS=[
@@ -1093,7 +1068,9 @@ function showPairings(meal){
     const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="Add";
     add.setAttribute("aria-label",`Add ${name}`);
     add.addEventListener("click",()=>{
-      mergeIntoList(activeList(),[{name,qty:1,unit:"each",aisleId}]);
+      const list=activeList();
+      if(list._isPlaceholder){toast("Create or select a list first.");return}
+      mergeIntoList(list,[{name,qty:1,unit:"each",aisleId}]);
       persistDone();updateHeader();renderFullList();
       add.textContent="Added ✓";add.disabled=true
     });
@@ -1119,13 +1096,8 @@ function removeMealFromList(mealId){
 const recipeProviders={
   theMealDb:{
     name:"TheMealDB",
-    enabled:true,
-    async search(query,signal){
-      const response=await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(query)}`,{signal,headers:{Accept:"application/json"}});
-      if(!response.ok)throw new Error(`TheMealDB returned HTTP ${response.status}`);
-      const data=await response.json();
-      return(Array.isArray(data.meals)?data.meals:[]).map(normalizeMealDbMeal).filter(Boolean)
-    }
+    enabled:false,
+    async search(){return[]}
   },
   edamam:{
     name:"Edamam",
@@ -1161,30 +1133,49 @@ function configureOptionalProviders(){
 }
 configureOptionalProviders();
 async function searchRecipeProviders(query,signal){
-  const jobs=Object.values(recipeProviders).filter(provider=>provider.enabled).map(async provider=>{
-    try{return{provider:provider.name,items:await provider.search(query,signal)}}
-    catch(error){console.warn(`${provider.name} unavailable`,error);return{provider:provider.name,items:[]}}
+  const enabled=Object.values(recipeProviders).filter(provider=>provider.enabled);
+  const jobs=enabled.map(async provider=>{
+    try{return{provider:provider.name,ok:true,items:await provider.search(query,signal)}}
+    catch(error){console.warn(`${provider.name} unavailable`,error);return{provider:provider.name,ok:false,items:[],error}}
   });
   const results=await Promise.allSettled(jobs);
-  return results.flatMap(result=>result.status==="fulfilled"?result.value.items:[])
+  const fulfilled=results.map(r=>r.status==="fulfilled"?r.value:{ok:false,items:[],error:r.reason});
+  if(enabled.length&&fulfilled.every(r=>!r.ok)){
+    const firstErr=fulfilled.find(r=>r.error)?.error;
+    throw firstErr||new Error("All recipe providers unavailable");
+  }
+  return fulfilled.flatMap(r=>r.items)
 }
 async function searchMeals(){
   const query=mealSearch.value.trim(),normalized=query.toLowerCase(),sequence=++mealSearchSequence;
   if(mealSearchAbort)mealSearchAbort.abort();
   if(query.length<2){
     const saved=cachedMealSuggestions();
-    renderMealResults([...houseMeals(""),...saved]);
+    renderMealResults([...houseMeals(""),...saved].slice(0,40));
     mealStatus.textContent=query?"Type 1 more letter to search.":"";
     mealRetry.hidden=true;return
   }
-  const cached=readQueryCache(MEAL_CACHE_KEY,normalized);
+  const hasEnabledProviders=Object.values(recipeProviders).some(provider=>provider.enabled);
+  const rawCached=readQueryCache(MEAL_CACHE_KEY,normalized);
+  const cachedItems=Array.isArray(rawCached?.items)?rawCached.items.filter(m=>m&&m.attribution?.provider!=="TheMealDB"&&!/^https?:\/\/(?:www\.)?themealdb\.com/i.test(m.thumbnail||"")):[];
+  const cached=rawCached&&cachedItems.length?{...rawCached,items:cachedItems}:null;
+  if(!hasEnabledProviders){
+    const localMatches=houseMeals(query);
+    const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
+    const shown=activeReqs.length?localMatches.filter(m=>evaluateMealDietary(m).allowed):localMatches;
+    renderMealResults(shown);
+    mealStatus.textContent=shown.length
+      ?`Showing all ${shown.length} matching recipe${shown.length===1?"":"s"} from your offline recipe database.`
+      :"No suitable recipes found. Try a different search.";
+    mealRetry.hidden=true;return
+  }
   if(cached){
     const safeCached=ShoppingCore.rankRecipes(cached.items,store.preferences,store.dietaryRequirements);
     renderMealResults([...houseMeals(query),...safeCached]);
     mealStatus.textContent="Showing saved recipes while checking for updates…"
   }else{
     renderMealResults(houseMeals(query));
-    mealStatus.textContent="Searching TheMealDB…"
+    mealStatus.textContent="Searching recipes…"
   }
   mealRetry.hidden=true;
   const controller=new AbortController();mealSearchAbort=controller;
@@ -1199,18 +1190,36 @@ async function searchMeals(){
       const aText=`${a.name} ${a.cuisine||""}`.toLowerCase(),bText=`${b.name} ${b.cuisine||""}`.toLowerCase();
       const aHits=queryWords.filter(word=>aText.includes(word)).length,bHits=queryWords.filter(word=>bText.includes(word)).length;
       return bHits-aHits||(b.rankScore||0)-(a.rankScore||0)||String(a.name).localeCompare(String(b.name))
-    }).slice(0,20);
-    const saved=writeQueryCache(MEAL_CACHE_KEY,normalized,deduplicated.slice(0,20));
-    renderMealResults([...houseMeals(query),...meals]);
-    mealStatus.textContent=meals.length?`${meals.length} recipes from TheMealDB${saved?" · cached for offline use":" · could not save offline cache"}`:"No suitable recipes found. Try a different search.";
+    });
+    const saved=writeQueryCache(MEAL_CACHE_KEY,normalized,deduplicated);
+    const localMatches=houseMeals(query);
+    const combined=ShoppingCore.deduplicateRecipes([...localMatches,...meals]);
+    const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
+    const shown=activeReqs.length?combined.filter(m=>evaluateMealDietary(m).allowed):combined;
+    const localIds=new Set(localMatches.map(m=>m.id));
+    const extraOnline=shown.filter(m=>!localIds.has(m.id)).length;
+    renderMealResults(shown);
+    if(extraOnline){
+      mealStatus.textContent=`Showing all ${shown.length} matching recipe${shown.length===1?"":"s"} (${shown.length-extraOnline} local + ${extraOnline} extra online${saved?" · cached for offline use":" · could not save offline cache"}).`;
+    }else if(shown.length){
+      mealStatus.textContent=`Showing all ${shown.length} matching recipe${shown.length===1?"":"s"} from your offline recipe database.`;
+    }else{
+      mealStatus.textContent="No suitable recipes found. Try a different search.";
+    }
   }catch(error){
     if(sequence!==mealSearchSequence)return;
     console.warn("Meal search failed",error);
     const fallback=ShoppingCore.rankRecipes(cached?.items||[],store.preferences,store.dietaryRequirements);
-    renderMealResults([...houseMeals(query),...fallback]);
+    const localMatches=houseMeals(query);
+    const combined=ShoppingCore.deduplicateRecipes([...localMatches,...fallback]);
+    const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
+    const shown=activeReqs.length?combined.filter(m=>evaluateMealDietary(m).allowed):combined;
+    renderMealResults(shown);
     mealStatus.textContent=cached
-      ?`Offline or unavailable · showing saved recipes from ${new Date(cached.savedAt).toLocaleDateString()}.`
-      :"TheMealDB unavailable · no saved recipes for this search. Retry when online.";
+      ?`Offline or unavailable · showing all ${shown.length} saved & local recipe${shown.length===1?"":"s"} from ${new Date(cached.savedAt).toLocaleDateString()}.`
+      :shown.length
+        ?`Offline or unavailable · showing all ${shown.length} built-in & catalog recipe${shown.length===1?"":"s"}.`
+        :"No saved recipes for this search. Retry when online.";
     mealRetry.hidden=false
   }finally{clearTimeout(timeout)}
 }
@@ -1225,7 +1234,42 @@ let openRecipeId=null;
 function showRecipe(meal, opts = {}){
   if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   $("#recipeTitle").textContent=meal.name;
-  $("#recipeMeta").textContent=[meal.cuisine,meal.method,`${meal.ingredients.length} ingredients`].filter(Boolean).join(" · ");
+  const timeText=meal.prepTimeMins||meal.cookTimeMins
+    ?[meal.prepTimeMins?`Prep ${meal.prepTimeMins}m`:"",meal.cookTimeMins?`Cook ${meal.cookTimeMins}m`:""].filter(Boolean).join(" · ")
+    :(meal.totalTimeMins?`${meal.totalTimeMins}m total`:"");
+  $("#recipeMeta").textContent=[meal.category||meal.cuisine||meal.method,`${meal.servings||4} servings`,timeText,`${meal.ingredients.length} ingredients`].filter(Boolean).join(" · ");
+  const flagsEl=$("#recipeFlags");
+  if(flagsEl){
+    const flags=[];
+    if(meal.dietary){
+      if(meal.dietary.vegan)flags.push(["Vegan",""]);
+      else if(meal.dietary.vegetarian)flags.push(["Vegetarian",""]);
+      if(meal.dietary.glutenFree)flags.push(["Gluten-free",""]);
+      if(meal.dietary.dairyFree)flags.push(["Dairy-free",""]);
+    }
+    if(meal.untested){
+      flags.push([meal.verificationNote||"Untested recipe","untested"]);
+    }else if(meal.verificationNote){
+      flags.push([meal.verificationNote,"reviewed"]);
+    }
+    flagsEl.hidden=!flags.length;
+    flagsEl.replaceChildren(...flags.map(([label,cls])=>{
+      const s=document.createElement("span");
+      s.className=`am-recipe-flag${cls?` ${cls}`:""}`;
+      s.textContent=label;
+      return s;
+    }));
+  }
+  const allergenEl=$("#recipeAllergenNotes");
+  if(allergenEl){
+    if(meal.allergenNotes){
+      allergenEl.hidden=false;
+      allergenEl.textContent=`Allergens: ${meal.allergenNotes}`;
+    }else{
+      allergenEl.hidden=true;
+      allergenEl.textContent="";
+    }
+  }
   const warnEl=$("#recipeDietaryWarning"),labelEl=$("#recipeLabelNote");
   const dietary=evaluateMealDietary(meal);
   if(warnEl){
@@ -1238,8 +1282,24 @@ function showRecipe(meal, opts = {}){
   }
   if(labelEl)labelEl.textContent="Always check the label — product ingredients and allergens may vary.";
   const image=$("#recipeImage");
+  const creditEl=$("#recipeImageCredit");
   image.hidden=!isValidMealImage(meal.thumbnail);
-  if(!image.hidden){image.referrerPolicy="no-referrer";image.src=meal.thumbnail;image.alt=meal.name}
+  if(!image.hidden){
+    image.referrerPolicy="no-referrer";image.src=meal.thumbnail;image.alt=meal.name;
+    const imgAttr=meal.imageAttribution||(typeof HOUSE_MEAL_IMAGE_ATTRIBUTION!=="undefined"?HOUSE_MEAL_IMAGE_ATTRIBUTION[meal.name]:null);
+    if(creditEl){
+      if(imgAttr&&(imgAttr.credit||imgAttr.source||imgAttr.license)){
+        creditEl.hidden=false;
+        creditEl.textContent=[imgAttr.credit||imgAttr.source,imgAttr.license].filter(Boolean).join(" · ");
+      }else{
+        creditEl.hidden=true;
+        creditEl.textContent="";
+      }
+    }
+  }else if(creditEl){
+    creditEl.hidden=true;
+    creditEl.textContent="";
+  }
   $("#recipeIngredients").replaceChildren(...meal.ingredients.map(item=>{
     const li=document.createElement("li");
     li.textContent=item.display||`${item.qty} ${item.unit==="each"?"":item.unit} ${item.name}`;
@@ -1249,12 +1309,25 @@ function showRecipe(meal, opts = {}){
   $("#recipeSteps").replaceChildren(...(steps.length?steps:["No method saved for this recipe."]).map(text=>{
     const li=document.createElement("li");li.textContent=text;return li
   }));
+  const extraEl=$("#recipeExtraNotes");
+  if(extraEl){
+    const noteRows=[];
+    if(meal.tips)noteRows.push(["Tip",meal.tips]);
+    if(meal.storage)noteRows.push(["Storage",meal.storage]);
+    if(meal.equipment)noteRows.push(["Equipment",meal.equipment]);
+    extraEl.hidden=!noteRows.length;
+    extraEl.replaceChildren(...noteRows.map(([heading,body])=>{
+      const p=document.createElement("p");
+      const strong=document.createElement("strong");
+      strong.textContent=`${heading}: `;
+      p.append(strong,document.createTextNode(body));
+      return p;
+    }));
+  }
   const links=[
     ["Watch video",meal.video],
     ["Original recipe",meal.sourceUrl||meal.attribution?.url],
-    ["BBC Good Food",`https://www.bbcgoodfood.com/search?q=${encodeURIComponent(meal.name)}`],
     ["Google Recipes",`https://www.google.com/search?q=${encodeURIComponent(meal.name+" recipe")}`],
-    ["Allrecipes",`https://www.allrecipes.com/search?q=${encodeURIComponent(meal.name)}`],
     ["YouTube Cooking",`https://www.youtube.com/results?search_query=${encodeURIComponent(meal.name+" recipe how to cook")}`]
   ].filter(([,url])=>String(url||"").startsWith("https://"));
   $("#recipeLinks").replaceChildren(...links.map(([label,url])=>{
@@ -1283,13 +1356,6 @@ function showRecipe(meal, opts = {}){
 async function openRecipe(meal, opts = {}){
   if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   openRecipeId=meal.id;showRecipe(meal, opts);$("#recipeDialog").showModal();
-  // Recipes saved before this update have no method: fetch it from TheMealDB (numeric ids)
-  if(meal.instructions||!/^\d+$/.test(meal.id))return;
-  try{
-    const response=await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${meal.id}`);
-    const full=normalizeMealDbMeal((await response.json()).meals?.[0]);
-    if(full&&openRecipeId===meal.id&&full.name===meal.name)showRecipe(full, opts)
-  }catch(error){console.warn("Recipe details unavailable",error)}
 }
 $("#recipeClose").addEventListener("click",()=>$("#recipeDialog").close());
 
@@ -1306,6 +1372,7 @@ $("#manualForm").addEventListener("submit",event=>{
   const qty=rawQty===1&&parsed.qty&&parsed.qty!==1?parsed.qty:rawQty;
   const unit=rawUnit==="each"&&parsed.unit&&parsed.unit!=="each"?parsed.unit:rawUnit;
   const list=activeList();
+  if(list._isPlaceholder){status.textContent="Create or select a list first.";toast("Create or select a list first.");return}
   const sid=list.storeId||selectedSupermarket||"tesco";
   const picked=$("#manualAisle").value;
   const resolved=picked?{aisleId:picked,verified:true}:(typeof window._amResolveAisle==="function"?window._amResolveAisle(name,[],sid,unit):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,[],sid,store.aisleOverrides,unit):{aisleId:ShoppingCore.assignAisle(name,[],unit),verified:false});
@@ -1524,7 +1591,9 @@ function scheduleProductSearch(){
   productSearchTimer=setTimeout(searchProducts,350)
 }
 function addProductToList(product,name){
-  const list=activeList(),sid=list.storeId||selectedSupermarket||"tesco";
+  const list=activeList();
+  if(list._isPlaceholder){toast("Create or select a list first.");productStatus.textContent="Create or select a list first.";return}
+  const sid=list.storeId||selectedSupermarket||"tesco";
   const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(name,product.categories_tags||[],sid):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,product.categories_tags||[],sid,store.aisleOverrides):{aisleId:productAisleId(product),verified:false};
   const secs=sections();
   const sec=secs.find(section=>section.id===res.aisleId)||secs.find(section=>section.id==="other")||secs[secs.length-1];
@@ -1612,11 +1681,11 @@ function applyTemplateAsFresh(tmpl,existing,opts={}){
     target.aisleVersion=AISLE_VERSION;
     overwritten=true;
   }else{
-    target={id:tmpl.id,name:tmpl.name,storeId:selectedSupermarket,meals:[],sections:freshSections,done:[],aisleVersion:AISLE_VERSION};
+    target={id:tmpl.id,name:tmpl.name,storeId:selectedSupermarket||"tesco",meals:[],sections:freshSections,done:[],aisleVersion:AISLE_VERSION};
     store.lists.push(target);
   }
   resortAisles({lists:[target]});
-  if(typeof window._amHydrateList==="function")window._amHydrateList(target,target.storeId);
+  if(typeof window._amHydrateList==="function")window._amHydrateList(target,target.storeId||"tesco");
   clearScan();
   store.noListSelected=false;
   store.activeId=target.id;
@@ -2113,8 +2182,10 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   #tabs button.on{color:var(--primary);box-shadow:inset 0 3px var(--primary)}
   .chips{display:flex;flex-wrap:wrap;gap:.5rem}.chips button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.5rem .9rem;font-weight:700;color:var(--primary)}
   #restoreText{width:100%;min-height:5.5rem;margin:.6rem 0;padding:.65rem .85rem}label.item{min-height:3.8rem}
-  .am-recipe-subtabs{display:flex;gap:.35rem;padding:.35rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .85rem}
-  .am-subtab-btn{flex:1;min-height:2.75rem;padding:.35rem .5rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .82rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;white-space:nowrap;transition:all .15s ease}
+  .am-recipe-subtabs{display:flex;gap:.25rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .85rem}
+  .am-subtab-btn{flex:1 1 auto;min-width:0;min-height:2.75rem;padding:.35rem .35rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;transition:all .15s ease}
+  @media(max-width:420px){.am-recipe-subtabs{gap:.2rem;padding:.25rem}.am-subtab-btn{font-size:.72rem;padding:.35rem .25rem;gap:.18rem;letter-spacing:-.01em}}
+  @media(max-width:360px){.am-recipe-subtabs{flex-wrap:wrap}.am-subtab-btn{flex:1 1 auto}}
   .am-subtab-btn.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
   .am-recipe-saved-flag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--mint,#d8f3dc);color:var(--on-mint,#1b4332);margin-left:6px;vertical-align:middle;box-shadow:0 1px 2px rgba(0,0,0,0.05)}
   .am-bookmark-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:all .15s ease;padding:0}
@@ -2448,7 +2519,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       addTitle.style.cssText = "font-size:.84rem; font-weight:750; margin-bottom:.5rem; color:var(--ink);";
       addTitle.textContent = "+ Add different item or ingredient";
 
-      const addForm = document.createElement("form");
+      const addForm = document.createElement("div");
       addForm.style.cssText = "display:grid; gap:.45rem;";
 
       const rowTop = document.createElement("div");
@@ -2480,7 +2551,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       nameInput.setAttribute("aria-label", "Ingredient name search");
 
       const addBtn = document.createElement("button");
-      addBtn.type = "submit";
+      addBtn.type = "button";
       addBtn.className = "add-btn";
       addBtn.style.cssText = "min-height:42px; padding:.4rem 1.1rem; font-size:.84rem; font-weight:700; white-space:nowrap;";
       addBtn.textContent = "Add item";
@@ -2640,7 +2711,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
 
         customOption.onclick = () => {
           nameInput.value = raw;
-          addForm.requestSubmit();
+          addIngredientItem();
         };
 
         customOption.append(customText, addSmallBtn);
@@ -2654,8 +2725,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         if (nameInput.value.trim()) updateSearchResults();
       });
 
-      addForm.onsubmit = (e) => {
-        e.preventDefault();
+      function addIngredientItem() {
         const rawName = nameInput.value.trim();
         if (!rawName) return;
         const q = qtyInput.value.trim() || "1";
@@ -2679,7 +2749,17 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         searchResultsBox.style.display = "none";
         renderIngredientsGallery();
         toast(`Added “${rawName}” to recipe`);
-      };
+      }
+
+      addBtn.onclick = addIngredientItem;
+      [qtyInput, unitInput, nameInput].forEach(el => {
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            addIngredientItem();
+          }
+        });
+      });
 
       addForm.append(rowTop, rowBottom, searchResultsBox);
       addBox.append(addTitle, addForm);
@@ -2873,8 +2953,11 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     if(!container) return;
     const bookmarks = store.bookmarkedRecipes || [];
     const customs = store.customRecipes || [];
+    const coveredIds = new Set((typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).map(m => m.catalogRecipeId).filter(Boolean));
+    const catalogMeals = (Array.isArray(window.RECIPE_CATALOG?.recipes) ? window.RECIPE_CATALOG.recipes : []).filter(m => m && !coveredIds.has(m.id));
     const allMeals = [
       ...(typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []),
+      ...catalogMeals,
       ...customRecipeMeals("")
     ];
     const saved = allMeals.filter(m => isRecipeBookmarked(m));
@@ -3066,9 +3149,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     function updateSearchLinks(q){
       const term = q.trim() || "dinner recipes";
       linkBtns.innerHTML = `
-        <a href="https://www.bbcgoodfood.com/search?q=${encodeURIComponent(term)}" target="_blank" rel="noopener" class="list-btn" style="min-height:44px;padding:.4rem .85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🇬🇧 BBC Good Food</a>
         <a href="https://www.google.com/search?q=${encodeURIComponent(term + ' recipe')}" target="_blank" rel="noopener" class="list-btn" style="min-height:44px;padding:.4rem .85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🌐 Google Recipes</a>
-        <a href="https://www.allrecipes.com/search?q=${encodeURIComponent(term)}" target="_blank" rel="noopener" class="list-btn" style="min-height:44px;padding:.4rem .85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🍳 Allrecipes</a>
         <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(term + ' recipe how to cook')}" target="_blank" rel="noopener" class="list-btn" style="min-height:44px;padding:.4rem .85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">📺 YouTube Cooking</a>
       `;
     }
@@ -3177,15 +3258,26 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     return false
   };
   // usuals: learned from what you tick off
-  store.usage||={};store.trips||=[];
+  if(!store.usage)store.usage={};if(!Array.isArray(store.trips))store.trips=[];
   const names=document.createElement("datalist");names.id="usualNames";document.body.append(names);
+  let usualsRebuildTimer=0;
   function renderUsuals(){
     const on=new Set(sections().flatMap(s=>s.items.map(i=>ShoppingCore.normalizeName(i.name))));
     const top=Object.entries(store.usage).sort((a,b)=>b[1].count-a[1].count);
     names.replaceChildren(...top.map(([,u])=>new Option(u.name)));
     const chips=top.filter(([key])=>!on.has(key)).slice(0,10).map(([,u])=>{
       const b=document.createElement("button");b.type="button";b.textContent=`+ ${u.name}`;
-      b.onclick=()=>{mergeIntoList(activeList(),[{name:u.name,qty:1,unit:"each",aisleId:u.aisleId}]);persistDone();updateHeader();renderFullList();renderUsuals();native.buzz?.()};
+      b.onclick=()=>{
+        const list=activeList();
+        if(list._isPlaceholder){toast("Create or select a list first.");return}
+        if(b.disabled)return;
+        mergeIntoList(list,[{name:u.name,qty:1,unit:"each",aisleId:u.aisleId}]);
+        persistDone();updateHeader();renderFullList();
+        b.disabled=true;b.textContent=`✓ ${u.name}`;b.style.opacity=".55";
+        clearTimeout(usualsRebuildTimer);
+        usualsRebuildTimer=setTimeout(renderUsuals,900);
+        native.buzz?.()
+      };
       return b
     });
     usuals.querySelector(".chips").replaceChildren(...chips);usuals.hidden=!chips.length
@@ -3208,7 +3300,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       native.buzz?.();
       const key=ShoppingCore.normalizeName(it.name),u=store.usage[key]||{count:0};
       store.usage[key]={name:it.name,aisleId:sec.id,count:u.count+1};
-      const list=activeList();list.trip||=[];
+      const list=activeList();if(!Array.isArray(list.trip))list.trip=[];
       if(!list.trip.includes(sec.id))list.trip.push(sec.id);
       saveStore();
       if(doneCount()===totalItems())finishTrip()
@@ -3269,14 +3361,14 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
 
 // ---- AisleAgent brand, item editing, scan review, shopping memory and barcodes
 (function(){
-  const mark=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#D2ECD9"/><g fill="none" stroke="#146B46" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 33h9l9.5 34.5a4 4 0 0 0 3.9 2.9h29.5a4 4 0 0 0 3.8-2.8L84 44H59"/><path d="M40 44h11"/><path d="M42 56h37"/><path d="M51 44l3 26M66 44l-2 26"/><path d="M44 70l-3.5 9.5h36"/></g><circle cx="43.5" cy="84" r="5" fill="#146B46"/><circle cx="71.5" cy="84" r="5" fill="#146B46"/><path d="M54 20c-8.3 0-15 6.6-15 14.7 0 10.1 15 24.3 15 24.3s15-14.2 15-24.3C69 26.6 62.3 20 54 20z" fill="#B86800"/><circle cx="54" cy="34.5" r="5.5" fill="#D2ECD9"/></svg>`;
+  const mark=`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#D2ECD9"/><g fill="none" stroke="#146B46" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 33h9l9.5 34.5a4 4 0 0 0 3.9 2.9h29.5a4 4 0 0 0 3.8-2.8L84 44H59"/><path d="M40 44h11"/><path d="M42 56h37"/><path d="M51 44l3 26M66 44l-2 26"/><path d="M44 70l-3.5 9.5h36"/></g><circle cx="43.5" cy="84" r="5" fill="#146B46"/><circle cx="71.5" cy="84" r="5" fill="#146B46"/><path d="M54 20c-8.3 0-15 6.6-15 14.7 0 10.1 15 24.3 15 24.3s15-14.2 15-24.3C69 26.6 62.3 20 54 20z" fill="#B86800"/><circle cx="54" cy="34.5" r="5.5" fill="#D2ECD9"/></svg>`;
   $(".brand-mark").innerHTML=mark;$(".brand-mark").style.cssText="background:none;padding:0;overflow:hidden";
   const icon=document.createElement("link");icon.rel="icon";icon.href="data:image/svg+xml,"+encodeURIComponent(mark);document.head.append(icon);
   const css=document.createElement("style");
   css.textContent=`body{font-family:Figtree,system-ui,sans-serif;letter-spacing:-.005em;background:var(--bg);color:var(--ink)}
   .add-panel,label.item{border-radius:20px}button{transition:transform .12s,opacity .12s}button:active{transform:scale(.96)}
   label.item:has(input:checked){opacity:.55}
-  #toast{position:fixed;left:1rem;right:1rem;bottom:5.4rem;z-index:40;display:flex;justify-content:space-between;align-items:center;gap:1rem;background:var(--toast-bg,#146B46);color:var(--toast-fg,#FFFFFF);padding:.88rem 1rem;border-radius:16px;box-shadow:0 10px 28px rgba(17,30,23,.22)}
+  #toast{position:fixed;inset:auto 1rem 5.4rem 1rem;margin:0;border:0;width:auto;max-width:none;height:auto;z-index:2147483647;display:flex;justify-content:space-between;align-items:center;gap:1rem;background:var(--toast-bg,#146B46);color:var(--toast-fg,#FFFFFF);padding:.88rem 1rem;border-radius:16px;box-shadow:0 10px 28px rgba(17,30,23,.22)}
   #toast button{background:none;border:0;color:var(--toast-accent,#FBDCA9);font-weight:800;cursor:pointer}#toast[hidden]{display:none}
   #editDialog{border:1px solid var(--line);border-radius:22px;width:calc(100% - 1.75rem);max-width:26rem;max-height:calc(100dvh - 3.5rem);margin:auto;padding:1.25rem;background:var(--card);color:var(--ink)}#editDialog :is(input,select){width:100%;min-height:3rem;padding:.55rem .85rem;margin-bottom:.65rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
   @media(prefers-reduced-motion:reduce){button{transition:none}}`;
@@ -3286,7 +3378,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     document.body.append(toastBox);
   }
   const redraw=()=>{saveStore();updateHeader();renderFullList();refreshCurrent()};
-  const add=items=>{mergeIntoList(activeList(),items.map(i=>({qty:1,unit:"each",aisleId:ShoppingCore.assignAisle(i.name),...i})));persistDone();redraw()};
+  const add=items=>{const list=activeList();if(list._isPlaceholder){toast("Create or select a list first.");return}mergeIntoList(list,items.map(i=>({qty:1,unit:"each",aisleId:ShoppingCore.assignAisle(i.name),...i})));persistDone();redraw()};
   // edit, move or remove any item
   const dialog=make("dialog",{id:"editDialog"});document.body.append(dialog);
   function edit(sec,it){
@@ -3306,13 +3398,14 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     dialog.showModal()
   }
   // shopping memory: each finished shop is remembered on the phone
-  store.history||=[];store.barcodes||={};
+  if(!Array.isArray(store.history))store.history=[];if(!store.barcodes)store.barcodes={};
   const baseRow=renderItemRow;
   renderItemRow=(sec,it,opts)=>{
     const row=baseRow(sec,it,opts);
     row.querySelector("input").addEventListener("change",()=>{
       if(doneCount()!==totalItems())return;
-      if(Date.now()-(store.history.at(-1)?.t||0)<36e5)store.history.pop();
+      const lastHist=store.history[store.history.length-1];
+      if(Date.now()-(lastHist?.t||0)<36e5)store.history.pop();
       store.history=[...store.history,{t:Date.now(),names:sections().flatMap(s=>s.items.map(i=>i.name)),items:sections().flatMap(s=>s.items.map(i=>({name:i.name,qty:i.qty,unit:i.unit,aisleId:s.id})))}].slice(-30);saveStore()
     });
     return row
@@ -3325,14 +3418,15 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const shares=names.some(n=>on.has(ShoppingCore.normalizeName(n)));
       for(const n of names){
         const k=ShoppingCore.normalizeName(n);displayNames[k]=displayNames[k]||n;
-        (bought[k]||=[]).push(trip.t);
+        if(!bought[k])bought[k]=[];
+        bought[k].push(trip.t);
         if(shares&&!on.has(k))together[k]=(together[k]||0)+1
       }
     }
-    const due=Object.keys(bought).filter(k=>{const t=bought[k];return !on.has(k)&&t.length>2&&Date.now()-t.at(-1)>(t.at(-1)-t[0])/(t.length-1)}).map(k=>displayNames[k]);
+    const due=Object.keys(bought).filter(k=>{const t=bought[k],lastT=t[t.length-1];return !on.has(k)&&t.length>2&&Date.now()-lastT>(lastT-t[0])/(t.length-1)}).map(k=>displayNames[k]);
     const paired=Object.keys(together).filter(k=>together[k]>1&&!due.some(d=>ShoppingCore.normalizeName(d)===k)).map(k=>displayNames[k]);
     const group=(title,names)=>names.length?[make("h3",{textContent:title}),...names.slice(0,6).map(n=>button(`+ ${n}`,()=>{add([{name:n}]);remember()}))]:[];
-    const last=store.history.at(-1);
+    const last=store.history[store.history.length-1];
     const repeatItems=(last?.items||last?.names?.map(name=>({name,qty:1,unit:"each"}))||[]).filter(item=>!on.has(ShoppingCore.normalizeName(item.name)));
     memory.replaceChildren(...group("Probably due again",due),...group("Often bought with these",paired),...(repeatItems.length?[button("Repeat last shop",()=>{add(repeatItems);remember()},"add-btn")]:[]));
     memory.hidden=!memory.childElementCount

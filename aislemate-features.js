@@ -293,7 +293,7 @@
     syncAisleDropdowns();
   }
 
-  // Toast helper (supports optional Undo or custom action button)
+  // Toast helper (supports optional Undo or custom action button, renders above open <dialog> modals)
   let toastTimer;
   function toast(text, action, actionLabel = "Undo") {
     let box = $("#toast");
@@ -301,13 +301,31 @@
       box = make("div", { id: "toast", hidden: true, role: "status" });
       document.body.append(box);
     }
+    const hasPopover = typeof box.showPopover === "function";
+    const openDlg = document.querySelector("dialog[open]");
+    if (hasPopover) {
+      if (box.parentElement !== document.body) document.body.append(box);
+      box.setAttribute("popover", "manual");
+    } else {
+      const targetParent = openDlg || document.body;
+      if (box.parentElement !== targetParent) targetParent.append(box);
+    }
+    const hideToast = () => {
+      if (hasPopover) { try { box.hidePopover(); } catch {} }
+      box.hidden = true;
+      if (box.parentElement !== document.body) document.body.append(box);
+    };
     box.replaceChildren(
       make("span", { textContent: text }),
-      ...(action ? [btn(actionLabel, () => { action(); box.hidden = true; }, "")] : [])
+      ...(action ? [btn(actionLabel, () => { action(); hideToast(); }, "")] : [])
     );
     box.hidden = false;
+    if (hasPopover) {
+      try { box.hidePopover(); } catch {}
+      try { box.showPopover(); } catch {}
+    }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { box.hidden = true; }, action ? 6500 : 4800);
+    toastTimer = setTimeout(hideToast, action ? 6500 : 4800);
   }
   window._amShowToast = toast;
   window.toast = toast;
@@ -538,6 +556,11 @@
     addDrawer.hidden = !isAddDrawerVisible();
   }
   function addSmartItems(entries) {
+    const list = activeList();
+    if (list._isPlaceholder) {
+      toast("Create or select a list first.");
+      return false;
+    }
     if (!viewList.hidden && addDrawer && !addDrawer.hidden) addPanelOpen = true;
     const sid = activeStoreId();
     const defs = getStoreAisles(sid);
@@ -555,9 +578,10 @@
         aisleVerified: resolved.verified,
       };
     });
-    mergeIntoList(activeList(), prepared);
+    mergeIntoList(list, prepared);
     persistDone();
     redrawAll();
+    return true;
   }
   window._amAddSmartItems = addSmartItems;
   function renameListItem(oldAisleId, oldName, newName, preferredAisleId = "") {
@@ -607,7 +631,7 @@
       :root{
         color-scheme:light dark;
         --bg:#FBFDFA;--card:#FFFFFF;--paper:#EFF4F0;--ink:#111E17;--muted:#55645C;--line:#DCE5DE;
-        --primary:#146B46;--head:#146B46;--leaf:#146B46;--good:#146B46;
+        --primary:#146B46;--primary-ink:#FFFFFF;--head:#146B46;--leaf:#146B46;--good:#146B46;
         --primary-btn:#146B46;--primary-btn-fg:#FFFFFF;
         --mint:#D2ECD9;--on-mint:#093622;--accent:#D2ECD9;--lime:#B86800;
         --amber:#B86800;--amber-soft:#FBEAD2;--on-amber-soft:#6C3B00;
@@ -619,7 +643,7 @@
       @media(prefers-color-scheme:dark){
         :root{
           --bg:#0E1612;--card:#16211C;--paper:#1E2B25;--ink:#EDF3EF;--muted:#9FB0A6;--line:#2A3932;
-          --primary:#7BD8AB;--head:#7BD8AB;--leaf:#7BD8AB;--good:#7BD8AB;
+          --primary:#7BD8AB;--primary-ink:#093622;--head:#7BD8AB;--leaf:#7BD8AB;--good:#7BD8AB;
           --primary-btn:#146B46;--primary-btn-fg:#FFFFFF;
           --mint:#1C4433;--on-mint:#D2ECD9;--accent:#1C4433;--lime:#F2B463;
           --amber:#F2B463;--amber-soft:#4A2F0A;--on-amber-soft:#FBDCA9;
@@ -634,11 +658,12 @@
       html body{background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
       header{background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
       header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.6rem .75rem}
-      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important}
-      header h1{margin:0!important;flex:1 1 auto!important;min-width:0!important;color:var(--ink)!important;font-size:1.38rem!important;line-height:1.15!important}
+      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.55rem!important;flex:1 1 100%!important;min-width:0!important}
+      header h1{margin:0!important;flex:0 0 auto!important;min-width:0!important;white-space:nowrap!important;color:var(--ink)!important;font-size:1.3rem!important;line-height:1.15!important}
       header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:.45rem .65rem!important}
       header .header-list-label{flex:none!important;color:var(--muted)!important;font-size:.78rem!important;font-weight:600!important;letter-spacing:-.01em!important;white-space:nowrap!important}
-      header .header-progress{flex:0 1 auto!important;min-width:6.5rem!important;max-width:12.5rem!important}
+      header .header-progress{flex:1 1 auto!important;min-width:0!important;max-width:12.5rem!important}
+      @media(max-width:420px){header h1{font-size:1.2rem!important}header .header-progress{max-width:10.5rem!important}}
       header #count{text-align:right!important;line-height:1.25!important}
       #listName,.list-switch{flex:1 1 9.5rem!important;display:inline-flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;background:var(--card)!important;border:1.5px solid var(--line)!important;border-radius:14px!important;padding:.5rem .95rem!important;color:var(--ink)!important;font-size:.9rem!important;font-weight:700!important;box-shadow:0 2px 6px rgba(17,30,23,.045)!important;min-height:48px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important;word-break:break-word!important}
       .list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line))!important;background:color-mix(in srgb,var(--mint) 38%,var(--card))!important;color:var(--ink)!important}
@@ -833,10 +858,10 @@
       .am-budget-edit button{min-height:48px;padding:0 .95rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.82rem;cursor:pointer}
       .am-budget-edit button.ghost{background:var(--paper);color:var(--ink)}
 
-      .am-add-drawer{display:grid;gap:.8rem;margin-bottom:.8rem}
-      .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important}
-      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.05rem 1.1rem;margin-bottom:.8rem;display:grid;gap:.75rem;box-shadow:var(--shadow);scroll-margin-top:4.75rem}
-      .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;gap:.65rem}
+      .am-add-drawer{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;margin-bottom:.8rem;min-width:0;max-width:100%}
+      .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important;min-width:0;max-width:100%}
+      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.05rem 1.1rem;margin-bottom:.8rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;box-shadow:var(--shadow);scroll-margin-top:4.75rem;min-width:0;max-width:100%}
+      .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .65rem;min-width:0}
       .am-add-hub-head h3{margin:0!important;font-size:1.02rem!important;font-weight:800;color:var(--ink)}
       .am-details-toggle{display:inline-flex;align-items:center;gap:.3rem;min-height:48px;padding:.25rem .55rem;margin:-.35rem -.45rem -.35rem 0;border:0;border-radius:10px;background:transparent;color:var(--primary);font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap;flex:none;transition:background-color .16s ease,color .16s ease}
       .am-details-toggle:hover,.am-details-toggle:focus-visible{background:color-mix(in srgb,var(--mint) 65%,transparent);outline:none}
@@ -922,12 +947,12 @@
       .am-forgot-usuals{margin-top:.6rem;display:grid;gap:.38rem}
       .am-forgot-usuals small{font-size:.75rem;font-weight:700;color:var(--muted)}
 
-      .am-search-row{display:grid;gap:.5rem;margin-bottom:.8rem}
-      .am-search-wrap{position:relative;width:100%;display:flex;align-items:center}
-      .am-search-wrap input{width:100%;min-height:48px;padding:.5rem 3.1rem .5rem .9rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
+      .am-search-row{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin-bottom:.8rem;min-width:0;max-width:100%}
+      .am-search-wrap{position:relative;width:100%;min-width:0;display:flex;align-items:center}
+      .am-search-wrap input{width:100%;min-width:0;min-height:48px;padding:.5rem 3.1rem .5rem .9rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
       .am-search-clear{position:absolute;right:0;width:48px;height:48px;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.15rem;line-height:1;display:grid;place-content:center;cursor:pointer;padding:0!important}
-      .am-filter-btns{display:flex;gap:.45rem;width:100%}
-      .am-filter-btns>button{flex:1 1 0;min-width:0;min-height:48px;padding:.35rem .6rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.82rem;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+      .am-filter-btns{display:flex;flex-wrap:wrap;gap:.45rem;width:100%;min-width:0}
+      .am-filter-btns>button{flex:1 1 auto;min-width:0;min-height:48px;padding:.35rem .55rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:.82rem;line-height:1.15;white-space:normal;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
       .am-filter-btns>button.active{background:var(--mint);color:var(--on-mint);border-color:var(--primary)}
       .am-list-footer{display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0 0}
       .am-list-footer .ghost-btn{flex:1;min-width:9rem;margin:0}
@@ -1110,8 +1135,9 @@
       .am-aisle-num{flex:none;width:1.65rem;height:1.65rem;border-radius:999px;background:var(--paper);color:var(--muted);font-size:.75rem;font-weight:800;display:grid;place-content:center}
       .am-aisle-copy{flex:1;min-width:0}
       .am-aisle-copy strong{display:block;font-size:.92rem;line-height:1.25;color:var(--ink)}
-      .am-aisle-copy small{display:block;font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .am-aisle-copy small{display:block;font-size:.75rem;line-height:1.3;color:var(--muted);white-space:normal;overflow-wrap:anywhere;margin-top:.12rem}
       .am-aisle-btns{display:flex;gap:.2rem;flex:none}
+      @media(max-width:420px){.am-aisle-row{gap:.25rem;padding:.45rem .2rem}.am-aisle-num{width:1.4rem;height:1.4rem;font-size:.7rem}}
       .am-icon-btn{width:48px;height:48px;padding:0!important;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:800;font-size:.95rem;cursor:pointer;display:grid;place-content:center}
       .am-icon-btn:disabled{opacity:.3;cursor:not-allowed}
       .am-icon-btn.del{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
@@ -1290,6 +1316,7 @@
       .am-ad-preview-tag{flex:none;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.14rem .42rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
       .am-ad-preview-link{flex:none;min-height:1.85rem;padding:0 .65rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font-size:.72rem;font-weight:750;cursor:pointer;white-space:nowrap}
       .am-ad-preview-link:hover,.am-ad-preview-link:focus-visible{background:var(--mint);color:var(--on-mint);border-color:transparent;outline:none}
+      @media(max-width:380px){.am-ad-preview{padding:0 .5rem;gap:.4rem}.am-ad-preview-copy>span:last-child{display:none}.am-ad-preview-link{padding:0 .55rem;font-size:.7rem}}
       body.am-has-ad-banner #app{padding-bottom:calc(6.5rem + var(--am-ad-banner-h,54px) + env(safe-area-inset-bottom,0px))!important}
       body.am-keyboard-open #tabs,body.am-keyboard-open .am-ad-slot{display:none!important}
       body.am-keyboard-open #app{padding-bottom:1.25rem!important}
@@ -1306,9 +1333,9 @@
       .am-pro-privacy{display:inline-flex;align-items:center;min-height:40px;padding:.2rem 0;border:0;background:none;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-pro-privacy[hidden]{display:none!important}
       .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
-      .am-interstitial-card{position:relative;width:100%;max-width:28rem;background:var(--card);border:2px solid var(--primary);border-radius:26px;padding:2rem 1.6rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1.1rem;text-align:center}
+      .am-interstitial-card{position:relative;width:100%;max-width:28rem;background:var(--card);border:2px solid var(--primary);border-radius:26px;padding:3rem 1.5rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1.05rem;text-align:center}
       .am-popup-close{position:absolute;top:.85rem;right:.95rem;width:2rem;height:2rem;border-radius:50%;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:1.05rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
-      .am-interstitial-badge{justify-self:center;font-size:.7rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:.22rem .7rem;border-radius:999px;background:var(--primary);color:var(--primary-ink)}
+      .am-interstitial-badge{justify-self:center;max-width:calc(100% - 3rem);font-size:.7rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:.22rem .7rem;border-radius:999px;background:var(--primary);color:var(--primary-ink);line-height:1.25}
       .am-popup-ad-body{display:grid;gap:.5rem;padding:.85rem;border-radius:18px;background:var(--paper);border:1px dashed var(--line)}
       .am-popup-ad-pill{justify-self:center;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.12rem .48rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
       .am-interstitial-title{margin:0;font-size:1.35rem;font-weight:900;color:var(--ink);letter-spacing:-.03em;line-height:1.25}
@@ -3456,7 +3483,8 @@
   }
   function getRepeatLastShopItems() {
     const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
-    const last = (store.history || []).at(-1);
+    const hist = store.history || [];
+    const last = hist[hist.length - 1];
     if (!last) return [];
     const raw = Array.isArray(last.items) && last.items.length
       ? last.items
@@ -3477,7 +3505,28 @@
     "Toilet roll",
   ];
   const usualsCard = make("div", { className: "am-usuals-card", id: "amUsualsCard", hidden: true });
-  function renderUsualsCard() {
+  const pendingAddedUsuals = new Set();
+  let usualsRebuildTimer = 0;
+  function scheduleUsualsRebuild() {
+    clearTimeout(usualsRebuildTimer);
+    usualsRebuildTimer = setTimeout(() => {
+      usualsRebuildTimer = 0;
+      pendingAddedUsuals.clear();
+      renderUsualsCard({ force: true });
+    }, 900);
+  }
+  function renderUsualsCard({ force = false } = {}) {
+    if (!force && usualsRebuildTimer) {
+      for (const chipEl of usualsCard.querySelectorAll(".am-usual-chip")) {
+        const key = chipEl.dataset?.norm;
+        if (key && pendingAddedUsuals.has(key)) {
+          chipEl.disabled = true;
+          chipEl.setAttribute("aria-pressed", "true");
+          chipEl.style.opacity = "0.55";
+        }
+      }
+      return;
+    }
     const learned = getRankedUsuals(8);
     const repeatItems = getRepeatLastShopItems();
     const onList = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
@@ -3497,35 +3546,62 @@
     const head = make("div", { className: "am-usuals-head" },
       make("h3", { textContent: hasDue ? "Running low & usuals" : "Usuals" }),
       ...(repeatItems.length ? [btn(`Repeat last (${repeatItems.length})`, () => {
-        addSmartItems(repeatItems.map((it) => ({
+        if (!addSmartItems(repeatItems.map((it) => ({
           name: it.name,
           qty: it.qty || 1,
           unit: it.unit || "each",
           aisleId: it.aisleId,
-        })));
+        })))) return;
         toast(`Re-added ${repeatItems.length} item${repeatItems.length === 1 ? "" : "s"}`);
       }, "am-link-btn")] : [])
     );
     const chips = make("div", { className: "am-usual-chips" },
       ...items.map((u) => {
+        const norm = ShoppingCore.normalizeName(u.name);
+        const alreadyTapped = pendingAddedUsuals.has(norm);
         const chip = make("button", {
           type: "button",
           className: `am-usual-chip${u.due ? " due" : ""}`,
+          disabled: alreadyTapped,
           onclick: () => {
+            if (chip.disabled) return;
             const list = activeList();
             const before = JSON.stringify(list);
-            addSmartItems([{ name: u.name, qty: 1, unit: "each", aisleId: u.aisleId }]);
+            pendingAddedUsuals.add(norm);
+            chip.disabled = true;
+            chip.setAttribute("aria-pressed", "true");
+            chip.style.opacity = "0.55";
+            chip.textContent = `✓ ${u.name}`;
+            scheduleUsualsRebuild();
+            if (!addSmartItems([{ name: u.name, qty: 1, unit: "each", aisleId: u.aisleId }])) {
+              pendingAddedUsuals.delete(norm);
+              clearTimeout(usualsRebuildTimer);
+              usualsRebuildTimer = 0;
+              chip.disabled = false;
+              chip.style.opacity = "";
+              chip.textContent = `+ ${u.name}`;
+              return;
+            }
             const destId = resolveAisle(u.name, [], activeStoreId()).aisleId;
             toast(`Added ${u.name} → ${aisleTitleFor(destId)}`, () => {
               Object.assign(list, JSON.parse(before));
               list._done = null;
+              pendingAddedUsuals.delete(norm);
+              clearTimeout(usualsRebuildTimer);
+              usualsRebuildTimer = 0;
               redrawAll();
+              renderUsualsCard({ force: true });
             });
           },
         },
-          `+ ${u.name}`,
-          ...(u.due ? [make("span", { className: "am-usual-low", textContent: "low" })] : [])
+          alreadyTapped ? `✓ ${u.name}` : `+ ${u.name}`,
+          ...(u.due && !alreadyTapped ? [make("span", { className: "am-usual-low", textContent: "low" })] : [])
         );
+        chip.dataset.norm = norm;
+        if (alreadyTapped) {
+          chip.setAttribute("aria-pressed", "true");
+          chip.style.opacity = "0.55";
+        }
         return chip;
       })
     );
@@ -5107,8 +5183,8 @@
       const body = make("div", { className: "am-route-body" },
         topBar,
         ...(big ? [big] : []),
-        ...(routeProgress ? [routeProgress] : []),
         ...(sub ? [sub] : []),
+        ...(routeProgress ? [routeProgress] : []),
         ...(emptyActions ? [emptyActions] : [])
       );
 
@@ -6277,12 +6353,13 @@
     });
   }
 
+  const cloneTemplateData = (val) => (typeof structuredClone === "function" ? structuredClone(val) : JSON.parse(JSON.stringify(val)));
   function openTemplateEditor(templateId = null, { initialDraft = null, onSaved } = {}) {
     const existingTmpl = templateId ? getEffectiveTemplates().find((t) => t.id === templateId) : null;
     const draft = initialDraft
-      ? structuredClone(initialDraft)
+      ? cloneTemplateData(initialDraft)
       : existingTmpl
-        ? structuredClone(existingTmpl)
+        ? cloneTemplateData(existingTmpl)
         : { id: "", name: "", description: "", items: {}, builtIn: false, customized: false };
 
     const flatItems = [];
@@ -6542,7 +6619,7 @@
           if (inDialog && templatesDialog.open) templatesDialog.close();
           const curItemsMap = {};
           for (const sec of (curList.sections || [])) {
-            if (sec.items?.length) curItemsMap[sec.id] = structuredClone(sec.items);
+            if (sec.items?.length) curItemsMap[sec.id] = cloneTemplateData(sec.items);
           }
           openTemplateEditor(null, {
             initialDraft: {
@@ -6568,7 +6645,7 @@
       if (!tmpl.builtIn) badges.push(make("span", { className: "am-badge est", textContent: "Custom" }));
       else if (tmpl.customized) badges.push(make("span", { className: "am-badge est", textContent: "Edited" }));
 
-      return make("div", { className: "am-tmpl-card", "data-template-id": tmpl.id },
+      const card = make("div", { className: "am-tmpl-card" },
         make("div", { className: "am-tmpl-copy" },
           make("div", { className: "am-tmpl-title-row" },
             make("strong", { textContent: tmpl.name }),
@@ -6591,6 +6668,8 @@
           }, "add-btn")
         )
       );
+      card.setAttribute("data-template-id", tmpl.id);
+      return card;
     });
 
     return [headActions, make("div", { className: "am-tmpl-list" }, ...cards)];

@@ -67,12 +67,12 @@ async function load(){
   const get=async name=>{const res=await fetch(`/ocr/${name}`);if(!res.ok)throw new Error("Reader files missing from this build");return res};
   const session=async name=>root.ort.InferenceSession.create(new Uint8Array(await(await get(name)).arrayBuffer()));
   const dict=(await(await get("dict.txt")).text()).split("\n").map(c=>c.replace("\r",""));
-  if(dict.at(-1)==="")dict.pop();
+  if(dict[dict.length-1]==="")dict.pop();
   return{det:await session("det.ort"),rec:await session("rec.onnx"),dict}
 }
 root.PhotoOCR.recognize=async(file,{progress=()=>{},cancelled=()=>false}={})=>{
   progress("Starting the reader…");
-  loading||=load().catch(error=>{loading=null;throw error});
+  if(!loading)loading=load().catch(error=>{loading=null;throw error});
   const models=await loading;
   const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
   const k=Math.min(1,2000/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
