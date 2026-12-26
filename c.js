@@ -42,10 +42,10 @@ const AISLE_TEMPLATE=[
   {id:"health",title:"Health & beauty",tip:"Toiletries and medicines."},
   {id:"baby",title:"Baby & toddler",tip:"Nappies, wipes and baby food."},
   {id:"cupboard",title:"World foods, tins & pasta",tip:"World foods, tins, rice and sauces."},
-  {id:"breakfast",title:"Jam, sugar & baking",tip:"Jam, spreads, sugar and flour."},
-  {id:"fruit",title:"Fruit & veg",tip:"Between jam and meat."},
+  {id:"breakfast",title:"Jam, sugar, baking & eggs",tip:"Jam, spreads, sugar, flour and eggs."},
+  {id:"fruit",title:"Fruit & veg",tip:"Fresh fruit, veg & salad."},
   {id:"meat",title:"Meat & fish",tip:"Fresh and chilled counters."},
-  {id:"dairy",title:"Cheese, milk & eggs",tip:"Chilled cabinets."},
+  {id:"dairy",title:"Cheese, milk & dairy",tip:"Chilled cabinets."},
   {id:"chilled",title:"Deli, ready meals & pizza",tip:"Dips, coleslaw, ready meals and desserts."},
   {id:"bakery",title:"Bakery, bread & cakes",tip:"Back wall, bread and cake aisles."},
   {id:"hotdrinks",title:"Cereal, tea & coffee",tip:"Next to the chocolate aisle."},
@@ -57,7 +57,7 @@ const AISLE_TEMPLATE=[
   {id:"pets",title:"Pets",tip:"Pet food and litter."},
   {id:"other",title:"Other",tip:"Products that need an aisle correction."}
 ];
-const AISLE_VERSION=3;
+const AISLE_VERSION=5;
 const CHRISTMAS_ITEMS={
   fruit:[{name:"Potatoes",qty:2},{name:"Carrots",qty:2},{name:"Swede",qty:2},{name:"Tenderstem broccoli",qty:2},{name:"Sprouts",qty:1}],
   meat:[{name:"Chicken",qty:2},{name:"Ham or beef",qty:1,note:"Lean, unsmoked gammon for the soft ham"},{name:"Sausages",qty:1},{name:"Pigs in blankets",qty:1}],
@@ -76,7 +76,8 @@ const LIST_TEMPLATES=[
     items:{
       fruit:[{name:"Bananas",qty:6},{name:"Potatoes",qty:1},{name:"Onions",qty:3},{name:"Carrots",qty:6},{name:"Apples",qty:6}],
       meat:[{name:"Chicken breast",qty:1}],
-      dairy:[{name:"Milk",qty:1},{name:"Eggs",qty:6},{name:"Butter",qty:1},{name:"Cheddar cheese",qty:1}],
+      breakfast:[{name:"Eggs",qty:6}],
+      dairy:[{name:"Milk",qty:1},{name:"Butter",qty:1},{name:"Cheddar cheese",qty:1}],
       bakery:[{name:"Wholemeal bread",qty:1}],
       cupboard:[{name:"Baked beans",qty:2},{name:"Chopped tomatoes",qty:2},{name:"Pasta",qty:1}],
       house:[{name:"Toilet roll",qty:9}]
@@ -147,8 +148,10 @@ function resortAisles(data){
     if(list.aisleVersion===AISLE_VERSION)continue;
     const sections=AISLE_TEMPLATE.map(a=>({...a,items:[]})),done=new Set(list.done||[]);
     for(const section of list.sections)for(const item of section.items){
-      const guess=ShoppingCore.assignAisle(item.name);
-      let id=guess==="other"||(list.aisleVersion===2&&!(section.id==="breakfast"&&guess==="hotdrinks"))?section.id:guess;
+      const guess=ShoppingCore.assignAisle(item.name,item.categories_tags||[],item.unit);
+      let id=(item.aisleVerified&&sections.some(a=>a.id===section.id))
+        ?section.id
+        :(guess==="other"||(list.aisleVersion===2&&!(section.id==="breakfast"&&guess==="hotdrinks"))?section.id:guess);
       if(!sections.some(a=>a.id===id))id="other";
       if(done.delete(`${section.id}::${item.name}`))done.add(`${id}::${item.name}`);
       sections.find(a=>a.id===id).items.push({...item,aisleId:id})
@@ -682,10 +685,32 @@ function renderItemRow(sec,it,opts={}){
   if(itemNotes.length){const note=document.createElement("small");note.className="item-note";note.textContent=itemNotes.join(" · ");body.append(note)}
   const actions=document.createElement("div");actions.className="item-actions";
   if(opts.allowQty){
-    const minus=document.createElement("button");minus.type="button";minus.className="qty-btn";minus.textContent="−";minus.disabled=it.qty<=1;
-    minus.addEventListener("click",e=>{e.preventDefault();if(it.qty>1){it.qty--;saveStore();refreshCurrent();if(opts.onChange)opts.onChange()}});
+    const uom=it.unit||"each";
+    const stepCfg=ShoppingCore.getUnitStepConfig?ShoppingCore.getUnitStepConfig(uom):{step:1};
+    const minus=document.createElement("button");minus.type="button";minus.className="qty-btn";minus.textContent="−";
+    minus.setAttribute("aria-label",`Decrease ${it.name} by ${stepCfg.step} ${uom}`);
+    minus.addEventListener("click",e=>{
+      e.preventDefault();
+      const next=ShoppingCore.stepItemQty?ShoppingCore.stepItemQty(it.qty,uom,-1):Math.max(0,(Number(it.qty)||1)-1);
+      if(next<=0){
+        const idx=sec.items.indexOf(it);
+        if(idx>=0)sec.items.splice(idx,1);
+        done.delete(key);
+        persistDone();updateHeader();refreshCurrent();
+        if(typeof toast==="function")toast(`Removed “${it.name}” from list.`);
+      }else{
+        it.qty=next;
+        saveStore();refreshCurrent();
+      }
+      if(opts.onChange)opts.onChange()
+    });
     const plus=document.createElement("button");plus.type="button";plus.className="qty-btn";plus.textContent="+";
-    plus.addEventListener("click",e=>{e.preventDefault();it.qty++;saveStore();refreshCurrent();if(opts.onChange)opts.onChange()});
+    plus.setAttribute("aria-label",`Increase ${it.name} by ${stepCfg.step} ${uom}`);
+    plus.addEventListener("click",e=>{
+      e.preventDefault();
+      it.qty=ShoppingCore.stepItemQty?ShoppingCore.stepItemQty(it.qty,uom,1):(Number(it.qty)||1)+1;
+      saveStore();refreshCurrent();if(opts.onChange)opts.onChange()
+    });
     actions.append(minus,plus)
   }
   label.append(cb,body,actions);return label
@@ -1427,7 +1452,7 @@ function cleanProductHit(hit){
     product_name_en:String(hit.product_name_en||product_name||"").trim(),
     brands:[].concat(hit.brands||[]).map(b=>String(b||"").replace(/^[a-z]{2}:/i,"").replace(/-/g," ").trim().replace(/\b[a-z]/g,c=>c.toUpperCase())).filter(Boolean).join(", "),
     stores_tags:Array.isArray(hit.stores_tags)?hit.stores_tags:[].concat(hit.stores||[]),
-    categories_tags:Array.isArray(hit.categories_tags)?hit.categories_tags:[].concat(hit.categories||[]),
+    categories_tags:Array.isArray(hit.categories_tags)?hit.categories_tags:typeof hit.categories==="string"?hit.categories.split(",").map(s=>s.trim()).filter(Boolean):[].concat(hit.categories||[]).map(s=>String(s||"").trim()).filter(Boolean),
   };
 }
 function renderProductResults(products){
@@ -1598,12 +1623,15 @@ function addProductToList(product,name){
   const secs=sections();
   const sec=secs.find(section=>section.id===res.aisleId)||secs.find(section=>section.id==="other")||secs[secs.length-1];
   if(!sec)return;
-  if(sec.items.some(item=>item.name.trim().toLowerCase()===name.toLowerCase())){
+  const code=String(product.code||"").trim();
+  const existing=sec.items.find(item=>(code&&item.productCode)?String(item.productCode)===code:item.name.trim().toLowerCase()===name.toLowerCase());
+  if(existing){
     productStatus.textContent=`“${name}” is already in ${sec.title}.`;return
   }
   const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
   const note=[product.quantity,product.brands&&!/^(offline example|uk staple|uk reported price|uk guide)$/i.test(product.brands)?product.brands:""].filter(Boolean).join(" · ");
-  sec.items.push({name,qty,unit:"each",aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(note?{note}:{}),...(product.manual||product.offlineExample?{}:{sourceSupermarket:selectedSupermarket})});
+  const catTags=Array.isArray(product.categories_tags)?product.categories_tags.map(s=>String(s||"").trim()).filter(Boolean).slice(0,12):[];
+  sec.items.push({name,qty,unit:"each",aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(catTags.length?{categories_tags:catTags}:{}),...(note?{note}:{}),...(product.manual||product.offlineExample?{}:{sourceSupermarket:selectedSupermarket})});
   saveStore();updateHeader();renderFullList();
   productStatus.textContent=`Added “${name}” ×${qty} to ${sec.title}.`;
   setGuide(random(LINES.add)+` “${name}”${qty>1?" ×"+qty:""}.`,{face:"🧭"})

@@ -145,7 +145,7 @@ test("Layout #6-#11: brand mark SVG sizing, single-line title, wrapping subtabs/
   assert.match(features, /\.am-interstitial-badge\{[^}]*max-width:calc\(100% - 3rem\)/);
 });
 
-test("Service worker cache bumped to aislemate-v76", () => {
+test("Service worker cache bumped to aislemate-v81", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v76";/);
+  assert.match(sw, /const CACHE = "aislemate-v81";/);
 });

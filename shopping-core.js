@@ -48,30 +48,55 @@
     {id:"drinks",pattern:/\b(?:juice|water|cola|coca[- ]cola|coke|pepsi|lemonade|squash drink|squash|fizzy drink|energy drink|smoothie|tonic)(?:s|es)?\b/i},
     {id:"treats",pattern:/\b(?:crisp|tortilla chip|chocolate|sweet|biscuit|cookie|cracker|popcorn|nut|snack|quality street|celebrations|poppadom crisp|prawn cracker)(?:s|es)?\b/i},
     {id:"chilled",pattern:/\b(?:pizza|ready meal|coleslaw|hummus|houmous|dip|guacamole|sour cream|quiche|cheesecake|trifle|dessert|cooked ham|sandwich)(?:s|es)?\b/i},
-    {id:"breakfast",pattern:/\b(?:peanut butter|jam|marmalade|marmite|honey|spread|flour|sugar|baking|yeast|icing)(?:s|es)?\b/i},
+    {id:"breakfast",pattern:/\b(?:peanut butter|jam|marmalade|marmite|honey|spread|flour|sugar|baking|yeast|icing|egg|egg white|egg yolk)(?:s|es)?\b/i},
     {id:"cupboard",pattern:/\b(?:(?:tin|tins|can|cans)\s+(?:of\s+)?(?:[\w-]+\s+){0,2}(?:bean|beans|tomato(?:es)?|sweetcorn|corn|peas?|soup|tuna|salmon|mack(?:e|a)rel|sardines?|chickpeas?|lentils?|fruit|peaches?|pears?|pineapple|carrots?|potatoes?|spaghetti|pasta)|(?:baked|kidney|black|butter|cannellini|haricot|borlotti|pinto|refried)\s+beans?|cardamom|cardomom|cloves?(?= |$)|peanut|sweetcorn|coconut|hot ?sauce|bicarbonate|dried apricot|cocoa|star anise|marjoram|dulce de leche|cornflour|corn starch|cornstarch|vanilla|cinnamon|nutmeg|turmeric|oregano|thyme|basil|rosemary|bay lea(?:f|ves)|chilli flake|pepper flake|cayenne|garam masala|allspice|saffron|five spice|sesame seed|syrup|treacle|wine vinegar|rice wine|stock cube|bouillon|puree|paste|breadcrumb|couscous|macaroni|lasagne sheet|tagliatelle|fettuccine|linguine|raisin|sultana|almond|cashew|walnut|pecan|pistachio|desiccated coconut|fajita kit|taco kit|dumpling mix|chilli powder|gravy|stuffing|sauce|passata|soup|stock|tinned|canned|chopped tomato|tomato pur[eé]e|chickpea|lentil|pasta|spaghetti|penne|rice|noodle|oil|vinegar|ketchup|mayonnaise|mustard|chutney|pesto|salsa|spice|salt|black pepper|curry powder|paprika|cumin|coconut milk|olive|poppadom)(?:s|es)?\b/i},
     {id:"bakery",pattern:/\b(?:bread|roll|bagel|naan|pitta|wrap|tortilla|croissant|crumpet|muffin|scone|bun|baguette|cake|doughnut)(?:s|es)?\b/i},
     {id:"meat",pattern:/\b(?:duck|veal|venison|chorizo|pancetta|prosciutto|brisket|oxtail|mussel|clam|squid|scallop|crab|lobster|mackerel|sardine|sea bass|seafood|meat|chicken|turkey|fish|salmon|cod|haddock|tuna steak|beef|pork|lamb|sausage|bacon|ham|gammon|mince|steak|prawn|pigs in blankets)(?:s|es)?\b/i},
-    {id:"dairy",pattern:/\b(?:creme fraiche|crème fraîche|mascarpone|ricotta|feta|pecorino|parmigiano|halloumi|brie|camembert|gruyere|gruyère|ghee|lard|custard|buttermilk|milk|cheese|cheddar|mozzarella|parmesan|yoghurt|yogurt|butter|cream|egg|margarine)(?:s|es)?\b/i},
+    {id:"dairy",pattern:/\b(?:creme fraiche|crème fraîche|mascarpone|ricotta|feta|pecorino|parmigiano|halloumi|brie|camembert|gruyere|gruyère|ghee|lard|custard|buttermilk|milk|cheese|cheddar|mozzarella|parmesan|yoghurt|yogurt|butter|cream|margarine)(?:s|es)?\b/i},
     {id:"fruit",pattern:/\b(?:satsuma|clementine|mandarin|tangerine|easy peeler|grapefruit|nectarine|apricot|kiwi|melon|watermelon|cantaloupe|honeydew|pomegranate|passion ?fruit|fig|rhubarb|cherr(?:y|ies)|butternut squash|turnip|tenderstem|watercress|okra|plantain|yam|cilantro|scotch bonnet|challot|fennel|jalapeno|blackberr(?:y|ies)|rocket|shallot|scallion|spring onion|celery|parsnip|aubergine|zucchini|eggplant|squash|pumpkin|asparagus|cauliflower|kale|mint|dill|chive|chill?i|peach|pear|mango|pineapple|plum|raspberr(?:y|ies)|blueberr(?:y|ies)|beetroot|radish|bean ?sprout|fruit|vegetable|veg|potato(?:es)?|carrot|onion|apple|banana|tomato(?:es)?|salad|herb|lime|lemon|orange|grape|berr(?:y|ies)|strawberr(?:y|ies)|avocado|cucumber|lettuce|pepper|mushroom|garlic|ginger|broccoli|sprout|swede|cabbage|spinach|leek|courgette|bean|pea|corn|pak choi|parsley|coriander)(?:s|es)?\b/i}
   ];
+  const SPECIFIC_AISLE_RULES=[
+    {id:"frozen",pattern:/\b(?:frozen|ice cream|ice loll(?:y|ie)|sorbet|gelato|oven chips|french fries|sweet potato fries|curly fries|skin[- ]on fries|oven fries|waffle fries|loaded fries|crinkle[- ]cut(?!\s+crisps?)(?:\s+(?:chips?|fries|wedges|potatoes?))?|(?:potato|sweet\s+potato|spicy|seasoned|garlic|bbq|oven|frozen|crispy|loaded|mccain|homestyle|cajun|herby|roast)\s+wedges|potato waffles?|potato smiles?|smiley faces?|potato croquettes?|croquettes?|onion rings?|yorkshire pud(?:ding)?|fish finger|fish ?cakes?|scampi|prawn toast|chicken nuggets?|chicken dippers?|chicken goujons?|chicken kiev|spring rolls?|samosas?|gyoza|mozzarella sticks?|garlic dough balls?|hash brown)(?:s|es)?\b|^\s*wedges\s*$/i},
+    {id:"house",pattern:/\b(?:baking\s+(?:paper|parchment|sheet|tray|tin|mat|bean)|parchment\s+paper|greaseproof\s+paper)(?:s|es)?\b/i},
+    {id:"treats",pattern:/\b(?:chocolate|easter|creme|mini|kinder|cadbury)\s+eggs?\b|\b(?:banana|plantain|veggie|vegetable|pita|pitta|bagel|kale|kettle|tortilla|corn)\s+chips?\b|\bapple\s+crisps?\b/i},
+    {id:"chilled",pattern:/\b(?:chilli\s+con\s+carne|chili\s+con\s+carne|scotch\s+eggs?|potato\s+salad|apple\s+crumble|rhubarb\s+crumble|berry\s+crumble|peach\s+crumble|fruit\s+crumble|egg\s+(?:mayo|mayonnaise|cress)\s+(?:sandwich|sub|baguette|roll|wrap)s?)\b/i},
+    {id:"cupboard",pattern:/\b(?:egg\s+noodles?|dried\s+egg\s+noodles?|egg\s+pasta|egg\s+fried\s+rice|sweet\s+potato\s+glass\s+noodles?|oil\s+for\s+(?:frying\s+eggs?|baking(?:\s+\w+)?)|tuna\s+in\s+(?:spring\s+)?water|sweet\s+(?:paprika|chilli|chili|soy|and\s+sour|corn)(?:\s+(?:sauce|glaze|mayonnaise|mayo))?|honey\s+mustard|honey\s+bbq|dried\s+(?:mango|apricots?|cranberr(?:y|ies)|cherr(?:y|ies)|figs?|dates?|prunes?|raisins?|sultanas?|currants?|blueberr(?:y|ies)|strawberr(?:y|ies)|apples?|bananas?|pineapple|papaya|mixed\s+fruit|fruit|berr(?:y|ies)))\b/i},
+    {id:"bakery",pattern:/\b(?:(?:wheat\s+|plain\s+|white\s+)?flour\s+tortillas?|jam\s+doughnuts?|jam\s+donuts?|sausage\s+rolls?|egg\s+custard(?:\s+tarts?)?|carrot\s+cakes?|banana\s+bread|apple\s+pies?|cherry\s+pies?|rhubarb\s+pies?|blueberry\s+pies?|mince\s+pies?|lemon\s+drizzle(?:\s+cake)?|lemon\s+cakes?|chocolate\s+cakes?|victoria\s+sponge|fruit\s+cakes?)\b/i},
+    {id:"meat",pattern:/\b(?:honey\s+(?:roast\s+)?(?:ham|gammon|bacon|sausages?)|meatballs?)\b/i},
+    {id:"dairy",pattern:/\b(?:baking\s+(?:camembert|brie|cheese)|cheese\s+spread|cream\s+cheese|garlic\s+butter|herb\s+butter)\b/i},
+    {id:"breakfast",pattern:/\b(?:eggs?|egg\s+whites?|egg\s+yolks?|chocolate\s+chips?|lemon\s+curd|lime\s+curd|orange\s+curd|nutella|(?:chocolate|hazelnut)(?:\s+hazelnut)?\s+spread|cake\s+mix|brownie\s+mix|pancake\s+mix|muffin\s+mix|scone\s+mix|pastry\s+mix|baking\s+powder|baking\s+soda)\b/i},
+    {id:"fruit",pattern:/\b(?:baking\s+potato(?:es)?|sweet\s+potato(?:es)?|sweet\s+pototo(?:es)?|sweet\s+peppers?|sweet\s+onions?|sugar\s+snap\s+peas?|butternut\s+squash|acorn\s+squash|kabocha\s+squash|delicata\s+squash|summer\s+squash|spaghetti\s+squash|crisp\s+(?:iceberg\s+)?lettuce)\b/i}
+  ];
+  const AUTHORITATIVE_CATEGORIES=[
+    {id:"frozen",terms:["frozen","deep-frozen","ice-creams","sorbets","gelatos"]},
+    {id:"pets",terms:["pet-food","cat-food","dog-food"]},
+    {id:"baby",terms:["baby-food","infant-formula","baby-milk","nappies","diapers"]},
+    {id:"house",terms:["household","cleaning-products","laundry","detergents","toilet-paper","paper-towels","firelighters"]},
+    {id:"health",terms:["personal-care","hygiene","beauty","oral-hygiene","shampoos","deodorants"]},
+    {id:"alcohol",terms:["alcoholic-beverages","beers","wines","spirits","ciders"]},
+    {id:"cupboard",terms:["canned-foods","canned-veg","canned-fruit","canned-fish","canned-tuna","canned-meat","canned-soup","canned-bean","canned-legume","canned-tomato","canned-meal","canned-salmon","canned-mackerel","canned-sardine","tinned"]},
+    {id:"breakfast",terms:["eggs","jams","marmalades","honeys","flours","sugars","baking-aids","baking-powders","yeasts"]},
+    {id:"hotdrinks",terms:["breakfast-cereals","mueslis","granolas","porridges","teas","coffees","hot-beverages"]},
+    {id:"treats",terms:["crisps","potato-chips","confectioner","candies","chocolates","chocolate-bars","biscuits","cookies","popcorn"]},
+    {id:"drinks",terms:["sodas","energy-drinks","fruit-juices","soft-drinks","carbonated-drinks","sparkling-waters","mineral-waters","spring-waters","squash","cordials"]}
+  ];
   const AISLE_CATEGORIES=[
-    {id:"frozen",terms:["frozen","ice-creams"]},
+    {id:"frozen",terms:["frozen","deep-frozen","ice-creams","sorbets","gelatos"]},
     {id:"pets",terms:["pet-food"]},
     {id:"baby",terms:["baby"]},
     {id:"house",terms:["household","cleaning","laundry","stationery","firelighters"]},
     {id:"health",terms:["personal-care","hygiene","beauty"]},
-    {id:"alcohol",terms:["alcoholic-beverages","beers","wines","spirits"]},
-    {id:"hotdrinks",terms:["teas","coffees","hot-beverages"]},
-    {id:"drinks",terms:["beverages","drinks","juices","waters","sodas"]},
-    {id:"treats",terms:["snacks","chocolate","confectioner","biscuits","cookies","crisps","candy"]},
+    {id:"alcohol",terms:["alcoholic-beverages","beers","wines","spirits","ciders"]},
+    {id:"hotdrinks",terms:["breakfast-cereals","cereals","mueslis","granolas","porridges","teas","coffees","hot-beverages"]},
+    {id:"drinks",terms:["beverages","drinks","juices","waters","sodas","energy-drinks","soft-drinks","squash","cordials"]},
+    {id:"treats",terms:["snacks","chocolate","confectioner","biscuits","cookies","crisps","potato-chips","candy","popcorn"]},
     {id:"chilled",terms:["meals","pizzas","dips","desserts","sandwiches"]},
-    {id:"breakfast",terms:["cereals","spreads","flours","sugars","baking"]},
+    {id:"breakfast",terms:["eggs","jams","marmalades","honeys","spreads","flours","sugars","baking"]},
     {id:"bakery",terms:["breads","cakes","pastries"]},
     {id:"meat",terms:["meats","seafood","fish","poultry","sausages","charcuterie"]},
-    {id:"dairy",terms:["dairy","dairies","milks","cheeses","yogurts","eggs","butters","cream"]},
+    {id:"dairy",terms:["dairy","dairies","milks","cheeses","yogurts","butters","cream"]},
     {id:"fruit",terms:["fresh-fruits","fresh-vegetables","fruits","vegetables"]},
-    {id:"cupboard",terms:["pasta","rice","canned-foods","sauces","condiments","groceries"]}
+    {id:"cupboard",terms:["pasta","rice","canned-foods","canned-veg","canned-fruit","canned-fish","canned-tuna","canned-meat","canned-soup","canned-bean","canned-legume","canned-tomato","tinned","sauces","condiments","groceries"]}
   ];
 
   function normalizeName(value){
@@ -87,6 +112,70 @@
   function normalizeUnit(value){
     const key=String(value||"each").toLowerCase().replace(/\./g,"").trim();
     return UNIT_ALIASES[key]||{unit:key||"each",factor:1,dimension:key?`other:${key}`:"count"}
+  }
+  const UNIT_STEP_CONFIG={
+    g:{step:50,defaultQty:100,decimals:0,dimension:"mass",label:"g"},
+    kg:{step:0.5,defaultQty:1,decimals:1,dimension:"mass",label:"kg"},
+    ml:{step:50,defaultQty:250,decimals:0,dimension:"volume",label:"ml"},
+    l:{step:0.5,defaultQty:1,decimals:1,dimension:"volume",label:"litres"},
+    each:{step:1,defaultQty:1,decimals:0,dimension:"count",label:"each"},
+    pack:{step:1,defaultQty:1,decimals:0,dimension:"pack",label:"pack"},
+    tin:{step:1,defaultQty:1,decimals:0,dimension:"tin",label:"tin"},
+    bottle:{step:1,defaultQty:1,decimals:0,dimension:"bottle",label:"bottle"},
+    bag:{step:1,defaultQty:1,decimals:0,dimension:"bag",label:"bag"},
+    box:{step:1,defaultQty:1,decimals:0,dimension:"box",label:"box"},
+    jar:{step:1,defaultQty:1,decimals:0,dimension:"jar",label:"jar"},
+    carton:{step:1,defaultQty:1,decimals:0,dimension:"carton",label:"carton"},
+    pint:{step:1,defaultQty:1,decimals:0,dimension:"pint",label:"pint"},
+    loaf:{step:1,defaultQty:1,decimals:0,dimension:"loaf",label:"loaf"},
+    bunch:{step:1,defaultQty:1,decimals:0,dimension:"bunch",label:"bunch"},
+    roll:{step:1,defaultQty:1,decimals:0,dimension:"roll",label:"roll"},
+    tub:{step:1,defaultQty:1,decimals:0,dimension:"tub",label:"tub"},
+    tray:{step:1,defaultQty:1,decimals:0,dimension:"tray",label:"tray"},
+    punnet:{step:1,defaultQty:1,decimals:0,dimension:"punnet",label:"punnet"}
+  };
+  function roundQty(value,decimals=3){
+    const factor=Math.pow(10,decimals);
+    return Math.round((Number(value)||0)*factor)/factor
+  }
+  function getUnitStepConfig(rawUnit){
+    const key=String(rawUnit||"each").toLowerCase().replace(/\./g,"").trim();
+    if(UNIT_STEP_CONFIG[key])return{unit:key,...UNIT_STEP_CONFIG[key]};
+    const norm=normalizeUnit(key);
+    if(UNIT_STEP_CONFIG[norm.unit])return{unit:norm.unit,...UNIT_STEP_CONFIG[norm.unit]};
+    return{unit:norm.unit||"each",step:1,defaultQty:1,decimals:0,dimension:norm.dimension||"count",label:norm.unit||"each"}
+  }
+  function stepItemQty(qty,rawUnit,direction){
+    const cfg=getUnitStepConfig(rawUnit);
+    const current=Number(qty);
+    const safeCurrent=Number.isFinite(current)&&current>0?current:0;
+    const dir=direction<0?-1:1;
+    const next=roundQty(safeCurrent+dir*cfg.step,3);
+    if(next<=0)return 0;
+    return Math.min(99999,next)
+  }
+  function convertQtyForUnitChange(qty,fromRawUnit,toRawUnit){
+    const fromKey=String(fromRawUnit||"each").toLowerCase().replace(/\./g,"").trim();
+    const toKey=String(toRawUnit||"each").toLowerCase().replace(/\./g,"").trim();
+    const fromCfg=getUnitStepConfig(fromKey);
+    const toCfg=getUnitStepConfig(toKey);
+    const current=Number(qty);
+    if(!Number.isFinite(current)||current<=0)return toCfg.defaultQty;
+    if(fromCfg.unit===toCfg.unit)return roundQty(current,3);
+    if(fromCfg.unit==="g"&&toCfg.unit==="kg")return Math.max(0.05,roundQty(current/1000,3));
+    if(fromCfg.unit==="kg"&&toCfg.unit==="g")return Math.max(1,Math.round(current*1000));
+    if(fromCfg.unit==="ml"&&toCfg.unit==="l")return Math.max(0.05,roundQty(current/1000,3));
+    if(fromCfg.unit==="l"&&toCfg.unit==="ml")return Math.max(1,Math.round(current*1000));
+    const isMeasure=d=>d==="mass"||d==="volume";
+    if(!isMeasure(fromCfg.dimension)&&!isMeasure(toCfg.dimension)){
+      return Math.max(1,Math.round(current))
+    }
+    return toCfg.defaultQty
+  }
+  function formatQtyValue(qty){
+    const n=roundQty(qty,3);
+    if(n<=0)return"0";
+    return Number.isInteger(n)?String(n):String(n)
   }
   function toNumber(value){
     if(typeof value==="number")return value;
@@ -294,6 +383,24 @@
     }
     return d[m][n];
   }
+  function normalizeCategoryTags(categories){
+    const raw=Array.isArray(categories)?categories:typeof categories==="string"?[categories]:[];
+    const out=[];
+    for(const entry of raw){
+      if(!entry)continue;
+      for(const part of String(entry).split(",")){
+        const clean=part.trim().toLowerCase().replace(/^[a-z]{2}:/,"");
+        if(clean)out.push(clean);
+      }
+    }
+    return out;
+  }
+  function matchCategoryRules(normalized,rules){
+    for(const rule of rules){
+      if(normalized.some(category=>rule.terms.some(term=>category.includes(term)&&!(rule.id==="alcohol"&&category.includes("non-alcoholic"))&&!(rule.id==="drinks"&&category.includes("non-alcoholic")===false&&/canned-beer|canned-cider|canned-wine/.test(category)))))return rule.id
+    }
+    return""
+  }
   function keywordAisleMatch(name,categories=[],unit=""){
     const rawName=String(name||"").trim();
     const u=normalizeUnit(unit||"each").unit;
@@ -303,12 +410,19 @@
       if(/\b(?:paint|gloss|varnish)\b/.test(tinClean))return"house";
       return"cupboard";
     }
-    const sanitized=rawName.replace(/\b(?:ginger (?:beer|ale)|alcohol[- ]free \w+)\b/gi,"lemonade");
+    const sanitized=rawName.replace(/\(\s*(?:check|may\s+contain|contains?|allergen|see\s+pack)[^)]*\)/gi," ").replace(/\b(?:ginger (?:beer|ale)|alcohol[- ]free \w+)\b/gi,"lemonade");
+    const specific=SPECIFIC_AISLE_RULES.find(rule=>rule.pattern.test(sanitized));
+    if(specific)return specific.id;
+    const normalized=normalizeCategoryTags(categories);
+    if(normalized.length){
+      const authHit=matchCategoryRules(normalized,AUTHORITATIVE_CATEGORIES);
+      if(authHit)return authHit;
+    }
     const keyword=AISLE_KEYWORDS.find(rule=>rule.pattern.test(sanitized));
     if(keyword)return keyword.id;
-    const normalized=(Array.isArray(categories)?categories:[]).map(category=>String(category).toLowerCase().replace(/^[a-z]{2}:/,""));
-    for(const rule of AISLE_CATEGORIES){
-      if(normalized.some(category=>rule.terms.some(term=>category.includes(term)&&!(rule.id==="alcohol"&&category.includes("non-alcoholic")))))return rule.id
+    if(normalized.length){
+      const catHit=matchCategoryRules(normalized,AISLE_CATEGORIES);
+      if(catHit)return catHit;
     }
     return""
   }
@@ -1759,13 +1873,18 @@
   };
   const STORE_DEFAULT_LAYOUTS={
     tesco:{
-      summary:"Fresh & bakery → dairy → frozen",
-      order:["fruit","bakery","chilled","meat","dairy","hotdrinks","breakfast","cupboard","treats","drinks","alcohol","house","pets","health","baby","frozen","other"],
+      summary:"Health & tins → fresh & dairy → frozen",
+      order:["health","baby","cupboard","breakfast","chilled","fruit","meat","dairy","hotdrinks","bakery","treats","drinks","alcohol","pets","house","frozen","other"],
       tips:{
-        fruit:"First section inside the entrance.",
-        bakery:"Fresh loaves & cakes near the front.",
+        health:"Toiletries and medicines.",
+        baby:"Nappies, wipes and baby food.",
+        cupboard:"World foods, tins, rice and sauces.",
+        breakfast:"Jam, spreads, sugar, flour and eggs.",
         chilled:"Meal deals, deli & ready meals.",
+        fruit:"Fresh fruit, veg & salad.",
+        meat:"Fresh and chilled counters.",
         dairy:"Usually along the back chiller wall.",
+        bakery:"Fresh loaves & cakes.",
         frozen:"Near the rear before the tills."
       }
     },
@@ -1867,8 +1986,9 @@
     return preset?preset.summary:"";
   }
   const SHELF_HEURISTICS=[
-    {rx:/\b(milk|cream|butter|yoghurt|yogurt|cheeses?|cheddar|mozzarella|eggs?|bacon|ham|gammon|chicken|beef|mince|steak|pork|salmon|cod|pizzas?|hummus|dips?|ready meals?)\b/i,bay:"Chiller Bay",level:"Middle–Eye level",side:"Wall chiller",aisles:["meat","dairy","chilled","other"]},
-    {rx:/\b(ice cream|loll(?:y|ies)|frozen|chips|peas|pastry|roasters|yorkshires?|fish fingers?|gyozas?)\b/i,bay:"Freezer Door",level:"Chest / Glass door",side:"Freezer row",aisles:["frozen","other"]},
+    {rx:/\b(milk|cream|butter|yoghurt|yogurt|cheeses?|cheddar|mozzarella|bacon|ham|gammon|chicken|beef|mince|steak|pork|salmon|cod|pizzas?|hummus|dips?|ready meals?)\b/i,bay:"Chiller Bay",level:"Middle–Eye level",side:"Wall chiller",aisles:["meat","dairy","chilled","other"]},
+    {rx:/\b(eggs?|egg\s+(?:whites?|yolks?)|flour|sugar|baking\s+(?:powder|soda)|yeast|icing)\b/i,bay:"Baking Bay",level:"Middle–Eye level",side:"Home baking (ambient)",aisles:["breakfast","other"]},
+    {rx:/\b(ice cream|loll(?:y|ies)|sorbet|gelato|frozen|chips|wedges|fries|waffles?|smiles?|nuggets?|dippers?|goujons?|kiev|scampi|fish ?cakes?|onion rings?|croquettes?|samosas?|mozzarella sticks?|dough balls?|peas|pastry|roasters|yorkshires?|fish fingers?|gyozas?)\b/i,bay:"Freezer Door",level:"Chest / Glass door",side:"Freezer row",aisles:["frozen","other"]},
     {rx:/\b(potato(?:es)?|onions?|carrots?|cabbage|swede|squash|melons?|pineapples?|2l|3l|multipacks?|water|cola|lemonade|beers?|lager|cider|toilet rolls?|kitchen rolls?|washing|detergent|bleach|bin bags?|cat litter|dog food)\b/i,bay:"Lower Bay",level:"Bottom shelf · Heavy",side:"Lower tier"},
     {rx:/\b(cumin|paprika|turmeric|cinnamon|nutmeg|oregano|thyme|basil|rosemary|garam masala|spices?|curry powder|stock|gravy|vanilla|saffron|tea|coffee|hot chocolate|chocolates?|sweets?|biscuits?|crisps?|jams?|honey|peanut butter|marmite|pesto|mustard)\b/i,bay:"Mid–Upper Bay",level:"Eye–Top shelf",side:"Upper tier"},
     {rx:/\b(bread|rolls?|bagels?|naan|pitta|wraps?|tortillas?|croissants?|crumpets?|muffins?|cakes?)\b/i,bay:"Bakery Rack",level:"Eye–Middle rack",side:"Open rack"},
@@ -2627,6 +2747,6 @@
     return{addedCount,mergedCount,duplicateMeal:mealAlreadyPlanned,mealId};
   }
 
-  return{normalizeName,normalizeUnit,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList}
 });
 

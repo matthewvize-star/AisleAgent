@@ -211,7 +211,7 @@
             destId = kwId;
             verified = true;
           } else {
-            const res = ShoppingCore.resolveAisleForStore(it.name, [], storeId, store.aisleOverrides);
+            const res = ShoppingCore.resolveAisleForStore(it.name, it.categories_tags || [], storeId, store.aisleOverrides);
             if (res.verified && validIds.has(res.aisleId)) {
               destId = res.aisleId;
               verified = true;
@@ -1174,7 +1174,8 @@
       .am-tmpl-item-qty{min-width:1.6rem;text-align:center;font-weight:750;font-size:.85rem}
 
       .am-edit-grid{display:grid;gap:.55rem;margin:.6rem 0}
-      .am-edit-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+      .am-edit-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:.5rem}
+      @media(max-width:420px){.am-edit-row{grid-template-columns:1fr}}
       .am-edit-grid label{display:grid;gap:.22rem;font-size:.78rem;font-weight:700;color:var(--muted)}
       .am-checkline,.am-edit-grid label.am-checkline{display:flex;flex-direction:row;align-items:center;gap:.45rem;font-size:.88rem;font-weight:650;color:var(--ink);margin:.18rem 0;line-height:1.3;cursor:pointer}
       .am-checkline input[type=checkbox]{flex:none;margin:-2px -6px -2px -13px!important}
@@ -1262,6 +1263,25 @@
       .am-live-row-copy strong{display:block;font-size:.84rem;color:var(--ink);line-height:1.25}
       .am-live-row-copy small{display:block;font-size:.74rem;color:var(--muted)}
       .am-live-row .add-btn{flex:none;min-height:48px!important;padding:.35rem .85rem!important;font-size:.82rem!important}
+      .catalog-result.is-added{grid-template-rows:auto auto auto}
+      .catalog-result.is-added>.price{grid-column:2/4;grid-row:2;justify-self:start}
+      .catalog-result.is-added>.add-btn{display:none!important}
+      .am-catalog-qtybar{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:.45rem;margin-top:.15rem;padding-top:.55rem;border-top:1px solid var(--line);min-width:0}
+      .am-uom-select{flex:1 1 5.6rem;min-width:4.8rem;min-height:48px;padding:.35rem .55rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:700 .88rem Nunito,system-ui,sans-serif;cursor:pointer}
+      .am-uom-select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+      .am-qty-stepper{flex:0 0 auto;display:inline-flex;align-items:center;gap:.2rem;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px}
+      .am-qty-step-btn{width:48px;height:48px;min-width:48px;min-height:48px;border:0;border-radius:50%;background:var(--paper);color:var(--ink);font:800 1.2rem/1 Nunito,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:transform .12s ease,background-color .14s ease}
+      .am-qty-step-btn.plus{background:var(--primary-btn);color:var(--primary-btn-fg)}
+      .am-qty-step-btn.is-remove{background:var(--danger-bg);color:var(--red)}
+      .am-qty-step-btn:active{transform:scale(.93)}
+      .am-qty-step-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+      .am-qty-step-val{min-width:2.5rem;padding:0 .2rem;text-align:center;font-size:.9rem;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .am-live-row.is-added{flex-wrap:wrap}
+      .am-live-row.is-added>.add-btn{display:none!important}
+      .am-live-row.is-added .am-catalog-qtybar{flex:1 1 100%;width:100%}
+      .am-edit-qty-wrap{display:flex;align-items:center;gap:.35rem;min-width:0}
+      .am-edit-qty-wrap input{flex:1 1 3.8rem;min-width:3.2rem;text-align:center;font-variant-numeric:tabular-nums}
+      .am-edit-qty-wrap .am-qty-step-btn{flex:none;border:1px solid var(--line)}
       .am-list-search-bridge{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-top:.45rem;padding:.65rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:.85rem;font-weight:650;color:var(--ink)}
       .am-item-popped{transform:scale(1.02);transition:transform .16s cubic-bezier(0.16,1,0.3,1)}
       .am-aisle-cleared-badge{color:var(--primary);font-weight:700;font-size:.84rem;display:inline-flex;align-items:center;gap:.25rem}
@@ -1298,12 +1318,22 @@
       #route .am-fsd-finder-btns button.list-btn{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
       .am-map-tools{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
       .am-map-meta{font-size:.75rem;color:var(--muted);line-height:1.35}
-      .am-map-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.42rem}
-      #route .am-fsd-shell .am-map-step{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.45rem!important;min-height:48px;padding:.5rem .75rem!important;border-radius:11px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.82rem!important;font-weight:650!important;text-align:left!important;width:100%!important;min-width:0}
-      #route .am-fsd-shell .am-map-step span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-      #route .am-fsd-shell .am-map-step.done{opacity:.55;text-decoration:line-through}
-      #route .am-fsd-shell .am-map-step.has{border-color:color-mix(in srgb,var(--primary) 38%,var(--line))!important}
-      #route .am-fsd-shell .am-map-step b{flex:none;font-size:.7rem;padding:.1rem .46rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-variant-numeric:tabular-nums}
+      .am-map-steps{display:flex;flex-direction:column;gap:.42rem;position:relative}
+      .am-map-drag-hint{margin:0;line-height:1.35}
+      .am-map-step-row{display:flex;align-items:center;gap:.1rem;min-height:48px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);position:relative;transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease,background-color .16s ease;will-change:transform;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+      .am-map-step-row.has{border-color:color-mix(in srgb,var(--primary) 38%,var(--line))}
+      .am-map-step-row.done .am-map-step-label{opacity:.55;text-decoration:line-through}
+      .am-map-step-row.am-aisle-dragging{z-index:20;box-shadow:0 14px 32px rgba(17,30,23,.24),0 0 0 1.5px var(--primary);background:var(--card);opacity:.97;transition:none!important}
+      .am-map-step-row.am-aisle-shift{transition:transform .16s cubic-bezier(.2,.8,.2,1)}
+      .am-map-step-row.am-map-pressing{background:color-mix(in srgb,var(--mint) 48%,var(--card))!important}
+      #route .am-fsd-shell .am-map-step-row .am-aisle-handle{flex:none!important;width:44px!important;height:48px!important;padding:0!important;border:0!important;border-radius:10px 0 0 10px!important;background:transparent!important;color:var(--muted)!important;display:grid!important;place-content:center!important;touch-action:none!important;cursor:grab!important}
+      #route .am-fsd-shell .am-map-step-row .am-aisle-handle:hover,#route .am-fsd-shell .am-map-step-row .am-aisle-handle:focus-visible{color:var(--primary)!important;background:var(--paper)!important;outline:none}
+      #route .am-fsd-shell .am-map-step-row .am-aisle-handle:active{cursor:grabbing!important;color:var(--primary)!important}
+      #route .am-fsd-shell .am-map-step-row .am-map-step{flex:1!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.45rem!important;min-height:48px!important;padding:.5rem .75rem .5rem .15rem!important;border:0!important;border-radius:0 10px 10px 0!important;background:transparent!important;color:var(--ink)!important;font-size:.86rem!important;font-weight:650!important;text-align:left!important;min-width:0!important;width:auto!important;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      #route .am-fsd-shell .am-map-step-row .am-map-step-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+      #route .am-fsd-shell .am-map-step-row .am-map-step-num{font-style:normal;margin-right:.2rem;font-variant-numeric:tabular-nums}
+      #route .am-fsd-shell .am-map-step-row .am-map-step b{flex:none;font-size:.72rem;padding:.12rem .48rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-variant-numeric:tabular-nums}
+      @media(prefers-reduced-motion:reduce){.am-map-step-row,.am-map-step-row.am-aisle-shift{transition:none!important}}
       .am-spot-chip{display:inline-block;margin-left:.38rem;padding:.05rem .42rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.68rem;font-weight:700;vertical-align:middle}
       body.am-compact .am-spot-chip{display:none}
       /* Discreet compact 50dp banner right above the bottom nav bar (List, Recipes, More only; never on Shop/tour) */
@@ -1346,6 +1376,30 @@
       .am-reward-countdown{justify-self:center;font-size:.82rem;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;padding:.24rem .7rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
       .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
       .am-pro-errors:empty{display:none}
+      .am-no-list-guide-btn{margin-top:.35rem;min-height:44px!important;padding:.35rem .85rem!important;border:0!important;background:transparent!important;color:var(--primary)!important;font-size:.84rem!important;font-weight:750!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+      .am-guide-dialog{padding:1rem 1rem 1.1rem!important;max-width:28rem!important;overflow:hidden}
+      .am-guide-dialog[open]{display:grid;gap:.65rem}
+      .am-guide-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+      .am-guide-count{font-size:.78rem;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+      .am-guide-skip{min-height:40px;padding:.2rem .65rem;margin:-.2rem -.35rem -.2rem 0;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:.84rem;font-weight:750;cursor:pointer}
+      .am-guide-skip:hover,.am-guide-skip:focus-visible{color:var(--ink);background:var(--paper);outline:none}
+      .am-guide-art{height:6.5rem;border-radius:14px;background:var(--paper);border:1px solid var(--line);display:grid;place-items:center;padding:.5rem;color:var(--primary)}
+      .am-guide-art svg{width:100%;max-width:11rem;height:100%;display:block}
+      .am-guide-body{display:grid;gap:.4rem;text-align:left}
+      .am-guide-title{margin:0;font-size:1.2rem;font-weight:850;line-height:1.2;color:var(--ink);text-wrap:balance}
+      .am-guide-lead{margin:0;font-size:.88rem;line-height:1.4;color:var(--muted)}
+      .am-guide-list{margin:.15rem 0 0;padding:0;list-style:none;display:grid;gap:.38rem}
+      .am-guide-list li{display:grid;grid-template-columns:1.25rem minmax(0,1fr);gap:.4rem;align-items:start;font-size:.82rem;line-height:1.38;color:var(--ink)}
+      .am-guide-step-badge{width:1.25rem;height:1.25rem;border-radius:50%;background:var(--mint);color:var(--on-mint);font-size:.7rem;font-weight:800;display:grid;place-content:center;font-variant-numeric:tabular-nums;margin-top:.04rem}
+      .am-guide-dots{display:flex;align-items:center;justify-content:center;gap:.38rem;margin:0}
+      .am-guide-dot{width:8px;height:8px;min-width:8px;min-height:8px;padding:0;border:0;border-radius:999px;background:var(--line);cursor:pointer;transition:width .18s ease,background-color .18s ease;position:relative}
+      .am-guide-dot::after{content:"";position:absolute;inset:-18px -10px}
+      .am-guide-dot.active{width:24px;background:var(--primary)}
+      .am-guide-foot{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:0}
+      .am-guide-foot button{min-height:44px!important;padding:.5rem 1.1rem!important;font-size:.9rem!important}
+      .am-guide-foot .add-btn{flex:1;justify-content:center}
+      .am-guide-foot .list-btn{flex:0 0 auto}
+      @media(prefers-reduced-motion:reduce){.am-guide-dot{transition:none!important}}
     `,
   });
   document.head.append(style);
@@ -3104,7 +3158,8 @@
         make("div", { className: "am-no-list-alts" },
           btn("Use a template", () => openTemplatesDialog(), "list-btn"),
           btn("From photo", () => $("#btnPhotoList")?.click(), "list-btn")
-        )
+        ),
+        btn("How to use AisleAgent", () => window._amOpenHowToGuide?.(), "am-no-list-guide-btn")
       );
     }
 
@@ -3864,6 +3919,178 @@
   // ---------- LIVE UK PRICE INTEGRATION IN BROWSE PRODUCTS ----------
   if (typeof renderProductResults === "function" && productResults) {
     const baseRenderProducts = renderProductResults;
+    const uomLabel = (u) => (u === "l" ? "litres" : u);
+    const formatQtyDisplay = (qty) => (ShoppingCore.formatQtyValue ? ShoppingCore.formatQtyValue(qty) : String(qty));
+    const unitStepCfg = (u) => (ShoppingCore.getUnitStepConfig ? ShoppingCore.getUnitStepConfig(u) : { unit: u || "each", step: 1, defaultQty: 1, decimals: 0 });
+    const stepQty = (qty, u, dir) => (ShoppingCore.stepItemQty ? ShoppingCore.stepItemQty(qty, u, dir) : Math.max(0, (Number(qty) || 1) + dir));
+    const convertQty = (qty, fromU, toU) => (ShoppingCore.convertQtyForUnitChange ? ShoppingCore.convertQtyForUnitChange(qty, fromU, toU) : (Number(qty) || 1));
+
+    const findListItemForProduct = (product, name) => {
+      const list = activeList();
+      if (!list || list._isPlaceholder) return null;
+      const code = String(product?.code || "").trim();
+      const norm = ShoppingCore.normalizeName(name);
+      for (const sec of list.sections || []) {
+        for (const it of sec.items || []) {
+          if (code && it.productCode) {
+            if (String(it.productCode).trim() === code) return { sec, item: it };
+          } else if (ShoppingCore.normalizeName(it.name) === norm) {
+            return { sec, item: it };
+          }
+        }
+      }
+      return null;
+    };
+
+    const cardSyncFns = new Set();
+    const syncAllProductCardControls = () => {
+      for (const fn of cardSyncFns) {
+        try { fn(); } catch (_) {}
+      }
+    };
+    window._amSyncProductCards = syncAllProductCardControls;
+
+    const syncProductCardControl = (card, product, name) => {
+      if (!card) return;
+      const found = findListItemForProduct(product, name);
+      const existingBar = card.querySelector(".am-catalog-qtybar");
+      if (!found) {
+        card.classList.remove("is-added");
+        if (existingBar) existingBar.remove();
+        return;
+      }
+      const { sec, item } = found;
+      card.classList.add("is-added");
+      const currentUnit = item.unit || "each";
+      const currentQty = Number(item.qty) || 0;
+      const cfg = unitStepCfg(currentUnit);
+      const willRemove = stepQty(currentQty, currentUnit, -1) <= 0;
+
+      const bar = existingBar || make("div", { className: "am-catalog-qtybar", role: "group", ariaLabel: `Quantity and unit for ${name}` });
+      let sel = bar.querySelector(".am-uom-select");
+      let minusBtn = bar.querySelector(".am-qty-step-btn.minus");
+      let valEl = bar.querySelector(".am-qty-step-val");
+      let plusBtn = bar.querySelector(".am-qty-step-btn.plus");
+
+      const refreshBarUI = () => {
+        const latest = findListItemForProduct(product, name);
+        if (!latest) {
+          card.classList.remove("is-added");
+          bar.remove();
+          return;
+        }
+        const u = latest.item.unit || "each";
+        const q = Number(latest.item.qty) || 0;
+        const c = unitStepCfg(u);
+        const rm = stepQty(q, u, -1) <= 0;
+        if (![...sel.options].some((opt) => opt.value === u)) sel.add(new Option(uomLabel(u), u));
+        sel.value = u;
+        valEl.textContent = formatQtyDisplay(q);
+        minusBtn.classList.toggle("is-remove", rm);
+        minusBtn.setAttribute("aria-label", rm ? `Remove ${name} from list` : `Decrease ${name} by ${c.step} ${uomLabel(u)}`);
+        minusBtn.title = rm ? "Remove from list" : `-${c.step} ${uomLabel(u)}`;
+        plusBtn.setAttribute("aria-label", `Increase ${name} by ${c.step} ${uomLabel(u)}`);
+        plusBtn.title = `+${c.step} ${uomLabel(u)}`;
+      };
+
+      const applyQtyAndUnit = (nextQty, nextUnit, isUnitSwitch = false) => {
+        const latest = findListItemForProduct(product, name);
+        if (!latest) {
+          syncAllProductCardControls();
+          return;
+        }
+        if (nextQty <= 0) {
+          const snapshot = {
+            secId: latest.sec.id,
+            item: { ...latest.item },
+            wasTicked: doneSet().delete(itemKey(latest.sec.id, latest.item.name)),
+          };
+          const idx = latest.sec.items.indexOf(latest.item);
+          if (idx >= 0) latest.sec.items.splice(idx, 1);
+          persistDone();
+          updateHeader();
+          renderBudgetBar();
+          renderFullList();
+          syncListFooterActions();
+          if (productStatus) productStatus.textContent = `Removed “${name}” from ${latest.sec.title}.`;
+          syncAllProductCardControls();
+          toast(`Removed “${name}”`, () => {
+            const targetSec = activeList().sections.find((s) => s.id === snapshot.secId) || activeList().sections[0];
+            if (!targetSec) return;
+            targetSec.items.push(snapshot.item);
+            if (snapshot.wasTicked) doneSet().add(itemKey(targetSec.id, snapshot.item.name));
+            persistDone();
+            updateHeader();
+            renderBudgetBar();
+            renderFullList();
+            syncListFooterActions();
+            syncAllProductCardControls();
+            if (productStatus) productStatus.textContent = `Restored “${name}” to ${targetSec.title}.`;
+          }, "Undo");
+          return;
+        }
+        latest.item.qty = nextQty;
+        latest.item.unit = nextUnit;
+        delete latest.item.sources;
+        saveStore();
+        updateHeader();
+        renderBudgetBar();
+        renderFullList();
+        syncListFooterActions();
+        if (productStatus) {
+          productStatus.textContent = isUnitSwitch
+            ? `Updated “${name}” to ${formatQtyDisplay(nextQty)} ${uomLabel(nextUnit)}.`
+            : `Updated “${name}” → ${formatQtyDisplay(nextQty)} ${uomLabel(nextUnit)}.`;
+        }
+        refreshBarUI();
+      };
+
+      if (!sel) {
+        sel = make("select", { className: "am-uom-select", ariaLabel: `Unit for ${name}` },
+          ...UNITS.map((u) => new Option(uomLabel(u), u))
+        );
+        sel.addEventListener("change", () => {
+          const latest = findListItemForProduct(product, name);
+          if (!latest) return;
+          const prevUnit = latest.item.unit || "each";
+          const nextUnit = sel.value || "each";
+          const converted = convertQty(latest.item.qty, prevUnit, nextUnit);
+          applyQtyAndUnit(converted, nextUnit, true);
+        });
+
+        minusBtn = make("button", { type: "button", className: "am-qty-step-btn minus", textContent: "−" });
+        minusBtn.addEventListener("click", () => {
+          const latest = findListItemForProduct(product, name);
+          if (!latest) return;
+          const u = latest.item.unit || "each";
+          applyQtyAndUnit(stepQty(latest.item.qty, u, -1), u);
+        });
+
+        valEl = make("span", { className: "am-qty-step-val", ariaLive: "polite" });
+
+        plusBtn = make("button", { type: "button", className: "am-qty-step-btn plus", textContent: "+" });
+        plusBtn.addEventListener("click", () => {
+          const latest = findListItemForProduct(product, name);
+          if (!latest) return;
+          const u = latest.item.unit || "each";
+          applyQtyAndUnit(stepQty(latest.item.qty, u, 1), u);
+        });
+
+        const stepper = make("div", { className: "am-qty-stepper" }, minusBtn, valEl, plusBtn);
+        bar.append(sel, stepper);
+        card.append(bar);
+      }
+
+      if (![...sel.options].some((opt) => opt.value === currentUnit)) sel.add(new Option(uomLabel(currentUnit), currentUnit));
+      sel.value = currentUnit;
+      valEl.textContent = formatQtyDisplay(currentQty);
+      minusBtn.classList.toggle("is-remove", willRemove);
+      minusBtn.setAttribute("aria-label", willRemove ? `Remove ${name} from list` : `Decrease ${name} by ${cfg.step} ${uomLabel(currentUnit)}`);
+      minusBtn.title = willRemove ? "Remove from list" : `-${cfg.step} ${uomLabel(currentUnit)}`;
+      plusBtn.setAttribute("aria-label", `Increase ${name} by ${cfg.step} ${uomLabel(currentUnit)}`);
+      plusBtn.title = `+${cfg.step} ${uomLabel(currentUnit)}`;
+    };
+
     const baseAddProduct = typeof addProductToList === "function" ? addProductToList : null;
     if (baseAddProduct) {
       addProductToList = (product, name) => {
@@ -3871,7 +4098,8 @@
         const beforeCount = totalItems();
         baseAddProduct(product, name);
         if (totalItems() === beforeCount) {
-          toast(`“${name}” is already on your list`);
+          syncAllProductCardControls();
+          if (!activeList()._isPlaceholder) toast(`“${name}” is already on your list`);
           return;
         }
         if (typeof product?._livePrice === "number" && Number.isFinite(product._livePrice)) {
@@ -3888,12 +4116,14 @@
         }
         syncAddDrawer();
         renderBudgetBar();
+        syncAllProductCardControls();
         toast(`Added ${name}${typeof product?._livePrice === "number" ? ` (£${product._livePrice.toFixed(2)})` : ""}`);
       };
     }
 
     renderProductResults = (list) => {
       const seq = ++productLiveSeq;
+      cardSyncFns.clear();
       baseRenderProducts(list);
       const named = (list || []).filter((x) => String(x.product_name || x.product_name_en || "").trim());
       const ranked = ProductCatalog.rank(named, productSearch.value.trim(), productStoreMatches);
@@ -3901,20 +4131,26 @@
       const cards = [...productResults.children];
 
       // Ensure every product card displays a clear estimated UK price until a live report upgrades it
+      // and wire inline UOM dropdown + dynamic +/- stepper once added (or if already on the list).
       cards.forEach((card, idx) => {
+        const prod = shown[idx];
+        if (!prod) return;
+        const pName = String(prod.product_name || prod.product_name_en || "").trim();
         let pr = card.querySelector(".price");
-        if (!pr && shown[idx]) {
-          const pName = String(shown[idx].product_name || shown[idx].product_name_en || "").trim();
-          const est = estimatePrice({ name: pName, aisleId: productAisleId(shown[idx]) });
+        if (!pr) {
+          const est = estimatePrice({ name: pName, aisleId: productAisleId(prod) });
           pr = make("small", {
             className: "price",
             style: "opacity:.72;font-weight:600",
             textContent: `~£${est.unit.toFixed(2)} est.`,
           });
           card.append(pr);
-        } else if (pr && pr.textContent.startsWith("~") && !pr.textContent.includes("est.")) {
+        } else if (pr.textContent.startsWith("~") && !pr.textContent.includes("est.")) {
           pr.textContent = `${pr.textContent} est.`;
         }
+        const syncFn = () => syncProductCardControl(card, prod, pName);
+        cardSyncFns.add(syncFn);
+        syncFn();
       });
 
       const applyLiveCardPrice = (card, product, info) => {
@@ -3976,6 +4212,8 @@
             ),
             ...extraMatches.slice(0, 5).map((m) => {
               const aisleId = resolveAisle(m.name, [], sid).aisleId;
+              const liveProd = { code: m.code || "", product_name: m.name };
+              let rowEl = null;
               const addBtn = make("button", {
                 type: "button",
                 className: "add-btn",
@@ -3991,10 +4229,11 @@
                     price: m.price,
                     note: [m.quantity, m.store].filter(Boolean).join(" · "),
                   }]);
+                  syncAllProductCardControls();
                   toast(`Added ${m.name} (£${m.price.toFixed(2)} · ${m.store})`);
                 },
               });
-              return make("div", { className: "am-live-row" },
+              rowEl = make("div", { className: "am-live-row" },
                 make("div", { className: "am-live-row-copy" },
                   make("strong", { textContent: m.name + (m.quantity ? ` (${m.quantity})` : "") }),
                   make("small", { textContent: `${formatLiveSource(m)} · ${aisleTitleFor(aisleId, sid)}` })
@@ -4002,6 +4241,10 @@
                 make("span", { className: "am-live-price", textContent: `£${m.price.toFixed(2)}` }),
                 addBtn
               );
+              const syncLiveFn = () => syncProductCardControl(rowEl, liveProd, m.name);
+              cardSyncFns.add(syncLiveFn);
+              syncLiveFn();
+              return rowEl;
             })
           );
           productResults.prepend(strip);
@@ -5333,23 +5576,92 @@
 
         const activeSecs = secs.filter((s) => (s.items || []).length > 0);
         const listToRender = activeSecs.length ? activeSecs : secs;
+        const sName = activeStoreName(sid);
+        let suppressMapClickUntil = 0;
+
+        const confirmMapMove = (fromIdx, toIdx) => {
+          const clamped = Math.max(0, Math.min(listToRender.length - 1, toIdx));
+          if (fromIdx < 0 || clamped === fromIdx) return;
+          const movedSec = listToRender[fromIdx];
+          const targetSec = listToRender[clamped];
+          if (!movedSec || !targetSec || movedSec.id === targetSec.id) return;
+          const shortTitle = movedSec.title.split(",")[0].trim();
+          const allAisles = getStoreAisles(sid);
+          const fromAll = allAisles.findIndex((a) => a.id === movedSec.id);
+          const toAll = allAisles.findIndex((a) => a.id === targetSec.id);
+          if (fromAll < 0 || toAll < 0 || fromAll === toAll) return;
+          const nextAll = window.ShoppingCore?.reorderAisles
+            ? window.ShoppingCore.reorderAisles(allAisles, fromAll, toAll)
+            : (() => {
+                const copy = [...allAisles];
+                const [item] = copy.splice(fromAll, 1);
+                copy.splice(toAll, 0, item);
+                return copy;
+              })();
+          showConfirm(
+            `Save new ${sName} order?`,
+            `Move “${shortTitle}” from position ${fromIdx + 1} to ${clamped + 1} on your ${sName} map? This will always be saved for ${sName}.`,
+            `Save for ${sName}`,
+            () => {
+              applyAislesChange(sid, nextAll);
+              announceAisleMove(shortTitle, clamped, listToRender.length);
+              toast(`Saved ${sName} aisle order`);
+            }
+          );
+        };
+
+        stepsWrap.setAttribute("role", "list");
+        stepsWrap.setAttribute("aria-label", `${sName} walking order`);
         stepsWrap.replaceChildren(
           ...listToRender.map((sec, i) => {
             const left = remainingIn(sec).length;
             const totalInSec = (sec.items || []).length;
-            const b = make("button", {
+            const shortTitle = sec.title.split(",")[0].trim();
+            const handle = make("button", {
               type: "button",
-              className: `am-map-step${left > 0 ? " has" : (totalInSec > 0 ? " done" : "")}`,
+              className: "am-aisle-handle",
+              "aria-label": `Hold and drag to reorder ${shortTitle} (position ${i + 1} of ${listToRender.length}). Use arrow keys to move.`,
+              title: "Hold and drag to reorder (or use arrow keys)",
+            });
+            handle.innerHTML = DRAG_GRIP_SVG;
+            handle.addEventListener("keydown", (e) => {
+              if (e.key === "ArrowUp") { e.preventDefault(); confirmMapMove(i, i - 1); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); confirmMapMove(i, i + 1); }
+              else if (e.key === "Home") { e.preventDefault(); confirmMapMove(i, 0); }
+              else if (e.key === "End") { e.preventDefault(); confirmMapMove(i, listToRender.length - 1); }
+            });
+            const openBtn = make("button", {
+              type: "button",
+              className: "am-map-step",
               onclick: () => {
+                if (Date.now() < suppressMapClickUntil) return;
                 const idx = secs.findIndex((s) => s.id === sec.id);
                 if (idx >= 0) { aisleIndex = idx; refreshCurrent(); scrollTo(0, 0); }
               },
             },
-            make("span", { textContent: `${i + 1}. ${sec.title.split(",")[0].trim()}` }),
+            make("span", { className: "am-map-step-label" },
+              make("em", { className: "am-map-step-num", textContent: `${i + 1}.` }),
+              document.createTextNode(shortTitle)
+            ),
             ...(left > 0 ? [make("b", { textContent: String(left) })] : []));
-            return b;
+            return make("div", {
+              className: `am-map-step-row${left > 0 ? " has" : (totalInSec > 0 ? " done" : "")}`,
+              role: "listitem",
+              "data-aisle-id": sec.id,
+            }, handle, openBtn);
           })
         );
+        attachAisleDragHandlers(stepsWrap, sid, listToRender, {
+          rowSelector: ".am-map-step-row",
+          numSelector: ".am-map-step-num",
+          formatNum: (i) => `${i + 1}.`,
+          longPressRow: true,
+          onDragEnd: () => { suppressMapClickUntil = Date.now() + 360; },
+          onDrop: (startIndex, targetIndex) => {
+            suppressMapClickUntil = Date.now() + 360;
+            confirmMapMove(startIndex, targetIndex);
+          },
+        });
       };
 
       findIn.addEventListener("input", () => {
@@ -5376,6 +5688,7 @@
           make("div", { className: "am-fsd-bar-actions" }, nearMeBtn, editOrderBtn)
         ),
         ...(layoutSummary ? [make("p", { className: "am-route-hint", textContent: layoutSummary })] : []),
+        make("p", { className: "am-map-meta am-map-drag-hint", textContent: `Hold and drag an aisle to reorder — you’ll confirm before saving for ${activeStoreName(sid)}.` }),
         nearStatusEl,
         stepsWrap
       );
@@ -5396,10 +5709,49 @@
     const sName = activeStoreName(sid);
     const defs = getStoreAisles(sid);
     const nameIn = make("input", { type: "text", value: it.name });
-    const qtyIn = make("input", { type: "number", min: 0.1, step: "any", value: it.qty || 1 });
-    const unitIn = make("select", {}, ...UNITS.map((u) => new Option(u, u)));
+    const unitIn = make("select", {}, ...UNITS.map((u) => new Option(u === "l" ? "litres" : u, u)));
     if (it.unit && !UNITS.includes(it.unit)) unitIn.add(new Option(it.unit, it.unit));
     unitIn.value = it.unit || "each";
+    let lastEditUnit = unitIn.value;
+    const initStepCfg = ShoppingCore.getUnitStepConfig ? ShoppingCore.getUnitStepConfig(unitIn.value) : { step: 1 };
+    const qtyIn = make("input", { type: "number", min: 0, step: String(initStepCfg.step), value: it.qty ?? 1, inputMode: "decimal", ariaLabel: "Quantity" });
+    const editMinusBtn = make("button", { type: "button", className: "am-qty-step-btn minus", textContent: "−" });
+    const editPlusBtn = make("button", { type: "button", className: "am-qty-step-btn plus", textContent: "+" });
+    const syncEditStepper = () => {
+      const u = unitIn.value || "each";
+      const cfg = ShoppingCore.getUnitStepConfig ? ShoppingCore.getUnitStepConfig(u) : { step: 1 };
+      const cur = Number(qtyIn.value) || 0;
+      const rm = cur <= 0 || (ShoppingCore.stepItemQty ? ShoppingCore.stepItemQty(cur, u, -1) <= 0 : cur <= 1);
+      qtyIn.step = String(cfg.step);
+      editMinusBtn.classList.toggle("is-remove", rm);
+      editMinusBtn.setAttribute("aria-label", rm ? `Set ${it.name} to 0 to remove` : `Decrease quantity by ${cfg.step} ${u}`);
+      editPlusBtn.setAttribute("aria-label", `Increase quantity by ${cfg.step} ${u}`);
+    };
+    editMinusBtn.addEventListener("click", () => {
+      const u = unitIn.value || "each";
+      const next = ShoppingCore.stepItemQty ? ShoppingCore.stepItemQty(qtyIn.value, u, -1) : Math.max(0, (Number(qtyIn.value) || 0) - 1);
+      qtyIn.value = ShoppingCore.formatQtyValue ? ShoppingCore.formatQtyValue(next) : String(next);
+      syncEditStepper();
+    });
+    editPlusBtn.addEventListener("click", () => {
+      const u = unitIn.value || "each";
+      const next = ShoppingCore.stepItemQty ? ShoppingCore.stepItemQty(qtyIn.value, u, 1) : (Number(qtyIn.value) || 0) + 1;
+      qtyIn.value = ShoppingCore.formatQtyValue ? ShoppingCore.formatQtyValue(next) : String(next);
+      syncEditStepper();
+    });
+    qtyIn.addEventListener("input", syncEditStepper);
+    unitIn.addEventListener("change", () => {
+      const nextUnit = unitIn.value || "each";
+      const curQty = Number(qtyIn.value);
+      if (Number.isFinite(curQty) && curQty > 0 && ShoppingCore.convertQtyForUnitChange) {
+        const converted = ShoppingCore.convertQtyForUnitChange(curQty, lastEditUnit, nextUnit);
+        qtyIn.value = ShoppingCore.formatQtyValue ? ShoppingCore.formatQtyValue(converted) : String(converted);
+      }
+      lastEditUnit = nextUnit;
+      syncEditStepper();
+    });
+    syncEditStepper();
+    const editQtyWrap = make("div", { className: "am-edit-qty-wrap" }, editMinusBtn, qtyIn, editPlusBtn);
     const aisleIn = make("select", {}, ...defs.map((a) => new Option(a.title, a.id)));
     aisleIn.value = defs.some((a) => a.id === sec.id) ? sec.id : (defs[0]?.id || sec.id);
     const similarKw = extractSimilarKeyword(it.name);
@@ -5498,7 +5850,7 @@
         make("label", {}, "Item name", nameIn),
         make("label", {}, `Aisle in ${sName}`, aisleIn),
         make("div", { className: "am-edit-row" },
-          make("label", {}, "Quantity", qtyIn),
+          make("label", {}, "Quantity (0 removes)", editQtyWrap),
           make("label", {}, "Unit", unitIn)
         ),
         make("label", {}, "Price (£, optional)",
@@ -5522,7 +5874,26 @@
         btn("Save", () => {
           clearAutoSkip();
           const nextName = nameIn.value.trim() || it.name;
-          const nextQty = Number(qtyIn.value) || it.qty || 1;
+          const rawQty = qtyIn.value.trim();
+          const parsedQty = rawQty === "" ? (it.qty || 1) : Number(rawQty);
+          if (Number.isFinite(parsedQty) && parsedQty <= 0) {
+            const snapshot = { secId: sec.id, item: { ...it }, wasTicked: take() };
+            persistDone();
+            redrawAll();
+            editDialog.close();
+            if (typeof window._amSyncProductCards === "function") window._amSyncProductCards();
+            toast(`Removed “${it.name}”`, () => {
+              const targetSec = activeList().sections.find((s) => s.id === snapshot.secId) || activeList().sections[0];
+              if (!targetSec) return;
+              targetSec.items.push(snapshot.item);
+              if (snapshot.wasTicked) doneSet().add(itemKey(targetSec.id, snapshot.item.name));
+              persistDone();
+              redrawAll();
+              if (typeof window._amSyncProductCards === "function") window._amSyncProductCards();
+            }, "Undo");
+            return;
+          }
+          const nextQty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : (it.qty || 1);
           const nextUnit = unitIn.value || "each";
           const nextPrice = priceIn.value === "" ? undefined : Number(priceIn.value);
           const to = activeList().sections.find((s) => s.id === aisleIn.value) || sec;
@@ -5587,6 +5958,7 @@
             redrawAll();
             editDialog.close();
           }
+          if (typeof window._amSyncProductCards === "function") window._amSyncProductCards();
           if (changedAisle && nextKw && !similarCb?.checked) {
             toast(`Saved ${nextName} → ${to.title} for ${sName}`, () => {
               store.aisleKeywordOverrides[sid] = store.aisleKeywordOverrides[sid] || {};
@@ -5767,8 +6139,16 @@
 
   function applyAislesChange(sid, nextAisles) {
     saveStoreAisles(sid, nextAisles);
+    const active = activeList();
+    const prevAisleIndex = aisleIndex;
+    for (const l of store.lists || []) {
+      const lStoreId = l.storeId || activeStoreId();
+      if (lStoreId === sid) {
+        hydrateListSectionsForStore(l, sid, { reApplyOverrides: false });
+        if (l !== active) aisleIndex = prevAisleIndex;
+      }
+    }
     if (sid === activeStoreId()) {
-      hydrateListSectionsForStore(activeList(), sid, { reApplyOverrides: false });
       syncAisleDropdowns();
       redrawAll();
     }
@@ -5925,9 +6305,34 @@
     return window;
   }
 
-  function attachAisleDragHandlers(listEl, sid, aisles) {
+  function attachAisleDragHandlers(listEl, sid, aisles, options = {}) {
+    const rowSelector = options.rowSelector || ".am-aisle-row";
+    const numSelector = options.numSelector || ".am-aisle-num";
+    const formatNum = options.formatNum || ((i) => String(i + 1));
+    const longPressRow = Boolean(options.longPressRow);
+    const onDrop = typeof options.onDrop === "function" ? options.onDrop : null;
+    const onDragEnd = typeof options.onDragEnd === "function" ? options.onDragEnd : null;
+
+    if (listEl._amDragAbort) {
+      try { listEl._amDragAbort.abort(); } catch {}
+    }
+    const abortCtrl = new AbortController();
+    listEl._amDragAbort = abortCtrl;
+    const sig = abortCtrl.signal;
+
     let dragState = null;
+    let pressTimer = 0;
+    let pendingPress = null;
     let scrollRaf = 0;
+
+    const clearPendingPress = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = 0;
+      }
+      if (pendingPress?.rowEl) pendingPress.rowEl.classList.remove("am-map-pressing");
+      pendingPress = null;
+    };
 
     const stopAutoScroll = () => {
       if (scrollRaf) {
@@ -5936,11 +6341,11 @@
       }
     };
 
-    const getRowEls = () => [...listEl.querySelectorAll(".am-aisle-row")];
+    const getRowEls = () => [...listEl.querySelectorAll(rowSelector)];
 
     const updateShifts = (pointerClientY) => {
       if (!dragState) return;
-      const { rowEl, startIndex, startY, rowHeight, rects, rows } = dragState;
+      const { rowEl, startIndex, startY, rowStep, rects, rows } = dragState;
       const scroller = dragState.scroller;
       const scrollDelta = scroller === window
         ? window.scrollY - dragState.startScrollTop
@@ -5964,19 +6369,19 @@
           if (i === startIndex) return;
           el.classList.add("am-aisle-shift");
           let shift = 0;
-          if (startIndex < targetIndex && i > startIndex && i <= targetIndex) shift = -rowHeight;
-          else if (startIndex > targetIndex && i >= targetIndex && i < startIndex) shift = rowHeight;
+          if (startIndex < targetIndex && i > startIndex && i <= targetIndex) shift = -rowStep;
+          else if (startIndex > targetIndex && i >= targetIndex && i < startIndex) shift = rowStep;
           el.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : "";
-          const numEl = el.querySelector(".am-aisle-num");
+          const numEl = el.querySelector(numSelector);
           if (numEl) {
             const displayIdx = i === targetIndex
               ? (startIndex < targetIndex ? i - 1 : i + 1)
               : (shift < 0 ? i - 1 : shift > 0 ? i + 1 : i);
-            numEl.textContent = String(displayIdx + 1);
+            numEl.textContent = formatNum(displayIdx);
           }
         });
-        const activeNum = rowEl.querySelector(".am-aisle-num");
-        if (activeNum) activeNum.textContent = String(targetIndex + 1);
+        const activeNum = rowEl.querySelector(numSelector);
+        if (activeNum) activeNum.textContent = formatNum(targetIndex);
       }
     };
 
@@ -6002,11 +6407,42 @@
       scrollRaf = requestAnimationFrame(runAutoScroll);
     };
 
+    const startDrag = (pointerId, captureEl, rowEl, clientY) => {
+      const rows = getRowEls();
+      const startIndex = rows.indexOf(rowEl);
+      if (startIndex < 0 || rows.length < 2) return;
+      try { captureEl.setPointerCapture(pointerId); } catch {}
+      try { navigator.vibrate?.(12); } catch {}
+      const scroller = findScrollContainer(listEl);
+      const startScrollTop = scroller === window ? window.scrollY : scroller.scrollTop;
+      const rects = rows.map((el) => el.getBoundingClientRect());
+      const rowStep = rects.length > 1
+        ? Math.max(rects[startIndex].height, rects[1].top - rects[0].top)
+        : (rects[startIndex].height || 52);
+      rowEl.classList.add("am-aisle-dragging");
+
+      dragState = {
+        pointerId,
+        captureEl,
+        rowEl,
+        rows,
+        rects,
+        rowStep,
+        startIndex,
+        targetIndex: startIndex,
+        startY: clientY,
+        lastClientY: clientY,
+        scroller,
+        startScrollTop,
+      };
+      scrollRaf = requestAnimationFrame(runAutoScroll);
+    };
+
     const finishDrag = (commit) => {
       if (!dragState) return;
       stopAutoScroll();
-      const { rowEl, handleEl, pointerId, startIndex, targetIndex, rows } = dragState;
-      try { handleEl.releasePointerCapture(pointerId); } catch {}
+      const { rowEl, captureEl, pointerId, startIndex, targetIndex, rows } = dragState;
+      try { captureEl.releasePointerCapture(pointerId); } catch {}
       rowEl.classList.remove("am-aisle-dragging");
       rows.forEach((el) => {
         el.classList.remove("am-aisle-shift");
@@ -6014,8 +6450,21 @@
       });
       dragState = null;
 
+      const resetNums = () => {
+        rows.forEach((el, i) => {
+          const numEl = el.querySelector(numSelector);
+          if (numEl) numEl.textContent = formatNum(i);
+        });
+      };
+
+      onDragEnd?.();
       if (commit && targetIndex !== startIndex) {
         try { navigator.vibrate?.(10); } catch {}
+        if (onDrop) {
+          resetNums();
+          onDrop(startIndex, targetIndex);
+          return;
+        }
         const moved = aisles[startIndex];
         const next = window.ShoppingCore?.reorderAisles
           ? window.ShoppingCore.reorderAisles(aisles, startIndex, targetIndex)
@@ -6028,62 +6477,72 @@
         applyAislesChange(sid, next);
         announceAisleMove(moved?.title || "Aisle", targetIndex, next.length);
       } else {
-        rows.forEach((el, i) => {
-          const numEl = el.querySelector(".am-aisle-num");
-          if (numEl) numEl.textContent = String(i + 1);
-        });
+        resetNums();
       }
     };
 
     listEl.addEventListener("pointerdown", (e) => {
+      if (e.button && e.button !== 0) return;
       const handleEl = e.target.closest(".am-aisle-handle");
-      if (!handleEl || (e.button && e.button !== 0)) return;
-      const rowEl = handleEl.closest(".am-aisle-row");
-      const rows = getRowEls();
-      const startIndex = rows.indexOf(rowEl);
-      if (startIndex < 0 || rows.length < 2) return;
-
-      e.preventDefault();
-      try { handleEl.setPointerCapture(e.pointerId); } catch {}
-      try { navigator.vibrate?.(12); } catch {}
-      const scroller = findScrollContainer(listEl);
-      const startScrollTop = scroller === window ? window.scrollY : scroller.scrollTop;
-      const rects = rows.map((el) => el.getBoundingClientRect());
-      rowEl.classList.add("am-aisle-dragging");
-
-      dragState = {
-        pointerId: e.pointerId,
-        handleEl,
-        rowEl,
-        rows,
-        rects,
-        rowHeight: rects[startIndex].height || 52,
-        startIndex,
-        targetIndex: startIndex,
-        startY: e.clientY,
-        lastClientY: e.clientY,
-        scroller,
-        startScrollTop,
-      };
-      scrollRaf = requestAnimationFrame(runAutoScroll);
-    });
+      if (handleEl) {
+        const rowEl = handleEl.closest(rowSelector);
+        if (!rowEl) return;
+        e.preventDefault();
+        clearPendingPress();
+        startDrag(e.pointerId, handleEl, rowEl, e.clientY);
+        return;
+      }
+      if (!longPressRow) return;
+      const rowEl = e.target.closest(rowSelector);
+      if (!rowEl || getRowEls().length < 2) return;
+      clearPendingPress();
+      const pointerId = e.pointerId;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      rowEl.classList.add("am-map-pressing");
+      pendingPress = { pointerId, rowEl, startX, startY };
+      pressTimer = setTimeout(() => {
+        if (!pendingPress || pendingPress.pointerId !== pointerId) return;
+        const p = pendingPress;
+        clearPendingPress();
+        startDrag(p.pointerId, p.rowEl, p.rowEl, p.startY);
+      }, 260);
+    }, { signal: sig });
 
     listEl.addEventListener("pointermove", (e) => {
+      if (pendingPress && e.pointerId === pendingPress.pointerId) {
+        if (Math.hypot(e.clientX - pendingPress.startX, e.clientY - pendingPress.startY) > 8) {
+          clearPendingPress();
+        }
+        return;
+      }
       if (!dragState || e.pointerId !== dragState.pointerId) return;
       e.preventDefault();
       dragState.lastClientY = e.clientY;
       updateShifts(e.clientY);
-    });
+    }, { signal: sig });
 
     listEl.addEventListener("pointerup", (e) => {
+      if (pendingPress && e.pointerId === pendingPress.pointerId) {
+        clearPendingPress();
+      }
       if (!dragState || e.pointerId !== dragState.pointerId) return;
       finishDrag(true);
-    });
+    }, { signal: sig });
 
     listEl.addEventListener("pointercancel", (e) => {
+      if (pendingPress && e.pointerId === pendingPress.pointerId) {
+        clearPendingPress();
+      }
       if (!dragState || e.pointerId !== dragState.pointerId) return;
       finishDrag(false);
-    });
+    }, { signal: sig });
+
+    listEl.addEventListener("contextmenu", (e) => {
+      if (dragState || pendingPress || e.target.closest(".am-aisle-handle")) {
+        e.preventDefault();
+      }
+    }, { signal: sig });
   }
 
   const storePanel = make("div", { className: "add-panel", id: "amStorePanel" });
@@ -8082,16 +8541,7 @@
       proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
       proPreviewAdBtn.hidden = Boolean(st.native && !st.isTestAds);
       proPreviewRewardBtn.hidden = Boolean(st.native && !st.isTestAds);
-      if (st.native && st.isTestAds) {
-        const errs = [
-          st.bannerError ? `banner: ${st.bannerError}` : "",
-          st.interstitialError ? `interstitial: ${st.interstitialError}` : "",
-          st.rewardedError ? `rewarded: ${st.rewardedError}` : "",
-        ].filter(Boolean);
-        proErrorsEl.textContent = errs.join(" | ");
-      } else {
-        proErrorsEl.textContent = "";
-      }
+      proErrorsEl.textContent = "";
     }
     proPrivacyBtn.hidden = !(st.native && st.privacyOptionsRequired);
     syncAdBanner();
@@ -8118,6 +8568,22 @@
     }
   }
 
+  const guideReplayBody = make("div", { className: "am-pro-panel" },
+    make("p", {
+      className: "am-pro-note",
+      textContent: "Take the quick 5-step walkthrough to see how to build lists, plan recipes, scan barcodes, and reorder aisles.",
+    }),
+    make("div", { className: "am-pro-actions" },
+      btn("Open how-to guide", () => openOnboardingGuide(0), "list-btn")
+    )
+  );
+  const guideDetails = makeSettingCard(
+    "amGuideDetails",
+    "How-to guide",
+    "Quick 5-step walkthrough of AisleAgent",
+    guideReplayBody
+  );
+
   // Assemble More tab in the requested order: Your lists first, List templates next, Ad-free at the bottom!
   const orderedMore = [
     listsDetails,
@@ -8127,6 +8593,7 @@
     prefDetailsEl,
     dietDetailsEl,
     celebrationsDetails,
+    guideDetails,
     backupWrap,
     adFreeDetails,
   ].filter(Boolean);
@@ -9376,6 +9843,261 @@
     }
   });
 
+  // ---------- FIRST-LAUNCH HOW-TO GUIDE WALKTHROUGH ----------
+  const ONBOARDING_SEEN_KEY = "aislemate-onboarding-seen-v1";
+  const ONBOARDING_STEPS = [
+    {
+      title: "Welcome to AisleAgent",
+      lead: "Stop zig-zagging across the supermarket! We sort your shopping list into real aisle walking order.",
+      points: [
+        ["Pick your store", "Works for Tesco, Asda, Aldi, Lidl, Sainsbury’s, Morrisons, Waitrose, or any local shop."],
+        ["Plan & shop", "Pick 5-day dinners, check your cupboards, and check off items aisle by aisle."],
+      ],
+      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
+        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--muted-bg, rgba(0,0,0,0.06))"/>
+        <circle cx="42" cy="32" r="5" fill="var(--mint)"/>
+        <text x="56" y="36" font-size="11" font-weight="bold" fill="currentColor">AisleAgent — Tesco</text>
+        <rect x="28" y="52" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="42" cy="65" r="4" fill="currentColor"/>
+        <text x="54" y="69" font-size="10" fill="currentColor">1. Fruit & veg (Entrance)</text>
+        <rect x="28" y="82" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="42" cy="95" r="4" fill="var(--mint)"/>
+        <text x="54" y="99" font-size="10" fill="currentColor">2. Meat & fish</text>
+        <rect x="28" y="112" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="42" cy="125" r="4" fill="currentColor"/>
+        <text x="54" y="129" font-size="10" fill="currentColor">3. Bakery & bread</text>
+      </svg>`,
+    },
+    {
+      title: "Create your shopping list",
+      lead: "Start a fresh list in seconds using templates, photo scan, barcode scan, or voice add.",
+      points: [
+        ["Type or tap", "Search any item to adjust quantities or pick pack sizes and units (e.g. g, kg, ml)."],
+        ["Templates", "Load your Weekly essentials or Sunday roast instantly."],
+      ],
+      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
+        <rect x="28" y="20" width="224" height="28" rx="8" fill="var(--card)" stroke="var(--mint)" stroke-width="2"/>
+        <circle cx="42" cy="34" r="5" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M46 38l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <text x="56" y="38" font-size="10" fill="currentColor">Search potatoes, milk, eggs...</text>
+        <rect x="28" y="56" width="224" height="32" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="40" cy="72" r="6" fill="var(--mint)"/>
+        <path d="M37 72l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <text x="54" y="76" font-size="10" font-weight="bold" fill="currentColor">Free-range eggs (1 box)</text>
+        <rect x="194" y="62" width="20" height="20" rx="4" fill="var(--muted-bg, rgba(0,0,0,0.06))"/>
+        <text x="202" y="76" font-size="12" font-weight="bold" fill="currentColor">-</text>
+        <text x="220" y="76" font-size="10" font-weight="bold" fill="currentColor">1</text>
+        <rect x="230" y="62" width="20" height="20" rx="4" fill="var(--mint)"/>
+        <text x="238" y="76" font-size="12" font-weight="bold" fill="currentColor">+</text>
+        <rect x="28" y="94" width="224" height="32" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="40" cy="110" r="6" stroke="currentColor" stroke-width="1.5"/>
+        <text x="54" y="114" font-size="10" fill="currentColor">Potato wedges (1 bag)</text>
+        <text x="205" y="114" font-size="9" fill="var(--mint)" font-weight="bold">Frozen</text>
+      </svg>`,
+    },
+    {
+      title: "Plan recipes & check cupboards",
+      lead: "Browse 1,277+ recipes, filter for diets or allergies, and send ingredients straight to your list.",
+      points: [
+        ["Cupboard check", "Untick staples you already have at home (like salt or oil) so you don't double-buy."],
+        ["Smart combining", "Duplicate ingredients automatically combine into one total quantity."],
+      ],
+      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
+        <rect x="28" y="20" width="224" height="36" rx="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="40" y="37" font-size="11" font-weight="bold" fill="currentColor">Creamy Chicken & Mushroom Pasta</text>
+        <text x="40" y="50" font-size="9" fill="currentColor">15 mins · 4 servings · 8 ingredients</text>
+        <rect x="28" y="62" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="40" cy="75" r="5" fill="var(--mint)"/>
+        <text x="52" y="79" font-size="10" fill="currentColor">Chicken breast (500g)</text>
+        <text x="200" y="79" font-size="9" fill="currentColor">List</text>
+        <rect x="28" y="92" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="40" cy="105" r="5" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="52" y="109" font-size="10" fill="currentColor">Olive oil (Cupboard)</text>
+        <text x="175" y="109" font-size="9" fill="var(--muted, #888)">Have at home</text>
+        <rect x="28" y="122" width="224" height="22" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
+        <text x="40" y="137" font-size="9" font-weight="bold" fill="currentColor">+ Add all 7 items to active list</text>
+      </svg>`,
+    },
+    {
+      title: "Shop aisle by aisle",
+      lead: "Follow your list in real walking order so frozen items stay last and nothing thaws.",
+      points: [
+        ["Map & find", "Search any item to instantly jump to the right aisle."],
+        ["Custom reorder", "Hold and drag aisles on the map to match your exact local store layout."],
+      ],
+      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
+        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="40" cy="32" r="5" fill="var(--mint)"/>
+        <text x="52" y="36" font-size="10" font-weight="bold" fill="currentColor">Store Walking Route (Active)</text>
+        <path d="M48 64h184" stroke="var(--mint)" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
+        <circle cx="48" cy="64" r="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="45" y="67" font-size="9" font-weight="bold" fill="currentColor">1</text>
+        <text x="36" y="80" font-size="8" fill="currentColor">Fruit</text>
+        <circle cx="112" cy="64" r="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="109" y="67" font-size="9" font-weight="bold" fill="currentColor">2</text>
+        <text x="96" y="80" font-size="8" fill="currentColor">Bakery</text>
+        <circle cx="176" cy="64" r="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="173" y="67" font-size="9" font-weight="bold" fill="currentColor">3</text>
+        <text x="160" y="80" font-size="8" fill="currentColor">Dairy</text>
+        <circle cx="240" cy="64" r="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="237" y="67" font-size="9" font-weight="bold" fill="currentColor">4</text>
+        <text x="225" y="80" font-size="8" fill="currentColor">Frozen</text>
+        <rect x="28" y="96" width="224" height="38" rx="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="40" y="112" font-size="10" font-weight="bold" fill="currentColor">Next: Bakery & bread (2 items)</text>
+        <text x="40" y="126" font-size="9" fill="currentColor">Sourdough loaf · Croissants</text>
+      </svg>`,
+    },
+    {
+      title: "Customise & More",
+      lead: "You're all set! Switch shops, log prices, or replay this guide anytime under the More tab.",
+      points: [
+        ["Pin aisles", "Press and hold any item to save its aisle permanently."],
+        ["Need help?", "Tap How to use AisleAgent anytime to open this guide again."],
+      ],
+      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
+        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="40" y="36" font-size="10" font-weight="bold" fill="currentColor">Customise Tesco Aisles (17)</text>
+        <rect x="28" y="48" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="38" y="64" font-size="10" fill="currentColor">⠿ 1  Fruit & veg</text>
+        <rect x="216" y="53" width="26" height="16" rx="4" fill="var(--mint)"/>
+        <rect x="28" y="78" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+        <text x="38" y="94" font-size="10" fill="currentColor">⠿ 2  Jam, sugar & baking (Eggs)</text>
+        <rect x="36" y="110" width="208" height="32" rx="6" fill="var(--card)" stroke="var(--mint)" stroke-width="2"/>
+        <text x="44" y="123" font-size="9" font-weight="bold" fill="currentColor">Save new Tesco aisle order?</text>
+        <rect x="180" y="118" width="56" height="18" rx="4" fill="var(--mint)"/>
+        <text x="194" y="130" font-size="9" font-weight="bold" fill="currentColor">Confirm</text>
+      </svg>`,
+    },
+  ];
+
+  const onboardingDialog = make("dialog", {
+    id: "amOnboardingDialog",
+    className: "am-dialog am-guide-dialog",
+    ariaLabelledby: "amGuideTitle",
+  });
+  document.body.append(onboardingDialog);
+
+  function markOnboardingSeen() {
+    try { localStorage.setItem(ONBOARDING_SEEN_KEY, "1"); } catch {}
+  }
+
+  let onboardingStep = 0;
+  function renderOnboardingStep() {
+    const total = ONBOARDING_STEPS.length;
+    onboardingStep = Math.max(0, Math.min(total - 1, onboardingStep));
+    const data = ONBOARDING_STEPS[onboardingStep];
+    const isFirst = onboardingStep === 0;
+    const isLast = onboardingStep === total - 1;
+
+    const artEl = make("div", { className: "am-guide-art" });
+    artEl.innerHTML = data.svg;
+
+    const dots = make("div", { className: "am-guide-dots", role: "tablist", ariaLabel: "Guide steps" },
+      ...ONBOARDING_STEPS.map((s, idx) => make("button", {
+        type: "button",
+        className: `am-guide-dot${idx === onboardingStep ? " active" : ""}`,
+        ariaLabel: `Go to step ${idx + 1}: ${s.title}`,
+        ariaSelected: idx === onboardingStep ? "true" : "false",
+        onclick: () => {
+          onboardingStep = idx;
+          renderOnboardingStep();
+        },
+      }))
+    );
+
+    const closeGuide = () => {
+      markOnboardingSeen();
+      if (onboardingDialog.open) onboardingDialog.close();
+    };
+
+    const nextBtn = btn(
+      isLast ? "Get started" : "Next",
+      () => {
+        if (isLast) {
+          closeGuide();
+        } else {
+          onboardingStep++;
+          renderOnboardingStep();
+        }
+      },
+      "add-btn"
+    );
+
+    onboardingDialog.replaceChildren(
+      make("div", { className: "am-guide-head" },
+        make("span", { className: "am-guide-count", textContent: `Step ${onboardingStep + 1} of ${total}` }),
+        btn("Skip", closeGuide, "am-guide-skip")
+      ),
+      artEl,
+      make("div", { className: "am-guide-body" },
+        make("h3", { id: "amGuideTitle", className: "am-guide-title", textContent: data.title }),
+        make("p", { className: "am-guide-lead", textContent: data.lead }),
+        make("ul", { className: "am-guide-list" },
+          ...data.points.map(([label, desc], i) => make("li", {},
+            make("span", { className: "am-guide-step-badge", textContent: String(i + 1) }),
+            make("span", {},
+              make("strong", { textContent: `${label}: ` }),
+              document.createTextNode(desc)
+            )
+          ))
+        )
+      ),
+      dots,
+      make("div", { className: "am-guide-foot" },
+        ...(isFirst ? [] : [btn("Back", () => { onboardingStep--; renderOnboardingStep(); }, "list-btn")]),
+        nextBtn
+      )
+    );
+  }
+
+  function openOnboardingGuide(startAt = 0) {
+    onboardingStep = Math.max(0, Math.min(ONBOARDING_STEPS.length - 1, Number(startAt) || 0));
+    renderOnboardingStep();
+    if (!onboardingDialog.open) onboardingDialog.showModal();
+  }
+  window._amOpenHowToGuide = openOnboardingGuide;
+
+  onboardingDialog.addEventListener("cancel", () => {
+    markOnboardingSeen();
+  });
+  onboardingDialog.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      if (onboardingStep < ONBOARDING_STEPS.length - 1) {
+        onboardingStep++;
+        renderOnboardingStep();
+      }
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (onboardingStep > 0) {
+        onboardingStep--;
+        renderOnboardingStep();
+      }
+    }
+  });
+  let guideSwipeX = null;
+  onboardingDialog.addEventListener("touchstart", (e) => {
+    guideSwipeX = e.touches?.length === 1 ? e.touches[0].clientX : null;
+  }, { passive: true });
+  onboardingDialog.addEventListener("touchend", (e) => {
+    if (guideSwipeX === null || !e.changedTouches?.length) return;
+    const dx = e.changedTouches[0].clientX - guideSwipeX;
+    guideSwipeX = null;
+    if (Math.abs(dx) < 48) return;
+    if (dx < 0 && onboardingStep < ONBOARDING_STEPS.length - 1) {
+      onboardingStep++;
+      renderOnboardingStep();
+    } else if (dx > 0 && onboardingStep > 0) {
+      onboardingStep--;
+      renderOnboardingStep();
+    }
+  }, { passive: true });
+
   // Initial render
   syncAddDrawer();
   renderBudgetBar();
@@ -9383,4 +10105,15 @@
   renderFavouritesBar();
   renderFullList();
   refreshCurrent();
+
+  // Auto-open How-to guide on user's very first launch
+  try {
+    if (localStorage.getItem(ONBOARDING_SEEN_KEY) !== "1") {
+      setTimeout(() => {
+        if (!hasOpenBlockingDialog() && localStorage.getItem(ONBOARDING_SEEN_KEY) !== "1") {
+          openOnboardingGuide(0);
+        }
+      }, 140);
+    }
+  } catch {}
 })();

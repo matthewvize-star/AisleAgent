@@ -12,7 +12,7 @@ test("parseVoiceInput converts natural spoken list into structured items", () =>
     [
       { name: "Milk", qty: 2, unit: "bottle", aisleId: "dairy" },
       { name: "Bread", qty: 1, unit: "loaf", aisleId: "bakery" },
-      { name: "Eggs", qty: 6, unit: "each", aisleId: "dairy" },
+      { name: "Eggs", qty: 6, unit: "each", aisleId: "breakfast" },
       { name: "Potatoes", qty: 1, unit: "bag", aisleId: "fruit" },
     ]
   );

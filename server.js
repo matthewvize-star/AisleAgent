@@ -408,7 +408,11 @@ function formatOffHit(hit) {
     product_name_en: String(hit.product_name_en || product_name || "").trim(),
     brands: [].concat(hit.brands || []).map(titleCaseTag).filter(Boolean).join(", "),
     stores_tags: Array.isArray(hit.stores_tags) ? hit.stores_tags : [].concat(hit.stores || []),
-    categories_tags: Array.isArray(hit.categories_tags) ? hit.categories_tags : [].concat(hit.categories || []),
+    categories_tags: Array.isArray(hit.categories_tags)
+      ? hit.categories_tags
+      : typeof hit.categories === "string"
+        ? hit.categories.split(",").map((s) => s.trim()).filter(Boolean)
+        : [].concat(hit.categories || []).map((s) => String(s || "").trim()).filter(Boolean),
   };
 }
 
