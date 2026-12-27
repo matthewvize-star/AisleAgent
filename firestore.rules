@@ -4,6 +4,22 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if false;
     }
+    match /invites/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+      allow delete: if request.auth != null && (resource.data.owner == request.auth.uid
+        || getAfter(/databases/$(database)/documents/spaces/$(resource.data.owner)/members/$(request.auth.uid)).data.code == code);
+    }
+    match /spaces/{owner}/members/{member} {
+      allow read, delete: if request.auth != null && (request.auth.uid == owner || request.auth.uid == member);
+      allow create: if request.auth != null && request.auth.uid == member
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.owner == owner
+        && !existsAfter(/databases/$(database)/documents/invites/$(request.resource.data.code));
+    }
+    match /spaces/{owner}/lists/{listId} {
+      allow read, write: if request.auth != null && (request.auth.uid == owner
+        || exists(/databases/$(database)/documents/spaces/$(owner)/members/$(request.auth.uid)));
+    }
     match /lists/{listId} {
       allow get, write: if request.auth != null;
       allow list: if false;
