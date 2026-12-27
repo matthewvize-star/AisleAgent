@@ -1,10 +1,11 @@
-const CACHE = "aislemate-v81";
+const CACHE = "aislemate-v97";
 const EXTERNAL_CACHE = "aislemate-network-v1";
 const ASSETS = ["./", "./index.html", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./assets/hero-aisles.jpg", "./assets/icon.png", "./privacy-policy.html", "./terms-of-service.html"];
 const CACHED_EXTERNAL_HOSTS = new Set([
   "world.openfoodfacts.org",
   "images.openfoodfacts.org",
   "images.pexels.com",
+  "images.unsplash.com",
   "cdn.jsdelivr.net",
   "storage.googleapis.com"
 ]);
@@ -74,7 +75,15 @@ self.addEventListener("fetch", event => {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(async () => {
+    fetch(event.request, { cache: "no-cache" }).then(async (response) => {
+      if (response && response.ok && response.type === "basic") {
+        try {
+          const cache = await caches.open(CACHE);
+          await cache.put(event.request, response.clone());
+        } catch {}
+      }
+      return response;
+    }).catch(async () => {
       const cached = await caches.match(event.request);
       if (cached) return cached;
       if (event.request.mode === "navigate") {

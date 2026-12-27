@@ -145,7 +145,58 @@ test("Layout #6-#11: brand mark SVG sizing, single-line title, wrapping subtabs/
   assert.match(features, /\.am-interstitial-badge\{[^}]*max-width:calc\(100% - 3rem\)/);
 });
 
-test("Service worker cache bumped to aislemate-v81", () => {
+test("List toolbar uses always-compact mode and unambiguous All/Remaining segmented switch", () => {
+  const features = read("aislemate-features.js");
+  assert.match(features, /document\.body\.classList\.add\("am-compact"\);/);
+  assert.ok(!features.includes("compactToggle"));
+  assert.ok(!features.includes('"Comfy"'));
+  assert.match(features, /className:\s*"am-filter-seg"/);
+  assert.match(features, /filterAllBtn\.classList\.toggle\("active",\s*!showOnlyRemaining\)/);
+  assert.match(features, /filterRemBtn\.classList\.toggle\("active",\s*showOnlyRemaining\)/);
+});
+
+test("List view uses inline review rows with stepper, remove+undo, and quick-add (no Review overlay)", () => {
+  const features = read("aislemate-features.js");
+  assert.ok(!features.includes("amReviewDialog"));
+  assert.ok(!features.includes('"am-review-trigger"'));
+  assert.ok(!features.includes("openReviewListDialog"));
+  assert.match(features, /function renderReviewListRow\(sec, it\)/);
+  assert.match(features, /className:\s*"am-list-undo"/);
+  assert.match(features, /className:\s*"am-list-quick-add"/);
+});
+
+test("Weekly essentials lists Toilet roll as 1 pack rather than 9 loose rolls", () => {
+  const cjs = read("c.js");
+  assert.match(cjs, /house:\[\{name:"Toilet roll",qty:1,unit:"pack",note:"9-roll pack"\}\]/);
+});
+
+test("List view includes Hide aisles / Show aisles toggle and always keeps shown aisles expanded", () => {
+  const features = read("aislemate-features.js");
+  assert.match(features, /aislemate-hide-aisles/);
+  assert.match(features, /hideAislesBtn\.textContent\s*=\s*hideAisles\s*\?\s*"Show aisles"\s*:\s*"Hide aisles"/);
+  assert.match(features, /section-card am-flat-list/);
+  assert.ok(!features.includes("foldAllBtn"));
+  assert.ok(!features.includes("syncFoldBtn"));
+  assert.ok(!features.includes("collapsedAisles"));
+  assert.ok(!features.includes("am-chev"));
+  assert.ok(!features.includes("Expand all"));
+  assert.ok(!features.includes("Fold all"));
+});
+
+test("List view flags recipe ingredients cleanly, preserves sources across edits/pairings, and opens recipe dialog", () => {
+  const features = read("aislemate-features.js");
+  const cjs = read("c.js");
+  const server = read("server.js");
+  assert.match(features, /ShoppingCore\?\.getRecipeSources/);
+  assert.match(features, /className:\s*"am-lr-recipe"/);
+  assert.match(features, /openMealFromListSource\(src\)/);
+  assert.match(features, /openRecipe\(meal\)/);
+  assert.ok(!features.includes("delete latest.item.sources;"));
+  assert.match(cjs, /controllerchange/);
+  assert.match(server, /no-cache, must-revalidate/);
+});
+
+test("Service worker cache bumped to aislemate-v97", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v81";/);
+  assert.match(sw, /const CACHE = "aislemate-v97";/);
 });

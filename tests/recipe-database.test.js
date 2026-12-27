@@ -25,14 +25,14 @@ function loadHouseData() {
   )(core);
 }
 
-test("Recipe catalog JSON and JS load cleanly and exact source counts add up to 1,277", () => {
+test("Recipe catalog JSON and JS load cleanly and exact source counts add up to 1,279", () => {
   const catalogJson = JSON.parse(fs.readFileSync(path.join(root, "recipe-catalog.json"), "utf8"));
   const catalogJs = loadCatalogJs();
 
-  assert.equal(catalogJson.recipeCount, 1277);
-  assert.equal(catalogJson.recipes.length, 1277);
-  assert.equal(catalogJs.recipeCount, 1277);
-  assert.equal(catalogJs.recipes.length, 1277);
+  assert.equal(catalogJson.recipeCount, 1279);
+  assert.equal(catalogJson.recipes.length, 1279);
+  assert.equal(catalogJs.recipeCount, 1279);
+  assert.equal(catalogJs.recipes.length, 1279);
 
   const csvEditorial = catalogJs.recipes.filter(
     (r) => r.attribution?.provider === "AisleAgent" && r.untested === false
@@ -42,7 +42,7 @@ test("Recipe catalog JSON and JS load cleanly and exact source counts add up to 
   );
   const basedCooking = catalogJs.recipes.filter((r) => r.attribution?.provider === "Based Cooking");
 
-  assert.equal(csvEditorial.length, 840);
+  assert.equal(csvEditorial.length, 842);
   assert.equal(csvUntested.length, 54);
   assert.equal(basedCooking.length, 383);
   assert.equal(csvEditorial.length + csvUntested.length + basedCooking.length, catalogJs.recipeCount);
@@ -90,20 +90,39 @@ test("Zero duplicate IDs, zero duplicate titles, zero prohibited third-party sou
     assert.equal(forbidden.test(sourceMeta), false, `Forbidden source or unknown image found in ${r.id}: ${r.name}`);
 
     if (r.thumbnail) {
-      assert.match(r.thumbnail, /^https:\/\/images\.pexels\.com\/photos\/\d+\//);
-      assert.ok(r.imageAttribution && r.imageAttribution.source === "Pexels", `Missing imageAttribution on ${r.id}`);
+      assert.match(r.thumbnail, /^(https:\/\/(images\.pexels\.com\/photos\/\d+\/|images\.unsplash\.com\/photo-)|\.\/assets\/food\/[a-z0-9-]+\.jpg$)/);
+      assert.ok(
+        r.imageAttribution && ["Pexels", "Unsplash", "AisleAgent"].includes(r.imageAttribution.source),
+        `Missing or invalid imageAttribution on ${r.id}`
+      );
       assert.ok(r.imageAttribution.license && r.imageAttribution.credit, `Incomplete imageAttribution on ${r.id}`);
+      assert.equal(
+        /806363|5848742|5410411|1435735|1583884|1234535|5949887|5737241|539451|262959|6210747|6210876|209406/.test(r.thumbnail),
+        false,
+        `Banned mismatched stock photo found on ${r.id}: ${r.thumbnail}`
+      );
+      if (r.thumbnail.startsWith("./assets/food/")) {
+        assert.ok(fs.existsSync(path.join(root, r.thumbnail.slice(2))), `Missing local food image: ${r.thumbnail}`);
+      }
     }
   }
 
   for (const url of Object.values(HOUSE_MEAL_PHOTOS)) {
-    assert.match(url, /^https:\/\/images\.pexels\.com\/photos\/\d+\//);
+    assert.match(url, /^(https:\/\/(images\.pexels\.com\/photos\/\d+\/|images\.unsplash\.com\/photo-)|\.\/assets\/food\/[a-z0-9-]+\.jpg$)/);
     assert.equal(/\.\/assets\/meals\/|themealdb/i.test(url), false);
+    assert.equal(
+      /806363|5848742|5410411|1435735|1583884|1234535|5949887|5737241|539451|262959|6210747|6210876|209406/.test(url),
+      false,
+      `Banned mismatched stock photo found in HOUSE_MEAL_PHOTOS: ${url}`
+    );
+    if (url.startsWith("./assets/food/")) {
+      assert.ok(fs.existsSync(path.join(root, url.slice(2))), `Missing local house meal photo: ${url}`);
+    }
   }
   assert.equal(Object.keys(HOUSE_MEAL_PHOTOS).length, Object.keys(HOUSE_MEAL_IMAGE_ATTRIBUTION).length);
 
-  assert.equal(HOUSE_MEALS.length, 24);
-  for (let i = 1; i <= 24; i++) {
+  assert.equal(HOUSE_MEALS.length, 26);
+  for (let i = 1; i <= 26; i++) {
     assert.ok(HOUSE_MEALS.some((m) => m.id === `am-${i}`), `Missing built-in ID am-${i}`);
   }
   for (const m of HOUSE_MEALS) {
@@ -121,6 +140,9 @@ test("Zero duplicate IDs, zero duplicate titles, zero prohibited third-party sou
   const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
   assert.match(cjs, /theMealDb:\{\s*name:"TheMealDB",\s*enabled:false/);
   assert.equal(/https:\/\/[^"'`\s]*themealdb\.com/i.test(cjs), false, "No live themealdb.com endpoints should remain in c.js");
+  // Never surface "Untested" or internal review notes in the user-facing recipe UI
+  assert.equal(/metaParts\.push\("Untested"\)/.test(cjs), false, "Card metadata must not display Untested label");
+  assert.equal(/flags\.push\(\[meal\.verificationNote/.test(cjs), false, "Modal flags must not display internal verificationNote");
 });
 
 test("Dietary and allergen filters accurately reject non-compliant dishes without false positives on plant milk or nut butter", () => {

@@ -295,4 +295,37 @@ test("buildStoreFsdPlan adapts perimeter floorplan slots for Lidl and Morrisons"
   assert.equal(morrisonsPlan.bays.find(b=>b.id==="meat").zoneLabel,"Market Street");
 });
 
+test("getRecipeSources extracts deduplicated active meal sources and skips manual-only items",()=>{
+  const listMeals=[
+    {id:"am-1-100",recipeId:"am-1",name:"Spaghetti bolognese"},
+    {id:"am-5-200",recipeId:"am-5",name:"Chilli con carne"}
+  ];
+  const merged=core.mergeIngredients([],[
+    {text:"400g chopped tomatoes",source:{type:"meal",mealId:"am-1-100",recipeId:"am-1",label:"Spaghetti bolognese"}},
+    {text:"400g chopped tomatoes",source:{type:"meal",mealId:"am-5-200",label:"Chilli con carne"}},
+    {text:"400g chopped tomatoes",source:{type:"manual",label:"Manual add"}}
+  ]);
+  const sources=core.getRecipeSources(merged[0],listMeals);
+  assert.deepEqual(sources,[
+    {mealId:"am-1-100",recipeId:"am-1",name:"Spaghetti bolognese"},
+    {mealId:"am-5-200",recipeId:"am-5",name:"Chilli con carne"}
+  ]);
 
+  assert.deepEqual(core.getRecipeSources({name:"Milk",qty:1,sources:[{type:"manual",label:"Manual add",qty:1}]},listMeals),[]);
+  assert.deepEqual(core.getRecipeSources({name:"Bread",qty:1},listMeals),[]);
+
+  const pizzaMeals=[
+    {id:"am-12-500",recipeId:"am-12",name:"Pizza night",ingredients:[
+      {name:"pizza",qty:2,unit:"each",display:"2 pizza"},
+      {name:"coleslaw",qty:1,unit:"each",display:"1 coleslaw"},
+      {name:"salad",qty:1,unit:"each",display:"1 salad"}
+    ]}
+  ];
+  assert.deepEqual(core.getRecipeSources({name:"pizza",qty:2},pizzaMeals),[
+    {mealId:"am-12-500",recipeId:"am-12",name:"Pizza night"}
+  ]);
+  assert.deepEqual(core.getRecipeSources({name:"coleslaw",qty:1,sources:[{id:"legacy:1",type:"manual",label:"Legacy item",qty:1}]},pizzaMeals),[
+    {mealId:"am-12-500",recipeId:"am-12",name:"Pizza night"}
+  ]);
+  assert.deepEqual(core.getRecipeSources({name:"coleslaw",qty:1,sources:[{type:"manual",label:"Manual add",qty:1}]},pizzaMeals),[]);
+});

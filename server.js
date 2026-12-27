@@ -870,21 +870,28 @@ app.use("/play-store-assets", express.static(path.join(ROOT, "play-store-assets"
   },
 }));
 
+const sendAppFile = (res, filePath) => {
+  if (/\.(html|js|css|json)$/i.test(filePath)) {
+    res.setHeader("Cache-Control", "no-cache, must-revalidate");
+  }
+  return res.sendFile(filePath);
+};
+
 app.get("/", (_req, res) => {
-  res.sendFile(path.join(ROOT, "index.html"));
+  return sendAppFile(res, path.join(ROOT, "index.html"));
 });
 
 app.use((req, res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") return next();
   if (ALLOWED_FILES.has(req.path)) {
-    return res.sendFile(path.join(ROOT, req.path.slice(1)));
+    return sendAppFile(res, path.join(ROOT, req.path.slice(1)));
   }
   return next();
 });
 
 app.use((req, res) => {
   if (req.method === "GET" && req.accepts("html") && !path.extname(req.path)) {
-    return res.sendFile(path.join(ROOT, "index.html"));
+    return sendAppFile(res, path.join(ROOT, "index.html"));
   }
   return res.status(404).send("Not Found");
 });

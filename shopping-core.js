@@ -276,6 +276,54 @@
       return [{...item,qty:refreshed.qty,unit:refreshed.unit,sources}]
     })
   }
+  function getRecipeSources(item,listMeals=[]){
+    if(!item)return[];
+    const meals=Array.isArray(listMeals)?listMeals:[];
+    const seen=new Set();
+    const out=[];
+    const rawSources=Array.isArray(item.sources)?item.sources:[];
+    for(const src of rawSources){
+      if(!src||src.type!=="meal")continue;
+      if(src.qty!==undefined&&!(Number(src.qty)>0))continue;
+      const rawName=String(src.mealName||src.label||"").trim();
+      const matched=meals.find(m=>
+        (src.mealId&&m.id===src.mealId)||
+        (src.recipeId&&m.recipeId===src.recipeId)||
+        (rawName&&normalizeName(m.name)===normalizeName(rawName))
+      );
+      const name=rawName||String(matched?.name||"").trim();
+      if(!name)continue;
+      const recipeId=src.recipeId||matched?.recipeId||"";
+      const key=recipeId||src.mealId||normalizeName(name);
+      if(seen.has(key))continue;
+      seen.add(key);
+      out.push({mealId:src.mealId||matched?.id||"",recipeId,name});
+    }
+    if(out.length)return out;
+    const canInferFromMeals=meals.length>0&&(
+      rawSources.length===0||
+      rawSources.every(s=>!s||s.type==="legacy"||String(s.id||"").startsWith("legacy:"))
+    );
+    if(!canInferFromMeals)return out;
+    const itemNorm=normalizeName(item.name);
+    if(!itemNorm)return out;
+    for(const m of meals){
+      if(!m||!Array.isArray(m.ingredients))continue;
+      const matchesMeal=m.ingredients.some(ing=>{
+        const parsed=shoppingIngredient(ing);
+        return normalizeName(parsed.name)===itemNorm;
+      });
+      if(!matchesMeal)continue;
+      const name=String(m.name||"").trim();
+      if(!name)continue;
+      const recipeId=m.recipeId||m.id||"";
+      const key=recipeId||m.id||normalizeName(name);
+      if(seen.has(key))continue;
+      seen.add(key);
+      out.push({mealId:m.id||"",recipeId,name});
+    }
+    return out;
+  }
   // Turn a recipe line ("2 tbs chopped parsley") into something you can buy
   const MEASURE=/^(?:tbsp?|tbs|tblsp|tablespoons?|tsp|teaspoons?|cups?|pinch(?:es)?|handful|dash|splash|drizzle|sprigs?|cloves?|bunch|cans?|tins?|packets?|pack|jars?|slices?|pieces?|parts?|knob|sticks?|leaves|lbs?|pounds?|oz|ounces?|pints?|quarts?|litres?|g|kg|ml|l)\b\.?\s*/i;
   const PREP=/^(?:finely|roughly|thinly|freshly|chopped|sliced|diced|minced|crushed|grated|beaten|peeled|shredded|large|medium|small|heaped|level|juice of|zest of|a |of |to serve|for frying|the )\s*/i;
@@ -2747,6 +2795,6 @@
     return{addedCount,mergedCount,duplicateMeal:mealAlreadyPlanned,mealId};
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,removeMealSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList}
 });
 
