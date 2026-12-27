@@ -1678,7 +1678,119 @@ supermarketSelect.addEventListener("change",()=>{
 productSearch.addEventListener("input",scheduleProductSearch);
 productSearch.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();clearTimeout(productSearchTimer);searchProducts()}});
 productRetry.addEventListener("click",searchProducts);
+window.addEventListener('aislemate-shared-items-updated', (e) => {
+  const { code, items } = e.detail || {};
+  const list = activeList();
+  if (!list) return;
+  const sid = list.storeId || selectedSupermarket || "tesco";
+  const newSections = emptySections();
+  items.forEach(cloudItem => {
+    const itemName = cloudItem.name;
+    const isTicked = cloudItem.ticked;
+    const res = typeof window._amResolveAisle === "function" ? window._amResolveAisle(itemName, [], sid, "each") : { aisleId: ShoppingCore.assignAisle(itemName, [], "each"), verified: false };
+    const targetSec = newSections.find(s => s.id === res.aisleId) || newSections[newSections.length - 1];
+    targetSec.items.push({
+      name: itemName,
+      qty: 1,
+      unit: "each",
+      aisleId: targetSec.id,
+      aisleVerified: res.verified,
+      cloudId: cloudItem.id,
+      uid: cloudItem.uid
+    });
+    if (isTicked) {
+      doneSet().add(itemKey(targetSec.id, itemName));
+    }
+  });
+  list.sections = newSections;
+  saveStore();
+  renderFullList();
+  updateHeader();
+});
+
 function renderListsManager(){
+  let cloudCard = document.getElementById("amCloudSyncCard");
+  if(!cloudCard){
+    cloudCard = document.createElement("div");
+    cloudCard.id = "amCloudSyncCard";
+    cloudCard.className = "add-panel";
+    cloudCard.style.cssText = "margin-bottom:1rem;background:var(--card);border:1.5px solid var(--primary);border-radius:18px;padding:1.15rem;";
+    listsContainer.before(cloudCard);
+  }
+  const currentCode = window.AisleCloudSync?.getCurrentCode?.() || "";
+  cloudCard.innerHTML = `
+    <h3 style="margin:0 0 .35rem;font-size:1.05rem;font-weight:800;color:var(--primary)">🌐 Cloud Shared Lists (Real-time Sync)</h3>
+    <p class="catalog-note" style="margin:0 0 .75rem">Collaborate on shopping lists in real time across devices using a 7-character code.</p>
+    ${currentCode ? `
+      <div style="background:var(--paper);padding:.75rem 1rem;border-radius:12px;display:flex;align-items:center;justify-content:space-between;margin-bottom:.65rem;flex-wrap:wrap;gap:.5rem">
+        <div>
+          <div style="font-size:.78rem;font-weight:700;color:var(--muted)">Active Shared Code</div>
+          <div style="font-size:1.2rem;font-weight:900;letter-spacing:.08em;color:var(--primary)">${currentCode}</div>
+        </div>
+        <button type="button" class="list-btn danger" id="btnLeaveCloud" style="min-height:40px;padding:.35rem .85rem">Leave list</button>
+      </div>
+    ` : `
+      <div style="display:flex;gap:.5rem;margin-bottom:.5rem;flex-wrap:wrap">
+        <button type="button" class="add-btn primary" id="btnCreateCloud" style="min-height:44px;padding:.5rem 1rem;font-weight:750;flex:1">Create shared list code</button>
+      </div>
+      <div style="display:flex;gap:.5rem">
+        <input type="text" id="inputJoinCode" placeholder="Enter 7-code e.g. X7K9M2P" maxlength="7" style="flex:1;min-height:44px;padding:.5rem .75rem;border:1px solid var(--line);border-radius:12px;text-transform:uppercase;font-weight:700">
+        <button type="button" class="list-btn" id="btnJoinCloud" style="min-height:44px;padding:.5rem 1rem;font-weight:750">Join</button>
+      </div>
+    `}
+  `;
+
+  const btnCreate = cloudCard.querySelector("#btnCreateCloud");
+  if(btnCreate){
+    btnCreate.onclick = async () => {
+      try {
+        btnCreate.disabled = true;
+        const code = await window.AisleCloudSync.createSharedList();
+        toast(`Created shared list code: ${code}`);
+        renderListsManager();
+      } catch(err) {
+        toast("Failed to create shared list");
+      } finally {
+        btnCreate.disabled = false;
+      }
+    };
+  }
+
+  const btnJoin = cloudCard.querySelector("#btnJoinCloud");
+  const inputJoin = cloudCard.querySelector("#inputJoinCode");
+  if(btnJoin && inputJoin){
+    btnJoin.onclick = async () => {
+      const code = inputJoin.value.trim();
+      if(code.length !== 7){
+        toast("Please enter a valid 7-character code");
+        return;
+      }
+      try {
+        btnJoin.disabled = true;
+        await window.AisleCloudSync.joinSharedList(code);
+        toast(`Joined shared list ${code}!`);
+        renderListsManager();
+      } catch(err) {
+        toast("List not found or unable to join");
+      } finally {
+        btnJoin.disabled = false;
+      }
+    };
+  }
+
+  const btnLeave = cloudCard.querySelector("#btnLeaveCloud");
+  if(btnLeave){
+    btnLeave.onclick = async () => {
+      try {
+        await window.AisleCloudSync.leaveSharedList();
+        toast("Left shared list");
+        renderListsManager();
+      } catch(err) {
+        toast("Error leaving list");
+      }
+    };
+  }
+
   listsContainer.innerHTML="";
   if(!store.lists.length){
     const empty=document.createElement("p");empty.className="catalog-note";empty.textContent="No saved lists yet. Create a new list or load a template.";
@@ -2970,35 +3082,99 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   let activeRecipeSubtab = "browse";
   function renderPlannerSubtab(){
     const host = $("#amPlannerHost");
-    const quickBar = $("#mealQuickActions") || $("#planWeek");
-    if(host && quickBar && !host.contains(quickBar)) host.append(quickBar);
+    const planBtn = $("#planWeek");
+    if(host && planBtn && !host.contains(planBtn)) host.replaceChildren(planBtn);
     const summary = $("#amPlannerActiveSummary");
     if(!summary) return;
     const meals = activeList().meals || [];
+
+    const section = document.createElement("div");
     if(!meals.length){
-      const empty = document.createElement("p");
-      empty.className = "catalog-note";
-      empty.textContent = "No dinners planned on your active list yet. Tap above to plan 5 dinners!";
-      summary.replaceChildren(empty);
+      section.innerHTML = `
+        <div style="padding:1.5rem;border:1px dashed var(--line);border-radius:16px;background:var(--paper);text-align:center;margin-top:.75rem">
+          <div style="font-size:2.2rem;margin-bottom:.35rem">🗓️</div>
+          <p style="margin:0 0 .3rem;font-weight:750;color:var(--ink);font-size:1rem">No dinners planned for this week yet</p>
+          <p class="catalog-note" style="margin:0 0 .9rem">Tap "Plan 5 dinners for me" above or explore Browse to add your first dinner recipe.</p>
+          <button type="button" class="list-btn primary" id="amPlannerBrowseCta" style="min-height:44px;padding:.5rem 1.1rem;border-radius:12px;font-weight:750">Browse recipes</button>
+        </div>
+      `;
+      section.querySelector("#amPlannerBrowseCta").onclick = () => {
+        if(typeof window._amSwitchRecipeSubtab === "function") window._amSwitchRecipeSubtab("browse");
+      };
     } else {
-      const heading = document.createElement("h4");
-      heading.textContent = `Current planned dinners (${meals.length})`;
+      const headerRow = document.createElement("div");
+      headerRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin:.85rem 0 .65rem";
+      headerRow.innerHTML = `
+        <h4 style="margin:0;font-size:1rem;font-weight:750">🗓️ Your week (${meals.length} dinner${meals.length === 1 ? '' : 's'})</h4>
+        <span class="catalog-note" style="margin:0">Sorted into aisle list</span>
+      `;
       const grid = document.createElement("div");
-      grid.id = "plannerCardsGrid";
-      grid.style.cssText = "display:grid;gap:.5rem;margin-top:.45rem";
+      grid.style.cssText = "display:grid;gap:.65rem;margin-bottom:1rem";
+
       meals.forEach((m) => {
-        const row = document.createElement("div");
-        row.className = "am-dinner-card";
-        row.style.margin = "0";
+        const card = document.createElement("article");
+        card.className = "am-dinner-card";
+        card.style.margin = "0";
+
+        const media = document.createElement("div");
+        media.className = "am-dinner-media";
+        const imgUrl = (typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[m.name]) || m.thumbnail;
+        if(isValidMealImage(imgUrl)){
+          const img = document.createElement("img");
+          img.src = imgUrl;
+          img.alt = m.name;
+          img.loading = "lazy";
+          img.referrerPolicy = "no-referrer";
+          img.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:12px;";
+          img.onerror = () => {
+            const ph = document.createElement("span");
+            ph.className = "placeholder";
+            ph.textContent = "🍽️";
+            media.replaceChildren(ph);
+          };
+          media.append(img);
+        } else {
+          const ph = document.createElement("span");
+          ph.className = "placeholder";
+          ph.textContent = "🍽️";
+          media.append(ph);
+        }
+
         const info = document.createElement("div");
         info.className = "am-dinner-info";
-        const title = document.createElement("div");
+        const titleRow = document.createElement("div");
+        titleRow.style.cssText = "display:flex;align-items:center;gap:.35rem;flex-wrap:wrap";
+        const title = document.createElement("span");
         title.className = "am-dinner-title";
         title.textContent = m.name;
+        const dietary = store.dietaryRequirements.length ? evaluateMealDietary(m) : null;
+        const warnText = dietary && !dietary.allowed ? ` ⚠️` : "";
+        if(warnText){
+          const warn = document.createElement("span");
+          warn.title = formatDietaryWarning(dietary);
+          warn.textContent = "⚠️";
+          titleRow.append(title, warn);
+        } else {
+          titleRow.append(title);
+        }
+
         const meta = document.createElement("div");
         meta.className = "am-dinner-meta";
-        meta.textContent = `${m.ingredientCount || m.ingredients?.length || 0} ingredients · In active list`;
-        info.append(title, meta);
+        meta.textContent = `${m.cuisine || "Global"} · ${m.ingredientCount || m.ingredients?.length || 0} ingredients`;
+        info.append(titleRow, meta);
+
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", `Day for ${m.name}`);
+        select.style.cssText = "min-height:2.4rem;padding:.2rem .5rem;font-size:.82rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:650";
+        ["Any day", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach(d => {
+          select.add(new Option(d, d));
+        });
+        select.value = m.day || "Any day";
+        select.onchange = () => {
+          m.day = select.value;
+          saveStore();
+        };
+
         const actions = document.createElement("div");
         actions.className = "am-dinner-actions";
         const viewBtn = document.createElement("button");
@@ -3009,12 +3185,64 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           const matched = (typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).find(x => x.id === m.recipeId || x.name === m.name);
           openRecipe(matched || { ...m, id: m.recipeId });
         });
-        actions.append(viewBtn);
-        row.append(info, actions);
-        grid.append(row);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "list-btn danger";
+        removeBtn.title = `Remove ${m.name}`;
+        removeBtn.textContent = "✕";
+        removeBtn.addEventListener("click", () => {
+          removeMealFromList(m.id);
+          renderPlannerSubtab();
+        });
+
+        actions.append(select, viewBtn, removeBtn);
+        card.append(media, info, actions);
+        grid.append(card);
       });
-      summary.replaceChildren(heading, grid);
+
+      const footerRow = document.createElement("div");
+      footerRow.style.cssText = "display:flex;gap:.5rem;flex-wrap:wrap;justify-content:space-between;margin-top:.75rem";
+      
+      const listCta = document.createElement("button");
+      listCta.type = "button";
+      listCta.className = "list-btn primary";
+      listCta.style.cssText = "min-height:44px;padding:.5rem 1rem;border-radius:12px;font-weight:750";
+      listCta.textContent = "🛒 View ingredients on Shopping List";
+      listCta.onclick = () => {
+        if(typeof showView === "function") showView("list");
+      };
+
+      const clearCta = document.createElement("button");
+      clearCta.type = "button";
+      clearCta.className = "list-btn danger";
+      clearCta.style.cssText = "min-height:44px;padding:.5rem 1rem;border-radius:12px";
+      clearCta.textContent = "Clear week";
+      clearCta.onclick = () => {
+        if(typeof window._amConfirm === "function"){
+          window._amConfirm("Clear week", "Remove all planned dinners from this list?", "Clear all", () => {
+            const list = activeList();
+            list.meals = [];
+            saveStore();
+            updateHeader();
+            renderFullList();
+            renderPlannerSubtab();
+            toast("Cleared planned dinners");
+          }, true);
+        } else {
+          const list = activeList();
+          list.meals = [];
+          saveStore();
+          updateHeader();
+          renderFullList();
+          renderPlannerSubtab();
+        }
+      };
+
+      footerRow.append(listCta, clearCta);
+      section.append(headerRow, grid, footerRow);
     }
+    summary.replaceChildren(section);
   }
 
   function renderMyRecipesTab(){
@@ -3155,7 +3383,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const p = document.createElement("p");
       p.className = "catalog-note";
       p.style.margin = "0";
-      p.textContent = 'No custom recipes added yet. Tap "+ Add new" to create one.';
+      p.textContent = 'No custom recipes added yet. Tap "+ Add custom recipe" to create one.';
       customGrid.replaceChildren(p);
     } else {
       customRecipeMeals("").forEach(m => {

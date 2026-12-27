@@ -1,0 +1,49 @@
+{
+  "entities": {
+    "List": {
+      "title": "List",
+      "description": "Shared shopping list document",
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "description": "Array of member UIDs"
+        }
+      },
+      "required": ["members"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "Shopping list item document",
+      "type": "object",
+      "properties": {
+        "listId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "ticked": {
+          "type": "boolean"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": ["listId", "name", "ticked", "uid"]
+    }
+  },
+  "firestore": {
+    "/lists/{listId}": {
+      "schema": { "$ref": "#/entities/List" },
+      "description": "Lists collection storing members array"
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Items collection storing individual shopping items"
+    }
+  }
+}

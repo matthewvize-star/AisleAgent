@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
         if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"), uri.getQueryParameter("store"));
         if (path != null && path.startsWith("/off-product/")) return productByBarcode(path.substring("/off-product/".length()));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
-        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.matches("ocr/[A-Za-z0-9._-]+") && !name.matches("assets/(?:meals/)?[A-Za-z0-9._-]+")) {
+        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.startsWith("ocr/") && !name.startsWith("assets/")) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
         }
         String mime = name.endsWith(".js") || name.endsWith(".mjs") ? "application/javascript"
@@ -314,6 +314,50 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
         }
+    }
+
+    private WebResourceResponse fetchExternalImage(String imageUrl) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(imageUrl).openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(6000);
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AisleAgent/1.3");
+            connection.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
+            int responseCode = connection.getResponseCode();
+            if (responseCode == 200) {
+                String contentType = connection.getContentType();
+                if (contentType == null || contentType.isEmpty()) {
+                    contentType = "image/jpeg";
+                }
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                try (InputStream in = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                }
+                return new WebResourceResponse(contentType, null, new ByteArrayInputStream(out.toByteArray()));
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (connection != null) {
+                try { connection.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private WebResourceResponse handleIntercept(Uri uri) {
+        if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) {
+            return localAsset(uri);
+        }
+        String host = uri.getHost();
+        if (host != null && (host.contains("pexels.com") || host.contains("unsplash.com") || host.contains("base.cooking") || host.contains("imgur.com"))) {
+            return fetchExternalImage(uri.toString());
+        }
+        return null;
     }
 
     private String offStoreTag(String storeId) {
@@ -521,9 +565,13 @@ public class MainActivity extends Activity {
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setGeolocationEnabled(true);
+        webView.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        webView.getSettings().setSafeBrowsingEnabled(false);
+        webView.getSettings().setLoadsImagesAutomatically(true);
+        webView.getSettings().setBlockNetworkImage(false);
         webView.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return localAsset(request.getUrl());
+                return handleIntercept(request.getUrl());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -556,7 +604,7 @@ public class MainActivity extends Activity {
         });
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
-                return localAsset(request.getUrl());
+                return handleIntercept(request.getUrl());
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
