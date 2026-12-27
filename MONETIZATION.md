@@ -51,7 +51,7 @@ Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs*
 ## 3. Build Outputs & SDK Targets
 
 - **Android Gradle Plugin:** `8.13.2` · **Gradle:** `8.13` · **JDK:** `17`
-- **SDK levels:** `minSdk 26`, `compileSdk 36`, `targetSdk 36` (Android 16)
+- **SDK levels:** `minSdk 24`, `compileSdk 36`, `targetSdk 36` (Android 16)
 - **SDK versions:** `play-services-ads:25.6.0` (minSdk 24), `billing:9.2.1` (minSdk 23), `user-messaging-platform:4.0.0` (minSdk 23)
 - **R8 / minification:** `minifyEnabled false` in `release` until ProGuard rules are device-tested
 - **Build output from `./build-apk.sh` and GitHub Actions:**

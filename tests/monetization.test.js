@@ -22,7 +22,7 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   assert.equal(cfg.admobRewardedInterstitialUnitId, 'ca-app-pub-7997044317239968/8480727722');
 });
 
-test('build.gradle uses API 36, AGP 8.13.2, upgraded SDKs, app.aisleagent.shopping, R8 off, and all AdMob IDs', async () => {
+test('build.gradle uses API 36, minSdk 24, AGP 8.13.2, upgraded SDKs, app.aisleagent.shopping, R8 off, and all AdMob IDs', async () => {
   const rootGradle = await readFile(path.join(root, 'shopguide-android/build.gradle'), 'utf8');
   assert.ok(rootGradle.includes("version '8.13.2'"), 'Expected AGP 8.13.2');
 
@@ -32,7 +32,7 @@ test('build.gradle uses API 36, AGP 8.13.2, upgraded SDKs, app.aisleagent.shoppi
     "applicationId 'app.aisleagent.shopping'",
     'compileSdk 36',
     'targetSdk 36',
-    'minSdk 26',
+    'minSdk 24',
     'minifyEnabled false',
     "com.google.android.gms:play-services-ads:25.6.0",
     "com.android.billingclient:billing:9.2.1",
@@ -158,6 +158,25 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.ok(manifest.includes('com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION'));
   assert.ok(manifest.includes('com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING'));
   assert.ok(manifest.includes('orientation|screenSize|screenLayout|keyboardHidden'));
+  for (const optionalFeature of [
+    'android.hardware.camera',
+    'android.hardware.camera.autofocus',
+    'android.hardware.microphone',
+    'android.hardware.location',
+    'android.hardware.location.network',
+    'android.hardware.location.gps',
+    'android.hardware.touchscreen',
+  ]) {
+    assert.ok(
+      manifest.includes(`<uses-feature android:name="${optionalFeature}" android:required="false" />`),
+      `Missing optional uses-feature ${optionalFeature}`
+    );
+  }
+  const { stat } = require('node:fs/promises');
+  for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+    const iconStat = await stat(path.join(root, `shopguide-android/app/src/main/res/mipmap-${density}/ic_launcher.png`));
+    assert.ok(iconStat.size > 0, `Expected non-empty mipmap-${density}/ic_launcher.png`);
+  }
 
   const provider = await readFile(
     path.join(root, 'shopguide-android/app/src/main/java/app/aisleagent/shopping/PhotoProvider.java'),

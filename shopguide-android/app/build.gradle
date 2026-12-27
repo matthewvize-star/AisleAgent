@@ -62,7 +62,7 @@ android {
 
     defaultConfig {
         applicationId 'app.aisleagent.shopping'
-        minSdk 26
+        minSdk 24
         targetSdk 36
         versionCode appVersionCode
         versionName appVersionName
@@ -104,7 +104,7 @@ android {
 
 dependencies {
     // Verified Dec 2026: Billing 9.2.1 (minSdk 23), play-services-ads 25.6.0 (minSdk 24), UMP 4.0.0 (minSdk 23).
-    // App minSdk is 26. Keep R8 minifyEnabled false until device QA verifies ProGuard rules.
+    // App minSdk is 24 (lowest supported by play-services-ads 25.6.0 & WebView ServiceWorkerController). Keep R8 minifyEnabled false until device QA verifies ProGuard rules.
     implementation 'com.google.android.gms:play-services-ads:25.6.0'
     implementation 'com.android.billingclient:billing:9.2.1'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
