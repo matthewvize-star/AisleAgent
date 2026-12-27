@@ -23,6 +23,8 @@ const ALLOWED_FILES = new Set([
   "/cloud-ocr.js",
   "/manifest.json",
   "/monetization-config.js",
+  "/firebase-sync.js",
+  "/firebase-applet-config.json",
   "/sw.js",
   "/logo.svg",
   "/privacy-policy.html",

@@ -9013,6 +9013,8 @@
   viewLists.prepend(...orderedMore.filter((el) => el !== backupWrap && el !== adFreeDetails));
   if (backupWrap) viewLists.append(backupWrap);
   viewLists.append(adFreeDetails);
+  const cloudCardEl = document.getElementById("amCloudSyncCard");
+  if (cloudCardEl) viewLists.prepend(cloudCardEl);
   syncSettingSubtitles();
   renderAdFreeCard();
 

@@ -341,13 +341,37 @@ function updateHeader(){
     listNameEl.setAttribute("aria-label","No list selected. Choose or create a list");
     countEl.textContent="Pick or create a list to get started";
     progBar.style.width="0%";
-    return
+    syncHeaderShareBtn();
+    return;
   }
   const list=activeList();listNameEl.textContent=list.name;listNameEl.setAttribute("aria-label",`Current list: ${list.name}. Switch or add a list`);
   const n=doneCount(),total=totalItems();
   countEl.textContent=total===0?"Empty list — add items on the List tab":n===total?"All done":n+" of "+total+" in the trolley";
-  progBar.style.width=(total?(n/total)*100:0)+"%"
+  progBar.style.width=(total?(n/total)*100:0)+"%";
+  syncHeaderShareBtn();
 }
+
+function syncHeaderShareBtn() {
+  const hdrCode = document.getElementById("headerShareCode");
+  const hdrBtn = document.getElementById("btnHeaderShare");
+  const currentCode = window.AisleCloudSync?.getCurrentCode?.();
+  if (hdrCode && hdrBtn) {
+    if (currentCode) {
+      hdrCode.textContent = currentCode;
+      hdrBtn.style.background = "var(--mint)";
+      hdrBtn.style.borderColor = "var(--primary)";
+      hdrBtn.style.color = "var(--primary)";
+      hdrBtn.setAttribute("title", `Shared list synced (${currentCode}) — tap to manage`);
+    } else {
+      hdrCode.textContent = "Share list";
+      hdrBtn.style.background = "var(--paper)";
+      hdrBtn.style.borderColor = "var(--line)";
+      hdrBtn.style.color = "var(--primary)";
+      hdrBtn.setAttribute("title", "Cloud Shared Lists & Google Sign-In");
+    }
+  }
+}
+
 let voiceOn=readMigratedKey(VOICE_ON_KEY,LEGACY_VOICE_ON_KEY,"0")==="1";
 let selectedVoiceURI=readMigratedKey(VOICE_URI_KEY,LEGACY_VOICE_URI_KEY,"");
 const voiceSelect=$("#voiceSelect"),voiceHelp=$("#voiceHelp");
@@ -676,7 +700,14 @@ function random(a){return a[Math.floor(Math.random()*a.length)]}
 function renderItemRow(sec,it,opts={}){
   const key=itemKey(sec.id,it.name),done=doneSet(),label=document.createElement("label");label.className="item";
   const cb=document.createElement("input");cb.type="checkbox";cb.checked=done.has(key);
-  cb.addEventListener("change",()=>{if(cb.checked)done.add(key);else done.delete(key);persistDone();updateHeader();refreshCurrent();if(opts.onChange)opts.onChange()});
+  cb.addEventListener("change",()=>{
+    if(cb.checked)done.add(key);else done.delete(key);
+    persistDone();updateHeader();refreshCurrent();
+    if(it.cloudId && window.AisleCloudSync?.toggleSharedItem){
+      window.AisleCloudSync.toggleSharedItem(it.cloudId, cb.checked);
+    }
+    if(opts.onChange)opts.onChange()
+  });
   const body=document.createElement("div");body.className="item-body";
   const nameEl=document.createElement("div");nameEl.className="item-name";nameEl.append(document.createTextNode(it.name));
   if(it.qty>1||it.unit&&it.unit!=="each"){const q=document.createElement("span");q.className="qty";q.textContent=it.unit&&it.unit!=="each"?`${it.qty}${it.unit}`:"×"+it.qty;nameEl.append(q)}
@@ -694,7 +725,12 @@ function renderItemRow(sec,it,opts={}){
       const next=ShoppingCore.stepItemQty?ShoppingCore.stepItemQty(it.qty,uom,-1):Math.max(0,(Number(it.qty)||1)-1);
       if(next<=0){
         const idx=sec.items.indexOf(it);
-        if(idx>=0)sec.items.splice(idx,1);
+        if(idx>=0){
+          const [removed]=sec.items.splice(idx,1);
+          if(removed?.cloudId && window.AisleCloudSync?.deleteSharedItem){
+            window.AisleCloudSync.deleteSharedItem(removed.cloudId);
+          }
+        }
         done.delete(key);
         persistDone();updateHeader();refreshCurrent();
         if(typeof toast==="function")toast(`Removed “${it.name}” from list.`);
@@ -969,6 +1005,13 @@ function mergeIntoList(list,additions){
   for(const section of list.sections)section.items=merged.filter(item=>item.aisleId===section.id);
   for(const item of merged){
     if(additions.some(entry=>ShoppingCore.normalizeName(entry.name)===ShoppingCore.normalizeName(item.name)))doneSet().delete(itemKey(item.aisleId,item.name))
+  }
+  if (window.AisleCloudSync?.getCurrentCode?.()) {
+    for (const item of additions) {
+      if (!item.cloudId && window.AisleCloudSync.addSharedItem) {
+        window.AisleCloudSync.addSharedItem(item.name);
+      }
+    }
   }
 }
 function addMealToList(meal,opts={}){
@@ -1678,6 +1721,10 @@ supermarketSelect.addEventListener("change",()=>{
 productSearch.addEventListener("input",scheduleProductSearch);
 productSearch.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();clearTimeout(productSearchTimer);searchProducts()}});
 productRetry.addEventListener("click",searchProducts);
+window.addEventListener('aislemate-auth-changed', () => {
+  renderListsManager();
+});
+
 window.addEventListener('aislemate-shared-items-updated', (e) => {
   const { code, items } = e.detail || {};
   const list = activeList();
@@ -1713,32 +1760,117 @@ function renderListsManager(){
   if(!cloudCard){
     cloudCard = document.createElement("div");
     cloudCard.id = "amCloudSyncCard";
-    cloudCard.className = "add-panel";
-    cloudCard.style.cssText = "margin-bottom:1rem;background:var(--card);border:1.5px solid var(--primary);border-radius:18px;padding:1.15rem;";
+    cloudCard.className = "am-cloud-sync-card";
+    cloudCard.style.cssText = "scroll-margin-top:110px;margin:1rem 0 1.25rem 0;background:var(--card);border:2px solid var(--primary);border-radius:18px;padding:1.25rem;box-shadow:0 4px 14px rgba(0,0,0,0.05);";
+  }
+  const viewListsEl = document.getElementById("viewLists");
+  if (viewListsEl) {
+    if (cloudCard.parentElement !== viewListsEl || viewListsEl.firstElementChild !== cloudCard) {
+      viewListsEl.prepend(cloudCard);
+    }
+  } else if (listsContainer) {
     listsContainer.before(cloudCard);
   }
+
   const currentCode = window.AisleCloudSync?.getCurrentCode?.() || "";
+  const currentUser = window.AisleCloudSync?.getCurrentUser?.();
+  const isGoogleUser = currentUser && !currentUser.isAnonymous;
+  const userDisplay = isGoogleUser 
+    ? (currentUser.email || currentUser.displayName || "Google Account")
+    : "Not signed in · Sign in with Google to share";
+
   cloudCard.innerHTML = `
-    <h3 style="margin:0 0 .35rem;font-size:1.05rem;font-weight:800;color:var(--primary)">🌐 Cloud Shared Lists (Real-time Sync)</h3>
-    <p class="catalog-note" style="margin:0 0 .75rem">Collaborate on shopping lists in real time across devices using a 7-character code.</p>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.45rem;gap:.5rem;flex-wrap:wrap">
+      <h3 style="margin:0;font-size:1.1rem;font-weight:800;color:var(--primary);display:flex;align-items:center;gap:.4rem">
+        <span>🌐</span> Cloud Shared Lists & Account
+      </h3>
+      ${currentCode ? `<span style="background:var(--mint);color:var(--primary);font-size:.78rem;font-weight:800;padding:.22rem .65rem;border-radius:20px;display:inline-flex;align-items:center;gap:.35rem">● Live Synced</span>` : `<span style="background:var(--paper);color:var(--muted);font-size:.75rem;font-weight:700;padding:.2rem .6rem;border-radius:20px">Private Local</span>`}
+    </div>
+    <p style="margin:0 0 .85rem;font-size:.85rem;color:var(--muted);line-height:1.4">
+      Collaborate in real time! Sign in with Google to sync your list, check off items across multiple phones, or invite others with a 7-letter code.
+    </p>
+
+    <!-- User Account Status -->
+    <div style="background:var(--paper);padding:.75rem 1rem;border-radius:14px;border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;margin-bottom:.85rem;flex-wrap:wrap;gap:.6rem">
+      <div style="min-width:170px">
+        <div style="font-size:.72rem;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)">Signed In Account</div>
+        <div style="font-size:.92rem;font-weight:800;color:var(--ink);word-break:break-all">${userDisplay}</div>
+      </div>
+      <div>
+        ${isGoogleUser ? `
+          <button type="button" class="list-btn danger" id="btnSignOutGoogle" style="min-height:40px;padding:.35rem .95rem;font-weight:750">Sign Out</button>
+        ` : `
+          <button type="button" class="add-btn primary" id="btnSignInGoogle" style="min-height:42px;padding:.4rem 1.05rem;font-weight:750;display:inline-flex;align-items:center;gap:.45rem">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/></svg>
+            Sign in with Google
+          </button>
+        `}
+      </div>
+    </div>
+
+    <!-- Active List or Join/Create Section -->
     ${currentCode ? `
-      <div style="background:var(--paper);padding:.75rem 1rem;border-radius:12px;display:flex;align-items:center;justify-content:space-between;margin-bottom:.65rem;flex-wrap:wrap;gap:.5rem">
-        <div>
-          <div style="font-size:.78rem;font-weight:700;color:var(--muted)">Active Shared Code</div>
-          <div style="font-size:1.2rem;font-weight:900;letter-spacing:.08em;color:var(--primary)">${currentCode}</div>
+      <div style="background:var(--paper);border:1.5px solid var(--primary);padding:1rem;border-radius:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.5rem">
+          <div>
+            <div style="font-size:.72rem;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--primary)">Active Shared List Code</div>
+            <div style="font-size:1.55rem;font-weight:900;letter-spacing:.12em;color:var(--primary);line-height:1.2">${currentCode}</div>
+          </div>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+            <button type="button" class="list-btn" id="btnCopyCode" style="min-height:42px;padding:.4rem .9rem;font-weight:750" title="Copy 7-digit code">📋 Copy code</button>
+            <button type="button" class="list-btn danger" id="btnLeaveCloud" style="min-height:42px;padding:.4rem .9rem;font-weight:750">Leave list</button>
+          </div>
         </div>
-        <button type="button" class="list-btn danger" id="btnLeaveCloud" style="min-height:40px;padding:.35rem .85rem">Leave list</button>
+        <p style="margin:0;font-size:.8rem;color:var(--muted)">
+          Share this code with family or friends to let them view and tick off items in real time.
+        </p>
       </div>
     ` : `
-      <div style="display:flex;gap:.5rem;margin-bottom:.5rem;flex-wrap:wrap">
-        <button type="button" class="add-btn primary" id="btnCreateCloud" style="min-height:44px;padding:.5rem 1rem;font-weight:750;flex:1">Create shared list code</button>
-      </div>
-      <div style="display:flex;gap:.5rem">
-        <input type="text" id="inputJoinCode" placeholder="Enter 7-code e.g. X7K9M2P" maxlength="7" style="flex:1;min-height:44px;padding:.5rem .75rem;border:1px solid var(--line);border-radius:12px;text-transform:uppercase;font-weight:700">
-        <button type="button" class="list-btn" id="btnJoinCloud" style="min-height:44px;padding:.5rem 1rem;font-weight:750">Join</button>
+      <div style="display:flex;flex-direction:column;gap:.65rem">
+        <div>
+          <button type="button" class="add-btn primary" id="btnCreateCloud" style="width:100%;min-height:46px;padding:.55rem 1rem;font-weight:750;font-size:.95rem">
+            + Create a shared list (Get 7-character code)
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <input type="text" id="inputJoinCode" placeholder="Enter 7-letter code e.g. 7K9M2PX" maxlength="7" style="flex:1;min-height:46px;padding:.5rem .85rem;border:1px solid var(--line);border-radius:12px;text-transform:uppercase;font-weight:800;letter-spacing:.08em;font-size:1rem;background:var(--paper);color:var(--ink)">
+          <button type="button" class="list-btn primary" id="btnJoinCloud" style="min-height:46px;padding:.5rem 1.25rem;font-weight:750">Join</button>
+        </div>
+        <p style="margin:0;font-size:.78rem;color:var(--muted)">Got a code from someone else? Enter it above to join their shopping list.</p>
       </div>
     `}
   `;
+
+  const btnSignIn = cloudCard.querySelector("#btnSignInGoogle");
+  if(btnSignIn){
+    btnSignIn.onclick = async () => {
+      try {
+        btnSignIn.disabled = true;
+        await window.AisleCloudSync.signInWithGoogle();
+        toast("Signed in with Google successfully!");
+        renderListsManager();
+        syncHeaderShareBtn();
+      } catch(err) {
+        toast("Google sign-in cancelled or failed");
+      } finally {
+        btnSignIn.disabled = false;
+      }
+    };
+  }
+
+  const btnSignOut = cloudCard.querySelector("#btnSignOutGoogle");
+  if(btnSignOut){
+    btnSignOut.onclick = async () => {
+      try {
+        await window.AisleCloudSync.signOutUser();
+        toast("Signed out successfully");
+        renderListsManager();
+        syncHeaderShareBtn();
+      } catch(err) {
+        toast("Error signing out");
+      }
+    };
+  }
 
   const btnCreate = cloudCard.querySelector("#btnCreateCloud");
   if(btnCreate){
@@ -1748,6 +1880,7 @@ function renderListsManager(){
         const code = await window.AisleCloudSync.createSharedList();
         toast(`Created shared list code: ${code}`);
         renderListsManager();
+        syncHeaderShareBtn();
       } catch(err) {
         toast("Failed to create shared list");
       } finally {
@@ -1756,11 +1889,27 @@ function renderListsManager(){
     };
   }
 
+  const btnCopy = cloudCard.querySelector("#btnCopyCode");
+  if(btnCopy && currentCode){
+    btnCopy.onclick = async () => {
+      try {
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          await navigator.clipboard.writeText(currentCode);
+          toast(`Code copied: ${currentCode}`);
+        } else {
+          toast(`Shared code: ${currentCode}`);
+        }
+      } catch {
+        toast(`Shared code: ${currentCode}`);
+      }
+    };
+  }
+
   const btnJoin = cloudCard.querySelector("#btnJoinCloud");
   const inputJoin = cloudCard.querySelector("#inputJoinCode");
   if(btnJoin && inputJoin){
     btnJoin.onclick = async () => {
-      const code = inputJoin.value.trim();
+      const code = inputJoin.value.trim().toUpperCase();
       if(code.length !== 7){
         toast("Please enter a valid 7-character code");
         return;
@@ -1770,6 +1919,7 @@ function renderListsManager(){
         await window.AisleCloudSync.joinSharedList(code);
         toast(`Joined shared list ${code}!`);
         renderListsManager();
+        syncHeaderShareBtn();
       } catch(err) {
         toast("List not found or unable to join");
       } finally {
@@ -1785,11 +1935,14 @@ function renderListsManager(){
         await window.AisleCloudSync.leaveSharedList();
         toast("Left shared list");
         renderListsManager();
+        syncHeaderShareBtn();
       } catch(err) {
         toast("Error leaving list");
       }
     };
   }
+
+  syncHeaderShareBtn();
 
   listsContainer.innerHTML="";
   if(!store.lists.length){
@@ -1991,8 +2144,20 @@ function tryNext(){
 function goPrev(){if(aisleIndex>0){softSkipArmedFor=-1;aisleIndex--;setGuide("Back one aisle.");refreshCurrent()}}
 btnNext.addEventListener("click",tryNext);btnPrev.addEventListener("click",goPrev);
 function showView(which){viewTour.hidden=which!=="tour";viewList.hidden=which!=="list";viewLists.hidden=which!=="lists";$("#btnTour").classList.toggle("active",which==="tour");$("#btnList").classList.toggle("active",which==="list");$("#btnLists").classList.toggle("active",which==="lists");if(which==="tour")refreshCurrent();if(which==="list")renderFullList();if(which==="lists")renderListsManager()}
-function showTour(){showView("tour")}function showList(){showView("list")}function showLists(){showView("lists")}
+function showTour(){showView("tour")}
+function showList(){showView("list")}
+function showLists(){showView("lists")}
 $("#btnTour").addEventListener("click",showTour);$("#btnList").addEventListener("click",showList);$("#btnLists").addEventListener("click",showLists);
+const btnHdrShare = document.getElementById("btnHeaderShare");
+if(btnHdrShare){
+  btnHdrShare.addEventListener("click", () => {
+    showLists();
+    const card = document.getElementById("amCloudSyncCard");
+    if(card) {
+      setTimeout(() => card.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    }
+  });
+}
 function placePipDefault(){
  const pad=12,panelHeight=$("#scanPanel").hidden?0:$("#scanPanel").offsetHeight;
  pip.style.left=Math.max(pad,window.innerWidth-pip.offsetWidth-pad)+"px";

@@ -410,9 +410,14 @@ input[type=checkbox]:checked::after{font-size:.85rem}
       <h1>AisleAgent</h1>
       <div class="header-progress"><span id="count" aria-live="polite"></span><div class="progress" aria-hidden="true"><i id="progBar"></i></div></div>
     </div>
-    <div class="header-copy">
-      <label class="header-list-label" for="listName">Current shopping list</label>
-      <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
+    <div class="header-copy" style="display:flex;align-items:flex-end;justify-content:space-between;gap:.5rem">
+      <div style="flex:1;min-width:0">
+        <label class="header-list-label" for="listName">Current shopping list</label>
+        <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
+      </div>
+      <button type="button" id="btnHeaderShare" class="header-cloud-btn" title="Cloud Shared Lists & Google Sign-In" style="min-height:44px;padding:.35rem .75rem;border-radius:12px;font-size:.85rem;font-weight:750;background:var(--paper);border:1px solid var(--line);color:var(--primary);cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;margin-bottom:2px">
+        <span aria-hidden="true">🌐</span> <span id="headerShareCode">Share list</span>
+      </button>
     </div>
   </div>
 </header>
@@ -711,8 +716,8 @@ const base=refreshCurrent;let last=-1;
     });
     document.querySelector("#btnNext").textContent="Start shopping";document.querySelector("#btnNext").hidden=!left
   };
-const shown=showView;showView=which=>{shown(which);if(which==="tour")refreshCurrent()};
-document.querySelector("#tabs button").onclick=()=>{aisleIndex=-1;showView("tour")};
+const tabBtn = document.querySelector("#tabs button") || document.querySelector(".mode-bar button");
+if(tabBtn) tabBtn.onclick=()=>{aisleIndex=-1;showView("tour")};
 const next=document.querySelector("#btnNext");new MutationObserver(()=>{if(aisleIndex>=0)next.hidden=false}).observe(next,{childList:true});
 refreshCurrent()
 })();
