@@ -188,11 +188,15 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
 
   const yml = await readFile(path.join(root, '.github/workflows/build-apk.yml'), 'utf8');
   assert.ok(yml.includes('Build signed AisleAgent APK'));
-  assert.ok(yml.includes("gradle-version: 'release'"));
+  assert.ok(yml.includes("gradle-version: '8.13'"));
   assert.ok(yml.includes('platforms;android-36'));
   assert.ok(yml.includes('dist/AisleAgent.apk'));
   assert.ok(!yml.includes('AisleAgent.aab'));
   assert.ok(yml.includes("app.aisleagent.shopping"));
+
+  const aabYml = await readFile(path.join(root, '.github/workflows/build-aab.yml'), 'utf8');
+  assert.ok(aabYml.includes("gradle-version: '8.13'"));
+  assert.ok(aabYml.includes('dist/AisleAgent.aab'));
 
   const doc = await readFile(path.join(root, 'MONETIZATION.md'), 'utf8');
   assert.ok(doc.includes('£2.99'));

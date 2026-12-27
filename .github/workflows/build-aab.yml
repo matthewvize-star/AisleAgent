@@ -36,7 +36,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: 'release'
+          gradle-version: '8.13'
       - name: Install Android SDK 36
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
       - name: Fetch handwriting reader (PP-OCRv5 + ONNX Runtime, pinned and checked)
