@@ -23,8 +23,7 @@ const ALLOWED_FILES = new Set([
   "/cloud-ocr.js",
   "/manifest.json",
   "/monetization-config.js",
-  "/firebase-sync.js",
-  "/firebase-applet-config.json",
+  "/household-sync.js",
   "/sw.js",
   "/logo.svg",
   "/privacy-policy.html",
@@ -866,7 +865,7 @@ app.use("/ocr", express.static(path.join(ROOT, "ocr"), { dotfiles: "ignore" }));
 app.use("/play-store-assets", express.static(path.join(ROOT, "play-store-assets"), {
   dotfiles: "ignore",
   setHeaders(res, filePath) {
-    if (/\.(png|jpe?g)$/i.test(filePath)) {
+    if (/\.(png|jpe?g|csv)$/i.test(filePath)) {
       res.setHeader("Content-Disposition", `attachment; filename="${path.basename(filePath)}"`);
     }
   },

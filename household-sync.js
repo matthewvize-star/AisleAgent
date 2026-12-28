@@ -1,153 +1,3135 @@
-// Account-level sharing: a person you invite can view and edit ALL your lists (one-way).
+// Google Sign-In, full account backup (lists, custom recipes, all customisations),
+// and one-way full-access household sharing via Cloud Firestore.
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
-import { getFirestore, enableIndexedDbPersistence, doc, setDoc, deleteDoc, collection, getDoc, getDocs, onSnapshot, writeBatch } from 'firebase/firestore';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithCredential,
+  reauthenticateWithPopup,
+  reauthenticateWithCredential,
+  deleteUser,
+  signOut,
+  onAuthStateChanged,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  enableIndexedDbPersistence,
+  doc,
+  setDoc,
+  deleteDoc,
+  collection,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  onSnapshot,
+  writeBatch,
+  query,
+  limit,
+  serverTimestamp,
+} from 'firebase/firestore';
 
-const app = initializeApp({ projectId: "thinking-trees-x3zd3", appId: "1:8462655381:web:84b6f251013fa7af34209c",
-  apiKey: "AIzaSyBNEuUJlhG12O_lrxDQG3-VUTQmfFSR2uc", authDomain: "thinking-trees-x3zd3.firebaseapp.com" });
-const db = getFirestore(app, "ai-studio-shoppinghelper-b4a1c2c6-da8f-4ec9-b578-a34a337eb758");
-enableIndexedDbPersistence(db).catch(() => {});
+const firebaseConfig = {
+  projectId: 'thinking-trees-x3zd3',
+  appId: '1:8462655381:web:84b6f251013fa7af34209c',
+  apiKey: 'AIzaSyBNEuUJlhG12O_lrxDQG3-VUTQmfFSR2uc',
+  authDomain: 'thinking-trees-x3zd3.firebaseapp.com',
+  firestoreDatabaseId: 'ai-studio-shoppinghelper-b4a1c2c6-da8f-4ec9-b578-a34a337eb758',
+  storageBucket: 'thinking-trees-x3zd3.firebasestorage.app',
+  messagingSenderId: '8462655381',
+  measurementId: '',
+  oAuthClientId: '8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com',
+  recaptchaSiteKey: '',
+};
+
+const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const KEY = "aisleagent_household_v1";
-let cfg = { sharing: false, joined: {} };
-try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch {}
-const keep = () => localStorage.setItem(KEY, JSON.stringify(cfg));
-let uid = null, timer = null;
-const seen = {};          // local list id -> last synced JSON
-const watching = {};      // owner uid -> unsubscribe
+const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
-async function signIn() {
-  if (uid) return uid;
-  await auth.authStateReady();
-  uid = (auth.currentUser || (await signInAnonymously(auth)).user).uid;
-  return uid;
-}
-const pack = l => JSON.stringify(l, (k, v) => k.startsWith('_') ? undefined : v);
-const where = id => { const p = id.split('~'); return p[0] === 's' ? { owner: p[1], list: p.slice(2).join('~') } : { owner: uid, list: id }; };
-const ref = id => { const w = where(id); return doc(db, 'spaces', w.owner, 'lists', w.list); };
-
-function redraw() {
-  try { localStorage.setItem('aislemate-store-v1', pack(store)); } catch {}
-  for (const fn of ['updateHeader', 'refreshCurrent', 'renderListsManager', 'renderListChooser']) { try { window[fn]?.(); } catch {} }
+try {
+  enableIndexedDbPersistence(db).catch((err) => {
+    console.warn('Firestore persistence note:', err && err.code);
+  });
+} catch (err) {
+  console.warn('Firestore persistence unavailable:', err);
 }
 
-async function push() {
-  if (!uid) return;
-  const present = new Set();
-  for (const l of store.lists) {
-    present.add(l.id);
-    const foreign = l.id.startsWith('s~');
-    if (!foreign && !cfg.sharing) continue;
-    const json = pack({ ...l, id: where(l.id).list });
-    if (seen[l.id] === json) continue;
-    seen[l.id] = json;
-    setDoc(ref(l.id), { data: json, updatedAt: Date.now() }).catch(e => { delete seen[l.id]; console.warn('Sync failed', e.code); });
+// Structured error handling aligned with Firestore rules & blueprint
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+};
+
+function handleFirestoreError(error, operationType, path) {
+  const user = auth.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: user ? user.uid : null,
+      email: user ? user.email : null,
+      emailVerified: user ? user.emailVerified : null,
+      isAnonymous: user ? user.isAnonymous : null,
+      tenantId: user ? user.tenantId : null,
+      providerInfo: user && Array.isArray(user.providerData)
+        ? user.providerData.map((p) => ({
+            providerId: p.providerId || null,
+            email: p.email || null,
+          }))
+        : [],
+    },
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  return new Error(JSON.stringify(errInfo));
+}
+
+// Startup connectivity check
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.indexOf('the client is offline') !== -1) {
+      console.error('Please check your Firebase configuration (client is offline).');
+    }
   }
-  // Only the owner's deletions are passed on
-  for (const id of Object.keys(seen)) {
-    if (!present.has(id) && !id.startsWith('s~')) { delete seen[id]; deleteDoc(ref(id)).catch(() => {}); }
+}
+testConnection();
+
+const STORE_KEY = 'aislemate-store-v1';
+const SHOP_KEY = 'aislemate-store-id';
+const VOICE_ON_KEY = 'aislemate-voice-on';
+const VOICE_URI_KEY = 'aislemate-voice-uri';
+const HIDE_AISLES_KEY = 'aislemate-hide-aisles';
+const CFG_KEY = 'aisleagent_household_v2';
+const PENDING_INVITE_KEY = 'aislemate-pending-invite-v1';
+const PENDING_INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_DOC_BYTES = 900000;
+const NOTIFY_PREF_KEY = 'aislemate-hh-notify-v1';
+const NOTIFY_PROMPTED_KEY = 'aislemate-hh-notify-prompted-v1';
+const PUSH_DEBOUNCE_MS = 1500;
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// All user customisation keys inside `store` that sync to spaces/{uid}/profile/settings
+const OBJECT_CUSTOM_KEYS = [
+  'aisleOverrides',
+  'aisleKeywordOverrides',
+  'aisleItemOrder',
+  'useLearnedOrder',
+  'storeLayouts',
+  'storeAisles',
+  'shelfSpots',
+  'barcodes',
+  'barcodeItemLinks',
+  'budgets',
+  'templateOverrides',
+  'preferences',
+  'usage',
+];
+const ARRAY_CUSTOM_KEYS = [
+  'customStores',
+  'customTemplates',
+  'favourites',
+  'dietaryRequirements',
+  'bookmarkedRecipes',
+];
+const SCALAR_CUSTOM_KEYS = [
+  'showCelebrations',
+  'reviewPromptAnswered',
+  'activeId',
+  'noListSelected',
+];
+
+let cfg = { ownerUid: '', joinedOwners: [], leftOwners: {}, ownerNames: {}, lastInviteCode: '', lastSyncAt: 0 };
+try {
+  const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+  if (saved && typeof saved === 'object') {
+    cfg.ownerUid = typeof saved.ownerUid === 'string' ? saved.ownerUid : '';
+    cfg.joinedOwners = Array.isArray(saved.joinedOwners) ? saved.joinedOwners.filter(Boolean).slice(0, 20) : [];
+    cfg.leftOwners = saved.leftOwners && typeof saved.leftOwners === 'object' && !Array.isArray(saved.leftOwners)
+      ? Object.assign({}, saved.leftOwners)
+      : {};
+    cfg.ownerNames = saved.ownerNames && typeof saved.ownerNames === 'object' ? Object.assign({}, saved.ownerNames) : {};
+    cfg.lastInviteCode = typeof saved.lastInviteCode === 'string' ? saved.lastInviteCode : '';
+    cfg.lastSyncAt = Number(saved.lastSyncAt) || 0;
+  }
+} catch {}
+
+function saveCfg() {
+  try {
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  } catch {}
+}
+
+function normalizeInviteCode(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function getPendingInviteCode() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_INVITE_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return '';
+    const code = normalizeInviteCode(raw.code);
+    if (!/^[A-Z0-9]{10}$/.test(code)) {
+      localStorage.removeItem(PENDING_INVITE_KEY);
+      return '';
+    }
+    if (Date.now() - (Number(raw.savedAt) || 0) > PENDING_INVITE_TTL_MS) {
+      localStorage.removeItem(PENDING_INVITE_KEY);
+      return '';
+    }
+    return code;
+  } catch {
+    return '';
   }
 }
 
-function watch(owner) {
-  if (watching[owner]) return;
-  const mine = owner === uid;
-  watching[owner] = onSnapshot(collection(db, 'spaces', owner, 'lists'), snap => {
-    let changed = false;
-    snap.docChanges().forEach(c => {
-      if (c.doc.metadata.hasPendingWrites) return;
-      const id = mine ? c.doc.id : `s~${owner}~${c.doc.id}`;
-      const i = store.lists.findIndex(l => l.id === id);
-      if (c.type === 'removed') {
-        delete seen[id];
-        if (i >= 0) { store.lists.splice(i, 1); changed = true; }
-        return;
+function setPendingInviteCode(code) {
+  const clean = normalizeInviteCode(code);
+  try {
+    if (!clean) {
+      localStorage.removeItem(PENDING_INVITE_KEY);
+    } else if (/^[A-Z0-9]{10}$/.test(clean)) {
+      localStorage.setItem(PENDING_INVITE_KEY, JSON.stringify({ code: clean, savedAt: Date.now() }));
+    }
+  } catch {}
+}
+
+function captureInviteFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const param = url.searchParams.get('invite');
+    if (!param) return;
+    const clean = normalizeInviteCode(param);
+    if (/^[A-Z0-9]{10}$/.test(clean)) {
+      setPendingInviteCode(clean);
+    }
+    url.searchParams.delete('invite');
+    const nextUrl = url.pathname + (url.search || '') + (url.hash || '');
+    window.history.replaceState({}, document.title, nextUrl);
+  } catch {}
+}
+captureInviteFromUrl();
+
+const PUBLIC_WEB_APP_URL = 'https://matthewvize-star.github.io/AisleAgent/';
+
+function getInviteUrl(code) {
+  const clean = normalizeInviteCode(code);
+  if (!clean) return '';
+  try {
+    const host = window.location.hostname || '';
+    if (host === 'appassets.androidplatform.net' || window.location.protocol === 'file:') {
+      return PUBLIC_WEB_APP_URL + '?invite=' + encodeURIComponent(clean);
+    }
+    return window.location.origin + window.location.pathname + '?invite=' + encodeURIComponent(clean);
+  } catch {
+    return PUBLIC_WEB_APP_URL + '?invite=' + encodeURIComponent(clean);
+  }
+}
+
+function getInviteMessage(code) {
+  const link = getInviteUrl(code);
+  const who = currentUser ? getDisplayName(currentUser) : 'me';
+  return 'Join my household shopping lists on AisleAgent with ' + who + '. Tap this link, sign in with Google, and we’ll both see and edit each other’s lists: ' + link;
+}
+
+function getOwnerDisplayName(ownerUid) {
+  if (!ownerUid) return 'Household';
+  if (cfg.ownerNames && cfg.ownerNames[ownerUid]) return cfg.ownerNames[ownerUid];
+  const hit = cachedMembers.find((m) => m && m.memberId === ownerUid);
+  if (hit && hit.name) return hit.name;
+  return 'Household';
+}
+
+function getListOwnerInfo(listId) {
+  const str = String(listId || '');
+  if (str.indexOf('s~') !== 0) {
+    return { isShared: false, ownerUid: currentUser ? currentUser.uid : '', ownerName: '' };
+  }
+  const parts = str.split('~');
+  const ownerUid = parts[1] || '';
+  return {
+    isShared: true,
+    ownerUid,
+    ownerName: getOwnerDisplayName(ownerUid),
+  };
+}
+
+let currentUser = null;
+let authReady = false;
+let guestMode = false;
+let authGateError = '';
+let authGateBusy = false;
+let authGateUnlockedUid = null;
+let syncStatus = 'idle'; // idle | syncing | synced | offline | error
+let syncErrorText = '';
+let pushTimer = null;
+let applyingRemote = false;
+let initialSyncDoneForUid = null;
+let initialLoadSucceeded = false;
+let initialSyncFailedForUid = null;
+let pushInFlight = false;
+let pushQueued = false;
+let cachedMembers = [];
+let membersListenerInitialized = false;
+let redeemingPendingInvite = false;
+
+const seenLists = new Map();     // localListId -> fingerprint JSON
+const seenRecipes = new Map();   // safeRecipeId -> fingerprint JSON
+let seenSettingsFingerprint = '';
+
+let unsubOwnLists = null;
+let unsubOwnRecipes = null;
+let unsubOwnSettings = null;
+let unsubOwnMembers = null;
+const joinedUnsubs = new Map();  // ownerUid -> unsubscribe fn
+const initializedListSpaces = new Set(); // ownerUid values whose initial snapshot has finished
+let pendingOpenListId = '';
+
+// Capture ?openList= if launched from a notification click
+function captureOpenListFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const param = url.searchParams.get('openList');
+    if (!param) return;
+    pendingOpenListId = String(param).slice(0, 260);
+    url.searchParams.delete('openList');
+    const nextUrl = url.pathname + (url.search || '') + (url.hash || '');
+    window.history.replaceState({}, document.title, nextUrl);
+  } catch {}
+}
+captureOpenListFromUrl();
+
+function getNotifyPref() {
+  try {
+    const v = localStorage.getItem(NOTIFY_PREF_KEY);
+    if (v === null) return true;
+    return v === '1';
+  } catch {
+    return true;
+  }
+}
+
+function setNotifyPref(on) {
+  try {
+    localStorage.setItem(NOTIFY_PREF_KEY, on ? '1' : '0');
+  } catch {}
+}
+
+function hasNativeNotify() {
+  return Boolean(window.NativeNotify && typeof window.NativeNotify.show === 'function' && window.NativeNotify.isSupported && window.NativeNotify.isSupported());
+}
+
+function getNotifyPermission() {
+  if (hasNativeNotify()) {
+    try { return String(window.NativeNotify.getPermission() || 'default'); } catch { return 'default'; }
+  }
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    return String(Notification.permission || 'default');
+  }
+  return 'unsupported';
+}
+
+function hasPromptedAlerts() {
+  try { return localStorage.getItem(NOTIFY_PROMPTED_KEY) === '1'; } catch { return false; }
+}
+
+function markAlertsPrompted() {
+  try { localStorage.setItem(NOTIFY_PROMPTED_KEY, '1'); } catch {}
+}
+
+async function requestNotifyPermission() {
+  if (hasNativeNotify()) {
+    try { window.NativeNotify.requestPermission(); } catch {}
+    return getNotifyPermission();
+  }
+  if (typeof window !== 'undefined' && 'Notification' in window && typeof Notification.requestPermission === 'function') {
+    const res = await Notification.requestPermission();
+    if (res === 'granted') setNotifyPref(true);
+    else if (res === 'denied') setNotifyPref(false);
+    renderCard();
+    return String(res || 'default');
+  }
+  return 'unsupported';
+}
+
+function maybeAutoPromptAlerts(isUserGesture) {
+  if (!isVerifiedGoogleUser(currentUser)) return;
+  if (!getNotifyPref()) return;
+  if (getNotifyPermission() !== 'default') return;
+  if (hasPromptedAlerts()) return;
+  if (hasNativeNotify()) {
+    markAlertsPrompted();
+    requestNotifyPermission().catch(() => {});
+    return;
+  }
+  if (!isUserGesture) return;
+  markAlertsPrompted();
+  requestNotifyPermission().catch(() => {});
+}
+
+function collectListItemMap(list) {
+  const map = new Map();
+  const secs = list && Array.isArray(list.sections) ? list.sections : [];
+  for (let i = 0; i < secs.length; i++) {
+    const sec = secs[i];
+    const items = sec && Array.isArray(sec.items) ? sec.items : [];
+    for (let j = 0; j < items.length; j++) {
+      const it = items[j];
+      if (!it || !it.name) continue;
+      const key = String(sec.id || '') + '::' + String(it.name);
+      const norm = String(it.name).trim().toLowerCase();
+      map.set(key, { name: String(it.name).trim(), norm, qty: it.qty, unit: it.unit || '' });
+    }
+  }
+  return map;
+}
+
+function formatItemNames(names) {
+  const list = names.slice(0, 3);
+  if (names.length > 3) return list.join(', ') + ' +' + (names.length - 3) + ' more';
+  if (list.length === 2) return list[0] + ' and ' + list[1];
+  return list.join(', ');
+}
+
+function summarizeListChange(prevList, nextList, isAdded) {
+  const listName = clampText(nextList && nextList.name, 50, 'Shopping list');
+  const nextMap = collectListItemMap(nextList);
+  if (isAdded || !prevList) {
+    const count = nextMap.size;
+    return {
+      listName,
+      body: count > 0
+        ? 'Created with ' + count + ' item' + (count === 1 ? '' : 's')
+        : 'Created a new shopping list',
+    };
+  }
+
+  const prevMap = collectListItemMap(prevList);
+  const prevNorms = new Set();
+  const nextNorms = new Set();
+  prevMap.forEach((v) => prevNorms.add(v.norm));
+  nextMap.forEach((v) => nextNorms.add(v.norm));
+
+  const added = [];
+  const addedSeen = new Set();
+  nextMap.forEach((v) => {
+    if (!prevNorms.has(v.norm) && !addedSeen.has(v.norm)) {
+      addedSeen.add(v.norm);
+      added.push(v.name);
+    }
+  });
+
+  const removed = [];
+  const removedSeen = new Set();
+  prevMap.forEach((v) => {
+    if (!nextNorms.has(v.norm) && !removedSeen.has(v.norm)) {
+      removedSeen.add(v.norm);
+      removed.push(v.name);
+    }
+  });
+
+  const prevDone = new Set(Array.isArray(prevList.done) ? prevList.done : []);
+  const nextDone = new Set(Array.isArray(nextList.done) ? nextList.done : []);
+  const ticked = [];
+  const unticked = [];
+  nextDone.forEach((k) => {
+    if (!prevDone.has(k) && nextMap.has(k)) ticked.push(nextMap.get(k).name);
+  });
+  prevDone.forEach((k) => {
+    if (!nextDone.has(k) && nextMap.has(k)) unticked.push(nextMap.get(k).name);
+  });
+
+  const parts = [];
+  if (added.length) parts.push('Added ' + formatItemNames(added));
+  if (removed.length) parts.push('Removed ' + formatItemNames(removed));
+  if (ticked.length) parts.push('Ticked off ' + formatItemNames(ticked));
+  if (!added.length && !removed.length && !ticked.length && unticked.length) {
+    parts.push('Unchecked ' + formatItemNames(unticked));
+  }
+  if (!parts.length) {
+    const prevName = String(prevList.name || '').trim();
+    const nextName = String(nextList.name || '').trim();
+    if (prevName !== nextName) {
+      parts.push('Renamed list from “' + prevName + '”');
+    } else {
+      const prevMeals = Array.isArray(prevList.meals) ? prevList.meals.length : 0;
+      const nextMeals = Array.isArray(nextList.meals) ? nextList.meals.length : 0;
+      if (nextMeals > prevMeals) parts.push('Added a meal to the list');
+      else if (nextMeals < prevMeals) parts.push('Removed a meal from the list');
+      else parts.push('Updated items on the list');
+    }
+  }
+  return { listName, body: parts.join(' · ') };
+}
+
+function sendChangeNotification(title, body, localId) {
+  // Always surface a friendly in-app toast when the app is visible
+  if (document.visibilityState === 'visible') {
+    notifyToast(title + ': ' + body);
+  }
+  if (!getNotifyPref()) return;
+  const perm = getNotifyPermission();
+  if (perm !== 'granted') return;
+
+  const tag = 'aislemate-list-' + safeDocId(localId || 'shared', 'list');
+  if (hasNativeNotify()) {
+    try { window.NativeNotify.show(title, body, tag, String(localId || '')); } catch {}
+    return;
+  }
+
+  const options = {
+    body,
+    tag,
+    renotify: true,
+    icon: './assets/icon.png',
+    badge: './assets/icon.png',
+    data: { listId: String(localId || '') },
+  };
+  try {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg && reg.showNotification ? reg.showNotification(title, options) : null)
+        .catch(() => {
+          try { new Notification(title, options); } catch {}
+        });
+    } else if ('Notification' in window) {
+      new Notification(title, options);
+    }
+  } catch {}
+}
+
+function openListFromNotification(listId) {
+  const id = String(listId || '').trim();
+  if (!id) return false;
+  if (!isVerifiedGoogleUser(currentUser)) {
+    if (id.indexOf('s~') === 0 || !guestMode) {
+      pendingOpenListId = id;
+      if (id.indexOf('s~') === 0) {
+        guestMode = false;
+        authGateError = 'Sign in with Google to view someone else’s shared list.';
       }
-      const json = c.doc.data().data;
-      if (seen[id] === json) return;
-      seen[id] = json;
-      const list = { ...JSON.parse(json), id };
-      if (i >= 0) store.lists[i] = list; else store.lists.push(list);
-      changed = true;
-    });
-    if (changed) redraw();
-  }, () => { // access removed
-    delete watching[owner];
-    if (mine) return;
-    delete cfg.joined[owner]; keep();
-    store.lists = store.lists.filter(l => !l.id.startsWith(`s~${owner}~`)); redraw();
+      updateAuthGate();
+      return false;
+    }
+  }
+  const s = getAppStore();
+  if (!s || !Array.isArray(s.lists) || !s.lists.some((l) => l && l.id === id)) {
+    pendingOpenListId = id;
+    return false;
+  }
+  pendingOpenListId = '';
+  if (typeof window.switchList === 'function') {
+    try { window.switchList(id); } catch {}
+  } else {
+    s.activeId = id;
+    s.noListSelected = false;
+  }
+  if (typeof window.showView === 'function') {
+    try { window.showView('list'); } catch {}
+  }
+  return true;
+}
+
+function notifyToast(text) {
+  if (typeof window.toast === 'function') {
+    try { window.toast(text); } catch {}
+  }
+}
+
+function escHtml(val) {
+  return String(val == null ? '' : val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeDocId(raw, prefix) {
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 120);
+  if (cleaned) return cleaned;
+  return (prefix || 'id') + '-' + Date.now();
+}
+
+function isValidInviteCode(code) {
+  return typeof code === 'string' && /^[A-Z0-9]{10}$/.test(code);
+}
+
+function clampText(val, maxLen, fallback) {
+  const s = String(val == null ? '' : val).trim();
+  if (!s) return fallback;
+  return s.slice(0, maxLen);
+}
+
+function getAppStore() {
+  try {
+    if (typeof store !== 'undefined' && store && typeof store === 'object') return store;
+  } catch {}
+  return null;
+}
+
+// Convert JS value into a pure Firestore-safe native structure (strips undefined, _* keys, non-finite numbers, and wraps nested arrays)
+function sanitizeForFirestore(value, depth, insideArray) {
+  const level = depth || 0;
+  if (level > 14) return null;
+  if (value === null || value === undefined) return null;
+  const t = typeof value;
+  if (t === 'boolean' || t === 'string') return value;
+  if (t === 'number') return Number.isFinite(value) ? value : 0;
+  if (Array.isArray(value)) {
+    const out = [];
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (item === undefined || typeof item === 'function' || typeof item === 'symbol') continue;
+      out.push(sanitizeForFirestore(item, level + 1, true));
+    }
+    return insideArray ? { __amArr: out } : out;
+  }
+  if (value instanceof Set) {
+    return sanitizeForFirestore(Array.from(value), level + 1, Boolean(insideArray));
+  }
+  if (t === 'object') {
+    const out = {};
+    const keys = Object.keys(value);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!k || k.charAt(0) === '_') {
+        // Preserve our own nested-array wrapper when already encoded
+        if (k !== '__amArr') continue;
+      }
+      // Remove stale keys from old firebase-sync.js
+      if (k === 'cloudId' || k === 'uid') continue;
+      const v = value[k];
+      if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+      out[k] = sanitizeForFirestore(v, level + 1, false);
+    }
+    return out;
+  }
+  return null;
+}
+
+// Reverse nested-array wrappers when loading documents back from Firestore into local app state
+function restoreFromFirestore(value, depth) {
+  const level = depth || 0;
+  if (level > 16 || value === null || value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => restoreFromFirestore(item, level + 1));
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+    if (keys.length === 1 && keys[0] === '__amArr' && Array.isArray(value.__amArr)) {
+      return restoreFromFirestore(value.__amArr, level + 1);
+    }
+    const out = {};
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      out[k] = restoreFromFirestore(value[k], level + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+function canonicalStringify(value) {
+  if (value === null || value === undefined) return 'null';
+  const t = typeof value;
+  if (t === 'boolean' || t === 'string') return JSON.stringify(value);
+  if (t === 'number') return Number.isFinite(value) ? JSON.stringify(value) : '0';
+  if (Array.isArray(value)) {
+    let out = '[';
+    for (let i = 0; i < value.length; i++) {
+      if (i > 0) out += ',';
+      out += canonicalStringify(value[i]);
+    }
+    return out + ']';
+  }
+  if (t === 'object') {
+    const keys = Object.keys(value).sort();
+    let out = '{';
+    let first = true;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const v = value[k];
+      if (v === undefined) continue;
+      if (!first) out += ',';
+      first = false;
+      out += JSON.stringify(k) + ':' + canonicalStringify(v);
+    }
+    return out + '}';
+  }
+  return 'null';
+}
+
+function stableJson(obj) {
+  return canonicalStringify(sanitizeForFirestore(obj, 0, false));
+}
+
+function formatRelativeSync(ts) {
+  const n = Number(ts) || 0;
+  if (!n) return '';
+  const diff = Math.max(0, Date.now() - n);
+  if (diff < 45000) return 'Just now';
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return mins + (mins === 1 ? ' min ago' : ' mins ago');
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs + (hrs === 1 ? ' hr ago' : ' hrs ago');
+  try {
+    return new Date(n).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  } catch {
+    return '';
+  }
+}
+
+function formatJoinedDate(ts) {
+  try {
+    let d = null;
+    if (ts && typeof ts.toDate === 'function') d = ts.toDate();
+    else if (ts && typeof ts.seconds === 'number') d = new Date(ts.seconds * 1000);
+    else if (typeof ts === 'number' && ts > 0) d = new Date(ts);
+    if (!d || Number.isNaN(d.getTime())) return '';
+    return 'Joined ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  } catch {
+    return '';
+  }
+}
+
+function confirmAction(title, message, confirmLabel, onConfirm, isDanger) {
+  if (typeof window._amConfirm === 'function') {
+    window._amConfirm(title, message, confirmLabel, onConfirm, Boolean(isDanger));
+    return;
+  }
+  let dlg = document.getElementById('amSyncConfirmDialog');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'amSyncConfirmDialog';
+    document.body.appendChild(dlg);
+  }
+  dlg.innerHTML = ''
+    + '<h3 style="margin:0 0 .45rem;font-size:1.1rem">' + escHtml(title) + '</h3>'
+    + '<p style="margin:0 0 1rem;font-size:.9rem;color:var(--muted);line-height:1.45">' + escHtml(message) + '</p>'
+    + '<div style="display:flex;gap:.55rem;justify-content:flex-end;flex-wrap:wrap">'
+    + '  <button type="button" class="list-btn" id="amSyncConfirmCancel" style="min-height:44px">Cancel</button>'
+    + '  <button type="button" class="' + (isDanger ? 'list-btn danger' : 'add-btn primary') + '" id="amSyncConfirmOk" style="min-height:44px">' + escHtml(confirmLabel) + '</button>'
+    + '</div>';
+  const cancelBtn = dlg.querySelector('#amSyncConfirmCancel');
+  const okBtn = dlg.querySelector('#amSyncConfirmOk');
+  if (cancelBtn) cancelBtn.onclick = () => dlg.close();
+  if (okBtn) okBtn.onclick = () => { dlg.close(); onConfirm(); };
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.open = true;
+}
+
+function stripForeignListsFromStore() {
+  const s = getAppStore();
+  if (!s || !Array.isArray(s.lists)) return;
+  const before = s.lists.length;
+  s.lists = s.lists.filter((l) => !l || String(l.id || '').indexOf('s~') !== 0);
+  if (s.lists.length !== before) {
+    if (s.activeId && String(s.activeId).indexOf('s~') === 0) {
+      s.activeId = s.lists[0] ? s.lists[0].id : '';
+      s.noListSelected = s.lists.length === 0;
+    }
+  }
+}
+
+function clearSeenListsForOwner(ownerUid) {
+  const prefix = 's~' + ownerUid + '~';
+  Array.from(seenLists.keys()).forEach((k) => {
+    if (String(k).indexOf(prefix) === 0) seenLists.delete(k);
   });
 }
 
-async function start() {
-  await signIn();
-  if (cfg.sharing) watch(uid);
-  Object.keys(cfg.joined).forEach(watch);
-  push();
+function resetLocalAccountData() {
+  const s = getAppStore();
+  if (s) {
+    s.lists = [];
+    s.activeId = '';
+    s.noListSelected = true;
+    s.customRecipes = [];
+    s.customStores = [];
+    s.customTemplates = [];
+    s.favourites = [];
+    s.dietaryRequirements = [];
+    s.bookmarkedRecipes = [];
+    s.history = [];
+    s.trips = [];
+    for (let i = 0; i < OBJECT_CUSTOM_KEYS.length; i++) {
+      const k = OBJECT_CUSTOM_KEYS[i];
+      if (k === 'preferences') {
+        s[k] = { ingredients: {}, cuisines: {}, methods: {} };
+      } else {
+        s[k] = {};
+      }
+    }
+  }
+  try { localStorage.removeItem(STORE_KEY); } catch {}
 }
 
-const originalSave = window.saveStore;
-window.saveStore = function () { originalSave(); clearTimeout(timer); timer = setTimeout(push, 800); };
+function parseListLocation(localId, uid) {
+  const s = String(localId || '');
+  if (s.indexOf('s~') === 0) {
+    const parts = s.split('~');
+    if (parts.length >= 3 && parts[1]) {
+      return {
+        foreign: true,
+        owner: parts[1],
+        listId: safeDocId(parts.slice(2).join('~'), 'list'),
+      };
+    }
+  }
+  return {
+    foreign: false,
+    owner: uid,
+    listId: safeDocId(s, 'list'),
+  };
+}
 
-async function invite() {
-  await signIn();
-  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const code = [...crypto.getRandomValues(new Uint8Array(10))].map(n => abc[n % 32]).join('');
-  await setDoc(doc(db, 'invites', code), { owner: uid });
-  cfg.sharing = true; keep(); watch(uid); push();
+function getDisplayName(user) {
+  if (!user) return 'Member';
+  const raw = user.displayName || (user.email ? user.email.split('@')[0] : 'Member');
+  return clampText(raw, 60, 'Member');
+}
+
+function isVerifiedGoogleUser(user) {
+  return Boolean(user && !user.isAnonymous && user.emailVerified);
+}
+
+function isSignedIn() {
+  return isVerifiedGoogleUser(currentUser);
+}
+
+function isGuestMode() {
+  return Boolean(guestMode && !isVerifiedGoogleUser(currentUser));
+}
+
+function canSaveAndShare() {
+  return isVerifiedGoogleUser(currentUser);
+}
+
+function persistLocalStoreOnly() {
+  if (!isVerifiedGoogleUser(currentUser)) return;
+  const s = getAppStore();
+  if (!s) return;
+  try {
+    const serialized = JSON.stringify(s, (k, v) => (k && k.charAt(0) === '_' ? undefined : v));
+    localStorage.setItem(STORE_KEY, serialized);
+  } catch (err) {
+    console.warn('Could not persist local store:', err);
+  }
+}
+
+function redrawApp() {
+  if (isVerifiedGoogleUser(currentUser)) {
+    persistLocalStoreOnly();
+  }
+  const fns = [
+    'updateHeader',
+    'refreshCurrent',
+    'renderFullList',
+    'renderListsManager',
+    'renderListChooser',
+    'updateMealSelectionIndicators',
+  ];
+  for (let i = 0; i < fns.length; i++) {
+    const fn = window[fns[i]];
+    if (typeof fn === 'function') {
+      try { fn(); } catch {}
+    }
+  }
+  renderCard();
+  syncHeaderBtn();
+  window.dispatchEvent(new CustomEvent('aislemate-cloud-state-changed', { detail: getState() }));
+}
+
+function collectLocalSettings() {
+  const s = getAppStore() || {};
+  const settings = {};
+  for (let i = 0; i < OBJECT_CUSTOM_KEYS.length; i++) {
+    const k = OBJECT_CUSTOM_KEYS[i];
+    if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) {
+      settings[k] = sanitizeForFirestore(s[k]);
+    }
+  }
+  for (let i = 0; i < ARRAY_CUSTOM_KEYS.length; i++) {
+    const k = ARRAY_CUSTOM_KEYS[i];
+    if (Array.isArray(s[k])) {
+      settings[k] = sanitizeForFirestore(s[k]);
+    }
+  }
+  for (let i = 0; i < SCALAR_CUSTOM_KEYS.length; i++) {
+    const k = SCALAR_CUSTOM_KEYS[i];
+    if (s[k] !== undefined) {
+      settings[k] = sanitizeForFirestore(s[k]);
+    }
+  }
+  if (Array.isArray(s.history)) {
+    settings.history = sanitizeForFirestore(s.history.slice(-150));
+  }
+  if (Array.isArray(s.trips)) {
+    settings.trips = sanitizeForFirestore(s.trips.slice(-100));
+  }
+  settings.leftOwners = sanitizeForFirestore(
+    cfg.leftOwners && typeof cfg.leftOwners === 'object' ? cfg.leftOwners : {}
+  );
+  settings.uiPrefs = {
+    shopId: String(localStorage.getItem(SHOP_KEY) || 'tesco'),
+    voiceOn: localStorage.getItem(VOICE_ON_KEY) === '1',
+    voiceUri: String(localStorage.getItem(VOICE_URI_KEY) || ''),
+    hideAisles: localStorage.getItem(HIDE_AISLES_KEY) === '1',
+  };
+  return settings;
+}
+
+function unionByKey(localArr, remoteArr, keyFn) {
+  const out = [];
+  const seen = new Set();
+  const r = Array.isArray(remoteArr) ? remoteArr : [];
+  const l = Array.isArray(localArr) ? localArr : [];
+  for (let i = 0; i < r.length; i++) {
+    const k = keyFn(r[i]);
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      out.push(r[i]);
+    }
+  }
+  for (let i = 0; i < l.length; i++) {
+    const k = keyFn(l[i]);
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      out.push(l[i]);
+    }
+  }
+  return out;
+}
+
+function applyRemoteSettings(rawRemoteSettings, remoteJoinedOwners, isInitialMerge) {
+  const s = getAppStore();
+  if (!s || !rawRemoteSettings || typeof rawRemoteSettings !== 'object') return false;
+  const remoteSettings = restoreFromFirestore(rawRemoteSettings);
+  let changed = false;
+
+  for (let i = 0; i < OBJECT_CUSTOM_KEYS.length; i++) {
+    const k = OBJECT_CUSTOM_KEYS[i];
+    if (remoteSettings[k] && typeof remoteSettings[k] === 'object' && !Array.isArray(remoteSettings[k])) {
+      if (isInitialMerge && s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) {
+        s[k] = Object.assign({}, s[k], remoteSettings[k]);
+      } else {
+        s[k] = JSON.parse(JSON.stringify(remoteSettings[k]));
+      }
+      changed = true;
+    }
+  }
+
+  for (let i = 0; i < ARRAY_CUSTOM_KEYS.length; i++) {
+    const k = ARRAY_CUSTOM_KEYS[i];
+    if (Array.isArray(remoteSettings[k])) {
+      if (isInitialMerge) {
+        if (k === 'customStores' || k === 'customTemplates') {
+          s[k] = unionByKey(s[k], remoteSettings[k], (x) => (x && x.id ? String(x.id) : ''));
+        } else {
+          s[k] = unionByKey(s[k], remoteSettings[k], (x) => (typeof x === 'string' ? x : JSON.stringify(x)));
+        }
+      } else {
+        s[k] = JSON.parse(JSON.stringify(remoteSettings[k]));
+      }
+      changed = true;
+    }
+  }
+
+  if (Array.isArray(remoteSettings.history)) {
+    s.history = isInitialMerge
+      ? unionByKey(s.history, remoteSettings.history, (x) => JSON.stringify(x)).slice(-150)
+      : JSON.parse(JSON.stringify(remoteSettings.history));
+    changed = true;
+  }
+  if (Array.isArray(remoteSettings.trips)) {
+    s.trips = isInitialMerge
+      ? unionByKey(s.trips, remoteSettings.trips, (x) => JSON.stringify(x)).slice(-100)
+      : JSON.parse(JSON.stringify(remoteSettings.trips));
+    changed = true;
+  }
+
+  for (let i = 0; i < SCALAR_CUSTOM_KEYS.length; i++) {
+    const k = SCALAR_CUSTOM_KEYS[i];
+    if (remoteSettings[k] !== undefined) {
+      if (k === 'activeId') {
+        const exists = Array.isArray(s.lists) && s.lists.some((l) => l && l.id === remoteSettings[k]);
+        if (exists) {
+          s[k] = remoteSettings[k];
+          changed = true;
+        }
+      } else if (k === 'noListSelected') {
+        if (!(isInitialMerge && Array.isArray(s.lists) && s.lists.length > 0 && !remoteSettings[k])) {
+          s[k] = Boolean(remoteSettings[k]);
+          changed = true;
+        }
+      } else {
+        s[k] = remoteSettings[k];
+        changed = true;
+      }
+    }
+  }
+
+  if (remoteSettings.uiPrefs && typeof remoteSettings.uiPrefs === 'object') {
+    const p = remoteSettings.uiPrefs;
+    try {
+      if (typeof p.shopId === 'string' && p.shopId) localStorage.setItem(SHOP_KEY, p.shopId);
+      if (typeof p.voiceOn === 'boolean') localStorage.setItem(VOICE_ON_KEY, p.voiceOn ? '1' : '0');
+      if (typeof p.voiceUri === 'string') localStorage.setItem(VOICE_URI_KEY, p.voiceUri);
+      if (typeof p.hideAisles === 'boolean') localStorage.setItem(HIDE_AISLES_KEY, p.hideAisles ? '1' : '0');
+    } catch {}
+    changed = true;
+  }
+
+  if (remoteSettings.leftOwners && typeof remoteSettings.leftOwners === 'object' && !Array.isArray(remoteSettings.leftOwners)) {
+    const cleanLeft = {};
+    const lKeys = Object.keys(remoteSettings.leftOwners).slice(0, 50);
+    for (let i = 0; i < lKeys.length; i++) {
+      const k = lKeys[i];
+      const v = remoteSettings.leftOwners[k];
+      if (k && typeof v === 'string' && v) cleanLeft[k] = v.slice(0, 32);
+    }
+    const nextLeft = isInitialMerge
+      ? Object.assign({}, cfg.leftOwners || {}, cleanLeft)
+      : cleanLeft;
+    if (canonicalStringify(nextLeft) !== canonicalStringify(cfg.leftOwners || {})) {
+      cfg.leftOwners = nextLeft;
+      saveCfg();
+      changed = true;
+    }
+  }
+
+  if (Array.isArray(remoteJoinedOwners)) {
+    const cleanRemote = remoteJoinedOwners.filter((x) => typeof x === 'string' && x.length > 0).slice(0, 20);
+    const nextOwners = isInitialMerge
+      ? unionByKey(cfg.joinedOwners, cleanRemote, (x) => String(x || '')).slice(0, 20)
+      : unionByKey([], cleanRemote, (x) => String(x || '')).slice(0, 20);
+    if (JSON.stringify(nextOwners) !== JSON.stringify(cfg.joinedOwners)) {
+      const removedOwners = cfg.joinedOwners.filter((o) => nextOwners.indexOf(o) === -1);
+      cfg.joinedOwners = nextOwners;
+      for (let i = 0; i < removedOwners.length; i++) {
+        const goneUid = removedOwners[i];
+        const unsub = joinedUnsubs.get(goneUid);
+        if (unsub) {
+          try { unsub(); } catch {}
+          joinedUnsubs.delete(goneUid);
+        }
+        initializedListSpaces.delete(goneUid);
+        clearSeenListsForOwner(goneUid);
+        if (cfg.ownerNames && cfg.ownerNames[goneUid] && !cachedMembers.some((m) => m && m.memberId === goneUid)) {
+          delete cfg.ownerNames[goneUid];
+        }
+        if (Array.isArray(s.lists)) {
+          s.lists = s.lists.filter((l) => !l || String(l.id || '').indexOf('s~' + goneUid + '~') !== 0);
+          if (s.activeId && String(s.activeId).indexOf('s~' + goneUid + '~') === 0) {
+            s.activeId = s.lists[0] ? s.lists[0].id : '';
+            s.noListSelected = s.lists.length === 0;
+          }
+        }
+      }
+      saveCfg();
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+function getNormalizedRecipeId(recipe) {
+  if (!recipe) return 'cr-' + Date.now();
+  return safeDocId(recipe.id || ('cr-' + (recipe.name || 'recipe')), 'cr');
+}
+
+function stopAllListeners() {
+  if (unsubOwnLists) { try { unsubOwnLists(); } catch {} unsubOwnLists = null; }
+  if (unsubOwnRecipes) { try { unsubOwnRecipes(); } catch {} unsubOwnRecipes = null; }
+  if (unsubOwnSettings) { try { unsubOwnSettings(); } catch {} unsubOwnSettings = null; }
+  if (unsubOwnMembers) { try { unsubOwnMembers(); } catch {} unsubOwnMembers = null; }
+  joinedUnsubs.forEach((fn) => { try { fn(); } catch {} });
+  joinedUnsubs.clear();
+  cachedMembers = [];
+  membersListenerInitialized = false;
+  initializedListSpaces.clear();
+}
+
+function clearSyncTracking() {
+  seenLists.clear();
+  seenRecipes.clear();
+  seenSettingsFingerprint = '';
+  initialSyncDoneForUid = null;
+  initialLoadSucceeded = false;
+  initialSyncFailedForUid = null;
+}
+
+function setStatus(status, errText) {
+  syncStatus = status;
+  syncErrorText = errText || '';
+  renderCard();
+  syncHeaderBtn();
+}
+
+function schedulePush(delayMs) {
+  if (!isVerifiedGoogleUser(currentUser) || applyingRemote) return;
+  if (!initialLoadSucceeded || initialSyncDoneForUid !== currentUser.uid) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    pushChanges().catch(() => {});
+  }, typeof delayMs === 'number' ? delayMs : PUSH_DEBOUNCE_MS);
+}
+
+async function pushChanges() {
+  if (!isVerifiedGoogleUser(currentUser) || applyingRemote) return;
+  if (!initialLoadSucceeded || initialSyncDoneForUid !== currentUser.uid) return;
+  if (pushInFlight) {
+    pushQueued = true;
+    return;
+  }
+  const s = getAppStore();
+  if (!s) return;
+
+  pushInFlight = true;
+  const uid = currentUser.uid;
+  let wroteAnything = false;
+
+  try {
+    // 1. Sync shopping lists (own + joined household lists)
+    const presentListIds = new Set();
+    const lists = Array.isArray(s.lists) ? s.lists : [];
+    for (let i = 0; i < lists.length; i++) {
+      const l = lists[i];
+      if (!l || !l.id) continue;
+      const loc = parseListLocation(l.id, uid);
+      presentListIds.add(l.id);
+      const cleanPayload = sanitizeForFirestore(Object.assign({}, l, { id: loc.listId }));
+      const fp = canonicalStringify(cleanPayload);
+      if (seenLists.get(l.id) === fp) continue;
+      if (fp.length > MAX_DOC_BYTES) {
+        setStatus('error', '“' + clampText(l.name, 40, 'A list') + '” is too large to sync. Remove old items and try again.');
+        return;
+      }
+
+      const prevFp = seenLists.get(l.id);
+      seenLists.set(l.id, fp);
+      const listPath = 'spaces/' + loc.owner + '/lists/' + loc.listId;
+      try {
+        await setDoc(doc(db, 'spaces', loc.owner, 'lists', loc.listId), {
+          ownerId: loc.owner,
+          listId: loc.listId,
+          name: clampText(l.name, 80, 'Shopping list'),
+          payload: cleanPayload,
+          updatedBy: uid,
+          updatedAt: serverTimestamp(),
+        });
+        wroteAnything = true;
+      } catch (err) {
+        if (prevFp !== undefined) seenLists.set(l.id, prevFp);
+        else seenLists.delete(l.id);
+        throw handleFirestoreError(err, OperationType.WRITE, listPath);
+      }
+    }
+
+    // Only delete owner's own deleted lists from Firestore
+    const existingListIds = Array.from(seenLists.keys());
+    for (let i = 0; i < existingListIds.length; i++) {
+      const localId = existingListIds[i];
+      if (presentListIds.has(localId)) continue;
+      if (localId.indexOf('s~') === 0) {
+        seenLists.delete(localId);
+        continue;
+      }
+      const loc = parseListLocation(localId, uid);
+      const prevFp = seenLists.get(localId);
+      const delPath = 'spaces/' + loc.owner + '/lists/' + loc.listId;
+      try {
+        await deleteDoc(doc(db, 'spaces', loc.owner, 'lists', loc.listId));
+        seenLists.delete(localId);
+        wroteAnything = true;
+      } catch (err) {
+        if (prevFp !== undefined) seenLists.set(localId, prevFp);
+        throw handleFirestoreError(err, OperationType.DELETE, delPath);
+      }
+    }
+
+    // 2. Sync custom recipes (one doc per recipe, owner-private)
+    const presentRecipeIds = new Set();
+    const recipes = Array.isArray(s.customRecipes) ? s.customRecipes : [];
+    for (let i = 0; i < recipes.length; i++) {
+      const r = recipes[i];
+      if (!r || !r.name) continue;
+      const rid = getNormalizedRecipeId(r);
+      if (r.id !== rid) r.id = rid;
+      presentRecipeIds.add(rid);
+      const cleanRecipe = sanitizeForFirestore(Object.assign({}, r, { id: rid }));
+      const fp = canonicalStringify(cleanRecipe);
+      if (seenRecipes.get(rid) === fp) continue;
+      if (fp.length > MAX_DOC_BYTES) {
+        setStatus('error', 'Custom recipe “' + clampText(r.name, 40, 'Recipe') + '” is too large to sync.');
+        return;
+      }
+
+      const prevFp = seenRecipes.get(rid);
+      seenRecipes.set(rid, fp);
+      const recPath = 'spaces/' + uid + '/customRecipes/' + rid;
+      try {
+        await setDoc(doc(db, 'spaces', uid, 'customRecipes', rid), {
+          ownerId: uid,
+          recipeId: rid,
+          name: clampText(r.name, 160, 'Custom recipe'),
+          payload: cleanRecipe,
+          updatedAt: serverTimestamp(),
+        });
+        wroteAnything = true;
+      } catch (err) {
+        if (prevFp !== undefined) seenRecipes.set(rid, prevFp);
+        else seenRecipes.delete(rid);
+        throw handleFirestoreError(err, OperationType.WRITE, recPath);
+      }
+    }
+
+    const existingRecipeIds = Array.from(seenRecipes.keys());
+    for (let i = 0; i < existingRecipeIds.length; i++) {
+      const rid = existingRecipeIds[i];
+      if (presentRecipeIds.has(rid)) continue;
+      const prevFp = seenRecipes.get(rid);
+      const delRecPath = 'spaces/' + uid + '/customRecipes/' + rid;
+      try {
+        await deleteDoc(doc(db, 'spaces', uid, 'customRecipes', rid));
+        seenRecipes.delete(rid);
+        wroteAnything = true;
+      } catch (err) {
+        if (prevFp !== undefined) seenRecipes.set(rid, prevFp);
+        throw handleFirestoreError(err, OperationType.DELETE, delRecPath);
+      }
+    }
+
+    // 3. Sync profile settings (all customisations + joined household owner UIDs)
+    const settingsPayload = collectLocalSettings();
+    const joinedOwners = Array.isArray(cfg.joinedOwners) ? cfg.joinedOwners.slice(0, 20) : [];
+    const settingsDoc = {
+      settings: settingsPayload,
+      joinedOwners,
+    };
+    const settingsFp = canonicalStringify(settingsDoc);
+    if (seenSettingsFingerprint !== settingsFp) {
+      if (settingsFp.length > MAX_DOC_BYTES) {
+        setStatus('error', 'Your saved preferences are too large to sync. Clear old history items and try again.');
+        return;
+      }
+      const prevSettingsFp = seenSettingsFingerprint;
+      seenSettingsFingerprint = settingsFp;
+      const settingsPath = 'spaces/' + uid + '/profile/settings';
+      try {
+        await setDoc(doc(db, 'spaces', uid, 'profile', 'settings'), {
+          ownerId: uid,
+          settings: settingsPayload,
+          joinedOwners,
+          updatedAt: serverTimestamp(),
+        });
+        wroteAnything = true;
+      } catch (err) {
+        seenSettingsFingerprint = prevSettingsFp;
+        throw handleFirestoreError(err, OperationType.WRITE, settingsPath);
+      }
+    }
+
+    if (wroteAnything || !cfg.lastSyncAt) {
+      cfg.lastSyncAt = Date.now();
+      cfg.ownerUid = uid;
+      saveCfg();
+    }
+    setStatus('synced', '');
+  } catch (err) {
+    const isOffline = String(err && err.message).indexOf('offline') !== -1 || !navigator.onLine;
+    setStatus(isOffline ? 'offline' : 'error', isOffline ? 'Offline — changes are saved on this device and will sync automatically.' : 'Sync couldn’t finish right now. Tap Retry sync or wait for the next save.');
+  } finally {
+    pushInFlight = false;
+    if (pushQueued) {
+      pushQueued = false;
+      schedulePush(600);
+    }
+  }
+}
+
+function attachSpaceListsListener(ownerUid) {
+  if (!isVerifiedGoogleUser(currentUser) || !ownerUid) return;
+  const uid = currentUser.uid;
+  const isMine = ownerUid === uid;
+  if (isMine && unsubOwnLists) return;
+  if (!isMine && joinedUnsubs.has(ownerUid)) return;
+
+  const path = 'spaces/' + ownerUid + '/lists';
+  const q = query(collection(db, 'spaces', ownerUid, 'lists'), limit(100));
+  const unsub = onSnapshot(q, (snapshot) => {
+    const s = getAppStore();
+    if (!s) return;
+    const isInitialSnap = !initializedListSpaces.has(ownerUid);
+    let changed = false;
+    const pendingAlerts = [];
+    applyingRemote = true;
+    try {
+      snapshot.docChanges().forEach((change) => {
+        if (change.doc.metadata.hasPendingWrites) return;
+        const localId = isMine ? change.doc.id : ('s~' + ownerUid + '~' + change.doc.id);
+        const idx = s.lists.findIndex((l) => l && l.id === localId);
+        const prevList = idx >= 0 ? s.lists[idx] : null;
+        if (change.type === 'removed') {
+          seenLists.delete(localId);
+          if (idx >= 0) {
+            const removedName = prevList && prevList.name ? prevList.name : 'Shared list';
+            s.lists.splice(idx, 1);
+            if (s.activeId === localId) {
+              s.activeId = s.lists[0] ? s.lists[0].id : '';
+              s.noListSelected = s.lists.length === 0;
+            }
+            changed = true;
+            if (!isInitialSnap && !isMine) {
+              pendingAlerts.push({
+                title: getOwnerDisplayName(ownerUid) + ' removed a list',
+                body: '“' + clampText(removedName, 60, 'Shared list') + '” was removed.',
+                localId,
+              });
+            }
+          }
+          return;
+        }
+        const data = change.doc.data();
+        if (!data || !data.payload || typeof data.payload !== 'object') return;
+        const fp = stableJson(data.payload);
+        if (seenLists.get(localId) === fp) return;
+        seenLists.set(localId, fp);
+        const nextList = Object.assign({}, restoreFromFirestore(JSON.parse(JSON.stringify(data.payload))), { id: localId });
+        if (!Array.isArray(nextList.sections)) nextList.sections = [];
+        if (!Array.isArray(nextList.done)) nextList.done = [];
+        if (!Array.isArray(nextList.meals)) nextList.meals = [];
+        if (idx >= 0) {
+          s.lists[idx] = nextList;
+        } else {
+          s.lists.push(nextList);
+          if (!s.activeId || s.noListSelected) {
+            s.activeId = localId;
+            s.noListSelected = false;
+          }
+        }
+        changed = true;
+
+        // Queue alert only for remote edits made by someone else after initial load
+        if (!isInitialSnap && data.updatedBy && data.updatedBy !== uid) {
+          const actorName = getOwnerDisplayName(data.updatedBy);
+          const summary = summarizeListChange(prevList, nextList, change.type === 'added' && idx < 0);
+          pendingAlerts.push({
+            title: actorName + ' updated ' + summary.listName,
+            body: summary.body,
+            localId,
+          });
+        }
+      });
+      initializedListSpaces.add(ownerUid);
+      if (changed) {
+        cfg.lastSyncAt = Date.now();
+        saveCfg();
+        redrawApp();
+      }
+      if (pendingOpenListId) {
+        openListFromNotification(pendingOpenListId);
+      }
+    } finally {
+      applyingRemote = false;
+    }
+    for (let i = 0; i < pendingAlerts.length; i++) {
+      const a = pendingAlerts[i];
+      sendChangeNotification(a.title, a.body, a.localId);
+    }
+  }, (error) => {
+    const isPermDenied = error && error.code === 'permission-denied';
+    if (!isPermDenied || isMine) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+    initializedListSpaces.delete(ownerUid);
+    if (isMine) {
+      unsubOwnLists = null;
+      return;
+    }
+    if (!isPermDenied) {
+      // Transient error (e.g. offline/unavailable) — detach listener without revoking access
+      joinedUnsubs.delete(ownerUid);
+      return;
+    }
+    // Access revoked by owner — detach cleanly, mark as removed so reloads don't re-subscribe, and clear their lists locally
+    const formerName = getOwnerDisplayName(ownerUid);
+    const memberRec = cachedMembers.find((m) => m && m.memberId === ownerUid);
+    if (!cfg.leftOwners || typeof cfg.leftOwners !== 'object') cfg.leftOwners = {};
+    cfg.leftOwners[ownerUid] = (memberRec && memberRec.code) ? memberRec.code : 'revoked';
+    joinedUnsubs.delete(ownerUid);
+    clearSeenListsForOwner(ownerUid);
+    cfg.joinedOwners = cfg.joinedOwners.filter((o) => o !== ownerUid);
+    if (cfg.ownerNames && cfg.ownerNames[ownerUid] && !memberRec) delete cfg.ownerNames[ownerUid];
+    saveCfg();
+    const s = getAppStore();
+    if (s) {
+      applyingRemote = true;
+      try {
+        s.lists = s.lists.filter((l) => !l || String(l.id).indexOf('s~' + ownerUid + '~') !== 0);
+        if (s.activeId && String(s.activeId).indexOf('s~' + ownerUid + '~') === 0) {
+          s.activeId = s.lists[0] ? s.lists[0].id : '';
+          s.noListSelected = s.lists.length === 0;
+        }
+        redrawApp();
+      } finally {
+        applyingRemote = false;
+      }
+    }
+    notifyToast('Disconnected from ' + formerName + '’s shared lists.');
+    schedulePush(400);
+  });
+
+  if (isMine) {
+    unsubOwnLists = unsub;
+  } else {
+    joinedUnsubs.set(ownerUid, unsub);
+  }
+}
+
+function attachOwnRecipesListener(uid) {
+  if (unsubOwnRecipes) return;
+  const path = 'spaces/' + uid + '/customRecipes';
+  const q = query(collection(db, 'spaces', uid, 'customRecipes'), limit(100));
+  unsubOwnRecipes = onSnapshot(q, (snapshot) => {
+    const s = getAppStore();
+    if (!s) return;
+    if (!Array.isArray(s.customRecipes)) s.customRecipes = [];
+    let changed = false;
+    applyingRemote = true;
+    try {
+      snapshot.docChanges().forEach((change) => {
+        if (change.doc.metadata.hasPendingWrites) return;
+        const rid = change.doc.id;
+        const idx = s.customRecipes.findIndex((r) => r && getNormalizedRecipeId(r) === rid);
+        if (change.type === 'removed') {
+          seenRecipes.delete(rid);
+          if (idx >= 0) {
+            s.customRecipes.splice(idx, 1);
+            changed = true;
+          }
+          return;
+        }
+        const data = change.doc.data();
+        if (!data || !data.payload || typeof data.payload !== 'object') return;
+        const fp = stableJson(data.payload);
+        if (seenRecipes.get(rid) === fp) return;
+        seenRecipes.set(rid, fp);
+        const nextRec = Object.assign({}, restoreFromFirestore(JSON.parse(JSON.stringify(data.payload))), { id: rid });
+        if (idx >= 0) s.customRecipes[idx] = nextRec;
+        else s.customRecipes.push(nextRec);
+        changed = true;
+      });
+      if (changed) redrawApp();
+    } finally {
+      applyingRemote = false;
+    }
+  }, (error) => {
+    handleFirestoreError(error, OperationType.LIST, path);
+    unsubOwnRecipes = null;
+  });
+}
+
+function attachOwnSettingsListener(uid) {
+  if (unsubOwnSettings) return;
+  const path = 'spaces/' + uid + '/profile/settings';
+  unsubOwnSettings = onSnapshot(doc(db, 'spaces', uid, 'profile', 'settings'), (snap) => {
+    if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+    const data = snap.data();
+    if (!data || !data.settings) return;
+    const fp = stableJson({
+      settings: data.settings,
+      joinedOwners: Array.isArray(data.joinedOwners) ? data.joinedOwners : [],
+    });
+    if (seenSettingsFingerprint === fp) return;
+    seenSettingsFingerprint = fp;
+    applyingRemote = true;
+    try {
+      const changed = applyRemoteSettings(data.settings, data.joinedOwners, false);
+      if (changed) {
+        cfg.joinedOwners.forEach((ownerUid) => {
+          if (ownerUid && ownerUid !== uid) attachSpaceListsListener(ownerUid);
+        });
+        redrawApp();
+      }
+    } finally {
+      applyingRemote = false;
+    }
+  }, (error) => {
+    handleFirestoreError(error, OperationType.GET, path);
+    unsubOwnSettings = null;
+  });
+}
+
+function attachOwnMembersListener(uid) {
+  if (unsubOwnMembers) return;
+  const path = 'spaces/' + uid + '/members';
+  const q = query(collection(db, 'spaces', uid, 'members'), limit(50));
+  unsubOwnMembers = onSnapshot(q, (snapshot) => {
+    let shouldPush = false;
+    let needsRedraw = false;
+    const prevNames = JSON.stringify(cfg.ownerNames || {});
+    if (!cfg.leftOwners || typeof cfg.leftOwners !== 'object') cfg.leftOwners = {};
+
+    snapshot.docChanges().forEach((change) => {
+      const partnerId = change.doc.id;
+      const data = change.doc.data() || {};
+      if (!partnerId || partnerId === uid) return;
+
+      if (change.type === 'removed') {
+        if (!membersListenerInitialized) return;
+        const removedName = getOwnerDisplayName(partnerId);
+        // Only remove from people with access to YOUR lists — do NOT force-leave THEIR lists
+        if (cfg.joinedOwners.indexOf(partnerId) === -1 && cfg.ownerNames && cfg.ownerNames[partnerId]) {
+          delete cfg.ownerNames[partnerId];
+        }
+        notifyToast(removedName + ' no longer has access to your lists.');
+        needsRedraw = true;
+        return;
+      }
+
+      const partnerName = clampText(data.name, 60, 'Household member');
+      const inviteCode = typeof data.code === 'string' ? data.code : '';
+      if (!cfg.ownerNames || typeof cfg.ownerNames !== 'object') cfg.ownerNames = {};
+      cfg.ownerNames[partnerId] = partnerName;
+
+      // Respect explicit "Leave" unless they reconnected with a brand-new invite code
+      const leftMarker = cfg.leftOwners[partnerId];
+      const isFreshReconnect = Boolean(leftMarker && inviteCode && leftMarker !== inviteCode);
+      if (isFreshReconnect) {
+        delete cfg.leftOwners[partnerId];
+        shouldPush = true;
+      }
+      if (!leftMarker || isFreshReconnect) {
+        if (cfg.joinedOwners.indexOf(partnerId) === -1) {
+          cfg.joinedOwners = cfg.joinedOwners.concat([partnerId]).slice(0, 20);
+          shouldPush = true;
+        }
+        attachSpaceListsListener(partnerId);
+      }
+    });
+
+    cachedMembers = [];
+    snapshot.forEach((d) => {
+      const data = d.data() || {};
+      cachedMembers.push({
+        memberId: d.id,
+        name: clampText(data.name, 60, 'Household member'),
+        code: typeof data.code === 'string' ? data.code : '',
+        joinedAt: data.joinedAt || null,
+      });
+    });
+
+    if (prevNames !== JSON.stringify(cfg.ownerNames || {})) {
+      needsRedraw = true;
+    }
+    saveCfg();
+    if (needsRedraw) redrawApp();
+    renderCard();
+    syncHeaderBtn();
+    if (shouldPush) schedulePush(500);
+    membersListenerInitialized = true;
+  }, (error) => {
+    handleFirestoreError(error, OperationType.LIST, path);
+    unsubOwnMembers = null;
+  });
+}
+
+async function performInitialSync(user) {
+  if (!isVerifiedGoogleUser(user)) return;
+  const uid = user.uid;
+  const s = getAppStore();
+  if (!s) return;
+
+  // Strict account isolation: never merge Account A's private data into Account B
+  if (cfg.ownerUid && cfg.ownerUid !== uid) {
+    resetLocalAccountData();
+    cfg.joinedOwners = [];
+    cfg.leftOwners = {};
+    cfg.ownerNames = {};
+    cfg.lastInviteCode = '';
+    cfg.lastSyncAt = 0;
+    cfg.ownerUid = uid;
+    saveCfg();
+  }
+
+  setStatus('syncing', '');
+  applyingRemote = true;
+  let loadedOk = false;
+
+  try {
+    // Load cloud settings, lists, and custom recipes in parallel
+    const [settingsSnap, listsSnap, recipesSnap] = await Promise.all([
+      getDoc(doc(db, 'spaces', uid, 'profile', 'settings')).catch((err) => {
+        throw handleFirestoreError(err, OperationType.GET, 'spaces/' + uid + '/profile/settings');
+      }),
+      getDocs(query(collection(db, 'spaces', uid, 'lists'), limit(100))).catch((err) => {
+        throw handleFirestoreError(err, OperationType.LIST, 'spaces/' + uid + '/lists');
+      }),
+      getDocs(query(collection(db, 'spaces', uid, 'customRecipes'), limit(100))).catch((err) => {
+        throw handleFirestoreError(err, OperationType.LIST, 'spaces/' + uid + '/customRecipes');
+      }),
+    ]);
+
+    // Merge lists: cloud wins on ID match; purely-local lists are kept and uploaded next
+    if (!Array.isArray(s.lists)) s.lists = [];
+    listsSnap.forEach((docSnap) => {
+      const data = docSnap.data();
+      if (!data || !data.payload || typeof data.payload !== 'object') return;
+      const localId = docSnap.id;
+      const fp = stableJson(data.payload);
+      seenLists.set(localId, fp);
+      const nextList = Object.assign({}, restoreFromFirestore(JSON.parse(JSON.stringify(data.payload))), { id: localId });
+      if (!Array.isArray(nextList.sections)) nextList.sections = [];
+      if (!Array.isArray(nextList.done)) nextList.done = [];
+      if (!Array.isArray(nextList.meals)) nextList.meals = [];
+      const idx = s.lists.findIndex((l) => l && l.id === localId);
+      if (idx >= 0) s.lists[idx] = nextList;
+      else s.lists.push(nextList);
+    });
+
+    // Merge custom recipes
+    if (!Array.isArray(s.customRecipes)) s.customRecipes = [];
+    recipesSnap.forEach((docSnap) => {
+      const data = docSnap.data();
+      if (!data || !data.payload || typeof data.payload !== 'object') return;
+      const rid = docSnap.id;
+      const fp = stableJson(data.payload);
+      seenRecipes.set(rid, fp);
+      const nextRec = Object.assign({}, restoreFromFirestore(JSON.parse(JSON.stringify(data.payload))), { id: rid });
+      const idx = s.customRecipes.findIndex((r) => r && getNormalizedRecipeId(r) === rid);
+      if (idx >= 0) s.customRecipes[idx] = nextRec;
+      else s.customRecipes.push(nextRec);
+    });
+
+    // Merge settings & customisations (and joined household spaces)
+    if (settingsSnap.exists()) {
+      const data = settingsSnap.data();
+      if (data && data.settings) {
+        applyRemoteSettings(data.settings, data.joinedOwners, true);
+        seenSettingsFingerprint = stableJson({
+          settings: data.settings,
+          joinedOwners: Array.isArray(data.joinedOwners) ? data.joinedOwners : [],
+        });
+      }
+    }
+
+    if (s.lists.length > 0 && (!s.activeId || !s.lists.some((l) => l && l.id === s.activeId))) {
+      s.activeId = s.lists[0].id;
+      s.noListSelected = false;
+    }
+
+    cfg.ownerUid = uid;
+    saveCfg();
+    initialLoadSucceeded = true;
+    initialSyncFailedForUid = null;
+    initialSyncDoneForUid = uid;
+    loadedOk = true;
+    redrawApp();
+  } catch (err) {
+    console.warn('Initial cloud sync warning:', err);
+    initialLoadSucceeded = false;
+    initialSyncDoneForUid = null;
+    initialSyncFailedForUid = uid;
+    const isOffline = !navigator.onLine || String(err && err.message).indexOf('offline') !== -1;
+    setStatus(
+      isOffline ? 'offline' : 'error',
+      isOffline
+        ? 'Offline — showing saved lists on this device. Will sync automatically when reconnected.'
+        : 'Couldn’t load your cloud backup yet. Local lists are safe — tap Retry sync.'
+    );
+  } finally {
+    applyingRemote = false;
+  }
+
+  if (!loadedOk) return;
+
+  // Attach real-time listeners
+  attachSpaceListsListener(uid);
+  attachOwnRecipesListener(uid);
+  attachOwnSettingsListener(uid);
+  attachOwnMembersListener(uid);
+  cfg.joinedOwners.forEach((ownerUid) => {
+    if (ownerUid && ownerUid !== uid) attachSpaceListsListener(ownerUid);
+  });
+
+  // Push any purely-local lists, custom recipes, or merged customisations up to cloud
+  await pushChanges();
+
+  // If the user opened an invite link before signing in, finish connecting automatically
+  await redeemPendingInviteIfReady();
+
+  // If opened from a list-update notification, jump to that list
+  if (pendingOpenListId) {
+    openListFromNotification(pendingOpenListId);
+  }
+
+  // Alerts default to on: request Android notification permission automatically once after sign-in
+  maybeAutoPromptAlerts(false);
+}
+
+async function redeemPendingInviteIfReady() {
+  if (redeemingPendingInvite || !isVerifiedGoogleUser(currentUser)) return;
+  const code = getPendingInviteCode();
+  if (!code) return;
+  redeemingPendingInvite = true;
+  try {
+    const res = await joinHousehold(code, getDisplayName(currentUser));
+    setPendingInviteCode('');
+    updateAuthGate();
+    notifyToast('Connected! You and ' + res.ownerName + ' can now share each other’s lists.');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err || '');
+    const isOffline = msg.toLowerCase().indexOf('offline') !== -1 || !navigator.onLine;
+    if (!isOffline) {
+      setPendingInviteCode('');
+    }
+    if (msg.indexOf('own invite') !== -1) {
+      notifyToast('That’s your own invite link — send it to someone else on WhatsApp.');
+    } else if (msg.indexOf('already used') !== -1 || msg.indexOf('not found') !== -1) {
+      notifyToast('That invite link has already been used or expired.');
+    } else if (isOffline) {
+      notifyToast('You’re offline — we’ll apply your invite link once you reconnect.');
+    } else {
+      notifyToast(msg || 'Could not apply invite link.');
+    }
+  } finally {
+    redeemingPendingInvite = false;
+  }
+}
+
+function hasNativeGoogleAuth() {
+  try {
+    return Boolean(
+      window.NativeGoogleAuth
+      && typeof window.NativeGoogleAuth.signIn === 'function'
+      && (typeof window.NativeGoogleAuth.isSupported !== 'function' || window.NativeGoogleAuth.isSupported())
+    );
+  } catch {
+    return false;
+  }
+}
+
+let pendingNativeAuthReject = null;
+function requestNativeGoogleIdToken() {
+  if (typeof pendingNativeAuthReject === 'function') {
+    try { pendingNativeAuthReject(new Error('Sign-in cancelled.')); } catch {}
+    pendingNativeAuthReject = null;
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      if (pendingNativeAuthReject === cancelFn) pendingNativeAuthReject = null;
+      window.__amNativeGoogleAuthCallback = null;
+      reject(new Error('Google sign-in timed out. Please try again.'));
+    }, 120000);
+    const cancelFn = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (pendingNativeAuthReject === cancelFn) pendingNativeAuthReject = null;
+      window.__amNativeGoogleAuthCallback = null;
+      reject(err);
+    };
+    pendingNativeAuthReject = cancelFn;
+    window.__amNativeGoogleAuthCallback = (idToken, errorCode, errorMessage) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (pendingNativeAuthReject === cancelFn) pendingNativeAuthReject = null;
+      window.__amNativeGoogleAuthCallback = null;
+      if (idToken) {
+        resolve(String(idToken));
+      } else if (errorCode === 'CANCELLED') {
+        reject(new Error('Sign-in cancelled.'));
+      } else {
+        reject(new Error(errorMessage || 'Google sign-in failed. Please try again.'));
+      }
+    };
+    try {
+      window.NativeGoogleAuth.signIn();
+    } catch (err) {
+      cancelFn(new Error('Could not open Google sign-in on this device.'));
+    }
+  });
+}
+
+function clearNativeGoogleAuthState() {
+  try {
+    if (hasNativeGoogleAuth() && typeof window.NativeGoogleAuth.signOut === 'function') {
+      window.NativeGoogleAuth.signOut();
+    }
+  } catch {}
+}
+
+async function signInWithGoogle() {
+  try {
+    let result;
+    if (hasNativeGoogleAuth()) {
+      const idToken = await requestNativeGoogleIdToken();
+      const credential = GoogleAuthProvider.credential(idToken);
+      result = await signInWithCredential(auth, credential);
+    } else {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      result = await signInWithPopup(auth, provider);
+    }
+    currentUser = result.user;
+    if (!result.user.emailVerified) {
+      throw new Error('Your Google email must be verified to use cloud sync.');
+    }
+    guestMode = false;
+    authGateError = '';
+    notifyToast('Signed in as ' + getDisplayName(result.user) + '. Syncing your lists & recipes…');
+    return result.user;
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'auth/popup-blocked') {
+      throw new Error('Pop-up blocked. Please allow pop-ups for this site and try again.');
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Sign-in cancelled.');
+    }
+    if (code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/web-storage-unsupported') {
+      throw new Error('Google sign-in isn’t supported in this browser view. Open AisleAgent in Chrome or Safari to sign in.');
+    }
+    if (String(err && err.message || '').indexOf('disallowed_useragent') !== -1) {
+      throw new Error('Google blocks web pop-up sign-in inside embedded apps. Please open AisleAgent in your browser or install the latest update.');
+    }
+    throw err;
+  }
+}
+
+async function deleteInviteDocBestEffort(code) {
+  const clean = normalizeInviteCode(code);
+  if (!isValidInviteCode(clean)) return;
+  try {
+    await deleteDoc(doc(db, 'invites', clean));
+  } catch {}
+}
+
+async function revokeInvite() {
+  if (!isVerifiedGoogleUser(currentUser) || !cfg.lastInviteCode) return;
+  const oldCode = cfg.lastInviteCode;
+  await deleteInviteDocBestEffort(oldCode);
+  cfg.lastInviteCode = '';
+  saveCfg();
+  renderCard();
+}
+
+async function signOutUser(clearDeviceData) {
+  clearTimeout(pushTimer);
+  // Best-effort flush of latest changes before signing out
+  if (!clearDeviceData && isVerifiedGoogleUser(currentUser) && initialLoadSucceeded && initialSyncDoneForUid === currentUser.uid) {
+    try { await pushChanges(); } catch {}
+  }
+  stopAllListeners();
+  clearSyncTracking();
+  // Always clear synced personal & household lists from device when signing out so unsigned-in mode retains no saved data
+  applyingRemote = true;
+  try {
+    resetLocalAccountData();
+    cfg.ownerUid = '';
+    cfg.lastSyncAt = 0;
+  } finally {
+    applyingRemote = false;
+  }
+  cfg.joinedOwners = [];
+  cfg.leftOwners = {};
+  cfg.ownerNames = {};
+  cfg.lastInviteCode = '';
+  saveCfg();
+  clearNativeGoogleAuthState();
+  await signOut(auth);
+  currentUser = null;
+  guestMode = false;
+  authGateUnlockedUid = null;
+  authGateError = '';
+  setStatus('idle', '');
+  redrawApp();
+  updateAuthGate();
+  notifyToast('Signed out. Your lists stay backed up in your Google account and were cleared from this device.');
+}
+
+async function deleteAccountAndData() {
+  const user = auth.currentUser;
+  if (!isVerifiedGoogleUser(user)) {
+    throw new Error('Please sign in with Google first.');
+  }
+  const uid = user.uid;
+  clearTimeout(pushTimer);
+
+  // Re-authenticate first if needed so we never delete Firestore data and fail on deleteUser()
+  const doReauthIfNeeded = async () => {
+    if (hasNativeGoogleAuth()) {
+      const idToken = await requestNativeGoogleIdToken();
+      await reauthenticateWithCredential(user, GoogleAuthProvider.credential(idToken));
+      return;
+    }
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await reauthenticateWithPopup(user, provider);
+  };
+
+  // Delete pending invite, member links, lists, custom recipes, and settings
+  if (cfg.lastInviteCode) {
+    await deleteInviteDocBestEffort(cfg.lastInviteCode);
+  }
+
+  const memberIds = new Set();
+  cachedMembers.forEach((m) => { if (m && m.memberId) memberIds.add(m.memberId); });
+  cfg.joinedOwners.forEach((o) => { if (o) memberIds.add(o); });
+  try {
+    const memSnap = await getDocs(query(collection(db, 'spaces', uid, 'members'), limit(50)));
+    memSnap.forEach((d) => memberIds.add(d.id));
+  } catch {}
+  for (const partnerUid of Array.from(memberIds)) {
+    if (!partnerUid || partnerUid === uid) continue;
+    try { await deleteDoc(doc(db, 'spaces', uid, 'members', partnerUid)); } catch {}
+    try { await deleteDoc(doc(db, 'spaces', partnerUid, 'members', uid)); } catch {}
+  }
+
+  const deleteCollectionDocs = async (colName) => {
+    const snap = await getDocs(query(collection(db, 'spaces', uid, colName), limit(100)));
+    const docs = snap.docs || [];
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = writeBatch(db);
+      docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  };
+
+  try {
+    await deleteCollectionDocs('lists');
+    await deleteCollectionDocs('customRecipes');
+    await deleteDoc(doc(db, 'spaces', uid, 'profile', 'settings')).catch(() => {});
+  } catch (err) {
+    throw handleFirestoreError(err, OperationType.DELETE, 'spaces/' + uid);
+  }
+
+  try {
+    await deleteUser(user);
+  } catch (err) {
+    if (err && err.code === 'auth/requires-recent-login') {
+      await doReauthIfNeeded();
+      await deleteUser(user);
+    } else {
+      throw err;
+    }
+  }
+
+  stopAllListeners();
+  clearSyncTracking();
+  applyingRemote = true;
+  try {
+    resetLocalAccountData();
+  } finally {
+    applyingRemote = false;
+  }
+  cfg = { ownerUid: '', joinedOwners: [], leftOwners: {}, ownerNames: {}, lastInviteCode: '', lastSyncAt: 0 };
+  saveCfg();
+  clearNativeGoogleAuthState();
+  currentUser = null;
+  authGateUnlockedUid = null;
+  authGateError = '';
+  setStatus('idle', '');
+  redrawApp();
+  updateAuthGate();
+  notifyToast('Your account and cloud data have been deleted.');
+}
+
+async function createInvite() {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    throw new Error('Please sign in with Google first.');
+  }
+  const uid = currentUser.uid;
+  const previousCode = cfg.lastInviteCode;
+  const arr = new Uint8Array(10);
+  crypto.getRandomValues(arr);
+  let code = '';
+  for (let i = 0; i < 10; i++) {
+    code += INVITE_ALPHABET.charAt(arr[i] % INVITE_ALPHABET.length);
+  }
+  const path = 'invites/' + code;
+  try {
+    await setDoc(doc(db, 'invites', code), {
+      owner: uid,
+      ownerName: getDisplayName(currentUser),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    throw handleFirestoreError(err, OperationType.CREATE, path);
+  }
+  if (previousCode && previousCode !== code) {
+    deleteInviteDocBestEffort(previousCode);
+  }
+  cfg.lastInviteCode = code;
+  saveCfg();
+  await pushChanges();
+  renderCard();
   return code;
 }
 
-async function join(code, name) {
-  await signIn();
-  const inv = await getDoc(doc(db, 'invites', code));
-  if (!inv.exists()) throw new Error('Code not found or already used');
-  const owner = inv.data().owner;
-  if (owner === uid) throw new Error('That is your own code');
-  const b = writeBatch(db);
-  b.set(doc(db, 'spaces', owner, 'members', uid), { code, name });
-  b.delete(doc(db, 'invites', code));
-  await b.commit();
-  cfg.joined[owner] = true; keep(); watch(owner);
-}
-
-async function open() {
-  let d = document.getElementById('hhDialog');
-  if (!d) { d = document.createElement('dialog'); d.id = 'hhDialog'; d.style.cssText = 'max-width:90vw;border-radius:12px;padding:16px'; document.body.append(d); }
-  d.innerHTML = `<h3>Full access sharing</h3>
-    <p>People you invite can see, edit and add to all your lists.</p>
-    <button data-a="invite">Invite someone to my lists</button>
-    <p><input id="hhName" placeholder="Your name" maxlength="30"><input id="hhCode" placeholder="Their code" maxlength="10"></p>
-    <button data-a="join">Get access to their lists</button>
-    <p id="hhMsg" role="status"></p><div id="hhMembers"></div><button data-a="close">Close</button>`;
-  d.showModal();
-  const msg = t => d.querySelector('#hhMsg').textContent = t;
-  d.querySelector('[data-a=close]').onclick = () => d.close();
-  d.querySelector('[data-a=invite]').onclick = async () => {
-    try { msg(`Give them this one-use code: ${await invite()}`); } catch (e) { msg('Could not create a code: ' + (e.code || e.message)); }
-  };
-  d.querySelector('[data-a=join]').onclick = async () => {
-    try { await join(d.querySelector('#hhCode').value.trim().toUpperCase(), d.querySelector('#hhName').value.trim() || 'Someone'); msg('Done. Their lists are now in your lists.'); }
-    catch (e) { msg(e.code || e.message); }
-  };
+async function joinHousehold(rawCode, rawName) {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    throw new Error('Please sign in with Google first.');
+  }
+  const code = normalizeInviteCode(rawCode);
+  if (!isValidInviteCode(code)) {
+    throw new Error('Please enter a valid 10-character invite code.');
+  }
+  const uid = currentUser.uid;
+  const invPath = 'invites/' + code;
+  let invSnap;
   try {
-    await signIn();
-    (await getDocs(collection(db, 'spaces', uid, 'members'))).forEach(m => {
-      const row = document.createElement('p'), b = document.createElement('button');
-      b.textContent = 'Remove';
-      b.onclick = () => deleteDoc(m.ref).then(() => row.remove());
-      row.append(`${m.data().name} has access `, b);
-      d.querySelector('#hhMembers').append(row);
-    });
-  } catch (e) { msg('Sharing is unavailable: ' + (e.code || e.message)); }
+    invSnap = await getDoc(doc(db, 'invites', code));
+  } catch (err) {
+    throw handleFirestoreError(err, OperationType.GET, invPath);
+  }
+  if (!invSnap.exists()) {
+    throw new Error('Invite code not found or already used.');
+  }
+  const invData = invSnap.data() || {};
+  const owner = invData.owner;
+  if (!owner) throw new Error('Invite code is invalid.');
+  if (owner === uid) throw new Error('That is your own invite code.');
+
+  const createdMs = invData.createdAt && typeof invData.createdAt.toMillis === 'function'
+    ? invData.createdAt.toMillis()
+    : 0;
+  if (createdMs && (Date.now() - createdMs) > INVITE_TTL_MS) {
+    throw new Error('That invite link has expired (links last 7 days). Ask them to create a new one.');
+  }
+
+  const memberName = clampText(rawName || getDisplayName(currentUser), 60, 'Household member');
+  const invOwnerName = clampText(invData.ownerName, 60, 'Household');
+
+  // Already connected — don't fail on Firestore member update ban
+  if (cfg.joinedOwners.indexOf(owner) !== -1 || cachedMembers.some((m) => m && m.memberId === owner)) {
+    return { owner, ownerName: invOwnerName, alreadyConnected: true };
+  }
+
+  // Mutual two-way connection + single-use invite consumption in one atomic batch
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'spaces', owner, 'members', uid), {
+    ownerId: owner,
+    memberId: uid,
+    code,
+    name: memberName,
+    joinedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'spaces', uid, 'members', owner), {
+    ownerId: uid,
+    memberId: owner,
+    code,
+    name: invOwnerName,
+    joinedAt: serverTimestamp(),
+  });
+  batch.delete(doc(db, 'invites', code));
+  try {
+    await batch.commit();
+  } catch (err) {
+    if (err && err.code === 'permission-denied') {
+      throw new Error('That invite link could not be applied (it may have expired or already been used).');
+    }
+    throw handleFirestoreError(err, OperationType.WRITE, 'spaces/' + owner + '/members/' + uid);
+  }
+
+  if (!cfg.ownerNames || typeof cfg.ownerNames !== 'object') cfg.ownerNames = {};
+  cfg.ownerNames[owner] = invOwnerName;
+  if (cfg.leftOwners && cfg.leftOwners[owner]) delete cfg.leftOwners[owner];
+  if (cfg.joinedOwners.indexOf(owner) === -1) {
+    cfg.joinedOwners = cfg.joinedOwners.concat([owner]).slice(0, 20);
+  }
+  saveCfg();
+  attachSpaceListsListener(owner);
+  await pushChanges();
+  redrawApp();
+  renderCard();
+  return { owner, ownerName: invOwnerName };
 }
 
-document.addEventListener('click', e => { if (e.target.closest?.('#hhOpen')) open(); });
-window.addEventListener('load', () => {
+function cleanupLocalJoinedOwner(ownerUid) {
+  const unsub = joinedUnsubs.get(ownerUid);
+  if (unsub) {
+    try { unsub(); } catch {}
+    joinedUnsubs.delete(ownerUid);
+  }
+  initializedListSpaces.delete(ownerUid);
+  clearSeenListsForOwner(ownerUid);
+  cfg.joinedOwners = cfg.joinedOwners.filter((o) => o !== ownerUid);
+  if (cfg.ownerNames && cfg.ownerNames[ownerUid] && !cachedMembers.some((m) => m && m.memberId === ownerUid)) {
+    delete cfg.ownerNames[ownerUid];
+  }
+  saveCfg();
+  const s = getAppStore();
+  if (s && Array.isArray(s.lists)) {
+    applyingRemote = true;
+    try {
+      s.lists = s.lists.filter((l) => !l || String(l.id).indexOf('s~' + ownerUid + '~') !== 0);
+      if (s.activeId && String(s.activeId).indexOf('s~' + ownerUid + '~') === 0) {
+        s.activeId = s.lists[0] ? s.lists[0].id : '';
+        s.noListSelected = s.lists.length === 0;
+      }
+      redrawApp();
+    } finally {
+      applyingRemote = false;
+    }
+  }
+}
+
+// One-way: revoke someone's access to YOUR lists without leaving their lists
+async function removeMember(memberId) {
+  if (!isVerifiedGoogleUser(currentUser) || !memberId) return;
+  const uid = currentUser.uid;
+  const path = 'spaces/' + uid + '/members/' + memberId;
+  try {
+    await deleteDoc(doc(db, 'spaces', uid, 'members', memberId));
+  } catch (err) {
+    throw handleFirestoreError(err, OperationType.DELETE, path);
+  }
+  cachedMembers = cachedMembers.filter((m) => m && m.memberId !== memberId);
+  if (cfg.joinedOwners.indexOf(memberId) === -1 && cfg.ownerNames && cfg.ownerNames[memberId]) {
+    delete cfg.ownerNames[memberId];
+    saveCfg();
+  }
+  renderCard();
+  syncHeaderBtn();
+}
+
+// One-way: leave someone else's lists without revoking their access to yours
+async function leaveHousehold(ownerUid) {
+  if (!isVerifiedGoogleUser(currentUser) || !ownerUid) return;
+  const uid = currentUser.uid;
+  const memberRec = cachedMembers.find((m) => m && m.memberId === ownerUid);
+  if (!cfg.leftOwners || typeof cfg.leftOwners !== 'object') cfg.leftOwners = {};
+  cfg.leftOwners[ownerUid] = (memberRec && memberRec.code) ? memberRec.code : 'left';
+  saveCfg();
+  const path = 'spaces/' + ownerUid + '/members/' + uid;
+  try {
+    await deleteDoc(doc(db, 'spaces', ownerUid, 'members', uid));
+  } catch (err) {
+    // If already revoked by the owner, still clean up locally
+    if (!err || err.code !== 'permission-denied') {
+      throw handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  }
+  cleanupLocalJoinedOwner(ownerUid);
+  await pushChanges();
+  renderCard();
+  syncHeaderBtn();
+}
+
+async function disconnectHouseholdMember(partnerUid) {
+  if (!isVerifiedGoogleUser(currentUser) || !partnerUid) return;
+  const uid = currentUser.uid;
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'spaces', uid, 'members', partnerUid));
+  batch.delete(doc(db, 'spaces', partnerUid, 'members', uid));
+  try {
+    await batch.commit();
+  } catch {
+    try { await deleteDoc(doc(db, 'spaces', uid, 'members', partnerUid)); } catch {}
+    try { await deleteDoc(doc(db, 'spaces', partnerUid, 'members', uid)); } catch {}
+  }
+  cachedMembers = cachedMembers.filter((m) => m && m.memberId !== partnerUid);
+  cleanupLocalJoinedOwner(partnerUid);
+  await pushChanges();
+  renderCard();
+  syncHeaderBtn();
+}
+
+function confirmRemoveMember(memberUid, memberName, onDone) {
+  const safeName = memberName || getOwnerDisplayName(memberUid) || 'this person';
+  const alsoHasTheirs = cfg.joinedOwners.indexOf(memberUid) !== -1;
+  confirmAction(
+    'Remove ' + safeName + '’s access?',
+    safeName + ' will immediately stop seeing and editing your shopping lists.'
+      + (alsoHasTheirs ? ' You’ll still be able to see their lists unless you leave them below.' : ' Your lists stay safe on your account.'),
+    'Remove access',
+    async () => {
+      try {
+        await removeMember(memberUid);
+        notifyToast('Removed ' + safeName + '’s access to your lists.');
+        if (typeof onDone === 'function') onDone();
+      } catch {
+        notifyToast('Could not remove access right now.');
+      }
+    },
+    true
+  );
+}
+
+function confirmLeaveHousehold(ownerUid, ownerName, onDone) {
+  const safeName = ownerName || getOwnerDisplayName(ownerUid) || 'this household';
+  const alsoHasMine = cachedMembers.some((m) => m && m.memberId === ownerUid);
+  confirmAction(
+    'Leave ' + safeName + '’s lists?',
+    'You will stop seeing and editing ' + safeName + '’s shared shopping lists.'
+      + (alsoHasMine ? ' They’ll still have access to your lists unless you remove them separately.' : ' Your own lists stay safe.'),
+    'Leave lists',
+    async () => {
+      try {
+        await leaveHousehold(ownerUid);
+        notifyToast('You left ' + safeName + '’s shared lists.');
+        if (typeof onDone === 'function') onDone();
+      } catch {
+        notifyToast('Could not leave lists right now.');
+      }
+    },
+    true
+  );
+}
+
+function getState() {
+  const signedIn = isVerifiedGoogleUser(currentUser);
+  return {
+    authReady,
+    signedIn,
+    guestMode: Boolean(guestMode && !signedIn),
+    canSaveAndShare: signedIn,
+    user: currentUser
+      ? {
+          uid: currentUser.uid,
+          email: currentUser.email || '',
+          displayName: getDisplayName(currentUser),
+          emailVerified: Boolean(currentUser.emailVerified),
+        }
+      : null,
+    syncStatus,
+    syncErrorText,
+    joinedCount: cfg.joinedOwners.length,
+    joinedOwners: cfg.joinedOwners.slice(),
+    members: cachedMembers.slice(),
+    lastInviteCode: cfg.lastInviteCode || '',
+    lastSyncAt: cfg.lastSyncAt || 0,
+  };
+}
+
+function syncHeaderBtn() {
+  const hdrCode = document.getElementById('headerShareCode');
+  const hdrBtn = document.getElementById('btnHeaderShare');
+  const hdrIcon = document.getElementById('headerShareIcon');
+  if (!hdrCode || !hdrBtn) return;
+  const signedIn = isVerifiedGoogleUser(currentUser);
+  const inGuest = Boolean(guestMode && !signedIn);
+  const isShared = signedIn && Boolean(cfg.joinedOwners.length || cachedMembers.length);
+  hdrBtn.classList.toggle('is-synced', signedIn && !isShared);
+  hdrBtn.classList.toggle('is-shared', isShared);
+  hdrBtn.classList.toggle('is-guest', inGuest);
+  hdrBtn.style.background = '';
+  hdrBtn.style.borderColor = '';
+  hdrBtn.style.color = '';
+  if (signedIn) {
+    hdrCode.textContent = syncStatus === 'syncing' ? 'Syncing…' : (isShared ? 'Shared' : 'Synced');
+    hdrBtn.setAttribute('title', 'Signed in as ' + getDisplayName(currentUser) + ' — tap to manage sync & sharing');
+    if (hdrIcon) {
+      hdrIcon.innerHTML = isShared
+        ? '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'
+        : '<path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A6 6 0 0 1 17.8 9a4 4 0 0 1-.3 10Z"/><path d="m9.5 13.5 2 2 3.5-3.5"/>';
+    }
+  } else {
+    hdrCode.textContent = inGuest ? 'Not saved' : 'Sign in';
+    hdrBtn.setAttribute('title', 'Not signed in — nothing is saved and sharing is turned off. Tap to sign in with Google.');
+    if (hdrIcon) {
+      hdrIcon.innerHTML = '<path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A6 6 0 0 1 17.8 9a4 4 0 0 1-.3 10Z"/>';
+    }
+  }
+}
+
+function ensureCardMounted() {
+  let card = document.getElementById('amCloudSyncCard');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'amCloudSyncCard';
+    card.className = 'am-cloud-sync-card';
+  } else {
+    card.style.cssText = '';
+    card.className = 'am-cloud-sync-card';
+  }
+  const viewListsEl = document.getElementById('viewLists');
+  if (viewListsEl && (card.parentElement !== viewListsEl || viewListsEl.firstElementChild !== card)) {
+    viewListsEl.prepend(card);
+  }
+  return card;
+}
+
+function statusBadgeHtml() {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    return '<span class="am-sync-badge is-local">Not saved · Sign in</span>';
+  }
+  if (syncStatus === 'syncing') {
+    return '<span class="am-sync-badge is-syncing">Syncing…</span>';
+  }
+  if (syncStatus === 'offline') {
+    return '<span class="am-sync-badge is-offline">Offline · queued</span>';
+  }
+  if (syncStatus === 'error') {
+    return '<span class="am-sync-badge is-error">Sync paused</span>';
+  }
+  const rel = formatRelativeSync(cfg.lastSyncAt);
+  return '<span class="am-sync-badge is-synced">● Synced' + (rel ? ' · ' + escHtml(rel) : '') + '</span>';
+}
+
+function renderCard() {
+  const card = ensureCardMounted();
+  if (!card) return;
+  const st = getState();
+  const s = getAppStore();
+  const ownListCount = s && Array.isArray(s.lists) ? s.lists.filter((l) => l && String(l.id).indexOf('s~') !== 0).length : 0;
+  const recipeCount = s && Array.isArray(s.customRecipes) ? s.customRecipes.length : 0;
+
+  const allLists = s && Array.isArray(s.lists) ? s.lists : [];
+  const membersWithAccess = st.signedIn ? st.members.filter((m) => m && m.memberId) : [];
+  const membersHtml = membersWithAccess.length
+    ? membersWithAccess.map((m) => {
+        const joinedLabel = formatJoinedDate(m.joinedAt);
+        return '<div class="am-sync-member-row">'
+          + '<div style="min-width:0;flex:1">'
+          + '  <div class="am-sync-member-name">' + escHtml(m.name || getOwnerDisplayName(m.memberId)) + '</div>'
+          + '  <div class="am-sync-member-sub">Can view &amp; edit your lists' + (joinedLabel ? ' · ' + escHtml(joinedLabel) : '') + '</div>'
+          + '</div>'
+          + '<button type="button" class="list-btn danger am-sync-btn-sm" data-hh-remove-member="' + escHtml(m.memberId) + '" data-hh-name="' + escHtml(m.name || getOwnerDisplayName(m.memberId)) + '">Remove</button>'
+          + '</div>';
+      }).join('')
+    : '<div class="am-sync-empty">Only you have access to your lists right now.</div>';
+
+  const joinedOwnersList = st.signedIn ? st.joinedOwners.filter(Boolean) : [];
+  const joinedHtml = joinedOwnersList.length
+    ? joinedOwnersList.map((ownerUid) => {
+        const ownerName = getOwnerDisplayName(ownerUid);
+        const listCount = allLists.filter((l) => l && String(l.id || '').indexOf('s~' + ownerUid + '~') === 0).length;
+        const subText = listCount > 0
+          ? listCount + ' shared list' + (listCount === 1 ? '' : 's') + ' · You can view & edit'
+          : 'No lists shared yet · You can view & edit';
+        return '<div class="am-sync-member-row">'
+          + '<div style="min-width:0;flex:1">'
+          + '  <div class="am-sync-member-name">' + escHtml(ownerName) + '</div>'
+          + '  <div class="am-sync-member-sub">' + escHtml(subText) + '</div>'
+          + '</div>'
+          + '<button type="button" class="list-btn danger am-sync-btn-sm" data-hh-leave-owner="' + escHtml(ownerUid) + '" data-hh-name="' + escHtml(ownerName) + '">Leave</button>'
+          + '</div>';
+      }).join('')
+    : '<div class="am-sync-empty">You haven’t joined anyone else’s lists yet.</div>';
+
+  const inviteUrl = st.lastInviteCode ? getInviteUrl(st.lastInviteCode) : '';
+  const inviteMsg = st.lastInviteCode ? getInviteMessage(st.lastInviteCode) : '';
+  const waHref = inviteMsg ? ('https://wa.me/?text=' + encodeURIComponent(inviteMsg)) : '';
+  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const notifyPerm = getNotifyPermission();
+  const notifyOn = getNotifyPref();
+  const notifyHtml = st.signedIn && notifyPerm !== 'unsupported'
+    ? '<div class="am-sync-section">'
+      + '  <div class="am-sync-row">'
+      + '    <div class="am-sync-row-copy">'
+      + '      <div class="am-sync-row-title">List change alerts</div>'
+      + '      <div class="am-sync-row-sub">'
+      +          (notifyPerm === 'granted' && notifyOn
+                    ? 'On — alerts when someone updates a shared list'
+                    : notifyPerm === 'granted'
+                    ? 'Muted — turn back on anytime'
+                    : notifyPerm === 'denied'
+                    ? 'Blocked in browser or device settings'
+                    : 'On by default — allow notifications on this device')
+      + '      </div>'
+      + '    </div>'
+      +      (notifyPerm === 'granted'
+                ? '<button type="button" class="list-btn am-sync-btn-sm" id="btnHhToggleNotify">' + (notifyOn ? 'Mute' : 'Turn on') + '</button>'
+                : notifyPerm === 'default'
+                ? '<button type="button" class="add-btn primary am-sync-btn-sm" id="btnHhEnableNotify">Allow alerts</button>'
+                : '')
+      + '  </div>'
+      + '  <div class="am-sync-footnote">Alerts arrive while AisleAgent is open or running in the background.</div>'
+      + '</div>'
+    : '';
+
+  const cloudIconSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A6 6 0 0 1 17.8 9a4 4 0 0 1-.3 10Z"/></svg>';
+
+  card.innerHTML = ''
+    + '<div class="am-sync-head">'
+    + '  <h3 class="am-sync-title">' + cloudIconSvg + '<span>Account &amp; Household Sharing</span></h3>'
+    + statusBadgeHtml()
+    + '</div>'
+    + '<p class="am-sync-lead">'
+    + (st.signedIn
+        ? '  Lists, custom recipes, shops, aisles, and preferences stay backed up to your Google account. Invite someone with a one-use link so you can both view and edit each other’s lists.'
+        : '  You’re using AisleAgent without signing in. Your list works for this session only — nothing is saved when you close the app, and sharing, backups, templates, and custom recipes are turned off.')
+    + '</p>'
+    + '<div class="am-sync-section">'
+    + '  <div class="am-sync-acct">'
+    + '    <div style="min-width:160px;flex:1">'
+    + '      <div class="am-sync-eyebrow">Google Account</div>'
+    + '      <div class="am-sync-email">'
+    +          (st.signedIn ? escHtml(st.user.email || st.user.displayName) : 'Not signed in')
+    + '      </div>'
+    +        (st.signedIn
+              ? '<div class="am-sync-meta">' + ownListCount + ' list' + (ownListCount === 1 ? '' : 's') + ' · ' + recipeCount + ' custom recipe' + (recipeCount === 1 ? '' : 's') + ' · customisations synced</div>'
+              : '<div class="am-sync-meta">Sign in anytime to save this session’s list and unlock backups &amp; sharing.</div>')
+    + '    </div>'
+    + '    <div>'
+    +        (st.signedIn
+              ? '<button type="button" class="list-btn am-sync-btn-sm" id="btnHhSignOut">Sign out</button>'
+              : '<button type="button" class="add-btn primary am-sync-btn-sm" id="btnHhSignIn" style="display:inline-flex;align-items:center;gap:.45rem">'
+                + GOOGLE_LOGO_SVG
+                + 'Sign in with Google</button>')
+    + '    </div>'
+    + '  </div>'
+    + '</div>'
+    + (st.syncErrorText
+        ? '<div class="am-sync-alert-bar" role="status">'
+          + '<span>' + escHtml(st.syncErrorText) + '</span>'
+          + '<button type="button" class="list-btn am-sync-btn-sm" id="btnHhRetrySync">Retry sync</button>'
+          + '</div>'
+        : '')
+    + notifyHtml
+    + (st.signedIn
+      ? '<div class="am-sync-section">'
+        + '  <div class="am-sync-row-title">Share your lists</div>'
+        + '  <div class="am-sync-row-sub" style="margin-top:.18rem">Send a one-use invite link (valid for 7 days). They must sign in with Google to view or edit your lists—your custom recipes and preferences stay private.</div>'
+        + '  <div class="am-sync-actions">'
+        + '    <button type="button" class="add-btn primary am-sync-primary" id="btnHhInvite">' + (st.lastInviteCode ? 'Create new link' : 'Create invite link') + '</button>'
+        + '    <button type="button" class="list-btn" id="btnHhSyncNow">Sync now</button>'
+        + '  </div>'
+        + (st.lastInviteCode
+          ? '<div class="am-sync-invite-box">'
+            + '  <div class="am-sync-eyebrow" style="color:var(--primary);margin-bottom:.5rem">Ready to send · expires in 7 days</div>'
+            + '  <div style="display:flex;gap:.5rem;flex-wrap:wrap">'
+            + '    <a class="am-wa-btn" href="' + escHtml(waHref) + '" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>'
+            + (canNativeShare ? '    <button type="button" class="list-btn am-sync-btn-sm" id="btnHhShareLink">Share…</button>' : '')
+            + '    <button type="button" class="list-btn am-sync-btn-sm" id="btnHhCopyLink">Copy link</button>'
+            + '  </div>'
+            + '  <div class="am-sync-invite-code">'
+            + '    <div style="font-size:.76rem;color:var(--muted)">Code: <span class="am-sync-code-pill">' + escHtml(st.lastInviteCode) + '</span></div>'
+            + '    <div style="display:flex;gap:.4rem;flex-wrap:wrap">'
+            + '      <button type="button" class="list-btn am-sync-btn-sm" id="btnHhCopyCode">Copy</button>'
+            + '      <button type="button" class="list-btn danger am-sync-btn-sm" id="btnHhRevokeInvite">Revoke</button>'
+            + '    </div>'
+            + '  </div>'
+            + '</div>'
+          : '')
+        + '</div>'
+        + '<div class="am-sync-section">'
+        + '  <div class="am-sync-subhead">'
+        + '    <span class="am-sync-eyebrow">People with access to your lists</span>'
+        + (membersWithAccess.length ? '    <span class="am-sync-count">' + membersWithAccess.length + '</span>' : '')
+        + '  </div>'
+        + membersHtml
+        + '</div>'
+        + '<div class="am-sync-section">'
+        + '  <div class="am-sync-subhead">'
+        + '    <span class="am-sync-eyebrow">Other people’s lists you can access</span>'
+        + (joinedOwnersList.length ? '    <span class="am-sync-count">' + joinedOwnersList.length + '</span>' : '')
+        + '  </div>'
+        + joinedHtml
+        + '</div>'
+        + '<details class="am-sync-disclosure">'
+        + '  <summary>Have an invite code instead?</summary>'
+        + '  <div class="am-sync-disclosure-body">'
+        + '    <input type="text" id="inputHhName" placeholder="Your name (shown to them)" maxlength="60" value="' + escHtml(st.user.displayName) + '" style="min-height:46px;padding:.5rem .85rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:.95rem">'
+        + '    <div style="display:flex;gap:.5rem">'
+        + '      <input type="text" id="inputHhCode" placeholder="10-char invite code" maxlength="10" style="flex:1;min-height:46px;padding:.5rem .85rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-transform:uppercase;font-weight:800;letter-spacing:.08em">'
+        + '      <button type="button" class="list-btn primary" id="btnHhJoin" style="min-height:46px;padding:.45rem 1.15rem;font-weight:750">Connect</button>'
+        + '    </div>'
+        + '  </div>'
+        + '</details>'
+      : '')
+    + '<div class="am-sync-footer">'
+    + '  <div class="am-sync-footer-links">'
+    + '    <a href="privacy-policy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>'
+    + '    <a href="terms-of-service.html" target="_blank" rel="noopener noreferrer">Terms</a>'
+    + '  </div>'
+    + (st.signedIn ? '  <button type="button" class="am-sync-link-danger" id="btnHhDeleteAccount">Delete account &amp; data</button>' : '')
+    + '</div>';
+
+  const btnIn = card.querySelector('#btnHhSignIn');
+  if (btnIn) {
+    btnIn.onclick = async () => {
+      try {
+        btnIn.disabled = true;
+        await signInWithGoogle();
+      } catch (err) {
+        notifyToast(err instanceof Error ? err.message : 'Google sign-in failed.');
+      } finally {
+        btnIn.disabled = false;
+      }
+    };
+  }
+
+  const btnOut = card.querySelector('#btnHhSignOut');
+  if (btnOut) {
+    btnOut.onclick = () => {
+      confirmAction(
+        'Sign out?',
+        'Your lists, custom recipes, and settings stay backed up in your Google account, and will be cleared from this device until you sign back in.',
+        'Sign out',
+        async () => {
+          try {
+            btnOut.disabled = true;
+            await signOutUser(true);
+          } catch {
+            notifyToast('Could not sign out right now.');
+          } finally {
+            btnOut.disabled = false;
+          }
+        },
+        false
+      );
+    };
+  }
+
+  const btnRetry = card.querySelector('#btnHhRetrySync');
+  if (btnRetry) {
+    btnRetry.onclick = async () => {
+      if (!isVerifiedGoogleUser(currentUser)) return;
+      btnRetry.disabled = true;
+      try {
+        if (!initialLoadSucceeded) {
+          await performInitialSync(currentUser);
+        } else {
+          await pushChanges();
+        }
+      } finally {
+        btnRetry.disabled = false;
+      }
+    };
+  }
+
+  const btnInv = card.querySelector('#btnHhInvite');
+  if (btnInv) {
+    btnInv.onclick = async () => {
+      try {
+        btnInv.disabled = true;
+        maybeAutoPromptAlerts(true);
+        const code = await createInvite();
+        notifyToast('Invite link ready — valid for 7 days.');
+        const url = getInviteUrl(code);
+        if (!url) notifyToast('Invite code created: ' + code);
+      } catch (err) {
+        notifyToast(err instanceof Error ? err.message : 'Could not create invite link.');
+      } finally {
+        btnInv.disabled = false;
+      }
+    };
+  }
+
+  const btnRevoke = card.querySelector('#btnHhRevokeInvite');
+  if (btnRevoke) {
+    btnRevoke.onclick = () => {
+      confirmAction(
+        'Revoke invite link?',
+        'Anyone with this unused link or code will no longer be able to connect to your household.',
+        'Revoke link',
+        async () => {
+          btnRevoke.disabled = true;
+          try {
+            await revokeInvite();
+            notifyToast('Invite link revoked.');
+          } catch {
+            notifyToast('Could not revoke link right now.');
+          } finally {
+            btnRevoke.disabled = false;
+          }
+        },
+        true
+      );
+    };
+  }
+
+  const btnSync = card.querySelector('#btnHhSyncNow');
+  if (btnSync) {
+    btnSync.onclick = async () => {
+      try {
+        btnSync.disabled = true;
+        if (!initialLoadSucceeded) {
+          await performInitialSync(currentUser);
+        } else {
+          await pushChanges();
+        }
+        if (syncStatus === 'synced') {
+          notifyToast('All lists, recipes & customisations synced.');
+        }
+      } catch {
+        notifyToast('Sync could not finish right now.');
+      } finally {
+        btnSync.disabled = false;
+      }
+    };
+  }
+
+  const btnShareLink = card.querySelector('#btnHhShareLink');
+  if (btnShareLink && st.lastInviteCode && canNativeShare) {
+    btnShareLink.onclick = async () => {
+      try {
+        await navigator.share({
+          title: 'AisleAgent household invite',
+          text: inviteMsg,
+          url: inviteUrl,
+        });
+      } catch (err) {
+        if (!err || err.name !== 'AbortError') {
+          notifyToast('Could not open share menu — try Copy link.');
+        }
+      }
+    };
+  }
+
+  const btnCopyLink = card.querySelector('#btnHhCopyLink');
+  if (btnCopyLink && inviteUrl) {
+    btnCopyLink.onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(inviteUrl);
+          notifyToast('Invite link copied.');
+        } else {
+          notifyToast('Invite link ready: ' + inviteUrl);
+        }
+      } catch {
+        notifyToast('Could not copy link automatically.');
+      }
+    };
+  }
+
+  const btnCopy = card.querySelector('#btnHhCopyCode');
+  if (btnCopy && st.lastInviteCode) {
+    btnCopy.onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(st.lastInviteCode);
+          notifyToast('Copied invite code: ' + st.lastInviteCode);
+        } else {
+          notifyToast('Invite code: ' + st.lastInviteCode);
+        }
+      } catch {
+        notifyToast('Invite code: ' + st.lastInviteCode);
+      }
+    };
+  }
+
+  const btnJoin = card.querySelector('#btnHhJoin');
+  if (btnJoin) {
+    btnJoin.onclick = async () => {
+      const codeInput = card.querySelector('#inputHhCode');
+      const nameInput = card.querySelector('#inputHhName');
+      const code = codeInput ? codeInput.value : '';
+      const name = nameInput ? nameInput.value : '';
+      try {
+        btnJoin.disabled = true;
+        maybeAutoPromptAlerts(true);
+        const res = await joinHousehold(code, name);
+        if (res.alreadyConnected) {
+          notifyToast('You’re already connected with ' + res.ownerName + '.');
+        } else {
+          notifyToast('Connected! You and ' + res.ownerName + ' can now share each other’s lists.');
+        }
+      } catch (err) {
+        notifyToast(err instanceof Error ? err.message : 'Could not connect.');
+      } finally {
+        btnJoin.disabled = false;
+      }
+    };
+  }
+
+  const btnEnableNotify = card.querySelector('#btnHhEnableNotify');
+  if (btnEnableNotify) {
+    btnEnableNotify.onclick = async () => {
+      try {
+        btnEnableNotify.disabled = true;
+        const perm = await requestNotifyPermission();
+        if (perm === 'granted') {
+          setNotifyPref(true);
+          notifyToast('List change alerts turned on.');
+        } else if (perm === 'denied') {
+          notifyToast('Notifications are blocked in your browser or device settings.');
+        }
+      } catch {
+        notifyToast('Could not enable alerts right now.');
+      } finally {
+        btnEnableNotify.disabled = false;
+        renderCard();
+      }
+    };
+  }
+
+  const btnToggleNotify = card.querySelector('#btnHhToggleNotify');
+  if (btnToggleNotify) {
+    btnToggleNotify.onclick = () => {
+      const next = !getNotifyPref();
+      setNotifyPref(next);
+      notifyToast(next ? 'List change alerts turned on.' : 'List change alerts muted.');
+      renderCard();
+    };
+  }
+
+  const btnDelete = card.querySelector('#btnHhDeleteAccount');
+  if (btnDelete) {
+    btnDelete.onclick = () => {
+      confirmAction(
+        'Delete account & cloud data?',
+        'This permanently deletes your AisleAgent account, all cloud-backed lists, custom recipes, settings, household connections, and clears this device. This cannot be undone.',
+        'Delete permanently',
+        async () => {
+          btnDelete.disabled = true;
+          try {
+            await deleteAccountAndData();
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '';
+            notifyToast(msg && msg.indexOf('{') !== 0 ? msg : 'Could not delete account right now. Please sign in again and retry.');
+          } finally {
+            btnDelete.disabled = false;
+          }
+        },
+        true
+      );
+    };
+  }
+
+  card.querySelectorAll('[data-hh-remove-member]').forEach((b) => {
+    b.onclick = () => {
+      const memberUid = b.getAttribute('data-hh-remove-member');
+      const memberName = b.getAttribute('data-hh-name') || 'this person';
+      confirmRemoveMember(memberUid, memberName);
+    };
+  });
+
+  card.querySelectorAll('[data-hh-leave-owner]').forEach((b) => {
+    b.onclick = () => {
+      const ownerUid = b.getAttribute('data-hh-leave-owner');
+      const ownerName = b.getAttribute('data-hh-name') || 'this household';
+      confirmLeaveHousehold(ownerUid, ownerName);
+    };
+  });
+}
+
+function openDialog() {
+  if (typeof window.showView === 'function') {
+    window.showView('lists');
+  }
+  const card = ensureCardMounted();
+  renderCard();
+  if (card) {
+    setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
+}
+
+let saveStoreHooked = false;
+function hookSaveStore() {
+  if (saveStoreHooked) return;
+  if (typeof window.saveStore !== 'function') return;
+  saveStoreHooked = true;
+  const orig = window.saveStore;
+  window.saveStore = function () {
+    const res = orig.apply(this, arguments);
+    schedulePush();
+    return res;
+  };
+}
+
+function hookUiPrefEvents() {
+  window.addEventListener('aislemate-voices-updated', () => schedulePush());
+  window.addEventListener('aislemate-notify-permission', () => {
+    if (getNotifyPermission() === 'granted') setNotifyPref(true);
+    renderCard();
+  });
+  document.addEventListener('click', (e) => {
+    const t = e && e.target;
+    if (!t || typeof t.closest !== 'function') return;
+    if (t.closest('#amAuthGate') || t.closest('#btnHhEnableNotify') || t.closest('#btnHhToggleNotify') || t.closest('#btnHhSignOut')) return;
+    if (!isVerifiedGoogleUser(currentUser) || authGateUnlockedUid !== currentUser.uid) return;
+    if (!cfg.joinedOwners.length && !cachedMembers.length) return;
+    maybeAutoPromptAlerts(true);
+  });
+  if ('serviceWorker' in navigator && typeof navigator.serviceWorker.addEventListener === 'function') {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const msg = event && event.data;
+      if (msg && msg.type === 'aislemate-open-list' && msg.listId) {
+        openListFromNotification(msg.listId);
+      }
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && isVerifiedGoogleUser(currentUser) && initialLoadSucceeded) {
+      pushChanges().catch(() => {});
+    }
+  });
+  window.addEventListener('online', () => {
+    if (!isVerifiedGoogleUser(currentUser)) return;
+    if (!initialLoadSucceeded && initialSyncFailedForUid === currentUser.uid) {
+      performInitialSync(currentUser).catch(() => {});
+    } else if (initialLoadSucceeded) {
+      pushChanges().catch(() => {});
+    }
+  });
+  window.addEventListener('offline', () => {
+    if (!isVerifiedGoogleUser(currentUser)) return;
+    setStatus('offline', 'Offline — changes are saved on this device and will sync automatically.');
+  });
+  document.addEventListener('change', (e) => {
+    const id = e.target && e.target.id;
+    if (id === 'voiceSelect' || id === 'amStoreSelect' || id === 'storePicker') {
+      schedulePush();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#hhOpen')) {
+      openDialog();
+    }
+  });
+}
+
+function injectShareShortcut() {
   const share = document.getElementById('shareList');
   if (share && !document.getElementById('hhOpen')) {
-    const b = document.createElement('button'); b.id = 'hhOpen'; b.type = 'button'; b.textContent = 'Full access';
-    share.after(b);
+    const b = document.createElement('button');
+    b.id = 'hhOpen';
+    b.type = 'button';
+    b.textContent = 'Account backup & household sharing';
+    b.style.cssText = 'grid-column:1 / -1;';
+    share.parentElement ? share.parentElement.append(b) : share.after(b);
   }
-  if (cfg.sharing || Object.keys(cfg.joined).length) start().catch(e => console.warn('Sharing offline', e));
+}
+
+const GOOGLE_LOGO_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">'
+  + '<path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>'
+  + '<path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>'
+  + '<path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>'
+  + '<path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/>'
+  + '</svg>';
+
+function ensureAuthGateEl() {
+  let gate = document.getElementById('amAuthGate');
+  if (!gate && document.body) {
+    gate = document.createElement('div');
+    gate.id = 'amAuthGate';
+    gate.setAttribute('role', 'dialog');
+    gate.setAttribute('aria-modal', 'true');
+    gate.setAttribute('aria-labelledby', 'amAuthGateTitle');
+    document.body.prepend(gate);
+  }
+  return gate;
+}
+
+function promptSignInForFeature(title, message) {
+  if (isVerifiedGoogleUser(currentUser)) return false;
+  let dlg = document.getElementById('amSignInFeatureDialog');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'amSignInFeatureDialog';
+    document.body.appendChild(dlg);
+  }
+  const heading = title || 'Sign in with Google';
+  const desc = message || 'You’re using AisleAgent without signing in, so saving and sharing are turned off. Sign in with Google to save your data and unlock sharing.';
+  dlg.innerHTML = ''
+    + '<h3 style="margin:0 0 .45rem;font-size:1.12rem">' + escHtml(heading) + '</h3>'
+    + '<p style="margin:0 0 1rem;font-size:.9rem;color:var(--muted);line-height:1.48">' + escHtml(desc) + '</p>'
+    + '<div style="display:flex;gap:.55rem;justify-content:flex-end;flex-wrap:wrap">'
+    + '  <button type="button" class="list-btn" id="amFeatSignInCancel" style="min-height:46px">Not now</button>'
+    + '  <button type="button" class="add-btn primary" id="amFeatSignInGoogle" style="min-height:46px;display:inline-flex;align-items:center;gap:.45rem">'
+    +      GOOGLE_LOGO_SVG
+    + '    <span>Sign in with Google</span>'
+    + '  </button>'
+    + '</div>';
+  const btnCancel = dlg.querySelector('#amFeatSignInCancel');
+  const btnGo = dlg.querySelector('#amFeatSignInGoogle');
+  if (btnCancel) btnCancel.onclick = () => dlg.close();
+  if (btnGo) {
+    btnGo.onclick = async () => {
+      btnGo.disabled = true;
+      try {
+        await signInWithGoogle();
+        if (dlg.open) dlg.close();
+      } catch (err) {
+        notifyToast(err instanceof Error ? err.message : 'Google sign-in failed.');
+      } finally {
+        btnGo.disabled = false;
+      }
+    };
+  }
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.open = true;
+  return true;
+}
+
+function requiresSignInForSharedList() {
+  return Boolean(getPendingInviteCode()) || String(pendingOpenListId || '').indexOf('s~') === 0;
+}
+
+function enterGuestMode() {
+  if (isVerifiedGoogleUser(currentUser)) return;
+  if (requiresSignInForSharedList()) {
+    guestMode = false;
+    authGateError = 'Sign in with Google to join or view someone else’s shared list.';
+    updateAuthGate();
+    return;
+  }
+  guestMode = true;
+  authGateError = '';
+  applyingRemote = true;
+  try {
+    if (cfg.ownerUid) {
+      resetLocalAccountData();
+      cfg.ownerUid = '';
+      cfg.joinedOwners = [];
+      cfg.leftOwners = {};
+      cfg.ownerNames = {};
+      cfg.lastInviteCode = '';
+      cfg.lastSyncAt = 0;
+      saveCfg();
+    } else {
+      stripForeignListsFromStore();
+      try { localStorage.removeItem(STORE_KEY); } catch {}
+    }
+  } finally {
+    applyingRemote = false;
+  }
+  updateAuthGate();
+  redrawApp();
+  notifyToast('Continue without signing in: nothing is saved and sharing is turned off.');
+}
+
+function openSignInGate() {
+  guestMode = false;
+  authGateError = '';
+  updateAuthGate();
+}
+
+function updateAuthGate() {
+  const gate = ensureAuthGateEl();
+  if (!gate) return;
+
+  const verified = isVerifiedGoogleUser(currentUser);
+  const sharedSignInRequired = !verified && requiresSignInForSharedList();
+  if (sharedSignInRequired && guestMode) {
+    guestMode = false;
+  }
+  if (authReady && (verified || (guestMode && !sharedSignInRequired))) {
+    gate.hidden = true;
+    gate.setAttribute('data-state', 'unlocked');
+    if (document.body) document.body.style.overflow = '';
+    const unlockKey = verified ? currentUser.uid : 'guest';
+    if (authGateUnlockedUid !== unlockKey) {
+      authGateUnlockedUid = unlockKey;
+      try {
+        window.dispatchEvent(new CustomEvent('aislemate-auth-unlocked', { detail: { uid: verified ? currentUser.uid : null, guest: !verified } }));
+      } catch {}
+    }
+    return;
+  }
+
+  gate.hidden = false;
+  if (document.body) document.body.style.overflow = 'hidden';
+
+  if (!authReady) {
+    if (gate.getAttribute('data-state') === 'loading') return;
+    gate.setAttribute('data-state', 'loading');
+    gate.innerHTML = ''
+      + '<div class="am-auth-card">'
+      + '  <div class="am-auth-brand" aria-hidden="true">A</div>'
+      + '  <div class="am-auth-spinner" aria-hidden="true"></div>'
+      + '  <h2 id="amAuthGateTitle" class="am-auth-title">Checking your account…</h2>'
+      + '  <p class="am-auth-desc" style="margin-bottom:0">Getting AisleAgent ready</p>'
+      + '</div>';
+    return;
+  }
+
+  const unverifiedEmail = Boolean(currentUser && !currentUser.isAnonymous && !currentUser.emailVerified);
+  const pendingInvite = getPendingInviteCode();
+  const pendingSharedList = String(pendingOpenListId || '').indexOf('s~') === 0;
+  const effectiveError = authGateError || (unverifiedEmail ? 'Please verify your Google email address before continuing, or choose a different Google account.' : '');
+
+  gate.setAttribute('data-state', 'signin');
+  gate.innerHTML = ''
+    + '<div class="am-auth-card">'
+    + '  <div class="am-auth-brand" aria-hidden="true">A</div>'
+    + '  <h2 id="amAuthGateTitle" class="am-auth-title">'
+    +    (pendingInvite ? 'Sign in to view shared lists' : pendingSharedList ? 'Sign in to view shared list' : 'Sign in to AisleAgent')
+    + '  </h2>'
+    + (pendingInvite
+        ? '  <p class="am-auth-invite-note">Someone invited you to share their shopping lists. Sign in with Google to connect—guests cannot view someone else’s list.</p>'
+        : pendingSharedList
+        ? '  <p class="am-auth-invite-note">Sign in with Google to open this shared shopping list—guests cannot view someone else’s list.</p>'
+        : '  <p class="am-auth-desc">Sign in with Google to save your shopping lists, custom recipes, and customisations across devices.</p>'
+          + '  <ul class="am-auth-points">'
+          + '    <li>Save lists, custom recipes &amp; aisle layouts</li>'
+          + '    <li>Back up &amp; sync across your devices</li>'
+          + '    <li>Share lists live with your household</li>'
+          + '  </ul>')
+    + '  <button type="button" class="am-auth-google-btn" id="btnAuthGateGoogle"' + (authGateBusy ? ' disabled' : '') + '>'
+    +      GOOGLE_LOGO_SVG
+    + '    <span>' + (authGateBusy ? 'Opening Google sign-in…' : 'Sign in with Google') + '</span>'
+    + '  </button>'
+    + (!unverifiedEmail && !sharedSignInRequired
+        ? '  <button type="button" class="am-auth-guest-btn" id="btnAuthGateGuest"' + (authGateBusy ? ' disabled' : '') + '>Continue without signing in</button>'
+          + '  <p class="am-auth-guest-note">Session only — lists &amp; recipes aren’t saved, and sharing is turned off.</p>'
+        : !unverifiedEmail && sharedSignInRequired
+        ? '  <button type="button" class="am-auth-guest-btn" id="btnAuthGateDeclineInvite"' + (authGateBusy ? ' disabled' : '') + '>'
+          + (pendingInvite ? 'Decline invite &amp; continue without signing in' : 'Skip shared list &amp; continue without signing in')
+          + '</button>'
+          + '  <p class="am-auth-guest-note">Session only — shared lists stay hidden, nothing is saved, and sharing is turned off.</p>'
+        : unverifiedEmail
+        ? '  <button type="button" class="am-auth-secondary-btn" id="btnAuthGateSignOut">Use a different account</button>'
+        : '')
+    + '  <p class="am-auth-error" id="amAuthGateError" role="status" aria-live="polite"' + (effectiveError ? '' : ' hidden') + '>' + escHtml(effectiveError) + '</p>'
+    + '  <p class="am-auth-note">' + (sharedSignInRequired ? 'Shared lists require a Google account so only trusted members can view and edit them.' : 'If you start a list without signing in, signing in later saves it to your account.') + '</p>'
+    + '  <p class="am-auth-legal"><a href="privacy-policy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> · <a href="terms-of-service.html" target="_blank" rel="noopener noreferrer">Terms of Service</a></p>'
+    + '</div>';
+
+  const btnGoogle = gate.querySelector('#btnAuthGateGoogle');
+  if (btnGoogle) {
+    btnGoogle.onclick = async () => {
+      authGateBusy = true;
+      authGateError = '';
+      updateAuthGate();
+      try {
+        await signInWithGoogle();
+      } catch (err) {
+        authGateError = err instanceof Error ? err.message : 'Google sign-in failed. Please try again.';
+      } finally {
+        authGateBusy = false;
+        updateAuthGate();
+      }
+    };
+  }
+
+  const btnGuest = gate.querySelector('#btnAuthGateGuest');
+  if (btnGuest) {
+    btnGuest.onclick = () => {
+      enterGuestMode();
+    };
+  }
+
+  const btnDeclineInvite = gate.querySelector('#btnAuthGateDeclineInvite');
+  if (btnDeclineInvite) {
+    btnDeclineInvite.onclick = () => {
+      setPendingInviteCode('');
+      pendingOpenListId = '';
+      authGateError = '';
+      enterGuestMode();
+    };
+  }
+
+  const btnAlt = gate.querySelector('#btnAuthGateSignOut');
+  if (btnAlt) {
+    btnAlt.onclick = async () => {
+      authGateError = '';
+      try {
+        await signOutUser(true);
+      } catch {
+        authGateError = 'Could not sign out right now. Please try again.';
+        updateAuthGate();
+      }
+    };
+  }
+}
+
+// Listen to auth state changes (Google Sign-In only)
+onAuthStateChanged(auth, (user) => {
+  authReady = true;
+  const prevUid = currentUser ? currentUser.uid : null;
+  currentUser = user || null;
+  const nextUid = user ? user.uid : null;
+
+  if (prevUid !== nextUid) {
+    stopAllListeners();
+    clearSyncTracking();
+  }
+
+  if (isVerifiedGoogleUser(user)) {
+    guestMode = false;
+    authGateError = '';
+    if (initialSyncDoneForUid !== user.uid) {
+      performInitialSync(user).catch((err) => {
+        console.warn('Sync start error:', err);
+      });
+    }
+  } else {
+    if (requiresSignInForSharedList()) {
+      guestMode = false;
+    }
+    if (!guestMode) authGateUnlockedUid = null;
+    applyingRemote = true;
+    try {
+      stripForeignListsFromStore();
+    } finally {
+      applyingRemote = false;
+    }
+    setStatus('idle', '');
+  }
+
+  updateAuthGate();
+  renderCard();
+  syncHeaderBtn();
+  try {
+    window.dispatchEvent(new CustomEvent('aislemate-cloud-state-changed', { detail: getState() }));
+  } catch {}
 });
+
+function initDomHooks() {
+  hookSaveStore();
+  injectShareShortcut();
+  ensureCardMounted();
+  updateAuthGate();
+  if (typeof window.updateHeader === 'function') window.updateHeader();
+  renderCard();
+  syncHeaderBtn();
+}
+
+hookUiPrefEvents();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initDomHooks);
+} else {
+  initDomHooks();
+}
+window.addEventListener('load', () => {
+  hookSaveStore();
+  injectShareShortcut();
+  ensureCardMounted();
+  updateAuthGate();
+  if (typeof window.updateHeader === 'function') window.updateHeader();
+  renderCard();
+  syncHeaderBtn();
+});
+
+window.AisleHouseholdSync = {
+  isSignedIn,
+  isGuestMode,
+  canSaveAndShare,
+  enterGuestMode,
+  openSignInGate,
+  promptSignInForFeature,
+  signInWithGoogle,
+  signOutUser,
+  deleteAccountAndData,
+  createInvite,
+  revokeInvite,
+  getInviteUrl,
+  getPendingInviteCode,
+  joinHousehold,
+  removeMember,
+  leaveHousehold,
+  confirmRemoveMember,
+  confirmLeaveHousehold,
+  openListFromNotification,
+  getListOwnerInfo,
+  getState,
+  flushNow: () => pushChanges(),
+  schedulePush,
+  openDialog,
+  renderCard,
+  syncHeaderBtn,
+};

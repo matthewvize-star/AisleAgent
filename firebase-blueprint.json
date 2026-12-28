@@ -1,49 +1,175 @@
 {
   "entities": {
-    "List": {
-      "title": "List",
-      "description": "Shared shopping list document",
+    "Invite": {
+      "title": "Invite",
+      "description": "One-use 10-character household sharing invite code (expires after 7 days)",
       "type": "object",
       "properties": {
-        "members": {
-          "type": "array",
-          "description": "Array of member UIDs"
+        "owner": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the household owner creating the invite"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Display name of the owner (no email PII)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created"
         }
       },
-      "required": ["members"]
+      "required": ["owner", "ownerName", "createdAt"]
     },
-    "Item": {
-      "title": "Item",
-      "description": "Shopping list item document",
+    "Member": {
+      "title": "Member",
+      "description": "Household member granted mutual full access to shopping lists (each user stores the partner's display name in their own members subcollection)",
       "type": "object",
       "properties": {
-        "listId": {
+        "ownerId": {
           "type": "string",
-          "maxLength": 64
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]{10}$"
         },
         "name": {
           "type": "string",
-          "maxLength": 200
+          "minLength": 1,
+          "maxLength": 60
         },
-        "ticked": {
-          "type": "boolean"
-        },
-        "uid": {
+        "joinedAt": {
           "type": "string",
-          "maxLength": 128
+          "format": "date-time"
         }
       },
-      "required": ["listId", "name", "ticked", "uid"]
+      "required": ["ownerId", "memberId", "code", "name", "joinedAt"]
+    },
+    "SharedList": {
+      "title": "SharedList",
+      "description": "A user shopping list stored in their household space",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "payload": {
+          "type": "object",
+          "description": "Native Firestore map containing sections, items, meals, done keys, storeId, and metadata"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "listId", "name", "payload", "updatedBy", "updatedAt"]
+    },
+    "CustomRecipe": {
+      "title": "CustomRecipe",
+      "description": "User-created custom recipe synced privately across devices",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "payload": {
+          "type": "object",
+          "description": "Native Firestore map with cuisine, ingredients, instructions, and thumbnail URL"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "recipeId", "name", "payload", "updatedAt"]
+    },
+    "ProfileSettings": {
+      "title": "ProfileSettings",
+      "description": "User customisations, store layouts, aisle overrides, templates, dietary preferences, favourites, and joined household spaces",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Native map of user customisations and UI preferences"
+        },
+        "joinedOwners": {
+          "type": "array",
+          "description": "Bounded list (max 20) of household owner UIDs the user has joined"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "settings", "joinedOwners", "updatedAt"]
     }
   },
   "firestore": {
-    "/lists/{listId}": {
-      "schema": { "$ref": "#/entities/List" },
-      "description": "Lists collection storing members array"
+    "/invites/{code}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "One-use invite codes for granting full-access household sharing"
     },
-    "/items/{itemId}": {
-      "schema": { "$ref": "#/entities/Item" },
-      "description": "Items collection storing individual shopping items"
+    "/spaces/{owner}/members/{member}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Subcollection of users with full access to the owner's lists"
+    },
+    "/spaces/{owner}/lists/{listId}": {
+      "schema": { "$ref": "#/entities/SharedList" },
+      "description": "User shopping lists synced across own devices and shared household members"
+    },
+    "/spaces/{owner}/customRecipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/CustomRecipe" },
+      "description": "Private per-user custom recipes synced across devices"
+    },
+    "/spaces/{owner}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/ProfileSettings" },
+      "description": "Private per-user settings document (docId='settings') storing customisations and joined household references"
     }
   }
 }

@@ -9,6 +9,16 @@
 -keepclassmembers class app.aisleagent.shopping.MainActivity$NativeMonetization {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keepclassmembers class app.aisleagent.shopping.MainActivity$NativeNotify {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class app.aisleagent.shopping.MainActivity$NativeGoogleAuth {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Preserve AndroidX Credential Manager & Google Identity classes
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
 
 # Preserve Google Mobile Ads & UMP callbacks / mediation classes
 -keep class com.google.android.gms.ads.** { *; }

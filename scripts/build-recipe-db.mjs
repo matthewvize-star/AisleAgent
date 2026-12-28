@@ -99,7 +99,7 @@ const VERIFIED_PEXELS_IMAGES = {
     credit: "Photo via Pexels",
   },
   "458": {
-    url: "https://images.pexels.com/photos/5410411/pexels-photo-5410411.jpeg",
+    url: "https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg",
     source: "Pexels",
     license: "Pexels License (commercial use permitted)",
     credit: "Photo via Pexels",

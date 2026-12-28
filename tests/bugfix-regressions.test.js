@@ -196,7 +196,48 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v97", () => {
+test("Service worker cache bumped to aislemate-v98", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v97";/);
+  assert.match(sw, /const CACHE = "aislemate-v98";/);
 });
+
+test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {
+  const sync = read("household-sync.js");
+  const cjs = read("c.js");
+  const features = read("aislemate-features.js");
+  const rules = read("firestore.rules");
+  const privacy = read("privacy-policy.html");
+  const terms = read("terms-of-service.html");
+
+  assert.match(sync, /btnAuthGateGuest/);
+  assert.match(sync, /btnAuthGateDeclineInvite/);
+  assert.match(sync, /Continue without signing in/);
+  assert.match(sync, /Decline invite/);
+  assert.match(sync, /canSaveAndShare/);
+  assert.match(sync, /enterGuestMode/);
+  assert.match(sync, /requiresSignInForSharedList/);
+  assert.match(sync, /!unverifiedEmail && !sharedSignInRequired/);
+  assert.match(sync, /!unverifiedEmail && sharedSignInRequired/);
+  assert.match(sync, /stripForeignListsFromStore/);
+  assert.match(sync, /if \(!isVerifiedGoogleUser\(currentUser\)\) return;/);
+
+  assert.match(cjs, /function saveStore\(\)\{if\(!canSaveAndShare\(\)\)return;/);
+  assert.match(cjs, /getSharedOwnerInfo\(id\)\.isShared&&!canSaveAndShare\(\)/);
+  assert.match(cjs, /customRecipeBtn/);
+  assert.match(cjs, /toggleRecipeBookmark/);
+  assert.match(cjs, /syncAppSharePanel/);
+  assert.match(cjs, /No lists in this session yet/);
+
+  assert.match(features, /am-guest-lock-card/);
+  assert.match(features, /backupGuestGate/);
+  assert.match(features, /Saving templates is turned off/);
+  assert.match(features, /Custom shops & aisles are turned off/);
+  assert.match(features, /listShareBtn\.hidden = totalN === 0 \|\| !canSaveAndShare\(\);/);
+
+  assert.match(rules, /allow get:\s*if isVerified\(\) && isValidInviteCode\(code\)/);
+  assert.match(rules, /allow get:\s*if isVerified\(\) && isValidId\(owner\) && isValidId\(listId\) && isSpaceMember\(owner\)/);
+
+  assert.match(privacy, /Google Sign-In is optional/);
+  assert.match(terms, /Optional Google Sign-In/);
+});
+

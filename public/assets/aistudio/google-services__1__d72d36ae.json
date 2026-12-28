@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "8462655381-5ajag7c7d9s0cllhq1lu09ec7il22g12.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.aisleagent.shopping",
+            "certificate_hash": "9760f69365797f10cf8ab5df01b10373aae725ae"
+          }
+        },
+        {
+          "client_id": "8462655381-arc5da9d6b16fqafs1gb4c35d25r6fb5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.aisleagent.shopping",
+            "certificate_hash": "d2a7eaa60b1a63ca6d19663eb7adc2100a46f375"
+          }
+        },
+        {
           "client_id": "8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com",
           "client_type": 3
         }

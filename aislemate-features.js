@@ -25,6 +25,25 @@
     return b;
   };
   const native = window.NativeTts || {};
+  const canSaveAndShare = () => (
+    window.AisleHouseholdSync?.canSaveAndShare
+      ? Boolean(window.AisleHouseholdSync.canSaveAndShare())
+      : true
+  );
+  const requireSignInForFeature = (title, message) => {
+    if (window.AisleHouseholdSync?.promptSignInForFeature) {
+      window.AisleHouseholdSync.promptSignInForFeature(title, message);
+    } else {
+      window.AisleHouseholdSync?.openSignInGate?.();
+    }
+  };
+  const makeGuestLockCard = (title, desc, btnText = "Sign in with Google") => make(
+    "div",
+    { className: "am-guest-lock-card" },
+    make("strong", { textContent: title }),
+    make("p", { textContent: desc }),
+    btn(btnText, () => requireSignInForFeature(title, desc), "add-btn")
+  );
   const UNITS = [
     "each", "pack", "tin", "bottle", "bag", "box", "jar", "carton",
     "pint", "loaf", "bunch", "roll", "tub", "tray", "punnet", "g", "kg", "ml", "l",
@@ -79,7 +98,7 @@
 
   let listFilterQuery = "";
   let showOnlyRemaining = false;
-  let hideAisles = (() => { try { return localStorage.getItem("aislemate-hide-aisles") === "1"; } catch { return false; } })();
+  let hideAisles = (() => { try { return canSaveAndShare() && localStorage.getItem("aislemate-hide-aisles") === "1"; } catch { return false; } })();
   let aisleEditorOpen = false;
   let budgetEditing = false;
   let addPanelOpen = false;
@@ -157,6 +176,7 @@
   }
 
   function saveStoreAisles(storeId, aisles) {
+    if (!canSaveAndShare()) return;
     const clean = aisles
       .filter((a) => a && a.id && a.title)
       .map((a) => ({ id: String(a.id), title: String(a.title).trim(), tip: String(a.tip || "").trim() }));
@@ -259,7 +279,9 @@
     const list = activeList();
     list.storeId = nextId;
     selectedSupermarket = nextId;
-    try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", nextId); } catch {}
+    if (canSaveAndShare()) {
+      try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", nextId); } catch {}
+    }
     hydrateListSectionsForStore(list, nextId, { reApplyOverrides: true });
     syncStoreSelects();
     syncAisleDropdowns();
@@ -643,18 +665,23 @@
       [hidden]{display:none!important}
       html body{background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
       header{background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
-      header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.6rem .75rem}
-      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.55rem!important;flex:1 1 100%!important;min-width:0!important}
-      header h1{margin:0!important;flex:0 0 auto!important;min-width:0!important;white-space:nowrap!important;color:var(--ink)!important;font-size:1.3rem!important;line-height:1.15!important}
-      header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:.45rem .65rem!important}
-      header .header-list-label{flex:none!important;color:var(--muted)!important;font-size:.78rem!important;font-weight:600!important;letter-spacing:-.01em!important;white-space:nowrap!important}
-      header .header-progress{flex:1 1 auto!important;min-width:0!important;max-width:12.5rem!important}
-      @media(max-width:420px){header h1{font-size:1.2rem!important}header .header-progress{max-width:10.5rem!important}}
-      header #count{text-align:right!important;line-height:1.25!important}
-      #listName,.list-switch{flex:1 1 9.5rem!important;display:inline-flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;background:var(--card)!important;border:1.5px solid var(--line)!important;border-radius:14px!important;padding:.5rem .95rem!important;color:var(--ink)!important;font-size:.9rem!important;font-weight:700!important;box-shadow:0 2px 6px rgba(17,30,23,.045)!important;min-height:48px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+      header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.5rem .75rem}
+      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important}
+      header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:0 1 auto!important}
+      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;color:var(--ink)!important;font-size:1.22rem!important;line-height:1.15!important}
+      header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:.3rem!important}
+      header .header-meta-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;min-width:0!important}
+      header .header-list-label{flex:none!important;color:var(--muted)!important;font-size:.76rem!important;font-weight:650!important;letter-spacing:-.005em!important;white-space:nowrap!important}
+      header .header-progress{flex:0 1 auto!important;min-width:0!important;max-width:none!important}
+      @media(max-width:420px){header h1{font-size:1.16rem!important}}
+      header #count{text-align:right!important;line-height:1.2!important;white-space:nowrap!important}
+      #listName,.list-switch{width:100%!important;flex:none!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;background:var(--card)!important;border:1px solid var(--line)!important;border-radius:13px!important;padding:.45rem .9rem!important;color:var(--ink)!important;font-size:.94rem!important;font-weight:700!important;box-shadow:0 1px 3px rgba(17,30,23,.04)!important;min-height:46px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important}
       .list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line))!important;background:color-mix(in srgb,var(--mint) 38%,var(--card))!important;color:var(--ink)!important}
-      .header-progress .progress{background:var(--line)!important}
-      .header-progress .progress>*{background:var(--primary)!important}
+      header .progress-row{display:flex!important;align-items:center!important;gap:.55rem!important;margin-top:.1rem!important}
+      header .progress-row[hidden]{display:none!important}
+      header .progress{flex:1 1 auto!important;height:6px!important;margin:0!important;background:var(--paper)!important;border:1px solid var(--line)!important;border-radius:999px!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)!important;overflow:hidden!important}
+      header .progress>*{background:var(--primary)!important;border-radius:999px!important}
+      header .prog-pct{flex:none!important;font-size:.72rem!important;font-weight:750!important;color:var(--muted)!important;font-variant-numeric:tabular-nums!important;line-height:1!important;min-width:2.2rem!important;text-align:right!important}
 
       #app :is(.add-panel,.section-card,.lists-panel){background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important}
       #app :is(input:not([type=checkbox]),select,textarea){background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
@@ -1855,6 +1882,7 @@
   }
 
   function rememberBarcodeLink(code, itemName) {
+    if (!canSaveAndShare()) return;
     const clean = String(code || "").replace(/\s+/g, "");
     const nm = String(itemName || "").trim();
     if (!clean || !nm) return;
@@ -2051,12 +2079,15 @@
           btn("Save & add", () => {
             const nm = nameInput.value.trim();
             if (!nm) { nameInput.focus(); return; }
-            store.barcodes[code] = { code, name: nm, quantity: sizeInput.value.trim(), aisleId: aisleSel.value, source: "manual" };
-            store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
-            store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
-            rememberBarcodeLink(code, nm);
-            addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: true, note: sizeInput.value.trim() }]);
-            toast(`Saved & added ${nm}`);
+            const allowSave = canSaveAndShare();
+            if (allowSave) {
+              store.barcodes[code] = { code, name: nm, quantity: sizeInput.value.trim(), aisleId: aisleSel.value, source: "manual" };
+              store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
+              store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
+              rememberBarcodeLink(code, nm);
+            }
+            addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: allowSave, note: sizeInput.value.trim() }]);
+            toast(allowSave ? `Saved & added ${nm}` : `Added ${nm} (session only)`);
             closeBarcodeScanner();
           }, "add-btn")
         )
@@ -3566,7 +3597,9 @@
     ariaPressed: String(hideAisles),
     onclick: () => {
       hideAisles = !hideAisles;
-      try { localStorage.setItem("aislemate-hide-aisles", hideAisles ? "1" : "0"); } catch {}
+      if (canSaveAndShare()) {
+        try { localStorage.setItem("aislemate-hide-aisles", hideAisles ? "1" : "0"); } catch {}
+      }
       syncHideAislesBtn();
       renderFullList();
     },
@@ -3602,6 +3635,10 @@
 
   const favBox = make("div", { className: "add-panel", id: "amFavBox", hidden: true });
   function renderFavouritesBar() {
+    if (!canSaveAndShare()) {
+      favBox.hidden = true;
+      return;
+    }
     const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
     const favs = store.favourites.filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
     favBox.hidden = !favs.length;
@@ -3943,7 +3980,7 @@
   function syncListFooterActions() {
     const totalN = totalItems();
     const doneN = doneCount();
-    listShareBtn.hidden = totalN === 0;
+    listShareBtn.hidden = totalN === 0 || !canSaveAndShare();
     clearTickedBtn.hidden = doneN === 0;
     if (doneN > 0) clearTickedBtn.textContent = `Clear ticked (${doneN})`;
     safeResetBtn.hidden = totalN === 0;
@@ -5602,9 +5639,12 @@
 
   function finishToNoList({ list, deleteList = false, saveTemplate = false, templateName = "" }) {
     let savedName = "";
-    if (saveTemplate && typeof window._amSaveListAsTemplate === "function") {
+    const allowSave = canSaveAndShare();
+    if (saveTemplate && allowSave && typeof window._amSaveListAsTemplate === "function") {
       const saved = window._amSaveListAsTemplate(list, templateName);
       savedName = saved?.name || templateName || list.name;
+    } else {
+      saveTemplate = false;
     }
     if (deleteList && list && !list._isPlaceholder) {
       store.lists = store.lists.filter((l) => l.id !== list.id);
@@ -5632,6 +5672,7 @@
 
   function openFinishShopDialog(list) {
     if (!list || list._isPlaceholder) return;
+    const allowSave = canSaveAndShare();
     const tplInput = make("input", {
       type: "text",
       id: "amFinishTemplateName",
@@ -5655,28 +5696,40 @@
     }, "list-btn");
     const cancelBtn = btn("Cancel", () => finishShopDialog.close(), "list-btn");
 
-    const actionStack = make("div", {
-      style: "display:flex;flex-direction:column;gap:.5rem;",
-    },
-      saveAndDeleteBtn,
-      saveOnlyBtn,
-      deleteOnlyBtn,
-      keepOnlyBtn,
-      cancelBtn
-    );
+    const actionStack = allowSave
+      ? make("div", {
+          style: "display:flex;flex-direction:column;gap:.5rem;",
+        },
+          saveAndDeleteBtn,
+          saveOnlyBtn,
+          deleteOnlyBtn,
+          keepOnlyBtn,
+          cancelBtn
+        )
+      : make("div", {
+          style: "display:flex;flex-direction:column;gap:.5rem;",
+        },
+          deleteOnlyBtn,
+          keepOnlyBtn,
+          cancelBtn
+        );
 
     finishShopDialog.replaceChildren(
       make("h3", { id: "amFinishShopTitle", textContent: "I'm done — what next?" }),
       make("p", {
         className: "catalog-note",
-        textContent: `Choose what to do with “${list.name}” (${itemCount} item${itemCount === 1 ? "" : "s"}). Saved templates start blank with nothing ticked.`,
+        textContent: allowSave
+          ? `Choose what to do with “${list.name}” (${itemCount} item${itemCount === 1 ? "" : "s"}). Saved templates start blank with nothing ticked.`
+          : `Choose what to do with “${list.name}” (${itemCount} item${itemCount === 1 ? "" : "s"}). Sign in with Google to save lists as templates.`,
       }),
-      make("label", {
-        htmlFor: "amFinishTemplateName",
-        textContent: "Template name (optional)",
-        style: "display:block;font-size:.82rem;font-weight:700;color:var(--muted);margin-top:.5rem;",
-      }),
-      tplInput,
+      ...(allowSave ? [
+        make("label", {
+          htmlFor: "amFinishTemplateName",
+          textContent: "Template name (optional)",
+          style: "display:block;font-size:.82rem;font-weight:700;color:var(--muted);margin-top:.5rem;",
+        }),
+        tplInput,
+      ] : []),
       actionStack
     );
     finishShopDialog.showModal();
@@ -5710,7 +5763,9 @@
       btnPrev.textContent = "← Back to aisle";
       renderEndOfShopSummary(secs);
       if (forgotBar) forgotBar.hidden = true;
-      try { localStorage.setItem(window.AisleMateKeys?.AISLE_POS_KEY || "aislemate-aisle-pos", `${store.activeId}|${aisleIndex}`); } catch {}
+      if (canSaveAndShare()) {
+        try { localStorage.setItem(window.AisleMateKeys?.AISLE_POS_KEY || "aislemate-aisle-pos", `${store.activeId}|${aisleIndex}`); } catch {}
+      }
       try { window.dispatchEvent(new CustomEvent("aislemate-shop-completed")); } catch {}
       return;
     }
@@ -6253,6 +6308,7 @@
       return doneSet().delete(itemKey(sec.id, it.name));
     };
 
+    const allowSave = canSaveAndShare();
     editDialog.replaceChildren(
       make("h3", { id: "amEditTitle", textContent: "Edit or move item" }),
       make("div", { className: "am-edit-grid" },
@@ -6267,11 +6323,15 @@
         ),
         priceLookupStatus,
         priceLookupBox,
-        make("label", {}, `Shelf spot in ${sName} (optional)`, spotIn),
+        ...(allowSave ? [make("label", {}, `Shelf spot in ${sName} (optional)`, spotIn)] : []),
         make("label", {}, "Note", noteIn),
-        make("label", { className: "am-checkline" }, rememberCb, `Remember aisle for ${sName}`),
-        ...(similarCb ? [make("label", { className: "am-checkline" }, similarCb, `Also default similar items (“${similarKw}”) here`)] : []),
-        make("label", { className: "am-checkline" }, favCb, "Save to Favourites")
+        ...(allowSave ? [
+          make("label", { className: "am-checkline" }, rememberCb, `Remember aisle for ${sName}`),
+          ...(similarCb ? [make("label", { className: "am-checkline" }, similarCb, `Also default similar items (“${similarKw}”) here`)] : []),
+          make("label", { className: "am-checkline" }, favCb, "Save to Favourites"),
+        ] : [
+          make("p", { className: "catalog-status", style: "margin:.15rem 0 0", textContent: "Not signed in — edits apply to this session only and won’t be saved." }),
+        ])
       ),
       make("div", { className: "am-actions" },
         btn("Delete", () => {
@@ -6309,26 +6369,28 @@
           const ticked = take();
           const changedAisle = aisleIn.value !== sec.id;
           const nextKw = extractSimilarKeyword(nextName);
-          const verified = rememberCb.checked || changedAisle || Boolean(similarCb?.checked);
-          if (verified) {
-            store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
-            store.aisleOverrides[sid][ShoppingCore.normalizeName(nextName)] = to.id;
-          } else if (store.aisleOverrides[sid]) {
-            delete store.aisleOverrides[sid][ShoppingCore.normalizeName(nextName)];
-          }
-          if (nextKw && similarCb?.checked) {
-            store.aisleKeywordOverrides[sid] = store.aisleKeywordOverrides[sid] || {};
-            store.aisleKeywordOverrides[sid][nextKw] = to.id;
-          } else if (nextKw && store.aisleKeywordOverrides?.[sid]?.[nextKw] && !similarCb?.checked) {
-            delete store.aisleKeywordOverrides[sid][nextKw];
-          }
-          const spotVal = spotIn.value.trim();
-          const normKey = ShoppingCore.normalizeName(nextName);
-          if (spotVal) {
-            store.shelfSpots[sid] = store.shelfSpots[sid] || {};
-            store.shelfSpots[sid][normKey] = { bay: spotVal };
-          } else if (store.shelfSpots?.[sid]?.[normKey]) {
-            delete store.shelfSpots[sid][normKey];
+          const verified = allowSave && (rememberCb.checked || changedAisle || Boolean(similarCb?.checked));
+          if (allowSave) {
+            if (verified) {
+              store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
+              store.aisleOverrides[sid][ShoppingCore.normalizeName(nextName)] = to.id;
+            } else if (store.aisleOverrides[sid]) {
+              delete store.aisleOverrides[sid][ShoppingCore.normalizeName(nextName)];
+            }
+            if (nextKw && similarCb?.checked) {
+              store.aisleKeywordOverrides[sid] = store.aisleKeywordOverrides[sid] || {};
+              store.aisleKeywordOverrides[sid][nextKw] = to.id;
+            } else if (nextKw && store.aisleKeywordOverrides?.[sid]?.[nextKw] && !similarCb?.checked) {
+              delete store.aisleKeywordOverrides[sid][nextKw];
+            }
+            const spotVal = spotIn.value.trim();
+            const normKey = ShoppingCore.normalizeName(nextName);
+            if (spotVal) {
+              store.shelfSpots[sid] = store.shelfSpots[sid] || {};
+              store.shelfSpots[sid][normKey] = { bay: spotVal };
+            } else if (store.shelfSpots?.[sid]?.[normKey]) {
+              delete store.shelfSpots[sid][normKey];
+            }
           }
           const next = {
             ...it,
@@ -6349,18 +6411,20 @@
           to.items.push(next);
           if (ticked) doneSet().add(itemKey(to.id, next.name));
           let alsoMoved = 0;
-          if (nextKw && similarCb?.checked) {
+          if (allowSave && nextKw && similarCb?.checked) {
             alsoMoved = applyKeywordToMatchingItems(nextKw, to.id, sid);
           }
-          const norm = ShoppingCore.normalizeName(nextName);
-          store.favourites = store.favourites.filter((f) => ShoppingCore.normalizeName(f.name) !== norm);
-          if (favCb.checked) {
-            store.favourites.push({
-              name: nextName,
-              qty: nextQty,
-              unit: nextUnit,
-              ...(next.price !== undefined ? { price: next.price } : {}),
-            });
+          if (allowSave) {
+            const norm = ShoppingCore.normalizeName(nextName);
+            store.favourites = store.favourites.filter((f) => ShoppingCore.normalizeName(f.name) !== norm);
+            if (favCb.checked) {
+              store.favourites.push({
+                name: nextName,
+                qty: nextQty,
+                unit: nextUnit,
+                ...(next.price !== undefined ? { price: next.price } : {}),
+              });
+            }
           }
           persistDone();
           const inActiveTourAisle = !viewTour.hidden && aisleIndex >= 0 && sections()[aisleIndex]?.id === sec.id;
@@ -6372,7 +6436,7 @@
             editDialog.close();
           }
           if (typeof window._amSyncProductCards === "function") window._amSyncProductCards();
-          if (changedAisle && nextKw && !similarCb?.checked) {
+          if (allowSave && changedAisle && nextKw && !similarCb?.checked) {
             toast(`Saved ${nextName} → ${to.title} for ${sName}`, () => {
               store.aisleKeywordOverrides[sid] = store.aisleKeywordOverrides[sid] || {};
               store.aisleKeywordOverrides[sid][nextKw] = to.id;
@@ -6386,7 +6450,7 @@
           } else if (alsoMoved) {
             toast(`Moved ${nextName} + ${alsoMoved} similar → ${to.title}`);
           } else if (changedAisle) {
-            toast(`Moved ${nextName} → ${to.title} (remembered)`);
+            toast(allowSave ? `Moved ${nextName} → ${to.title} (remembered)` : `Moved ${nextName} → ${to.title} (this session only)`);
           }
         }, "add-btn")
       )
@@ -6404,6 +6468,10 @@
   document.body.append(shopDialog, aisleDialog, listRenameDialog);
 
   function openNewShopDialog() {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to customise shops", "Adding custom shops is turned off when you’re not signed in.");
+      return;
+    }
     const nameIn = make("input", { type: "text", placeholder: "e.g. Corner Co-op, Farm shop, Costco", maxlength: 40, ariaLabel: "Shop name" });
     const templateSel = make("select", { ariaLabel: "Copy aisles from" },
       new Option("Default UK layout (17 aisles)", "__default"),
@@ -6454,6 +6522,10 @@
   }
 
   function openEditShopDialog(shopId) {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to customise shops", "Editing custom shops is turned off when you’re not signed in.");
+      return;
+    }
     const cs = store.customStores.find((s) => s && s.id === shopId);
     if (!cs) return;
     const nameIn = make("input", { type: "text", value: cs.name, maxlength: 40, ariaLabel: "Shop name" });
@@ -6494,6 +6566,10 @@
   }
 
   function deleteCustomShop(shopId) {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to customise shops", "Deleting custom shops is turned off when you’re not signed in.");
+      return;
+    }
     const cs = store.customStores.find((s) => s && s.id === shopId);
     if (!cs) return;
     showConfirm(
@@ -6521,7 +6597,9 @@
         }
         if (selectedSupermarket === shopId) {
           selectedSupermarket = "tesco";
-          try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", "tesco"); } catch {}
+          if (canSaveAndShare()) {
+            try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", "tesco"); } catch {}
+          }
         }
         saveStore();
         syncStoreSelects();
@@ -6569,6 +6647,10 @@
   }
 
   function openAddAisleDialog(sid) {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to edit aisles", "Customising shop aisles is turned off when you’re not signed in.");
+      return;
+    }
     const aisles = getStoreAisles(sid);
     const sName = activeStoreName(sid);
     const titleIn = make("input", { type: "text", placeholder: "e.g. Aisle 3 · Pasta & sauces", maxlength: 48, ariaLabel: "Aisle name" });
@@ -6614,6 +6696,10 @@
   }
 
   function openEditAisleDialog(sid, idx) {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to edit aisles", "Customising shop aisles is turned off when you’re not signed in.");
+      return;
+    }
     const aisles = getStoreAisles(sid);
     const current = aisles[idx];
     if (!current) return;
@@ -6655,6 +6741,10 @@
   }
 
   function deleteAisle(sid, idx) {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to edit aisles", "Customising shop aisles is turned off when you’re not signed in.");
+      return;
+    }
     const aisles = getStoreAisles(sid);
     if (aisles.length <= 1) {
       toast("A shop needs at least one aisle.");
@@ -7067,9 +7157,12 @@
     );
     aisleDrawer.addEventListener("toggle", () => { aisleEditorOpen = aisleDrawer.open; });
 
-    const panelHint = hasCustomStoreOrder(sid)
-      ? `Custom walking order${overrideCount ? ` · ${overrideCount} remembered item${overrideCount === 1 ? "" : "s"}` : ""}.`
-      : `${storeLayoutHint(sid) || "Pick a shop or customise its walking order."}${overrideCount ? ` · ${overrideCount} remembered` : ""}`;
+    const allowSave = canSaveAndShare();
+    const panelHint = allowSave
+      ? (hasCustomStoreOrder(sid)
+          ? `Custom walking order${overrideCount ? ` · ${overrideCount} remembered item${overrideCount === 1 ? "" : "s"}` : ""}.`
+          : `${storeLayoutHint(sid) || "Pick a shop or customise its walking order."}${overrideCount ? ` · ${overrideCount} remembered` : ""}`)
+      : "Pick a built-in UK supermarket for this session. Custom shops and saved aisle layouts require Google Sign-In.";
     storePanel.replaceChildren(
       make("h3", { textContent: "Shops & aisles" }),
       make("p", {
@@ -7077,8 +7170,12 @@
         textContent: panelHint,
       }),
       shopChips,
-      shopActions,
-      aisleDrawer
+      ...(allowSave
+        ? [shopActions, aisleDrawer]
+        : [makeGuestLockCard(
+            "Custom shops & aisles are turned off",
+            "Sign in with Google to add custom shops or save custom aisle layouts."
+          )])
     );
   }
 
@@ -7129,7 +7226,7 @@
     baseRenderListsManager();
     const rows = [...listsContainer.querySelectorAll(".list-item")];
     rows.forEach((row, i) => {
-      const list = store.lists[i];
+      const list = row.dataset.listId ? store.lists.find((l) => l && l.id === row.dataset.listId) : store.lists[i];
       if (!list) return;
       const metaEl = row.querySelector(".meta");
       if (metaEl) {
@@ -7154,16 +7251,19 @@
       baseRenderListChooser();
       const rows = [...($("#listChoices")?.querySelectorAll(".am-chooser-row") || [])];
       rows.forEach((rowEl, i) => {
-        const list = store.lists[i];
+        const list = rowEl.dataset.listId ? store.lists.find((l) => l && l.id === rowEl.dataset.listId) : store.lists[i];
         const small = rowEl.querySelector("small");
         if (!list) return;
+        const ownerInfo = window.AisleHouseholdSync && typeof window.AisleHouseholdSync.getListOwnerInfo === "function"
+          ? window.AisleHouseholdSync.getListOwnerInfo(list.id)
+          : { isShared: String(list.id || "").indexOf("s~") === 0 };
         if (small) {
           const sLabel = activeStoreName(list.storeId || "tesco");
           if (!small.textContent.startsWith(sLabel)) {
             small.textContent = `${sLabel} · ${small.textContent}`;
           }
         }
-        const actions = make("div", { className: "am-chooser-row-actions" },
+        const actionNodes = [
           make("button", {
             type: "button",
             className: "am-chooser-act",
@@ -7174,17 +7274,37 @@
               openRenameListDialog(list);
             },
           }),
-          make("button", {
-            type: "button",
-            className: "am-chooser-act danger",
-            textContent: "Delete",
-            ariaLabel: `Delete ${list.name}`,
-            onclick: (e) => {
-              e.stopPropagation();
-              window._amDeleteList?.(list);
-            },
-          })
-        );
+        ];
+        if (!ownerInfo.isShared) {
+          actionNodes.push(
+            make("button", {
+              type: "button",
+              className: "am-chooser-act danger",
+              textContent: "Delete",
+              ariaLabel: `Delete ${list.name}`,
+              onclick: (e) => {
+                e.stopPropagation();
+                window._amDeleteList?.(list);
+              },
+            })
+          );
+        } else if (ownerInfo.ownerUid) {
+          actionNodes.push(
+            make("button", {
+              type: "button",
+              className: "am-chooser-act danger",
+              textContent: "Leave",
+              ariaLabel: `Leave ${ownerInfo.ownerName}’s lists`,
+              onclick: (e) => {
+                e.stopPropagation();
+                window.AisleHouseholdSync?.confirmLeaveHousehold?.(ownerInfo.ownerUid, ownerInfo.ownerName, () => {
+                  if (typeof renderListChooser === "function" && $("#listChooser")?.open) renderListChooser();
+                });
+              },
+            })
+          );
+        }
+        const actions = make("div", { className: "am-chooser-row-actions" }, ...actionNodes);
         rowEl.append(actions);
       });
     };
@@ -7227,6 +7347,10 @@
 
   const cloneTemplateData = (val) => (typeof structuredClone === "function" ? structuredClone(val) : JSON.parse(JSON.stringify(val)));
   function openTemplateEditor(templateId = null, { initialDraft = null, onSaved } = {}) {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to save templates", "Creating or editing templates is turned off when you’re not signed in.");
+      return;
+    }
     const existingTmpl = templateId ? getEffectiveTemplates().find((t) => t.id === templateId) : null;
     const draft = initialDraft
       ? cloneTemplateData(initialDraft)
@@ -7476,35 +7600,41 @@
     const curList = activeList();
     const curCount = (curList?.sections || []).reduce((n, s) => n + (s.items || []).length, 0);
 
-    const headActions = make("div", { className: "am-tmpl-head-actions" },
-      btn("+ New template", () => {
-        if (inDialog && templatesDialog.open) templatesDialog.close();
-        openTemplateEditor(null);
-      }, "list-btn"),
-      btn(
-        curCount ? "+ Save current list" : "+ From current list",
-        () => {
-          if (!curCount) {
-            toast("Add items to your current list first.");
-            return;
-          }
-          if (inDialog && templatesDialog.open) templatesDialog.close();
-          const curItemsMap = {};
-          for (const sec of (curList.sections || [])) {
-            if (sec.items?.length) curItemsMap[sec.id] = cloneTemplateData(sec.items);
-          }
-          openTemplateEditor(null, {
-            initialDraft: {
-              id: "",
-              name: curList.name && curList.name !== "My shopping list" ? `${curList.name} template` : "Weekly template",
-              description: `Saved from “${curList.name}”`,
-              items: curItemsMap,
+    const allowSave = canSaveAndShare();
+    const headActions = allowSave
+      ? make("div", { className: "am-tmpl-head-actions" },
+          btn("+ New template", () => {
+            if (inDialog && templatesDialog.open) templatesDialog.close();
+            openTemplateEditor(null);
+          }, "list-btn"),
+          btn(
+            curCount ? "+ Save current list" : "+ From current list",
+            () => {
+              if (!curCount) {
+                toast("Add items to your current list first.");
+                return;
+              }
+              if (inDialog && templatesDialog.open) templatesDialog.close();
+              const curItemsMap = {};
+              for (const sec of (curList.sections || [])) {
+                if (sec.items?.length) curItemsMap[sec.id] = cloneTemplateData(sec.items);
+              }
+              openTemplateEditor(null, {
+                initialDraft: {
+                  id: "",
+                  name: curList.name && curList.name !== "My shopping list" ? `${curList.name} template` : "Weekly template",
+                  description: `Saved from “${curList.name}”`,
+                  items: curItemsMap,
+                },
+              });
             },
-          });
-        },
-        "list-btn"
-      )
-    );
+            "list-btn"
+          )
+        )
+      : makeGuestLockCard(
+          "Saving templates is turned off",
+          "You can load built-in templates for this session. Sign in with Google to save or edit your own templates."
+        );
 
     const cards = templates.map((tmpl) => {
       const existing = window._amFindTemplateList?.(tmpl) || null;
@@ -7529,10 +7659,12 @@
           })
         ),
         make("div", { className: "am-tmpl-actions" },
-          btn("Edit", () => {
-            if (inDialog && templatesDialog.open) templatesDialog.close();
-            openTemplateEditor(tmpl.id);
-          }, "list-btn"),
+          ...(allowSave ? [
+            btn("Edit", () => {
+              if (inDialog && templatesDialog.open) templatesDialog.close();
+              openTemplateEditor(tmpl.id);
+            }, "list-btn"),
+          ] : []),
           btn(existing ? "Load fresh (overwrite)" : "Load fresh", () => {
             triggerLoadTemplate(tmpl.id, {
               closeModal: () => { if (templatesDialog.open) templatesDialog.close(); },
@@ -7621,18 +7753,23 @@
   function listsSummaryText() {
     const n = store.lists.length;
     const cur = activeList()?.name || "Shopping list";
-    return `${cur} · ${n} list${n === 1 ? "" : "s"}`;
+    return canSaveAndShare()
+      ? `${cur} · ${n} list${n === 1 ? "" : "s"}`
+      : `${cur} · ${n} list${n === 1 ? "" : "s"} · Session only`;
   }
 
   function templatesSummaryText() {
     const n = getEffectiveTemplates().length;
-    return `${n} editable template${n === 1 ? "" : "s"} · tap to load or edit`;
+    return canSaveAndShare()
+      ? `${n} editable template${n === 1 ? "" : "s"} · tap to load or edit`
+      : `${n} built-in templates · sign in to save edits`;
   }
 
   function storeSummaryText() {
     const sid = activeStoreId();
     const sName = activeStoreName(sid);
     const count = getStoreAisles(sid).length;
+    if (!canSaveAndShare()) return `${sName} · ${count} aisles (sign in to edit)`;
     return hasCustomStoreOrder(sid) ? `${sName} · Custom order` : `${sName} · ${count} aisles`;
   }
 
@@ -7682,6 +7819,12 @@
 
   // Sync dynamic subtitles whenever lists or stores change
   const syncSettingSubtitles = () => {
+    const openTemplatesBtn = $("#amOpenTemplatesBtn");
+    if (openTemplatesBtn) {
+      openTemplatesBtn.textContent = canSaveAndShare()
+        ? "Browse & edit list templates…"
+        : "Browse list templates…";
+    }
     listsDetails?._setSub?.(listsSummaryText());
     templatesDetails?._setSub?.(templatesSummaryText());
     storeDetails?._setSub?.(storeSummaryText());
@@ -8111,6 +8254,10 @@
   }
 
   function openShareListDialog() {
+    if (!canSaveAndShare()) {
+      requireSignInForFeature("Sign in to share lists", "Sharing shopping lists is turned off when you’re not signed in.");
+      return;
+    }
     const list = activeList();
     if (!list || list._isPlaceholder) {
       toast("Select or create a list first.");
@@ -8302,17 +8449,29 @@
     shareBtn.onclick = () => openShareListDialog();
   }
   const backupPanel = shareBtn?.closest(".add-panel");
+  const backupGuestGate = makeGuestLockCard(
+    "Sharing & backups are turned off",
+    "Sign in with Google to share shopping lists, export backups, or restore saved lists."
+  );
   let backupWrap = null;
   if (backupPanel && !backupPanel.closest("details")) {
     const backupHeading = backupPanel.querySelector("h3");
     if (backupHeading) backupHeading.remove();
+    const backupHolder = make("div", {}, backupPanel, backupGuestGate);
     backupWrap = makeSettingCard(
       "amBackupDetails",
       "Share & back up",
-      "Share, export or restore your lists",
-      backupPanel
+      canSaveAndShare() ? "Share, export or restore your lists" : "Turned off · Sign in with Google required",
+      backupHolder
     );
   }
+  function syncBackupPanelVisibility() {
+    const allowSave = canSaveAndShare();
+    if (backupPanel) backupPanel.hidden = !allowSave;
+    backupGuestGate.hidden = allowSave;
+    backupWrap?._setSub?.(allowSave ? "Share, export or restore your lists" : "Turned off · Sign in with Google required");
+  }
+  syncBackupPanelVisibility();
 
   // ---------- 7a. ADS (BANNER, INTERSTITIAL, REWARDED INTERSTITIAL) & REMOVE-ADS ----------
   const monetizationCfg = window.AisleMateMonetizationConfig || {};
@@ -8469,6 +8628,8 @@
   }
 
   function hasOpenBlockingDialog() {
+    const authGate = document.getElementById("amAuthGate");
+    if (authGate && !authGate.hidden) return true;
     if (document.querySelector("dialog[open]")) return true;
     const photoDlg = $("#photoDialog");
     if (photoDlg && !photoDlg.hidden) return true;
@@ -10697,15 +10858,33 @@
   renderFavouritesBar();
   renderFullList();
   refreshCurrent();
+  syncListFooterActions();
+  syncBackupPanelVisibility();
+  renderStorePanel();
+  renderTemplatesPanels();
+  syncSettingSubtitles();
 
-  // Auto-open How-to guide on user's very first launch
-  try {
-    if (localStorage.getItem(ONBOARDING_SEEN_KEY) !== "1") {
-      setTimeout(() => {
-        if (!hasOpenBlockingDialog() && localStorage.getItem(ONBOARDING_SEEN_KEY) !== "1") {
-          openOnboardingGuide(0);
-        }
-      }, 140);
-    }
-  } catch {}
+  window.addEventListener("aislemate-cloud-state-changed", () => {
+    syncBackupPanelVisibility();
+    syncListFooterActions();
+    renderFavouritesBar();
+    renderStorePanel();
+    renderTemplatesPanels();
+    syncSettingSubtitles();
+  });
+
+  // Auto-open How-to guide on user's very first launch (after sign-in gate unlocks)
+  function maybeOpenOnboardingGuide() {
+    try {
+      if (localStorage.getItem(ONBOARDING_SEEN_KEY) !== "1") {
+        setTimeout(() => {
+          if (!hasOpenBlockingDialog() && localStorage.getItem(ONBOARDING_SEEN_KEY) !== "1") {
+            openOnboardingGuide(0);
+          }
+        }, 180);
+      }
+    } catch {}
+  }
+  maybeOpenOnboardingGuide();
+  window.addEventListener("aislemate-auth-unlocked", maybeOpenOnboardingGuide);
 })();

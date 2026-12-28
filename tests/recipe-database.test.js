@@ -25,14 +25,14 @@ function loadHouseData() {
   )(core);
 }
 
-test("Recipe catalog JSON and JS load cleanly and exact source counts add up to 1,279", () => {
+test("Recipe catalog JSON and JS load cleanly and exact source counts add up to 1,277", () => {
   const catalogJson = JSON.parse(fs.readFileSync(path.join(root, "recipe-catalog.json"), "utf8"));
   const catalogJs = loadCatalogJs();
 
-  assert.equal(catalogJson.recipeCount, 1279);
-  assert.equal(catalogJson.recipes.length, 1279);
-  assert.equal(catalogJs.recipeCount, 1279);
-  assert.equal(catalogJs.recipes.length, 1279);
+  assert.equal(catalogJson.recipeCount, 1277);
+  assert.equal(catalogJson.recipes.length, 1277);
+  assert.equal(catalogJs.recipeCount, 1277);
+  assert.equal(catalogJs.recipes.length, 1277);
 
   const csvEditorial = catalogJs.recipes.filter(
     (r) => r.attribution?.provider === "AisleAgent" && r.untested === false
@@ -42,7 +42,7 @@ test("Recipe catalog JSON and JS load cleanly and exact source counts add up to 
   );
   const basedCooking = catalogJs.recipes.filter((r) => r.attribution?.provider === "Based Cooking");
 
-  assert.equal(csvEditorial.length, 842);
+  assert.equal(csvEditorial.length, 840);
   assert.equal(csvUntested.length, 54);
   assert.equal(basedCooking.length, 383);
   assert.equal(csvEditorial.length + csvUntested.length + basedCooking.length, catalogJs.recipeCount);

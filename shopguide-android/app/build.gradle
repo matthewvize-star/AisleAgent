@@ -36,6 +36,7 @@ def admobRewardedInterstitialUnitId = useTestAdsFlag
     ? testAdmobRewardedInterstitialId
     : (System.getenv('SHOPGUIDE_ADMOB_REWARDED_INTERSTITIAL_ID') ?: findProperty('admobRewardedInterstitialUnitId') ?: defaultAdmobRewardedInterstitialId).toString().trim()
 def removeAdsProductId = (System.getenv('SHOPGUIDE_REMOVE_ADS_ID') ?: findProperty('removeAdsProductId') ?: 'remove_ads').toString().trim()
+def googleWebClientId = (System.getenv('SHOPGUIDE_GOOGLE_WEB_CLIENT_ID') ?: findProperty('googleWebClientId') ?: '8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com').toString().trim()
 
 def rawVersionCode = (System.getenv('SHOPGUIDE_VERSION_CODE') ?: findProperty('appVersionCode') ?: '10').toString().trim()
 def appVersionCode = rawVersionCode.isInteger() ? rawVersionCode.toInteger() : 10
@@ -71,6 +72,7 @@ android {
         buildConfigField 'String', 'INTERSTITIAL_AD_UNIT_ID', "\"${admobInterstitialUnitId}\""
         buildConfigField 'String', 'REWARDED_INTERSTITIAL_AD_UNIT_ID', "\"${admobRewardedInterstitialUnitId}\""
         buildConfigField 'String', 'REMOVE_ADS_PRODUCT_ID', "\"${removeAdsProductId}\""
+        buildConfigField 'String', 'GOOGLE_WEB_CLIENT_ID', "\"${googleWebClientId}\""
         buildConfigField 'boolean', 'IS_TEST_ADS', "${isTestAds}"
     }
 
@@ -103,11 +105,15 @@ android {
 }
 
 dependencies {
-    // Verified Dec 2026: Billing 9.2.1 (minSdk 23), play-services-ads 25.6.0 (minSdk 24), UMP 4.0.0 (minSdk 23).
+    // Verified Dec 2026: Billing 9.2.1 (minSdk 23), play-services-ads 25.6.0 (minSdk 24), UMP 4.0.0 (minSdk 23), Credentials 1.6.0, Google ID 1.2.1.
     // App minSdk is 24 (lowest supported by play-services-ads 25.6.0 & WebView ServiceWorkerController). Keep R8 minifyEnabled false until device QA verifies ProGuard rules.
     implementation 'com.google.android.gms:play-services-ads:25.6.0'
     implementation 'com.android.billingclient:billing:9.2.1'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    implementation 'com.google.android.play:app-update:2.1.0'
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.2.1'
 }
 
 tasks.named('preBuild').configure { dependsOn webAssets }

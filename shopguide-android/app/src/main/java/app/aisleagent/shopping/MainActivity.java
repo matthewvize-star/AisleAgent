@@ -3,12 +3,17 @@ package app.aisleagent.shopping;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
@@ -30,6 +35,21 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import androidx.credentials.ClearCredentialStateRequest;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.ClearCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -41,15 +61,20 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int PICK_PHOTO = 41;
     private static final int CAMERA_PERMISSION = 42;
     private static final int AUDIO_PERMISSION = 43;
     private static final int LOCATION_PERMISSION = 44;
+    private static final int NOTIFICATION_PERMISSION = 45;
+    private static final String NOTIFY_CHANNEL_ID = "household_updates";
+    private static final String EXTRA_OPEN_LIST_ID = "openListId";
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg"
+        "index.html", "household-sync.js", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg", "privacy-policy.html", "terms-of-service.html"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private Uri pendingCameraUri;
@@ -64,6 +89,8 @@ public class MainActivity extends Activity {
     private MonetizationManager monetization;
     private OnBackInvokedCallback backInvokedCallback;
     private volatile boolean speechReady;
+    private ExecutorService authExecutor;
+    private CancellationSignal authCancelSignal;
 
     private class NativeHttp {
         @android.webkit.JavascriptInterface
@@ -295,6 +322,222 @@ public class MainActivity extends Activity {
         }
     }
 
+    private class NativeNotify {
+        @JavascriptInterface public boolean isSupported() {
+            return true;
+        }
+        @JavascriptInterface public String getPermission() {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                return checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    ? "granted" : "default";
+            }
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            return (nm != null && nm.areNotificationsEnabled()) ? "granted" : "denied";
+        }
+        @JavascriptInterface public void requestPermission() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                        dispatchNotifyPermissionEvent();
+                    } else {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION);
+                    }
+                } else {
+                    dispatchNotifyPermissionEvent();
+                }
+            });
+        }
+        @JavascriptInterface public void show(String title, String body, String tag, String listId) {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    return;
+                }
+                NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                if (nm == null) return;
+                ensureNotificationChannel(nm);
+                Intent openIntent = new Intent(MainActivity.this, MainActivity.class);
+                openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                if (listId != null && !listId.isEmpty()) {
+                    openIntent.putExtra(EXTRA_OPEN_LIST_ID, listId);
+                }
+                int notifyId = tag != null && !tag.isEmpty() ? tag.hashCode() : (int) (System.currentTimeMillis() & 0x7fffffff);
+                PendingIntent pending = PendingIntent.getActivity(
+                    MainActivity.this,
+                    notifyId,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+                Notification.Builder builder = android.os.Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(MainActivity.this, NOTIFY_CHANNEL_ID)
+                    : new Notification.Builder(MainActivity.this);
+                builder.setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title == null || title.isEmpty() ? "AisleAgent" : title)
+                    .setContentText(body == null ? "" : body)
+                    .setAutoCancel(true)
+                    .setContentIntent(pending);
+                if (body != null && body.length() > 48) {
+                    builder.setStyle(new Notification.BigTextStyle().bigText(body));
+                }
+                nm.notify(tag == null || tag.isEmpty() ? "aislemate" : tag, notifyId, builder.build());
+            });
+        }
+    }
+
+    private void deliverGoogleAuthResult(String idToken, String errorCode, String errorMessage) {
+        runOnUiThread(() -> {
+            if (webView == null || isFinishing() || isDestroyed()) return;
+            String jsToken = idToken == null ? "null" : JSONObject.quote(idToken);
+            String jsCode = errorCode == null ? "null" : JSONObject.quote(errorCode);
+            String jsMsg = errorMessage == null ? "null" : JSONObject.quote(errorMessage);
+            webView.evaluateJavascript(
+                "window.__amNativeGoogleAuthCallback && window.__amNativeGoogleAuthCallback("
+                    + jsToken + "," + jsCode + "," + jsMsg + ")",
+                null
+            );
+        });
+    }
+
+    private class NativeGoogleAuth {
+        @JavascriptInterface public boolean isSupported() {
+            return true;
+        }
+        @JavascriptInterface public void signIn() {
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    deliverGoogleAuthResult(null, "CANCELLED", "Sign-in cancelled.");
+                    return;
+                }
+                if (authExecutor == null || authExecutor.isShutdown()) {
+                    authExecutor = Executors.newSingleThreadExecutor();
+                }
+                if (authCancelSignal != null) {
+                    try { authCancelSignal.cancel(); } catch (Exception ignored) {}
+                }
+                CancellationSignal signal = new CancellationSignal();
+                authCancelSignal = signal;
+                try {
+                    CredentialManager credentialManager = CredentialManager.create(MainActivity.this);
+                    GetGoogleIdOption googleIdOption = new GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setAutoSelectEnabled(false)
+                        .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                        .build();
+                    GetCredentialRequest request = new GetCredentialRequest.Builder()
+                        .addCredentialOption(googleIdOption)
+                        .build();
+                    credentialManager.getCredentialAsync(
+                        MainActivity.this,
+                        request,
+                        signal,
+                        authExecutor,
+                        new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                            @Override public void onResult(GetCredentialResponse result) {
+                                if (authCancelSignal == signal) authCancelSignal = null;
+                                Credential credential = result != null ? result.getCredential() : null;
+                                if (credential instanceof CustomCredential
+                                    && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                                    try {
+                                        GoogleIdTokenCredential tokenCred = GoogleIdTokenCredential.createFrom(credential.getData());
+                                        String idToken = tokenCred.getIdToken();
+                                        if (idToken != null && !idToken.isEmpty()) {
+                                            deliverGoogleAuthResult(idToken, null, null);
+                                        } else {
+                                            deliverGoogleAuthResult(null, "PARSE_ERROR", "Google did not return a sign-in token. Please try again.");
+                                        }
+                                    } catch (GoogleIdTokenParsingException e) {
+                                        deliverGoogleAuthResult(null, "PARSE_ERROR", "Received an invalid Google sign-in token. Please try again.");
+                                    }
+                                } else {
+                                    deliverGoogleAuthResult(null, "UNEXPECTED_CREDENTIAL", "Unexpected sign-in response. Please try again.");
+                                }
+                            }
+
+                            @Override public void onError(GetCredentialException e) {
+                                if (authCancelSignal == signal) authCancelSignal = null;
+                                if (e instanceof GetCredentialCancellationException) {
+                                    deliverGoogleAuthResult(null, "CANCELLED", "Sign-in cancelled.");
+                                } else if (e instanceof NoCredentialException) {
+                                    deliverGoogleAuthResult(null, "NO_CREDENTIAL", "No Google account found on this device. Add one in Android Settings and try again.");
+                                } else {
+                                    String msg = e != null && e.getMessage() != null && !e.getMessage().isEmpty()
+                                        ? e.getMessage() : "Google sign-in failed. Please try again.";
+                                    deliverGoogleAuthResult(null, "AUTH_ERROR", msg);
+                                }
+                            }
+                        }
+                    );
+                } catch (Exception e) {
+                    if (authCancelSignal == signal) authCancelSignal = null;
+                    deliverGoogleAuthResult(null, "AUTH_ERROR", "Could not open Google sign-in on this device.");
+                }
+            });
+        }
+        @JavascriptInterface public void signOut() {
+            runOnUiThread(() -> {
+                if (authExecutor == null || authExecutor.isShutdown()) {
+                    authExecutor = Executors.newSingleThreadExecutor();
+                }
+                try {
+                    CredentialManager credentialManager = CredentialManager.create(MainActivity.this);
+                    credentialManager.clearCredentialStateAsync(
+                        new ClearCredentialStateRequest(),
+                        null,
+                        authExecutor,
+                        new CredentialManagerCallback<Void, ClearCredentialException>() {
+                            @Override public void onResult(Void result) {}
+                            @Override public void onError(ClearCredentialException e) {}
+                        }
+                    );
+                } catch (Exception ignored) {}
+            });
+        }
+    }
+
+    private void ensureNotificationChannel(NotificationManager nm) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel existing = nm.getNotificationChannel(NOTIFY_CHANNEL_ID);
+            if (existing == null) {
+                NotificationChannel channel = new NotificationChannel(
+                    NOTIFY_CHANNEL_ID,
+                    "Shared list updates",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                );
+                channel.setDescription("Alerts when someone in your household updates a shared shopping list.");
+                nm.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private void dispatchNotifyPermissionEvent() {
+        if (webView != null && !isDestroyed()) {
+            webView.post(() -> {
+                if (webView != null && !isDestroyed()) {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('aislemate-notify-permission'))",
+                        null
+                    );
+                }
+            });
+        }
+    }
+
+    private void handleOpenListIntent(Intent intent) {
+        if (intent == null || webView == null) return;
+        String listId = intent.getStringExtra(EXTRA_OPEN_LIST_ID);
+        if (listId == null || listId.isEmpty()) return;
+        intent.removeExtra(EXTRA_OPEN_LIST_ID);
+        String quoted = JSONObject.quote(listId);
+        webView.postDelayed(() -> {
+            if (webView != null && !isDestroyed()) {
+                webView.evaluateJavascript(
+                    "window.AisleHouseholdSync && window.AisleHouseholdSync.openListFromNotification && window.AisleHouseholdSync.openListFromNotification(" + quoted + ")",
+                    null
+                );
+            }
+        }, 350);
+    }
+
     private WebResourceResponse localAsset(Uri uri) {
         if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return null;
         String path = uri.getPath();
@@ -485,8 +728,53 @@ public class MainActivity extends Activity {
         }
     }
 
+    private com.google.android.play.core.appupdate.AppUpdateManager appUpdateManager;
+    private static final int UPDATE_REQ_CODE = 1234;
+
+    private void checkForAppUpdate() {
+        try {
+            appUpdateManager = com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this);
+            com.google.android.play.core.tasks.Task<com.google.android.play.core.appupdate.AppUpdateInfo> appUpdateInfoTask = appUpdateManager.getAppUpdateInfo();
+            appUpdateInfoTask.addOnSuccessListener(appUpdateInfo -> {
+                if (appUpdateInfo.updateAvailability() == com.google.android.play.core.appupdate.model.UpdateAvailability.UPDATE_AVAILABLE
+                    && appUpdateInfo.isUpdateTypeAllowed(com.google.android.play.core.appupdate.model.AppUpdateType.IMMEDIATE)) {
+                    try {
+                        appUpdateManager.startUpdateFlowForResult(
+                            appUpdateInfo,
+                            com.google.android.play.core.appupdate.model.AppUpdateType.IMMEDIATE,
+                            this,
+                            UPDATE_REQ_CODE
+                        );
+                    } catch (Exception ignored) {}
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try {
+            if (appUpdateManager != null) {
+                appUpdateManager.getAppUpdateInfo().addOnSuccessListener(appUpdateInfo -> {
+                    if (appUpdateInfo.updateAvailability() == com.google.android.play.core.appupdate.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                        try {
+                            appUpdateManager.startUpdateFlowForResult(
+                                appUpdateInfo,
+                                com.google.android.play.core.appupdate.model.AppUpdateType.IMMEDIATE,
+                                this,
+                                UPDATE_REQ_CODE
+                            );
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+        } catch (Exception ignored) {}
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        checkForAppUpdate();
         webView = new WebView(this);
         android.widget.LinearLayout root = new android.widget.LinearLayout(this);
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -562,6 +850,8 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(new NativeMonetization(), "NativeMonetization");
+        webView.addJavascriptInterface(new NativeNotify(), "NativeNotify");
+        webView.addJavascriptInterface(new NativeGoogleAuth(), "NativeGoogleAuth");
         monetization.start();
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
@@ -699,11 +989,24 @@ public class MainActivity extends Activity {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
         }
         webView.loadUrl("https://" + HOST + "/index.html");
+        handleOpenListIntent(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenListIntent(intent);
     }
 
     private void handleBack() {
         if (webView == null) {
             finish();
+            return;
+        }
+        String currentUrl = webView.getUrl();
+        if (webView.canGoBack() && currentUrl != null
+            && (currentUrl.endsWith("privacy-policy.html") || currentUrl.endsWith("terms-of-service.html"))) {
+            webView.goBack();
             return;
         }
         webView.evaluateJavascript("window.appBack && window.appBack()", handled -> {
@@ -841,6 +1144,8 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null;
             geoOrigin = null;
+        } else if (requestCode == NOTIFICATION_PERMISSION) {
+            dispatchNotifyPermissionEvent();
         }
     }
 
@@ -898,6 +1203,14 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, false, false);
             geoCallback = null;
             geoOrigin = null;
+        }
+        if (authCancelSignal != null) {
+            try { authCancelSignal.cancel(); } catch (Exception ignored) {}
+            authCancelSignal = null;
+        }
+        if (authExecutor != null) {
+            authExecutor.shutdownNow();
+            authExecutor = null;
         }
         if (webView != null) webView.destroy();
         if (speech != null) speech.shutdown();

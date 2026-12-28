@@ -1,6 +1,6 @@
-const CACHE = "aislemate-v97";
+const CACHE = "aislemate-v98";
 const EXTERNAL_CACHE = "aislemate-network-v1";
-const ASSETS = ["./", "./index.html", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./assets/hero-aisles.jpg", "./assets/icon.png", "./privacy-policy.html", "./terms-of-service.html"];
+const ASSETS = ["./", "./index.html", "./household-sync.js", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./assets/hero-aisles.jpg", "./assets/icon.png", "./privacy-policy.html", "./terms-of-service.html"];
 const CACHED_EXTERNAL_HOSTS = new Set([
   "world.openfoodfacts.org",
   "images.openfoodfacts.org",
@@ -94,3 +94,31 @@ self.addEventListener("fetch", event => {
     })
   );
 });
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const listId = typeof data.listId === "string" ? data.listId : "";
+  const targetUrl = listId
+    ? "./?openList=" + encodeURIComponent(listId)
+    : "./";
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
+      for (let i = 0; i < clientList.length; i++) {
+        const client = clientList[i];
+        if (client && "focus" in client) {
+          if (listId && typeof client.postMessage === "function") {
+            try { client.postMessage({ type: "aislemate-open-list", listId }); } catch {}
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});
+
