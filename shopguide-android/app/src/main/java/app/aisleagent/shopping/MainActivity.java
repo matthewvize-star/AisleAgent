@@ -459,7 +459,7 @@ public class MainActivity extends Activity {
                             @Override public void onError(GetCredentialException e) {
                                 if (authCancelSignal == signal) authCancelSignal = null;
                                 if (e instanceof GetCredentialCancellationException) {
-                                    deliverGoogleAuthResult(null, "CANCELLED", "Sign-in cancelled.");
+                                    deliverGoogleAuthResult(null, "AUTH_ERROR", "Sign-in cancelled: " + e.getMessage());
                                 } else if (e instanceof NoCredentialException) {
                                     deliverGoogleAuthResult(null, "NO_CREDENTIAL", "Google sign-in is unavailable: " + e.getMessage());
                                 } else {
