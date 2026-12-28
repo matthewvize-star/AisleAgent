@@ -46,7 +46,7 @@ import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
 import com.google.android.gms.tasks.Task;
@@ -424,11 +424,8 @@ public class MainActivity extends Activity {
                 authCancelSignal = signal;
                 try {
                     CredentialManager credentialManager = CredentialManager.create(MainActivity.this);
-                    GetGoogleIdOption googleIdOption = new GetGoogleIdOption.Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setAutoSelectEnabled(false)
-                        .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                        .build();
+                    GetSignInWithGoogleOption googleIdOption =
+                        new GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build();
                     GetCredentialRequest request = new GetCredentialRequest.Builder()
                         .addCredentialOption(googleIdOption)
                         .build();
@@ -464,7 +461,7 @@ public class MainActivity extends Activity {
                                 if (e instanceof GetCredentialCancellationException) {
                                     deliverGoogleAuthResult(null, "CANCELLED", "Sign-in cancelled.");
                                 } else if (e instanceof NoCredentialException) {
-                                    deliverGoogleAuthResult(null, "NO_CREDENTIAL", "No Google account found on this device. Add one in Android Settings and try again.");
+                                    deliverGoogleAuthResult(null, "NO_CREDENTIAL", "Google sign-in is unavailable: " + e.getMessage());
                                 } else {
                                     String msg = e != null && e.getMessage() != null && !e.getMessage().isEmpty()
                                         ? e.getMessage() : "Google sign-in failed. Please try again.";
