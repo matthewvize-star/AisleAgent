@@ -50,6 +50,13 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 
+import com.google.android.gms.tasks.Task;
+import com.google.android.play.core.appupdate.AppUpdateInfo;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.UpdateAvailability;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -728,47 +735,26 @@ public class MainActivity extends Activity {
         }
     }
 
-    private com.google.android.play.core.appupdate.AppUpdateManager appUpdateManager;
+    private AppUpdateManager appUpdateManager;
     private static final int UPDATE_REQ_CODE = 1234;
 
     private void checkForAppUpdate() {
         try {
-            appUpdateManager = com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this);
-            com.google.android.play.core.tasks.Task<com.google.android.play.core.appupdate.AppUpdateInfo> appUpdateInfoTask = appUpdateManager.getAppUpdateInfo();
+            appUpdateManager = AppUpdateManagerFactory.create(this);
+            Task<AppUpdateInfo> appUpdateInfoTask = appUpdateManager.getAppUpdateInfo();
             appUpdateInfoTask.addOnSuccessListener(appUpdateInfo -> {
-                if (appUpdateInfo.updateAvailability() == com.google.android.play.core.appupdate.model.UpdateAvailability.UPDATE_AVAILABLE
-                    && appUpdateInfo.isUpdateTypeAllowed(com.google.android.play.core.appupdate.model.AppUpdateType.IMMEDIATE)) {
+                if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                    && appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) {
                     try {
                         appUpdateManager.startUpdateFlowForResult(
                             appUpdateInfo,
-                            com.google.android.play.core.appupdate.model.AppUpdateType.IMMEDIATE,
+                            AppUpdateType.IMMEDIATE,
                             this,
                             UPDATE_REQ_CODE
                         );
                     } catch (Exception ignored) {}
                 }
             });
-        } catch (Exception ignored) {}
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        try {
-            if (appUpdateManager != null) {
-                appUpdateManager.getAppUpdateInfo().addOnSuccessListener(appUpdateInfo -> {
-                    if (appUpdateInfo.updateAvailability() == com.google.android.play.core.appupdate.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
-                        try {
-                            appUpdateManager.startUpdateFlowForResult(
-                                appUpdateInfo,
-                                com.google.android.play.core.appupdate.model.AppUpdateType.IMMEDIATE,
-                                this,
-                                UPDATE_REQ_CODE
-                            );
-                        } catch (Exception ignored) {}
-                    }
-                });
-            }
         } catch (Exception ignored) {}
     }
 
@@ -1151,6 +1137,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == UPDATE_REQ_CODE) {
+            if (resultCode != RESULT_OK) {
+                // In-app update cancelled or failed by user
+            }
+        }
         if (requestCode == PICK_PHOTO && fileCallback != null) {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             if ((result == null || result.length == 0)
@@ -1179,6 +1170,22 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) webView.onResume();
         if (monetization != null) monetization.onResume();
+        try {
+            if (appUpdateManager != null) {
+                appUpdateManager.getAppUpdateInfo().addOnSuccessListener(appUpdateInfo -> {
+                    if (appUpdateInfo.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                        try {
+                            appUpdateManager.startUpdateFlowForResult(
+                                appUpdateInfo,
+                                AppUpdateType.IMMEDIATE,
+                                this,
+                                UPDATE_REQ_CODE
+                            );
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+        } catch (Exception ignored) {}
     }
 
     @Override protected void onPause() {

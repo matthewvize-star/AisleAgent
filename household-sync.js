@@ -90,16 +90,27 @@ function handleFirestoreError(error, operationType, path) {
 
 // Startup connectivity check
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
+    }
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.indexOf('the client is offline') !== -1) {
-      console.error('Please check your Firebase configuration (client is offline).');
+    if (msg.indexOf('the client is offline') !== -1 || msg.indexOf('unavailable') !== -1) {
+      console.warn('Firestore offline note: backend currently unreachable, operating with local offline persistence.');
     }
   }
 }
 testConnection();
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    testConnection().catch(() => {});
+  });
+}
 
 const STORE_KEY = 'aislemate-store-v1';
 const SHOP_KEY = 'aislemate-store-id';
