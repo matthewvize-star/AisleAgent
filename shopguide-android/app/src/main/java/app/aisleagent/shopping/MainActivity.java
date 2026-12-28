@@ -48,7 +48,6 @@ import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 
 import com.google.android.gms.tasks.Task;
 import com.google.android.play.core.appupdate.AppUpdateInfo;
@@ -452,7 +451,7 @@ public class MainActivity extends Activity {
                                         } else {
                                             deliverGoogleAuthResult(null, "PARSE_ERROR", "Google did not return a sign-in token. Please try again.");
                                         }
-                                    } catch (GoogleIdTokenParsingException e) {
+                                    } catch (Exception e) {
                                         deliverGoogleAuthResult(null, "PARSE_ERROR", "Received an invalid Google sign-in token. Please try again.");
                                     }
                                 } else {

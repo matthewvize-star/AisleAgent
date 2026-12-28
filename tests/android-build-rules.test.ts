@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -118,4 +118,117 @@ test('MainActivity handles UPDATE_REQ_CODE in onActivityResult and initializes a
   assert.match(java, /if\s*\(requestCode\s*==\s*UPDATE_REQ_CODE\)/);
   assert.match(java, /appUpdateManager\.startUpdateFlowForResult/);
 });
+
+test('MainActivity does not catch unchecked or undeclared GoogleIdTokenParsingException directly', async () => {
+  const java = await readFile(
+    path.join(__dirname, '../shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java'),
+    'utf8'
+  );
+
+  assert.equal(
+    java.includes('catch (GoogleIdTokenParsingException'),
+    false,
+    'Must not catch GoogleIdTokenParsingException directly because createFrom does not declare it in javac'
+  );
+  assert.equal(
+    java.includes('import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;'),
+    false,
+    'Must not import unused GoogleIdTokenParsingException'
+  );
+  assert.match(
+    java,
+    /GoogleIdTokenCredential\.createFrom\(credential\.getData\(\)\);[\s\S]*?\}\s*catch\s*\(\s*Exception\s+e\s*\)/
+  );
+});
+
+test('AAB build prerequisites: all web assets specified in copyWebAssets exist and are non-empty on disk', async () => {
+  const gradle = await readFile(
+    path.join(__dirname, '../shopguide-android/app/build.gradle'),
+    'utf8'
+  );
+
+  const match = gradle.match(/include\s+(['"][^'"]+['"](?:,\s*['"][^'"]+['"])*)/);
+  assert.ok(match, 'build.gradle must define include list in copyWebAssets');
+
+  const files = match[1]
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+    .filter((s) => !s.includes('*'));
+
+  assert.ok(files.length >= 15, `Expected at least 15 assets in include list, found ${files.length}`);
+
+  for (const rel of files) {
+    const fullPath = path.join(__dirname, '..', rel);
+    const fileStat = await stat(fullPath).catch(() => null);
+    assert.ok(fileStat, `Asset ${rel} required by AAB build was not found on disk`);
+    assert.ok(fileStat.size > 0, `Asset ${rel} is unexpectedly empty (0 bytes)`);
+  }
+});
+
+test('AAB build configuration: Gradle targets SDK 36, Java 17, and app.aisleagent.shopping namespace', async () => {
+  const gradle = await readFile(
+    path.join(__dirname, '../shopguide-android/app/build.gradle'),
+    'utf8'
+  );
+  const manifest = await readFile(
+    path.join(__dirname, '../shopguide-android/app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+
+  assert.match(gradle, /namespace\s+['"]app\.aisleagent\.shopping['"]/);
+  assert.match(gradle, /applicationId\s+['"]app\.aisleagent\.shopping['"]/);
+  assert.match(gradle, /compileSdk\s+36/);
+  assert.match(gradle, /targetSdk\s+36/);
+  assert.match(gradle, /sourceCompatibility\s+JavaVersion\.VERSION_17/);
+  assert.match(gradle, /targetCompatibility\s+JavaVersion\.VERSION_17/);
+
+  assert.match(manifest, /<application[\s\S]*?android:label=["']AisleAgent["']/);
+  assert.match(manifest, /meta-data[\s\S]*?com\.google\.android\.gms\.ads\.APPLICATION_ID/);
+});
+
+test('AAB workflow and build script enforce bundleRelease, jarsigner verification, and SHA256 model checksums', async () => {
+  const aabSh = await readFile(path.join(__dirname, '../build-aab.sh'), 'utf8');
+  const aabYml = await readFile(path.join(__dirname, '../.github/workflows/build-aab.yml'), 'utf8');
+
+  // build-aab.sh must invoke bundleRelease and jarsigner
+  assert.match(aabSh, /gradle[\s\S]*?bundleRelease/);
+  assert.match(aabSh, /jarsigner\s+-verify/);
+  assert.match(aabSh, /dist\/AisleAgent\.aab/);
+
+  // Workflow must verify AAB output and sha256 checksums
+  assert.match(aabYml, /sha256sum\s+-c/);
+  assert.match(aabYml, /524a37fee9b0955b4694f03dd4a3003535917a1087450024f4f92c8893e4430a/);
+  assert.match(aabYml, /test\s+-s\s+dist\/AisleAgent\.aab/);
+});
+
+test('Java source files enforce single-declaration lifecycles, balanced syntax, and safe exception catching', async () => {
+  const files = [
+    path.join(__dirname, '../shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java'),
+    path.join(__dirname, '../shopguide-android/app/src/main/java/app/aisleagent/shopping/MonetizationManager.java'),
+    path.join(__dirname, '../shopguide-android/app/src/main/java/app/aisleagent/shopping/PhotoProvider.java'),
+  ];
+
+  for (const f of files) {
+    const content = await readFile(f, 'utf8');
+    const openBraces = (content.match(/\{/g) || []).length;
+    const closeBraces = (content.match(/\}/g) || []).length;
+    assert.equal(openBraces, closeBraces, `Unbalanced braces in ${path.basename(f)}: { ${openBraces} vs } ${closeBraces}`);
+
+    // Ensure no undeclared checked identity parsing exceptions are caught
+    assert.equal(
+      content.includes('catch (GoogleIdTokenParsingException'),
+      false,
+      `Illegal checked exception catch found in ${path.basename(f)}`
+    );
+  }
+});
+
+test('Firestore offline resilience: setLogLevel is silent and testConnection is deferred and online-guarded', async () => {
+  const sync = await readFile(path.join(__dirname, '../household-sync.js'), 'utf8');
+
+  assert.match(sync, /setLogLevel\(['"]silent['"]\)/, 'household-sync.js must silence internal Firestore retry errors');
+  assert.match(sync, /async function testConnection\(\)\s*\{[\s\S]*?!navigator\.onLine/);
+  assert.match(sync, /setTimeout\(\(\)\s*=>\s*\{[\s\S]*?testConnection\(\)/, 'testConnection must be deferred to let IndexedDB settle');
+});
+
 

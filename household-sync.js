@@ -13,6 +13,7 @@ import {
   onAuthStateChanged,
 } from 'firebase/auth';
 import {
+  setLogLevel,
   getFirestore,
   enableIndexedDbPersistence,
   doc,
@@ -28,6 +29,10 @@ import {
   limit,
   serverTimestamp,
 } from 'firebase/firestore';
+
+try {
+  setLogLevel('silent');
+} catch {}
 
 const firebaseConfig = {
   projectId: 'thinking-trees-x3zd3',
@@ -105,11 +110,15 @@ async function testConnection() {
     }
   }
 }
-testConnection();
 if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    testConnection().catch(() => {});
+  }, 2500);
   window.addEventListener('online', () => {
     testConnection().catch(() => {});
   });
+} else {
+  testConnection().catch(() => {});
 }
 
 const STORE_KEY = 'aislemate-store-v1';
