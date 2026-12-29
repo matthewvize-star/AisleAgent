@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private static final int NOTIFICATION_PERMISSION = 45;
     private static final String NOTIFY_CHANNEL_ID = "household_updates";
     private static final String EXTRA_OPEN_LIST_ID = "openListId";
+    private static final String EXTRA_SHORTCUT_ACTION = "shortcutAction";
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
         "index.html", "household-sync.js", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg", "privacy-policy.html", "terms-of-service.html"
@@ -317,8 +318,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void retryAdInit() {
             if (monetization != null) monetization.retryAdInit();
         }
-        @JavascriptInterface public void purchaseRemoveAds() {
-            if (monetization != null) monetization.purchaseRemoveAds();
+        @JavascriptInterface public void purchaseAdFreeSubscription() {
+            if (monetization != null) monetization.purchaseAdFreeSubscription();
+        }
+        @JavascriptInterface public void openManageSubscription() {
+            if (monetization != null) monetization.openManageSubscription();
         }
         @JavascriptInterface public void restorePurchases() {
             if (monetization != null) monetization.restorePurchases();
@@ -459,9 +463,9 @@ public class MainActivity extends Activity {
                             @Override public void onError(GetCredentialException e) {
                                 if (authCancelSignal == signal) authCancelSignal = null;
                                 if (e instanceof GetCredentialCancellationException) {
-                                    deliverGoogleAuthResult(null, "AUTH_ERROR", "Sign-in cancelled: " + e.getMessage());
+                                    deliverGoogleAuthResult(null, "CANCELLED", "Sign-in cancelled.");
                                 } else if (e instanceof NoCredentialException) {
-                                    deliverGoogleAuthResult(null, "NO_CREDENTIAL", "Google sign-in is unavailable: " + e.getMessage());
+                                    deliverGoogleAuthResult(null, "NO_CREDENTIAL", "No Google account found on this device. Add one in Android Settings and try again.");
                                 } else {
                                     String msg = e != null && e.getMessage() != null && !e.getMessage().isEmpty()
                                         ? e.getMessage() : "Google sign-in failed. Please try again.";
@@ -527,6 +531,23 @@ public class MainActivity extends Activity {
 
     private void handleOpenListIntent(Intent intent) {
         if (intent == null || webView == null) return;
+        String shortcutAction = intent.getStringExtra(EXTRA_SHORTCUT_ACTION);
+        if (shortcutAction != null && !shortcutAction.isEmpty()) {
+            intent.removeExtra(EXTRA_SHORTCUT_ACTION);
+            String safeAction = shortcutAction.trim().toLowerCase(Locale.ROOT);
+            if ("scan".equals(safeAction) || "add".equals(safeAction) || "list".equals(safeAction)) {
+                String quotedAction = JSONObject.quote(safeAction);
+                webView.postDelayed(() -> {
+                    if (webView != null && !isDestroyed()) {
+                        webView.evaluateJavascript(
+                            "window.__amPendingShortcut=" + quotedAction + ";"
+                                + "window.dispatchEvent(new CustomEvent('aislemate-shortcut',{detail:{action:" + quotedAction + "}}));",
+                            null
+                        );
+                    }
+                }, 400);
+            }
+        }
         String listId = intent.getStringExtra(EXTRA_OPEN_LIST_ID);
         if (listId == null || listId.isEmpty()) return;
         intent.removeExtra(EXTRA_OPEN_LIST_ID);

@@ -1,8 +1,11 @@
 package app.aisleagent.shopping;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
@@ -49,12 +52,14 @@ import java.util.List;
  * Coordinates Google UMP UK/GDPR consent, compact 50dp AdMob banner positioned above the
  * bottom navigation bar (on List, Recipes, More — never on Shop/tour), AdMob rewarded
  * interstitial ads (for Plan 5 dinners, granting a 15-min interstitial grace window),
- * respectful 5-min cooldown interstitials, and Google Play Billing remove_ads unlock.
+ * respectful 5-min cooldown interstitials, and Google Play Billing monthly subscription.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     static final String TAG = "AisleAgentAds";
     private static final String PREFS_NAME = "aislemate_monetization";
-    private static final String KEY_AD_FREE_CACHE = "ad_free_cache";
+    private static final String KEY_SUB_ACTIVE_CACHE = "sub_active_cache";
+    private static final String KEY_SUB_AUTO_RENEWING_CACHE = "sub_auto_renewing_cache";
+    private static final String KEY_SUB_VERIFIED_AT_MS = "sub_verified_at_ms";
     private static final String KEY_LAST_INTERSTITIAL_SHOWN_AT = "last_interstitial_shown_at";
     private static final String KEY_REWARD_FREE_UNTIL = "reward_free_until";
     private static final String KEY_REWARDED_AD_EARNED = "rewarded_ad_earned";
@@ -63,8 +68,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     static final long REWARDED_EXPIRY_MS = 60L * 60L * 1000L;
     static final long INTERSTITIAL_COOLDOWN_MS = 2L * 60L * 1000L;
     static final long REWARD_FREE_DURATION_MS = 15L * 60L * 1000L;
+    static final long SUB_OFFLINE_GRACE_MS = 7L * 24L * 60L * 60L * 1000L;
+    static final String SUB_BASE_PLAN_ID = "monthly";
     private static final long BANNER_RETRY_BACKOFF_MS = 30L * 1000L;
-    private static final String DEFAULT_PRICE_LABEL = "£2.99";
+    private static final String DEFAULT_SUB_PRICE_LABEL = "£1.49";
 
     interface Listener {
         void onStateChanged();
@@ -121,14 +128,18 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     // Shared guard so two full-screen formats can never overlap
     private volatile boolean fullScreenShowing = false;
 
-    // Billing state
+    // Billing state (monthly subscription only)
     private BillingClient billingClient;
-    private ProductDetails removeAdsDetails;
+    private ProductDetails subscriptionDetails;
+    private ProductDetails.SubscriptionOfferDetails selectedSubOffer;
     private volatile boolean pendingUserRestore = false;
+    private volatile boolean subscriptionActive = false;
+    private volatile boolean subscriptionAutoRenewing = false;
+    private volatile long subscriptionVerifiedAtMs = 0L;
     private volatile boolean adFree = false;
     private volatile boolean billingReady = false;
     private volatile boolean billingBusy = false;
-    private volatile String priceLabel = DEFAULT_PRICE_LABEL;
+    private volatile String subscriptionPriceLabel = DEFAULT_SUB_PRICE_LABEL;
     private volatile String statusMessage = "";
     private volatile String billingIssue = "";
 
@@ -139,12 +150,23 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         this.listener = listener;
         this.prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.bannerPadV = Math.round(activity.getResources().getDisplayMetrics().density * 2f);
-        this.adFree = prefs.getBoolean(KEY_AD_FREE_CACHE, false);
+        boolean cachedSubActive = prefs.getBoolean(KEY_SUB_ACTIVE_CACHE, false);
+        long cachedSubVerifiedAt = prefs.getLong(KEY_SUB_VERIFIED_AT_MS, 0L);
+        long now = System.currentTimeMillis();
+        boolean subCacheValid = cachedSubActive
+            && cachedSubVerifiedAt > 0L
+            && now >= cachedSubVerifiedAt
+            && (now - cachedSubVerifiedAt) <= SUB_OFFLINE_GRACE_MS;
+        this.subscriptionActive = subCacheValid;
+        this.subscriptionAutoRenewing = subCacheValid && prefs.getBoolean(KEY_SUB_AUTO_RENEWING_CACHE, false);
+        this.subscriptionVerifiedAtMs = cachedSubVerifiedAt;
+        this.adFree = this.subscriptionActive;
         this.lastInterstitialShownAtMs = prefs.getLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, 0L);
         this.rewardFreeUntilMs = prefs.getLong(KEY_REWARD_FREE_UNTIL, 0L);
         this.rewardedAdEarned = prefs.getBoolean(KEY_REWARDED_AD_EARNED, false);
         Log.i(TAG, "init testAds=" + BuildConfig.IS_TEST_ADS
-            + " adFreeCache=" + adFree
+            + " subCacheValid=" + subCacheValid
+            + " adFree=" + adFree
             + " rewardedAdEarned=" + rewardedAdEarned
             + " lastInterstitialShownAt=" + lastInterstitialShownAtMs
             + " rewardFreeUntil=" + rewardFreeUntilMs);
@@ -498,9 +520,14 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         try {
             JSONObject obj = new JSONObject();
             obj.put("adFree", adFree);
-            obj.put("priceLabel", priceLabel);
-            obj.put("billingReady", billingReady && removeAdsDetails != null);
+            obj.put("subscriptionActive", subscriptionActive);
+            obj.put("subscriptionAutoRenewing", subscriptionAutoRenewing);
+            obj.put("subscriptionVerifiedAt", subscriptionVerifiedAtMs);
+            obj.put("subscriptionPriceLabel", subscriptionPriceLabel);
+            obj.put("subscriptionProductReady", billingReady && subscriptionDetails != null && selectedSubOffer != null);
+            obj.put("billingReady", billingReady && subscriptionDetails != null && selectedSubOffer != null);
             obj.put("billingBusy", billingBusy);
+            obj.put("billingIssue", billingIssue);
             obj.put("statusMessage", statusMessage);
             obj.put("privacyOptionsRequired", privacyOptionsRequired);
             obj.put("consentStatus", consentStatus);
@@ -525,10 +552,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         }
     }
 
-    void purchaseRemoveAds() {
+    void purchaseAdFreeSubscription() {
         runOnUi(() -> {
             if (!isActivityUsable()) return;
-            if (adFree) {
+            if (subscriptionActive) {
                 statusMessage = "";
                 notifyListener();
                 return;
@@ -541,31 +568,34 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 setupBilling();
                 return;
             }
-            if (removeAdsDetails == null) {
+            if (subscriptionDetails == null || selectedSubOffer == null) {
                 statusMessage = billingIssue.isEmpty()
-                    ? "Loading product from Google Play… please tap again in a moment."
-                    : "Google Play couldn't load '" + BuildConfig.REMOVE_ADS_PRODUCT_ID + "' (" + billingIssue + ").";
+                    ? "Loading subscription from Google Play… please tap again in a moment."
+                    : "Google Play couldn't load '" + BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID + "' (" + billingIssue + ").";
                 notifyListener();
                 queryProductAndPurchases(false);
+                return;
+            }
+            String offerToken = selectedSubOffer.getOfferToken();
+            if (offerToken == null || offerToken.isEmpty()) {
+                statusMessage = "Monthly subscription offer is unavailable right now.";
+                notifyListener();
                 return;
             }
             billingBusy = true;
             statusMessage = "";
             notifyListener();
-            BillingFlowParams.ProductDetailsParams.Builder pdBuilder =
+            BillingFlowParams.ProductDetailsParams pdParams =
                 BillingFlowParams.ProductDetailsParams.newBuilder()
-                    .setProductDetails(removeAdsDetails);
-            ProductDetails.OneTimePurchaseOfferDetails offer = resolveOneTimeOffer(removeAdsDetails);
-            String offerToken = offer != null ? offer.getOfferToken() : null;
-            if (offerToken != null && !offerToken.isEmpty()) {
-                pdBuilder.setOfferToken(offerToken);
-            }
+                    .setProductDetails(subscriptionDetails)
+                    .setOfferToken(offerToken)
+                    .build();
             BillingFlowParams flowParams = BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(Collections.singletonList(pdBuilder.build()))
+                .setProductDetailsParamsList(Collections.singletonList(pdParams))
                 .build();
             BillingResult res = billingClient.launchBillingFlow(activity, flowParams);
             if (res.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                Log.w(TAG, "launchBillingFlow failed code=" + res.getResponseCode() + " msg=" + res.getDebugMessage());
+                Log.w(TAG, "launchBillingFlow (subs) failed code=" + res.getResponseCode() + " msg=" + res.getDebugMessage());
                 billingBusy = false;
                 statusMessage = "Could not start Google Play checkout (code " + res.getResponseCode() + ").";
                 notifyListener();
@@ -573,15 +603,50 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         });
     }
 
-    private ProductDetails.OneTimePurchaseOfferDetails resolveOneTimeOffer(ProductDetails details) {
+    void openManageSubscription() {
+        runOnUi(() -> {
+            if (!isActivityUsable()) return;
+            String url = "https://play.google.com/store/account/subscriptions?sku="
+                + Uri.encode(BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID)
+                + "&package=" + Uri.encode(appContext.getPackageName());
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+            } catch (ActivityNotFoundException e) {
+                try {
+                    Intent fallback = new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://play.google.com/store/account/subscriptions"));
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(fallback);
+                } catch (ActivityNotFoundException ignored) {
+                    statusMessage = "Open Google Play > Subscriptions to manage your plan.";
+                    notifyListener();
+                }
+            }
+        });
+    }
+
+    private ProductDetails.SubscriptionOfferDetails resolveMonthlyBasePlanOffer(ProductDetails details) {
         if (details == null) return null;
-        List<ProductDetails.OneTimePurchaseOfferDetails> offers = details.getOneTimePurchaseOfferDetailsList();
-        if (offers != null && !offers.isEmpty()) {
-            for (ProductDetails.OneTimePurchaseOfferDetails o : offers) {
-                if (o != null) return o;
+        List<ProductDetails.SubscriptionOfferDetails> offers = details.getSubscriptionOfferDetails();
+        if (offers == null || offers.isEmpty()) return null;
+        // Prefer the plain base plan offer (basePlanId == "monthly" and no promotional offerId).
+        for (ProductDetails.SubscriptionOfferDetails o : offers) {
+            if (o == null) continue;
+            String bp = o.getBasePlanId();
+            String oid = o.getOfferId();
+            if (SUB_BASE_PLAN_ID.equals(bp) && (oid == null || oid.isEmpty())) {
+                return o;
             }
         }
-        return details.getOneTimePurchaseOfferDetails();
+        // Fallback: any offer on the "monthly" base plan.
+        for (ProductDetails.SubscriptionOfferDetails o : offers) {
+            if (o != null && SUB_BASE_PLAN_ID.equals(o.getBasePlanId())) {
+                return o;
+            }
+        }
+        return offers.get(0);
     }
 
     void restorePurchases() {
@@ -1163,14 +1228,16 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     private void queryProductAndPurchases(boolean userRequestedRestore) {
         if (destroyed || billingClient == null || !billingClient.isReady()) return;
-        QueryProductDetailsParams.Product product = QueryProductDetailsParams.Product.newBuilder()
-            .setProductId(BuildConfig.REMOVE_ADS_PRODUCT_ID)
-            .setProductType(BillingClient.ProductType.INAPP)
+
+        // Monthly auto-renewing ad-free subscription (SUBS)
+        QueryProductDetailsParams.Product subProduct = QueryProductDetailsParams.Product.newBuilder()
+            .setProductId(BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID)
+            .setProductType(BillingClient.ProductType.SUBS)
             .build();
-        QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
-            .setProductList(Collections.singletonList(product))
+        QueryProductDetailsParams subParams = QueryProductDetailsParams.newBuilder()
+            .setProductList(Collections.singletonList(subProduct))
             .build();
-        billingClient.queryProductDetailsAsync(params, (result, productDetailsResult) ->
+        billingClient.queryProductDetailsAsync(subParams, (result, productDetailsResult) ->
             runOnUi(() -> {
                 List<ProductDetails> list = productDetailsResult != null
                     ? productDetailsResult.getProductDetailsList()
@@ -1179,16 +1246,24 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     ? productDetailsResult.getUnfetchedProductList()
                     : null;
                 if (unfetched != null && !unfetched.isEmpty()) {
-                    Log.w(TAG, "queryProductDetails unfetched count=" + unfetched.size()
+                    Log.w(TAG, "queryProductDetails(subs) unfetched count=" + unfetched.size()
                         + " firstStatus=" + unfetched.get(0).getStatusCode());
                 }
                 if (result.getResponseCode() == BillingClient.BillingResponseCode.OK
                     && list != null && !list.isEmpty()) {
-                    removeAdsDetails = list.get(0);
-                    billingIssue = "";
-                    ProductDetails.OneTimePurchaseOfferDetails offer = resolveOneTimeOffer(removeAdsDetails);
-                    if (offer != null && offer.getFormattedPrice() != null && !offer.getFormattedPrice().isEmpty()) {
-                        priceLabel = offer.getFormattedPrice();
+                    subscriptionDetails = list.get(0);
+                    selectedSubOffer = resolveMonthlyBasePlanOffer(subscriptionDetails);
+                    billingIssue = selectedSubOffer == null ? "no monthly base plan offer" : "";
+                    if (selectedSubOffer != null && selectedSubOffer.getPricingPhases() != null) {
+                        List<ProductDetails.PricingPhase> phases =
+                            selectedSubOffer.getPricingPhases().getPricingPhaseList();
+                        if (phases != null && !phases.isEmpty()) {
+                            ProductDetails.PricingPhase lastPhase = phases.get(phases.size() - 1);
+                            String formatted = lastPhase != null ? lastPhase.getFormattedPrice() : null;
+                            if (formatted != null && !formatted.isEmpty()) {
+                                subscriptionPriceLabel = formatted;
+                            }
+                        }
                     }
                 } else {
                     if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
@@ -1196,27 +1271,29 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     } else if (unfetched != null && !unfetched.isEmpty()) {
                         billingIssue = "product status " + unfetched.get(0).getStatusCode();
                     } else {
-                        billingIssue = "product not returned by Google Play";
+                        billingIssue = "subscription not returned by Google Play";
                     }
-                    Log.w(TAG, "queryProductDetails failed code=" + result.getResponseCode()
+                    Log.w(TAG, "queryProductDetails(subs) failed code=" + result.getResponseCode()
                         + " issue=" + billingIssue + " msg=" + result.getDebugMessage());
                 }
                 notifyListener();
             })
         );
+
         queryOwnedPurchases(userRequestedRestore);
     }
 
     private void queryOwnedPurchases(boolean userRequestedRestore) {
         if (destroyed || billingClient == null || !billingClient.isReady()) return;
-        QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
-            .setProductType(BillingClient.ProductType.INAPP)
+
+        QueryPurchasesParams subsParams = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
             .build();
-        billingClient.queryPurchasesAsync(params, (result, purchases) ->
+        billingClient.queryPurchasesAsync(subsParams, (result, purchases) ->
             runOnUi(() -> {
                 billingBusy = false;
                 if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                    Log.w(TAG, "queryPurchases failed code=" + result.getResponseCode()
+                    Log.w(TAG, "queryPurchases(subs) failed code=" + result.getResponseCode()
                         + " msg=" + result.getDebugMessage());
                     if (userRequestedRestore) {
                         statusMessage = "Could not reach Google Play right now.";
@@ -1224,54 +1301,66 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     notifyListener();
                     return;
                 }
-                boolean ownsRemoveAds = false;
+
+                boolean nextSubActive = false;
+                boolean nextSubAutoRenew = false;
                 boolean hasPending = false;
                 if (purchases != null) {
                     for (Purchase p : purchases) {
-                        if (p.getProducts().contains(BuildConfig.REMOVE_ADS_PRODUCT_ID)) {
+                        if (p.getProducts().contains(BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID)) {
                             if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                                ownsRemoveAds = true;
-                                acknowledgeIfNeeded(p);
+                                nextSubActive = true;
+                                if (p.isAutoRenewing()) nextSubAutoRenew = true;
+                                acknowledgeIfNeeded(p, BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID);
                             } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
                                 hasPending = true;
                             }
                         }
                     }
                 }
-                setAdFreeAuthoritative(ownsRemoveAds);
-                if (ownsRemoveAds) {
+
+                setSubscriptionEntitlementAuthoritative(nextSubActive, nextSubAutoRenew, System.currentTimeMillis());
+
+                if (adFree) {
                     statusMessage = "";
                 } else if (hasPending) {
-                    statusMessage = "Purchase is pending with Google Play.";
+                    statusMessage = "Subscription purchase is pending with Google Play.";
                 } else if (userRequestedRestore) {
-                    statusMessage = "No ad-free purchase found on this Google Play account.";
+                    statusMessage = "No active monthly subscription found on this Google Play account.";
                 }
                 notifyListener();
             })
         );
     }
 
-    private void acknowledgeIfNeeded(Purchase purchase) {
+    private void acknowledgeIfNeeded(Purchase purchase, String productLabel) {
         if (destroyed || purchase.isAcknowledged() || billingClient == null || !billingClient.isReady()) return;
         AcknowledgePurchaseParams params = AcknowledgePurchaseParams.newBuilder()
             .setPurchaseToken(purchase.getPurchaseToken())
             .build();
         billingClient.acknowledgePurchase(params, result -> {
             if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                Log.e(TAG, "acknowledgePurchase failed code=" + result.getResponseCode()
+                Log.e(TAG, "acknowledgePurchase(" + productLabel + ") failed code=" + result.getResponseCode()
                     + " msg=" + result.getDebugMessage());
             } else {
-                Log.i(TAG, "remove_ads purchase acknowledged");
+                Log.i(TAG, productLabel + " purchase acknowledged");
             }
         });
     }
 
-    private void setAdFreeAuthoritative(boolean unlocked) {
-        boolean changed = (adFree != unlocked);
-        adFree = unlocked;
-        prefs.edit().putBoolean(KEY_AD_FREE_CACHE, unlocked).apply();
-        if (unlocked) {
-            Log.i(TAG, "Ad-free active: disabling banner, interstitial, and rewarded interstitial");
+    private void setSubscriptionEntitlementAuthoritative(boolean nextSubActive, boolean nextSubAutoRenew, long subVerifiedAtMs) {
+        subscriptionActive = nextSubActive;
+        subscriptionAutoRenewing = nextSubActive && nextSubAutoRenew;
+        subscriptionVerifiedAtMs = subVerifiedAtMs;
+        boolean changed = (adFree != nextSubActive);
+        adFree = nextSubActive;
+        prefs.edit()
+            .putBoolean(KEY_SUB_ACTIVE_CACHE, subscriptionActive)
+            .putBoolean(KEY_SUB_AUTO_RENEWING_CACHE, subscriptionAutoRenewing)
+            .putLong(KEY_SUB_VERIFIED_AT_MS, subscriptionVerifiedAtMs)
+            .apply();
+        if (nextSubActive) {
+            Log.i(TAG, "Ad-free monthly subscription active: disabling ads");
             destroyAdView();
             clearFullScreenAds();
             bannerError = "";
@@ -1282,7 +1371,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             prefs.edit().putLong(KEY_REWARD_FREE_UNTIL, 0L).apply();
         } else {
             if (changed) {
-                Log.i(TAG, "Ad-free revoked/not owned: ensuring consent & ad init");
+                Log.i(TAG, "Ad-free subscription inactive: ensuring consent & ad init");
             }
             if (consentInfo == null || consentUpdateFailed) {
                 requestConsentAndInitAds();
@@ -1303,16 +1392,28 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             billingBusy = false;
             int code = result.getResponseCode();
             if (code == BillingClient.BillingResponseCode.OK && purchases != null) {
+                boolean nextSubActive = subscriptionActive;
+                boolean nextSubAutoRenew = subscriptionAutoRenewing;
+                long nextSubVerifiedAt = subscriptionVerifiedAtMs;
+                boolean hasPending = false;
                 for (Purchase p : purchases) {
-                    if (p.getProducts().contains(BuildConfig.REMOVE_ADS_PRODUCT_ID)) {
+                    List<String> prods = p.getProducts();
+                    if (prods.contains(BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID)) {
                         if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                            acknowledgeIfNeeded(p);
-                            setAdFreeAuthoritative(true);
-                            statusMessage = "";
+                            acknowledgeIfNeeded(p, BuildConfig.AD_FREE_SUBSCRIPTION_PRODUCT_ID);
+                            nextSubActive = true;
+                            nextSubAutoRenew = p.isAutoRenewing();
+                            nextSubVerifiedAt = System.currentTimeMillis();
                         } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
-                            statusMessage = "Purchase is pending with Google Play.";
+                            hasPending = true;
                         }
                     }
+                }
+                if (nextSubActive != subscriptionActive || nextSubAutoRenew != subscriptionAutoRenewing) {
+                    setSubscriptionEntitlementAuthoritative(nextSubActive, nextSubAutoRenew, nextSubVerifiedAt);
+                    statusMessage = "";
+                } else if (hasPending) {
+                    statusMessage = "Subscription purchase is pending with Google Play.";
                 }
             } else if (code == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
                 queryOwnedPurchases(false);

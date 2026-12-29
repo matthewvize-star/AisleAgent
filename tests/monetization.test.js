@@ -15,8 +15,11 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   assert.equal(cfg.rewardIntervalMs, 15 * 60 * 1000);
   assert.equal(cfg.rewardFreeDurationMs, 15 * 60 * 1000);
   assert.equal(cfg.rewardIntroSeconds, 5);
-  assert.equal(cfg.removeAdsProductId, 'remove_ads');
-  assert.equal(cfg.adFreePriceLabel, '£2.99');
+  assert.equal(cfg.removeAdsProductId, undefined);
+  assert.equal(cfg.adFreePriceLabel, undefined);
+  assert.equal(cfg.adFreeSubscriptionProductId, 'ad_free_monthly');
+  assert.equal(cfg.adFreeSubscriptionBasePlanId, 'monthly');
+  assert.equal(cfg.adFreeSubscriptionPriceLabel, '£1.49');
   assert.equal(cfg.admobBannerUnitId, 'ca-app-pub-7997044317239968/1896862871');
   assert.equal(cfg.admobInterstitialUnitId, 'ca-app-pub-7997044317239968/4596187565');
   assert.equal(cfg.admobRewardedInterstitialUnitId, 'ca-app-pub-7997044317239968/8480727722');
@@ -53,12 +56,15 @@ test('build.gradle uses API 36, minSdk 24, AGP 8.13.2, upgraded SDKs, app.aislea
     "'ADMOB_BANNER_UNIT_ID'",
     "'INTERSTITIAL_AD_UNIT_ID'",
     "'REWARDED_INTERSTITIAL_AD_UNIT_ID'",
-    "'REMOVE_ADS_PRODUCT_ID'",
+    "'AD_FREE_SUBSCRIPTION_PRODUCT_ID'",
     "'IS_TEST_ADS'",
+    "versionCode",
     "proguard-rules.pro",
   ]) {
     assert.ok(gradle.includes(needle), `Missing ${needle} in app/build.gradle`);
   }
+  assert.ok(!gradle.includes('REMOVE_ADS_PRODUCT_ID'));
+  assert.ok(!gradle.includes('remove_ads'));
   assert.match(gradle, /debug\s*\{[\s\S]*?IS_TEST_ADS[\s\S]*?'true'/);
 });
 
@@ -120,7 +126,9 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.match(java, /pendingUserRestore/);
 
   for (const key of [
-    'adFree', 'priceLabel', 'billingReady', 'billingBusy', 'statusMessage',
+    'adFree', 'subscriptionActive', 'subscriptionAutoRenewing',
+    'subscriptionPriceLabel', 'billingReady', 'subscriptionProductReady',
+    'billingBusy', 'statusMessage',
     'privacyOptionsRequired', 'consentStatus', 'canRequestAds',
     'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerHeightDp', 'bannerError',
     'interstitialReady', 'interstitialError', 'rewardedReady', 'rewardedError',
@@ -129,8 +137,14 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
     assert.ok(java.includes(`obj.put("${key}"`), `Missing ${key} in getStateJson()`);
   }
   assert.ok(java.includes('boolean showRewardedAdForFeature()'));
-  assert.ok(java.includes('getOneTimePurchaseOfferDetailsList()'));
-  assert.ok(java.includes('setOfferToken(offerToken)'));
+  assert.ok(java.includes('purchaseAdFreeSubscription()'));
+  assert.ok(java.includes('openManageSubscription()'));
+  assert.ok(java.includes('resolveMonthlyBasePlanOffer'));
+  assert.ok(java.includes('SUB_OFFLINE_GRACE_MS'));
+  assert.ok(java.includes('7L * 24L * 60L * 60L * 1000L'));
+  assert.ok(!java.includes('purchaseRemoveAds'));
+  assert.ok(!java.includes('remove_ads'));
+  assert.ok(!java.includes('£2.99'));
 });
 
 test('aislemate-features.js locks Recipes/More on a 15-min timer and always locks Plan 5 dinners behind an ad', async () => {
@@ -218,7 +232,11 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.ok(aabYml.includes('dist/AisleAgent.aab'));
 
   const doc = await readFile(path.join(root, 'MONETIZATION.md'), 'utf8');
-  assert.ok(doc.includes('£2.99'));
+  assert.ok(doc.includes('£1.49'));
+  assert.ok(doc.includes('ad_free_monthly'));
+  assert.ok(!doc.includes('£0.99'));
+  assert.ok(!doc.includes('£2.99'));
+  assert.ok(!doc.includes('remove_ads'));
   assert.ok(!doc.includes('£5'));
   assert.ok(doc.includes('9.2.1'));
   assert.ok(doc.includes('25.6.0'));
@@ -226,6 +244,34 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.ok(doc.includes('app.aisleagent.shopping'));
   assert.ok(doc.includes('dist/AisleAgent.apk'));
   assert.ok(!doc.includes('dist/AisleAgent.aab'));
+
+  for (const rel of [
+    'monetization-config.js',
+    'aislemate-features.js',
+    'MONETIZATION.md',
+    'PLAY_STORE_CHECKLIST.md',
+    'privacy-policy.html',
+    'terms-of-service.html',
+    'shopguide-android/app/build.gradle',
+    'shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java',
+    'shopguide-android/app/src/main/java/app/aisleagent/shopping/MonetizationManager.java',
+  ]) {
+    const content = await readFile(path.join(root, rel), 'utf8');
+    assert.ok(!/\(no subscription\)/i.test(content), `Found stale "(no subscription)" copy in ${rel}`);
+    assert.ok(!/2\.99/.test(content), `Found stale "2.99" reference in ${rel}`);
+    assert.ok(!/£0\.99/.test(content), `Found stale "£0.99" reference in ${rel}`);
+    assert.ok(!/remove_ads/i.test(content), `Found stale "remove_ads" reference in ${rel}`);
+  }
+  const features = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+  assert.match(features, /auto-renews each month.*until cancelled/i);
+  assert.match(features, /Google Play.*Subscriptions/i);
+  assert.match(features, /purchaseAdFreeSubscription/);
+  assert.match(features, /openManageSubscription/);
+  assert.ok(!features.includes('purchaseRemoveAds'));
+  const terms = await readFile(path.join(root, 'terms-of-service.html'), 'utf8');
+  assert.ok(terms.includes('ad_free_monthly'));
+  const privacy = await readFile(path.join(root, 'privacy-policy.html'), 'utf8');
+  assert.ok(privacy.includes('ad_free_monthly'));
 });
 
 test('sw.js never caches Google Ads, DoubleClick, or UMP consent hosts', async () => {

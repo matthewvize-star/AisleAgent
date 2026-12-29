@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan_barcode"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.aisleagent.shopping"
+            android:targetClass="app.aisleagent.shopping.MainActivity">
+            <extra android:name="shortcutAction" android:value="scan" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_item"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.aisleagent.shopping"
+            android:targetClass="app.aisleagent.shopping.MainActivity">
+            <extra android:name="shortcutAction" android:value="add" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_current_list"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_list_short"
+        android:shortcutLongLabel="@string/shortcut_list_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.aisleagent.shopping"
+            android:targetClass="app.aisleagent.shopping.MainActivity">
+            <extra android:name="shortcutAction" android:value="list" />
+        </intent>
+    </shortcut>
+</shortcuts>

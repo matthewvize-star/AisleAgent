@@ -176,5 +176,54 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['settings', 'joinedOwners', 'updatedAt']);
       allow delete: if isOwner(owner) && docId == 'settings';
     }
+
+    // Anonymous community barcode scan logs (create-only, no uid/email/device IDs, no client reads)
+    function isValidAnonymousScan(data) {
+      return data.keys().hasAll(['barcode', 'productName', 'brand', 'category', 'scannedAt'])
+        && data.keys().hasOnly(['barcode', 'productName', 'brand', 'category', 'scannedAt'])
+        && data.barcode is string && data.barcode.size() >= 4 && data.barcode.size() <= 32
+        && data.barcode.matches('^[0-9A-Za-z\\-]+$')
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160
+        && data.brand is string && data.brand.size() <= 100
+        && data.category is string && data.category.size() <= 100
+        && data.scannedAt == request.time;
+    }
+
+    match /scans/{scanId} {
+      allow get, list, update, delete: if false;
+      allow create: if isVerified() && isValidId(scanId) && isValidAnonymousScan(incoming());
+    }
+
+    // Anonymous actual-vs-estimated shop totals (create-only, no PII, no client reads)
+    function isValidShopTotal(data) {
+      return data.keys().hasAll(['store', 'estimatedTotal', 'actualTotal', 'itemCount', 'currency', 'recordedAt'])
+        && data.keys().hasOnly(['store', 'estimatedTotal', 'actualTotal', 'itemCount', 'currency', 'recordedAt'])
+        && data.store is string && data.store.size() >= 1 && data.store.size() <= 40
+        && data.store.matches('^[a-z0-9_\\-]+$')
+        && data.estimatedTotal is number && data.estimatedTotal >= 0 && data.estimatedTotal <= 5000
+        && data.actualTotal is number && data.actualTotal > 0 && data.actualTotal <= 5000
+        && data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 500
+        && data.currency is string && data.currency.size() == 3 && data.currency.matches('^[A-Z]{3}$')
+        && data.recordedAt == request.time;
+    }
+
+    match /shop_totals/{totalId} {
+      allow get, list, update, delete: if false;
+      allow create: if isVerified() && isValidId(totalId) && isValidShopTotal(incoming());
+    }
+
+    // Anonymous in-app feedback notes from end-of-shop prompt (create-only, no PII, no client reads)
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['message', 'context', 'createdAt'])
+        && data.keys().hasOnly(['message', 'context', 'createdAt'])
+        && data.message is string && data.message.size() >= 3 && data.message.size() <= 600
+        && data.context is string && data.context.size() >= 1 && data.context.size() <= 40
+        && data.createdAt == request.time;
+    }
+
+    match /feedback/{feedbackId} {
+      allow get, list, update, delete: if false;
+      allow create: if isVerified() && isValidId(feedbackId) && isValidFeedback(incoming());
+    }
   }
 }

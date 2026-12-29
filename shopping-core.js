@@ -2795,6 +2795,174 @@
     return{addedCount,mergedCount,duplicateMeal:mealAlreadyPlanned,mealId};
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList}
+  function unitDimension(rawUnit){
+    const info=normalizeUnit(rawUnit||"each");
+    const u=info.unit;
+    const f=Number.isFinite(Number(info.factor))&&Number(info.factor)>0?Number(info.factor):1;
+    if(u==="g")return{dim:"mass",factor:f,base:"g",display:String(rawUnit||"g").toLowerCase()};
+    if(u==="ml")return{dim:"volume",factor:f,base:"ml",display:String(rawUnit||"ml").toLowerCase()};
+    return{dim:`unit:${u}`,factor:f,base:u,display:u};
+  }
+
+  function formatBatchQty(baseQty,baseUnit){
+    const n=Math.round(Number(baseQty||0)*100)/100;
+    if(baseUnit==="g"&&n>=1000){
+      const kg=Math.round((n/1000)*100)/100;
+      return `${kg} kg`;
+    }
+    if(baseUnit==="ml"&&n>=1000){
+      const l=Math.round((n/1000)*100)/100;
+      return `${l} l`;
+    }
+    if(!baseUnit||baseUnit==="each")return `${n}`;
+    return `${n} ${baseUnit}`;
+  }
+
+  function computePlannerBatching(meals=[],options={}){
+    const mealList=Array.isArray(meals)?meals.filter(Boolean):[];
+    const excludedSet=new Set();
+    if(options.excludedNorms){
+      for(const k of options.excludedNorms){
+        const clean=normalizeName(k);
+        if(clean)excludedSet.add(clean);
+        else if(typeof k==="string"&&k.trim())excludedSet.add(k.trim().toLowerCase());
+      }
+    }
+    const pricesMap=options.pricesMap||{};
+    const estimatePriceFn=typeof options.estimatePriceFn==="function"?options.estimatePriceFn:null;
+
+    const groups=new Map();
+    for(const meal of mealList){
+      const mealName=String(meal.name||"Dinner").trim();
+      const ings=Array.isArray(meal.ingredients)?meal.ingredients:[];
+      for(const ing of ings){
+        const hasStructured=ing&&typeof ing==="object"&&!ing.display&&Number.isFinite(Number(ing.qty))&&Number(ing.qty)>0&&typeof ing.unit==="string"&&ing.unit.trim().length>0;
+        const parsed=hasStructured
+          ?{name:String(ing.name||"").trim(),qty:Number(ing.qty),unit:ing.unit.trim(),aisleId:ing.aisleId}
+          :shoppingIngredient(ing);
+        if(!parsed||!parsed.name)continue;
+        const norm=normalizeName(parsed.name);
+        if(!norm)continue;
+        const qty=Number.isFinite(Number(parsed.qty))&&Number(parsed.qty)>0?Number(parsed.qty):1;
+        const rawUnit=parsed.unit||"each";
+        const dimInfo=unitDimension(rawUnit);
+        const baseQty=qty*dimInfo.factor;
+
+        if(!groups.has(norm)){
+          groups.set(norm,{
+            norm,
+            name:parsed.name,
+            aisleId:parsed.aisleId||assignAisle(parsed.name),
+            meals:[],
+            dims:new Map(),
+            occurrences:[]
+          });
+        }
+        const entry=groups.get(norm);
+        if(!entry.meals.includes(mealName))entry.meals.push(mealName);
+        if(!entry.dims.has(dimInfo.dim)){
+          entry.dims.set(dimInfo.dim,{dim:dimInfo.dim,base:dimInfo.base,qty:0});
+        }
+        entry.dims.get(dimInfo.dim).qty+=baseQty;
+        entry.occurrences.push({mealName,qty,unit:normalizeUnit(rawUnit).unit,baseQty,base:dimInfo.base,dim:dimInfo.dim});
+      }
+    }
+
+    const resolveUnitPrice=(itemObj)=>{
+      if(!estimatePriceFn)return null;
+      const raw=estimatePriceFn(itemObj);
+      const val=typeof raw==="number"?raw:(raw&&typeof raw==="object"?Number(raw.unit):NaN);
+      return Number.isFinite(val)&&val>0?val:null;
+    };
+
+    const consolidatedItems=[];
+    const sharedItems=[];
+    let excludedCount=0;
+    let totalCost=0;
+    let hasAllPrices=true;
+    let sharedSaving=0;
+    let hasAllSharedPrices=true;
+
+    for(const entry of groups.values()){
+      const isExcluded=excludedSet.has(entry.norm);
+      const parts=[...entry.dims.values()].map(d=>{
+        let outQty=d.qty;
+        let outUnit=d.base;
+        if(d.base==="g"&&d.qty>=1000){outQty=Math.round((d.qty/1000)*100)/100;outUnit="kg";}
+        else if(d.base==="ml"&&d.qty>=1000){outQty=Math.round((d.qty/1000)*100)/100;outUnit="l";}
+        else{outQty=Math.round(d.qty*100)/100;}
+        return{qty:outQty,unit:outUnit,baseQty:Math.round(d.qty*100)/100,baseUnit:d.base,label:formatBatchQty(d.qty,d.base)};
+      });
+      const primary=parts[0]||{qty:1,unit:"each",baseQty:1,baseUnit:"each",label:"1"};
+      const displayQty=parts.map(p=>p.label).join(" + ");
+
+      if(isExcluded){
+        excludedCount++;
+        continue;
+      }
+
+      const itemSummary={
+        norm:entry.norm,
+        name:entry.name,
+        aisleId:entry.aisleId,
+        qty:primary.qty,
+        unit:primary.unit,
+        baseQty:primary.baseQty,
+        baseUnit:primary.baseUnit,
+        displayQty,
+        parts,
+        meals:entry.meals.slice(),
+        mealCount:entry.meals.length
+      };
+      consolidatedItems.push(itemSummary);
+
+      const unitPrice=resolveUnitPrice(itemSummary);
+      const combinedPacks=parts.reduce((sum,p)=>sum+calculatePackCount({name:entry.name,qty:p.baseQty,unit:p.baseUnit},pricesMap),0);
+      if(unitPrice===null){
+        hasAllPrices=false;
+      }else{
+        totalCost+=unitPrice*combinedPacks;
+      }
+
+      if(entry.meals.length>=2){
+        let separatePacks=0;
+        for(const occ of entry.occurrences){
+          separatePacks+=calculatePackCount({name:entry.name,qty:occ.baseQty,unit:occ.base},pricesMap);
+        }
+        const packsSaved=Math.max(0,separatePacks-combinedPacks);
+        let itemSaving=null;
+        if(unitPrice===null){
+          hasAllSharedPrices=false;
+        }else if(packsSaved>0){
+          itemSaving=Math.round(unitPrice*packsSaved*100)/100;
+          sharedSaving+=itemSaving;
+        }
+        sharedItems.push({
+          ...itemSummary,
+          packsSaved,
+          estimatedSaving:itemSaving,
+          reason:`Used in ${entry.meals.length} dinners: ${entry.meals.join(", ")}`
+        });
+      }
+    }
+
+    sharedItems.sort((a,b)=>b.mealCount-a.mealCount||a.name.localeCompare(b.name));
+    const roundedTotal=hasAllPrices&&consolidatedItems.length>0?Math.round(totalCost*100)/100:null;
+    const roundedSaving=hasAllSharedPrices&&sharedItems.length>0&&sharedSaving>0?Math.round(sharedSaving*100)/100:null;
+
+    return{
+      mealCount:mealList.length,
+      consolidatedItems,
+      sharedItems,
+      sharedCount:sharedItems.length,
+      excludedCount,
+      hasAllPrices:hasAllPrices&&consolidatedItems.length>0,
+      hasAllSharedPrices:hasAllSharedPrices&&sharedItems.length>0,
+      estimatedTotal:roundedTotal,
+      estimatedSaving:roundedSaving
+    };
+  }
+
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
 });
 

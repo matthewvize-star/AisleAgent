@@ -111,7 +111,7 @@
   const pipErrBox = document.createElement("div");
   pipErrBox.className = "pip-err";
   pipErrBox.hidden = true;
-  pipErrBox.innerHTML = `<span id="amPipErrText">Camera access needed</span><button type="button" id="amPipRetry">Retry</button>`;
+  pipErrBox.innerHTML = `<span id="amPipErrText">Camera access needed</span><button type="button" id="amPipRetry">Restart camera</button>`;
   pip.append(pipErrBox);
   const pipErrText = $("#amPipErrText", pipErrBox);
   const pipRetryBtn = $("#amPipRetry", pipErrBox);
@@ -130,6 +130,14 @@
   const panelTitle = document.createElement("span");
   panelTitle.className = "am-scan-title";
   panelTitle.textContent = "Barcode scanner";
+  const panelRestartBtn = document.createElement("button");
+  panelRestartBtn.type = "button";
+  panelRestartBtn.className = "list-btn";
+  panelRestartBtn.textContent = "Restart camera";
+  panelRestartBtn.style.cssText = "min-height:1.85rem;padding:.15rem .6rem;font-size:.74rem";
+  panelRestartBtn.addEventListener("click", () => {
+    if (active) restartCamera(true);
+  });
   const panelDismissBtn = document.createElement("button");
   panelDismissBtn.type = "button";
   panelDismissBtn.className = "list-btn";
@@ -138,7 +146,10 @@
   panelDismissBtn.addEventListener("click", () => {
     clearPrompt();
   });
-  panelHead.append(panelTitle, panelDismissBtn);
+  const panelHeadBtns = document.createElement("div");
+  panelHeadBtns.style.cssText = "display:flex;gap:.35rem;align-items:center";
+  panelHeadBtns.append(panelRestartBtn, panelDismissBtn);
+  panelHead.append(panelTitle, panelHeadBtns);
   scanPanel.insertBefore(panelHead, scanMatches);
 
   let active = false;
@@ -150,6 +161,11 @@
   let promptOpen = false;
   let lastBox = null;
   let lastBoxAt = 0;
+  let recoveryAttempts = 0;
+  let recoverTimer = null;
+  let recovering = false;
+  let lastVideoTime = -1;
+  let lastVideoProgressAt = 0;
   const barcodeCache = new Map();
 
   const frameGate = window.ShoppingCore?.createBarcodeFrameGate
@@ -404,6 +420,12 @@
       store.barcodes = store.barcodes || {};
       store.barcodes[clean] = { code: clean, name, brand, quantity, categories, ...(aisleId ? { aisleId } : {}), source: store.barcodes[clean]?.source || "openfoodfacts" };
       if (typeof saveStore === "function") saveStore();
+      window.AisleHouseholdSync?.logAnonymousScan?.({
+        barcode: clean,
+        productName: name,
+        brand,
+        category: Array.isArray(categories) ? String(categories[0] || "") : String(aisleId || ""),
+      });
     }
 
     const record = { code: clean, name, brand, quantity, aisleId, price, categories };
@@ -556,6 +578,7 @@
     drawBarcodeBox(bbox, "#38e59b");
     frameGate.setBusy(true);
     try { navigator.vibrate?.(15); } catch {}
+    window.AisleAnalytics?.track?.("first_barcode_scan");
     setPipBadge("scan", `Barcode ${code}`, "Checking your list…");
 
     const prod = await lookupBarcodeProduct(code);
@@ -625,9 +648,23 @@
   async function runBarcodeLoop(seq) {
     const tmpCanvas = document.createElement("canvas");
     const tmpCtx = tmpCanvas.getContext("2d");
+    lastVideoTime = camVideo.currentTime || 0;
+    lastVideoProgressAt = Date.now();
     while (active && seq === runSeq) {
       try {
-        if (!promptOpen && !document.querySelector("dialog[open]") && camVideo.readyState >= 2 && camVideo.videoWidth > 0) {
+        if (!promptOpen && !document.hidden && !document.querySelector("dialog[open]") && camVideo.readyState >= 2 && camVideo.videoWidth > 0) {
+          const curTime = camVideo.currentTime || 0;
+          const nowTs = Date.now();
+          if (curTime > lastVideoTime + 0.001) {
+            lastVideoTime = curTime;
+            lastVideoProgressAt = nowTs;
+            recoveryAttempts = 0;
+          } else if (lastVideoProgressAt > 0 && nowTs - lastVideoProgressAt > 3500) {
+            lastVideoProgressAt = nowTs;
+            scheduleCameraRecovery("video_frozen", seq);
+            await sleep(220);
+            continue;
+          }
           let found = [];
           if (nativeDetector) {
             const detected = await nativeDetector.detect(camVideo);
@@ -661,8 +698,50 @@
             drawBarcodeBox(null);
           }
         }
-      } catch {}
+      } catch (err) {
+        window.AisleAnalytics?.track?.("scanner_error", { reason: "decoder_error" });
+      }
       await sleep(220);
+    }
+  }
+
+  function scheduleCameraRecovery(reason, seq) {
+    if (!active || seq !== runSeq || recovering) return;
+    window.AisleAnalytics?.track?.("scanner_error", { reason: reason || "camera_stopped" });
+    if (recoveryAttempts >= 1) {
+      pipErrBox.hidden = false;
+      pipErrText.textContent = "Camera paused — tap Restart camera";
+      setPipBadge("err", "Camera paused", "Tap Restart camera");
+      return;
+    }
+    recoveryAttempts += 1;
+    setPipBadge("scan", "Restarting camera…", "Hold on a moment");
+    clearTimeout(recoverTimer);
+    recoverTimer = setTimeout(() => {
+      if (active && seq === runSeq) restartCamera(false);
+    }, 700);
+  }
+
+  async function restartCamera(isManual) {
+    if (!active || recovering) return;
+    if (isManual) recoveryAttempts = 0;
+    recovering = true;
+    clearTimeout(recoverTimer);
+    recoverTimer = null;
+    if (stream) {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+      stream = null;
+    }
+    camVideo.srcObject = null;
+    const seq = runSeq;
+    try {
+      const ok = await startCameraOverlay(seq);
+      if (ok && active && seq === runSeq) {
+        lastVideoTime = camVideo.currentTime || 0;
+        lastVideoProgressAt = Date.now();
+      }
+    } finally {
+      recovering = false;
     }
   }
 
@@ -670,6 +749,7 @@
     pipErrBox.hidden = true;
     if (hostTip) hostTip.hidden = true;
     if (location.protocol === "file:" || !navigator.mediaDevices?.getUserMedia) {
+      window.AisleAnalytics?.track?.("scanner_error", { reason: "unavailable" });
       pipErrBox.hidden = false;
       pipErrText.textContent = "Camera requires HTTPS or permission";
       setPipBadge("err", "Camera unavailable", "Allow permission to scan");
@@ -691,14 +771,20 @@
       }
       camVideo.srcObject = stream;
       const track = stream.getVideoTracks()[0];
-      const caps = track?.getCapabilities?.();
-      torchBtn.hidden = !caps?.torch;
+      if (track) {
+        track.addEventListener("ended", () => scheduleCameraRecovery("track_ended", seq));
+        track.addEventListener("mute", () => scheduleCameraRecovery("track_muted", seq));
+        const caps = track.getCapabilities?.();
+        torchBtn.hidden = !caps?.torch;
+      }
       await camVideo.play().catch(() => {});
       setPipBadge("scan", "Point at a barcode", "Hold steady inside frame");
       return true;
-    } catch {
+    } catch (err) {
+      const denied = err?.name === "NotAllowedError";
+      window.AisleAnalytics?.track?.("scanner_error", { reason: denied ? "permission_denied" : "unavailable" });
       pipErrBox.hidden = false;
-      pipErrText.textContent = "Allow camera permission to scan";
+      pipErrText.textContent = denied ? "Allow camera permission to scan" : "Camera unavailable — tap Restart camera";
       setPipBadge("err", "Camera blocked", "Allow camera permission");
       return false;
     }
@@ -707,6 +793,7 @@
   async function open() {
     if (active) return;
     active = true;
+    recoveryAttempts = 0;
     const seq = ++runSeq;
     promptOpen = false;
     lastBox = null;
@@ -727,6 +814,7 @@
       await ensureBarcodeEngine();
       if (seq !== runSeq || !active) return;
       if (!nativeDetector && !zxingReader) {
+        window.AisleAnalytics?.track?.("scanner_error", { reason: "decoder_unavailable" });
         setPipBadge("err", "No decoder", "Tap Barcode on List tab to type it");
         return;
       }
@@ -776,7 +864,7 @@
 
   pipRetryBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (active) startCameraOverlay(runSeq);
+    if (active) restartCamera(true);
   });
 
   if (btnCam) {
@@ -796,6 +884,14 @@
     }, { capture: true });
   }
 
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && active && !recovering) {
+      const track = stream?.getVideoTracks?.()[0];
+      if (!track || track.readyState !== "live") {
+        scheduleCameraRecovery("track_ended", runSeq);
+      }
+    }
+  });
   window.addEventListener("resize", () => {
     if (active && pip.dataset.dragged !== "true") positionPipAboveNav();
   });
@@ -804,9 +900,10 @@
   window.AisleMateLiveScan = {
     open,
     stop,
+    restart: () => restartCamera(true),
     toggle: () => (active ? stop() : open()),
     isActive: () => active,
     processBarcode: (code) => processScannedBarcode(code, null),
-    getState: () => ({ active, promptOpen }),
+    getState: () => ({ active, promptOpen, recoveryAttempts }),
   };
 })();

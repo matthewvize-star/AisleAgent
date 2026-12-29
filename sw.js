@@ -1,4 +1,4 @@
-const CACHE = "aislemate-v98";
+const CACHE = "aislemate-v101";
 const EXTERNAL_CACHE = "aislemate-network-v1";
 const ASSETS = ["./", "./index.html", "./household-sync.js", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./assets/hero-aisles.jpg", "./assets/icon.png", "./privacy-policy.html", "./terms-of-service.html"];
 const CACHED_EXTERNAL_HOSTS = new Set([

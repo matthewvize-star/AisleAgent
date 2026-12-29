@@ -35,12 +35,12 @@ def admobInterstitialUnitId = useTestAdsFlag
 def admobRewardedInterstitialUnitId = useTestAdsFlag
     ? testAdmobRewardedInterstitialId
     : (System.getenv('SHOPGUIDE_ADMOB_REWARDED_INTERSTITIAL_ID') ?: findProperty('admobRewardedInterstitialUnitId') ?: defaultAdmobRewardedInterstitialId).toString().trim()
-def removeAdsProductId = (System.getenv('SHOPGUIDE_REMOVE_ADS_ID') ?: findProperty('removeAdsProductId') ?: 'remove_ads').toString().trim()
+def adFreeSubscriptionProductId = (System.getenv('SHOPGUIDE_AD_FREE_SUB_ID') ?: findProperty('adFreeSubscriptionProductId') ?: 'ad_free_monthly').toString().trim()
 def googleWebClientId = (System.getenv('SHOPGUIDE_GOOGLE_WEB_CLIENT_ID') ?: findProperty('googleWebClientId') ?: '8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com').toString().trim()
 
-def rawVersionCode = (System.getenv('SHOPGUIDE_VERSION_CODE') ?: findProperty('appVersionCode') ?: '10').toString().trim()
-def appVersionCode = rawVersionCode.isInteger() ? rawVersionCode.toInteger() : 10
-def appVersionName = ((System.getenv('SHOPGUIDE_VERSION_NAME') ?: findProperty('appVersionName') ?: '1.3').toString().trim()) ?: '1.3'
+def rawVersionCode = (System.getenv('SHOPGUIDE_VERSION_CODE') ?: findProperty('appVersionCode') ?: '11').toString().trim()
+def appVersionCode = rawVersionCode.isInteger() ? rawVersionCode.toInteger() : 11
+def appVersionName = ((System.getenv('SHOPGUIDE_VERSION_NAME') ?: findProperty('appVersionName') ?: '1.4').toString().trim()) ?: '1.4'
 
 def isTestAds = useTestAdsFlag ||
     admobAppId.startsWith('ca-app-pub-3940256099942544~') ||
@@ -71,7 +71,7 @@ android {
         buildConfigField 'String', 'ADMOB_BANNER_UNIT_ID', "\"${admobBannerUnitId}\""
         buildConfigField 'String', 'INTERSTITIAL_AD_UNIT_ID', "\"${admobInterstitialUnitId}\""
         buildConfigField 'String', 'REWARDED_INTERSTITIAL_AD_UNIT_ID', "\"${admobRewardedInterstitialUnitId}\""
-        buildConfigField 'String', 'REMOVE_ADS_PRODUCT_ID', "\"${removeAdsProductId}\""
+        buildConfigField 'String', 'AD_FREE_SUBSCRIPTION_PRODUCT_ID', "\"${adFreeSubscriptionProductId}\""
         buildConfigField 'String', 'GOOGLE_WEB_CLIENT_ID', "\"${googleWebClientId}\""
         buildConfigField 'boolean', 'IS_TEST_ADS', "${isTestAds}"
     }

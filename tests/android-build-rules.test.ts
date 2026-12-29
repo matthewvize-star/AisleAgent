@@ -231,4 +231,68 @@ test('Firestore offline resilience: setLogLevel is silent and testConnection is 
   assert.match(sync, /setTimeout\(\(\)\s*=>\s*\{[\s\S]*?testConnection\(\)/, 'testConnection must be deferred to let IndexedDB settle');
 });
 
+test('Android Google Sign-In uses GetSignInWithGoogleOption and clean user-facing error handling', async () => {
+  const java = await readFile(
+    path.join(__dirname, '../shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java'),
+    'utf8'
+  );
+  const sync = await readFile(path.join(__dirname, '../household-sync.js'), 'utf8');
 
+  assert.match(java, /import\s+com\.google\.android\.libraries\.identity\.googleid\.GetSignInWithGoogleOption;/);
+  assert.match(java, /new GetSignInWithGoogleOption\.Builder\(BuildConfig\.GOOGLE_WEB_CLIENT_ID\)\.build\(\);/);
+  assert.equal(java.includes('GetGoogleIdOption'), false, 'Unused GetGoogleIdOption reference should be removed');
+
+  // Ensure cancellation and no-credential errors return proper codes without leaking raw exception text
+  assert.match(
+    java,
+    /if\s*\(e instanceof GetCredentialCancellationException\)\s*\{\s*deliverGoogleAuthResult\(null,\s*"CANCELLED",\s*"Sign-in cancelled\."\);/
+  );
+  assert.match(
+    java,
+    /else if\s*\(e instanceof NoCredentialException\)\s*\{\s*deliverGoogleAuthResult\(null,\s*"NO_CREDENTIAL",\s*"No Google account found on this device\./
+  );
+  assert.equal(
+    java.includes('"Sign-in cancelled: " + e.getMessage()'),
+    false,
+    'Debug cancellation exception message must not be shown to users'
+  );
+  assert.equal(
+    java.includes('"Google sign-in is unavailable: " + e.getMessage()'),
+    false,
+    'Debug no-credential exception message must not be shown to users'
+  );
+  assert.match(sync, /errorCode === 'CANCELLED'/);
+});
+
+test('Android google-services.json, build.gradle, and Firebase config share the same web OAuth client ID and package name', async () => {
+  const googleServices = JSON.parse(
+    await readFile(path.join(__dirname, '../shopguide-android/app/google-services.json'), 'utf8')
+  );
+  const firebaseCfg = JSON.parse(
+    await readFile(path.join(__dirname, '../firebase-applet-config.json'), 'utf8')
+  );
+  const gradle = await readFile(
+    path.join(__dirname, '../shopguide-android/app/build.gradle'),
+    'utf8'
+  );
+
+  assert.equal(googleServices.project_info?.project_id, firebaseCfg.projectId);
+  const client = googleServices.client?.find(
+    (c: any) => c?.client_info?.android_client_info?.package_name === 'app.aisleagent.shopping'
+  );
+  assert.ok(client, 'google-services.json must define an Android client for app.aisleagent.shopping');
+
+  const webOAuth = client.oauth_client?.find((o: any) => o?.client_type === 3);
+  assert.ok(webOAuth?.client_id, 'google-services.json must include a type-3 web OAuth client ID');
+  assert.equal(webOAuth.client_id, firebaseCfg.oAuthClientId);
+  assert.ok(
+    gradle.includes(webOAuth.client_id),
+    'shopguide-android/app/build.gradle default googleWebClientId must match google-services.json'
+  );
+
+  const androidOAuthClients = (client.oauth_client || []).filter((o: any) => o?.client_type === 1);
+  assert.ok(
+    androidOAuthClients.length >= 1,
+    'google-services.json must register at least one Android SHA-1 OAuth client'
+  );
+});

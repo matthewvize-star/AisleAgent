@@ -18,6 +18,7 @@ import {
   enableIndexedDbPersistence,
   doc,
   setDoc,
+  addDoc,
   deleteDoc,
   collection,
   getDoc,
@@ -133,6 +134,7 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_DOC_BYTES = 900000;
 const NOTIFY_PREF_KEY = 'aislemate-hh-notify-v1';
 const NOTIFY_PROMPTED_KEY = 'aislemate-hh-notify-prompted-v1';
+const SCAN_SHARING_PREF_KEY = 'aislemate-scan-sharing-v1';
 const PUSH_DEBOUNCE_MS = 1500;
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -3125,10 +3127,110 @@ window.addEventListener('load', () => {
   syncHeaderBtn();
 });
 
+function getScanSharingPref() {
+  try {
+    return localStorage.getItem(SCAN_SHARING_PREF_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function setScanSharingPref(on) {
+  try {
+    localStorage.setItem(SCAN_SHARING_PREF_KEY, on ? '1' : '0');
+  } catch {}
+  try {
+    window.dispatchEvent(new CustomEvent('aislemate-scan-sharing-changed', { detail: { enabled: Boolean(on) } }));
+  } catch {}
+}
+
+function canWriteAnonymousCommunityData() {
+  return Boolean(
+    authReady &&
+    isVerifiedGoogleUser(currentUser) &&
+    getScanSharingPref() &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false)
+  );
+}
+
+// Fire-and-forget anonymous barcode scan log. Strictly no uid/email/device/household IDs.
+async function logAnonymousScan(input) {
+  try {
+    if (!canWriteAnonymousCommunityData()) return false;
+    const rawCode = String((input && input.barcode) || '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 32);
+    if (rawCode.length < 4) return false;
+    const productName = clampText(input && input.productName, 160, '');
+    const brand = clampText(input && input.brand, 100, '');
+    const category = clampText(input && input.category, 100, '');
+    if (!productName) return false;
+    await addDoc(collection(db, 'scans'), {
+      barcode: rawCode,
+      productName,
+      brand,
+      category,
+      scannedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    // Silent failure: scanning and offline flows must never show an error or prompt sign-in.
+    return false;
+  }
+}
+
+// Fire-and-forget anonymous basket total comparison log. Strictly no uid/email/device/household IDs.
+async function logAnonymousShopTotal(input) {
+  try {
+    if (!canWriteAnonymousCommunityData()) return false;
+    const storeSlug = String((input && input.store) || 'other').trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '').slice(0, 40) || 'other';
+    const estimatedTotal = Number(input && input.estimatedTotal);
+    const actualTotal = Number(input && input.actualTotal);
+    const itemCount = Math.round(Number(input && input.itemCount));
+    const currency = String((input && input.currency) || 'GBP').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'GBP';
+    if (!Number.isFinite(estimatedTotal) || estimatedTotal < 0 || estimatedTotal > 5000) return false;
+    if (!Number.isFinite(actualTotal) || actualTotal <= 0 || actualTotal > 5000) return false;
+    if (!Number.isFinite(itemCount) || itemCount < 0 || itemCount > 500) return false;
+    await addDoc(collection(db, 'shop_totals'), {
+      store: storeSlug,
+      estimatedTotal: Math.round(estimatedTotal * 100) / 100,
+      actualTotal: Math.round(actualTotal * 100) / 100,
+      itemCount,
+      currency,
+      recordedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Optional anonymous feedback submission for "Not really" review prompt. No PII stored.
+async function logAnonymousFeedback(input) {
+  try {
+    if (!authReady || !isVerifiedGoogleUser(currentUser)) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    const message = clampText(input && input.message, 600, '');
+    if (message.length < 3) return false;
+    const context = clampText(input && input.context, 40, 'end_of_shop');
+    await addDoc(collection(db, 'feedback'), {
+      message,
+      context,
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 window.AisleHouseholdSync = {
   isSignedIn,
   isGuestMode,
   canSaveAndShare,
+  getScanSharingPref,
+  setScanSharingPref,
+  logAnonymousScan,
+  logAnonymousShopTotal,
+  logAnonymousFeedback,
   enterGuestMode,
   openSignInGate,
   promptSignInForFeature,

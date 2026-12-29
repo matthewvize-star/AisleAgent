@@ -889,6 +889,21 @@ refreshCurrent()
 .am-tea-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem;flex-wrap:wrap}
 .am-tea-actions button{flex:1 1 auto;min-height:48px;padding:.5rem 1rem;display:inline-flex;align-items:center;justify-content:center;text-align:center}
 .am-tea-free-tag{display:inline-flex;align-items:center;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--mint);color:var(--on-mint)}
+.am-batch-card{margin:0 0 .85rem;padding:.85rem .95rem;border:1px solid color-mix(in srgb,var(--primary) 30%,var(--line));border-radius:16px;background:color-mix(in srgb,var(--mint) 42%,var(--card))}
+.am-batch-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.25rem}
+.am-batch-title{margin:0;font-size:.92rem;font-weight:800;color:var(--on-mint)}
+.am-batch-meta{font-size:.74rem;font-weight:750;color:var(--primary)}
+.am-batch-summary{margin:0 0 .5rem;font-size:.82rem;line-height:1.4;color:var(--ink)}
+.am-batch-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem}
+.am-batch-item{display:flex;flex-direction:column;gap:.1rem;padding:.4rem .55rem;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:.82rem}
+.am-batch-item-top{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;font-weight:750;color:var(--ink)}
+.am-batch-why{font-size:.74rem;color:var(--muted);line-height:1.35}
+.am-batch-note{margin:.5rem 0 0;font-size:.72rem;color:var(--muted);line-height:1.35}
+body.in-end-of-shop #btnCam{display:none!important}
+body.in-end-of-shop header{padding:.38rem .85rem .36rem}
+body.in-end-of-shop .header-list-label{display:none}
+body.in-end-of-shop .header-copy{gap:.16rem}
+body.in-end-of-shop .header-inner{gap:.28rem .55rem}
 </style>
 <dialog id="week">
   <div class="am-dialog-head">
@@ -901,6 +916,7 @@ refreshCurrent()
     <button type="button" class="am-week-subtab" id="amWeekTabCupboard">🛒 Ingredients & Cupboard Check</button>
   </div>
   <div id="weekCustomBanner" class="am-week-custom-banner" hidden></div>
+  <div id="weekBatchCard" class="am-batch-card" hidden></div>
   <div id="weekList"></div>
   <div id="weekCupboardView" hidden></div>
   <div class="am-week-actions">
@@ -935,7 +951,25 @@ const cupboardChecked=new Set();
 const pool=()=>ShoppingCore.rankRecipes(HOUSE_MEALS.filter(m=>!/breakfast/i.test(m.name)),store.preferences,store.dietaryRequirements)
   .filter(m=>!(activeList().meals||[]).some(x=>x.recipeId===m.id)&&!picks.some(p=>p.id===m.id)).sort(()=>Math.random()-.5);
 
-function getConsolidatedIngredients(){
+function getBatchSummary(){
+  const estFn=typeof window.AisleMateEstimatePrice==="function"
+    ?(item)=>window.AisleMateEstimatePrice(item)
+    :null;
+  const pricesMap=(typeof window.PRICES==="object"&&window.PRICES?.items)||{};
+  if(typeof ShoppingCore.computePlannerBatching==="function"){
+    return ShoppingCore.computePlannerBatching(picks,{
+      excludedNorms:cupboardChecked,
+      estimatePriceFn:estFn,
+      pricesMap
+    });
+  }
+  return{mealCount:picks.length,consolidatedItems:[],sharedItems:[],sharedCount:0,excludedCount:0,estimatedTotal:null,estimatedSaving:null};
+}
+
+function getAllConsolidatedIngredients(){
+  if(typeof ShoppingCore.computePlannerBatching==="function"){
+    return ShoppingCore.computePlannerBatching(picks,{excludedNorms:new Set()}).consolidatedItems;
+  }
   const map=new Map();
   picks.forEach((meal)=>{
     const ings=meal.ingredients||[];
@@ -943,10 +977,11 @@ function getConsolidatedIngredients(){
       const parsed=ShoppingCore.shoppingIngredient(ing);
       const norm=ShoppingCore.normalizeName(parsed.name);
       if(!map.has(norm)){
-        map.set(norm,{norm,name:parsed.name,qty:parsed.qty||1,unit:parsed.unit||"each",meals:[meal.name]});
+        map.set(norm,{norm,name:parsed.name,qty:parsed.qty||1,unit:parsed.unit||"each",displayQty:`${parsed.qty||1}${parsed.unit&&parsed.unit!=="each"?" "+parsed.unit:""}`,meals:[meal.name]});
       }else{
         const entry=map.get(norm);
         entry.qty+=parsed.qty||1;
+        entry.displayQty=`${Math.round(entry.qty*100)/100}${entry.unit&&entry.unit!=="each"?" "+entry.unit:""}`;
         if(!entry.meals.includes(meal.name))entry.meals.push(meal.name);
       }
     });
@@ -954,11 +989,87 @@ function getConsolidatedIngredients(){
   return [...map.values()];
 }
 
+function getConsolidatedIngredients(){
+  return getAllConsolidatedIngredients();
+}
+
+function renderBatchCard(){
+  const host=$("#weekBatchCard");
+  if(!host)return;
+  if(!picks.length){host.hidden=true;host.replaceChildren();return;}
+  const summary=getBatchSummary();
+  const shared=summary.sharedItems||[];
+  const topShared=shared.slice(0,5);
+  host.hidden=false;
+
+  const head=document.createElement("div");
+  head.className="am-batch-head";
+  const title=document.createElement("h4");
+  title.className="am-batch-title";
+  title.textContent="Batched up for you";
+  const meta=document.createElement("span");
+  meta.className="am-batch-meta";
+  meta.textContent=shared.length
+    ?`${shared.length} shared ingredient${shared.length===1?"":"s"}`
+    :"All unique ingredients";
+  head.append(title,meta);
+
+  const line=document.createElement("p");
+  line.className="am-batch-summary";
+  const parts=[];
+  if(summary.estimatedTotal!==null){
+    parts.push(`Estimated shop total: £${summary.estimatedTotal.toFixed(2)}`);
+  }
+  if(summary.estimatedSaving!==null&&summary.estimatedSaving>0){
+    parts.push(`Est. saving ~£${summary.estimatedSaving.toFixed(2)} by sharing packs`);
+  }
+  if(summary.excludedCount>0){
+    parts.push(`${summary.excludedCount} cupboard item${summary.excludedCount===1?"":"s"} excluded`);
+  }
+  line.textContent=parts.length
+    ?parts.join(" · ")
+    :(shared.length
+      ?`These ${shared.length} ingredient${shared.length===1?" is":"s are"} combined across your 5 dinners so you buy once.`
+      :"Swap a dinner to see overlapping ingredients combined automatically.");
+
+  host.replaceChildren(head,line);
+
+  if(topShared.length){
+    const ul=document.createElement("ul");
+    ul.className="am-batch-list";
+    topShared.forEach(item=>{
+      const li=document.createElement("li");
+      li.className="am-batch-item";
+      const top=document.createElement("div");
+      top.className="am-batch-item-top";
+      const nm=document.createElement("span");
+      nm.textContent=item.name;
+      const qty=document.createElement("span");
+      qty.textContent=item.displayQty||"";
+      top.append(nm,qty);
+      const why=document.createElement("span");
+      why.className="am-batch-why";
+      why.textContent=`Shared by ${item.mealCount} dinners: ${item.meals.join(", ")}`;
+      li.append(top,why);
+      ul.append(li);
+    });
+    host.append(ul);
+  }
+
+  if(summary.estimatedTotal!==null||summary.estimatedSaving!==null){
+    const note=document.createElement("p");
+    note.className="am-batch-note";
+    note.textContent="Prices and savings are estimates based on typical UK supermarket pack sizes — always check shelf prices in store.";
+    host.append(note);
+  }
+}
+
 function syncButtons(){
   const consolidated=getConsolidatedIngredients();
   const buyCount=consolidated.filter(it=>!cupboardChecked.has(it.norm)).length;
   const weekAdd=$("#weekAdd");
   const toggleBtn=$("#weekToggleReviewBtn");
+  renderBatchCard();
 
   if(activeWeekTab==="dinners"){
     $("#weekList").hidden=false;
@@ -1099,8 +1210,8 @@ function draw(){
       else cupboardChecked.add(item.norm);
       syncButtons();
     };
-    const unitLabel=item.unit&&item.unit!=="each"?`${item.unit} `:"";
-    label.append(cb,`${Math.round(item.qty*100)/100} ${unitLabel}${item.name}`);
+    const qtyText=item.displayQty||`${Math.round((item.qty||1)*100)/100}${item.unit&&item.unit!=="each"?` ${item.unit}`:""}`;
+    label.append(cb,`${qtyText} ${item.name}`);
     const mealsNote=document.createElement("span");
     mealsNote.className="am-cupboard-meals";
     mealsNote.textContent=item.meals.join(", ");

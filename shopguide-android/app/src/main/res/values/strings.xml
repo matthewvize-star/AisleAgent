@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_scan_short">Scan</string>
+    <string name="shortcut_scan_long">Scan barcode</string>
+    <string name="shortcut_add_short">Add item</string>
+    <string name="shortcut_add_long">Add item to list</string>
+    <string name="shortcut_list_short">My list</string>
+    <string name="shortcut_list_long">Open current list</string>
+</resources>

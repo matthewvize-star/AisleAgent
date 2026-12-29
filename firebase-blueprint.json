@@ -148,6 +148,44 @@
         }
       },
       "required": ["ownerId", "settings", "joinedOwners", "updatedAt"]
+    },
+    "AnonymousScan": {
+      "title": "AnonymousScan",
+      "description": "Create-only anonymous barcode lookup contribution (no uid, email, device, or household identifiers)",
+      "type": "object",
+      "properties": {
+        "barcode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[0-9A-Za-z\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 100 },
+        "scannedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["barcode", "productName", "brand", "category", "scannedAt"]
+    },
+    "ShopTotal": {
+      "title": "ShopTotal",
+      "description": "Create-only anonymous actual vs estimated basket total comparison (no PII)",
+      "type": "object",
+      "properties": {
+        "store": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "estimatedTotal": { "type": "number", "minimum": 0, "maximum": 5000 },
+        "actualTotal": { "type": "number", "minimum": 0, "maximum": 5000 },
+        "itemCount": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3, "pattern": "^[A-Z]{3}$" },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["store", "estimatedTotal", "actualTotal", "itemCount", "currency", "recordedAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Create-only anonymous feedback message submitted from end-of-shop prompt (no PII)",
+      "type": "object",
+      "properties": {
+        "message": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "context": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["message", "context", "createdAt"]
     }
   },
   "firestore": {
@@ -170,6 +208,18 @@
     "/spaces/{owner}/profile/{docId}": {
       "schema": { "$ref": "#/entities/ProfileSettings" },
       "description": "Private per-user settings document (docId='settings') storing customisations and joined household references"
+    },
+    "/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/AnonymousScan" },
+      "description": "Write-only anonymous product scan logs (authenticated users when sharing consent toggle is enabled)"
+    },
+    "/shop_totals/{totalId}": {
+      "schema": { "$ref": "#/entities/ShopTotal" },
+      "description": "Write-only anonymous actual vs estimated shop totals (authenticated users when sharing consent toggle is enabled)"
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Write-only anonymous feedback notes from end-of-shop prompt"
     }
   }
 }

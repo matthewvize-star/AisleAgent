@@ -1,12 +1,12 @@
-# Ads & £2.99 Ad-Free Setup
+# Ads & £1.49/Month Ad-Free Subscription
 
-AisleAgent uses **three AdMob formats** plus a **£2.99 one-time ad-free unlock** via Google Play Billing:
+AisleAgent uses **three AdMob formats** plus an optional **£1.49/month auto-renewing ad-free subscription** (`ad_free_monthly`, base plan `monthly`) via Google Play Billing:
 
 1. **Banner (Compact `50dp` standard banner)** — anchored **above** the bottom navigation bar on **List**, **Recipes**, and **More** (never below `#tabs`; hidden on the in-store **Shop / tour** view, when offline, when typing on a small keyboard-cramped screen, when any blocking dialog/camera overlay is open, while a full-screen ad is showing, and while loading or on no-fill so no empty strip appears).
 2. **Rewarded Interstitial** — protects **Plan 5 dinners for me** as a voluntary high-value watch-to-unlock feature (no timer lock on Recipes or Settings/More). Watching any rewarded ad also grants a **15-minute** pause from full-screen pop-up interstitials.
 3. **Interstitial** — shown only at relaxed, natural pauses (opening **Recipes** or leaving a finished shop) with a **2-minute** opening grace period, **5-minute** minimum cooldown, **15-minute** post-reward pause, and **1-hour** ad expiry. Never shown mid-shop or while opening Settings/More.
 
-Purchasing **`remove_ads`** disables **all three ad formats** and removes all locks immediately on Android.
+An active **`ad_free_monthly`** subscription disables **all three ad formats** and unlocks planner features immediately on Android while subscribed, with a **7-day offline cache grace window** between Play verifications.
 
 Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs** (`ca-app-pub-3940256099942544`) so you can safely test before publishing.
 
@@ -33,20 +33,25 @@ Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs*
 5. Host an `app-ads.txt` file on the root of the developer website listed in your Google Play Console listing.
 6. The banner container stays completely collapsed (`0px` height and zero padding) until an ad actually loads, and floats right **above** `#tabs` inside system bar / IME insets.
 
-## 2. Android — £2.99 Ad-Free One-Time Purchase (Google Play Billing 9.2.1)
+## 2. Android — £1.49/Month Ad-Free Subscription (Google Play Billing 9.2.1)
 
-1. In [Google Play Console](https://play.google.com/console/) → **Monetise → Products → In-app products**, create a **one-time product** under app package **`app.aisleagent.shopping`**:
-   - **Product ID:** `remove_ads`
-   - **Price:** `£2.99` GBP (Google converts for other regions; the app displays Play's exact localized price when available)
-   - **Status:** Active
+1. In [Google Play Console](https://play.google.com/console/) under app package **`app.aisleagent.shopping`**:
+   - **Subscription** (**Monetise → Products → Subscriptions**):
+     - **Product ID:** `ad_free_monthly`
+     - **Base plan ID:** `monthly` (auto-renewing, 1-month billing period)
+     - **Price:** `£1.49` GBP / month (Google converts for other regions; the app displays Play's exact localized price when available)
+     - **Status:** Active
 2. The Android app uses **Google Play Billing Library `9.2.1`** (`com.android.billingclient:billing:9.2.1`) with:
    - Automatic service reconnection (`enableAutoServiceReconnection()`)
-   - `QueryProductDetailsResult` parsing (`getProductDetailsList()` / `getUnfetchedProductList()`)
-   - Pending purchases enabled for one-time products
+   - `SUBS` `QueryProductDetailsResult` parsing (`getProductDetailsList()` / `getUnfetchedProductList()`)
+   - Base-plan offer token selection preferring `basePlanId == "monthly"` with no offer ID
+   - Pending purchases enabled for subscriptions
    - Automatic purchase acknowledgement
    - **Restore purchase** support (also re-checked automatically on app resume)
-   - Cached offline entitlement until Google Play confirms ownership
-3. Test with a **Licence tester** account in Google Play Console before rolling out to production.
+   - Cached offline entitlement: **7-day offline grace window** between Google Play verifications
+   - **Manage subscription** deep link to Google Play Subscriptions for active subscribers
+   - Mandatory UK/Play auto-renewal disclosure with links to Terms of Service and Privacy Policy shown before subscribing
+3. Test `ad_free_monthly` (subscribe, renew, cancel, expire, resubscribe, restore, pending, offline launch) with a **Licence tester** account in Google Play Console before rolling out to production.
 
 ## 3. Build Outputs & SDK Targets
 
@@ -70,6 +75,6 @@ Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs*
 
 ## 5. Before Publishing
 
-- Add a **Privacy Policy** URL to both your Google Play Console listing and your AdMob GDPR consent message mentioning AdMob, consent choices, and Google Play purchases.
-- Complete the Google Play **Data safety** form (AdMob Advertising ID, app interactions, diagnostics, Play Billing purchase history).
+- Add a **Privacy Policy** URL and **Terms of Service** URL to both your Google Play Console listing and your AdMob GDPR consent message mentioning AdMob, consent choices, Google Play monthly subscriptions, optional anonymous scan logs/till totals/feedback, and local analytics counters.
+- Complete the Google Play **Data safety** form (AdMob Advertising ID, app interactions, diagnostics, Play Billing subscription purchase history, optional anonymous product scans/till totals/feedback when consented).
 - Note: Because `applicationId` changed to `app.aisleagent.shopping`, Play Console and AdMob treat this as a **new app** — back up your saved lists from the old app under **More → Share and back up** before installing the new one.

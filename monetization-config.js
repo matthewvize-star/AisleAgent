@@ -1,4 +1,4 @@
-// Single config file for AisleAgent ads and the £2.99 one-time ad-free upgrade.
+// Single config file for AisleAgent ads and the £1.49/month ad-free subscription.
 // All values here are public client identifiers — never put private API keys here.
 // Leave adsenseClientId / adsenseSlotId empty until Google approves your live domain.
 window.AisleMateMonetizationConfig = {
@@ -26,11 +26,11 @@ window.AisleMateMonetizationConfig = {
   // Leave empty until you set up web checkout; on Android the app uses Google Play Billing automatically.
   webCheckoutUrl: "",
 
-  // Displayed fallback price (on Android, Google Play returns the buyer's exact localized price).
-  adFreePriceLabel: "£2.99",
-
-  // Must match the one-time in-app product ID configured in Google Play Console.
-  removeAdsProductId: "remove_ads",
+  // Monthly auto-renewing ad-free subscription (Play Console subscription ID & base plan ID).
+  // On Android, Google Play returns the buyer's exact localized price.
+  adFreeSubscriptionProductId: "ad_free_monthly",
+  adFreeSubscriptionBasePlanId: "monthly",
+  adFreeSubscriptionPriceLabel: "£1.49",
 
   // Public Privacy Policy & Terms of Service URLs (GitHub Pages).
   privacyPolicyUrl: "https://matthewvize-star.github.io/AisleAgent/privacy-policy.html",

@@ -30,6 +30,69 @@
       ? Boolean(window.AisleHouseholdSync.canSaveAndShare())
       : true
   );
+  // Minimal, consent-respecting funnel analytics (no PII, no barcodes, no list contents).
+  const ANALYTICS_ONCE_KEY = "aislemate_analytics_once_v1";
+  const ANALYTICS_LOG_KEY = "aislemate_analytics_events_v1";
+  const ANALYTICS_ALLOWED_EVENTS = new Set([
+    "onboarding_finished",
+    "first_list_created",
+    "first_barcode_scan",
+    "shop_finished",
+    "paywall_seen",
+    "subscription_started",
+    "scanner_error",
+  ]);
+  const ANALYTICS_ONCE_EVENTS = new Set([
+    "onboarding_finished",
+    "first_list_created",
+    "first_barcode_scan",
+  ]);
+  function isAnalyticsConsentGranted() {
+    if (window.AisleHouseholdSync?.getScanSharingPref) {
+      return Boolean(window.AisleHouseholdSync.getScanSharingPref());
+    }
+    try { return localStorage.getItem("aislemate-scan-sharing-v1") !== "0"; } catch { return true; }
+  }
+  function trackAnalyticsEvent(name, meta) {
+    const ev = String(name || "").trim();
+    if (!ANALYTICS_ALLOWED_EVENTS.has(ev)) return false;
+    if (!isAnalyticsConsentGranted()) return false;
+    if (ANALYTICS_ONCE_EVENTS.has(ev)) {
+      try {
+        const seen = JSON.parse(localStorage.getItem(ANALYTICS_ONCE_KEY) || "{}");
+        if (seen[ev]) return false;
+        seen[ev] = Date.now();
+        localStorage.setItem(ANALYTICS_ONCE_KEY, JSON.stringify(seen));
+      } catch {}
+    }
+    const cleanMeta = {};
+    if (ev === "scanner_error" && meta && typeof meta.reason === "string") {
+      cleanMeta.reason = meta.reason.replace(/[^a-z0-9_]/gi, "").slice(0, 32) || "unknown";
+    }
+    const entry = { event: ev, ts: Date.now(), ...(Object.keys(cleanMeta).length ? { meta: cleanMeta } : {}) };
+    try {
+      const log = JSON.parse(localStorage.getItem(ANALYTICS_LOG_KEY) || "[]");
+      const next = Array.isArray(log) ? log.slice(-49) : [];
+      next.push(entry);
+      localStorage.setItem(ANALYTICS_LOG_KEY, JSON.stringify(next));
+    } catch {}
+    try {
+      window.dispatchEvent(new CustomEvent("aislemate-analytics", { detail: entry }));
+    } catch {}
+    return true;
+  }
+  window.AisleAnalytics = {
+    track: trackAnalyticsEvent,
+    isEnabled: isAnalyticsConsentGranted,
+    getEvents: () => {
+      try {
+        const log = JSON.parse(localStorage.getItem(ANALYTICS_LOG_KEY) || "[]");
+        return Array.isArray(log) ? log : [];
+      } catch {
+        return [];
+      }
+    },
+  };
   const requireSignInForFeature = (title, message) => {
     if (window.AisleHouseholdSync?.promptSignInForFeature) {
       window.AisleHouseholdSync.promptSignInForFeature(title, message);
@@ -437,6 +500,7 @@
     const fallback = hit ? hit[1] : AISLE_PRICE_DEFAULT[item.aisleId || ShoppingCore.assignAisle(item.name)] || 1.5;
     return { unit: fallback, source: "estimate" };
   }
+  window.AisleMateEstimatePrice = (item) => estimatePrice(item);
   function packCount(item) {
     if (window.ShoppingCore?.calculatePackCount) {
       return window.ShoppingCore.calculatePackCount(item, REPORTED_PRICES);
@@ -1760,12 +1824,17 @@
       if (code) handleScannedBarcode(code);
     }
   });
+  const barcodeRestartBtn = btn("Restart camera", () => restartBarcodeCamera(true), "list-btn");
+  let barcodeRecoveryAttempts = 0;
+  let barcodeRecoverTimer = null;
+  let barcodeRestarting = false;
   barcodeDialog.append(
     make("h3", { id: "barcodeDialogTitle", textContent: "Scan barcode" }),
     barcodeStatus,
     make("div", { className: "am-video-wrap" }, barcodeVideo, make("div", { className: "am-reticle" })),
     make("div", { className: "am-barcode-actions" },
       barcodeTorchBtn,
+      barcodeRestartBtn,
       btn("Close", closeBarcodeScanner, "list-btn")
     ),
     make("div", { className: "am-barcode-divider", textContent: "Or enter barcode" }),
@@ -1784,6 +1853,8 @@
     barcodeActive = false;
     clearTimeout(barcodeLoopTimer);
     barcodeLoopTimer = null;
+    clearTimeout(barcodeRecoverTimer);
+    barcodeRecoverTimer = null;
     try { barcodeReader?.reset?.(); } catch {}
     if (barcodeStream) {
       for (const track of barcodeStream.getTracks()) track.stop();
@@ -1797,9 +1868,18 @@
 
   function closeBarcodeScanner() {
     stopBarcodeStream();
+    barcodeRecoveryAttempts = 0;
     if (barcodeDialog.open) barcodeDialog.close();
   }
   barcodeDialog.addEventListener("close", stopBarcodeStream);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && barcodeDialog.open && !barcodeRestarting) {
+      const track = barcodeStream?.getVideoTracks?.()[0];
+      if (!track || track.readyState !== "live") {
+        attemptBarcodeRecovery("track_ended");
+      }
+    }
+  });
 
   async function toggleBarcodeTorch() {
     const track = barcodeStream?.getVideoTracks?.()[0];
@@ -1851,6 +1931,12 @@
           };
           store.barcodes[code] = record;
           saveStore();
+          window.AisleHouseholdSync?.logAnonymousScan?.({
+            barcode: code,
+            productName: record.name,
+            brand: record.brand || "",
+            category: Array.isArray(record.categories) ? String(record.categories[0] || "") : "",
+          });
           return { ...record, fromCache: false };
         }
       } catch {}
@@ -1945,6 +2031,7 @@
     barcodeActive = false;
     const cleanCode = String(code || "").replace(/\s+/g, "");
     native.buzz?.();
+    window.AisleAnalytics?.track?.("first_barcode_scan");
     barcodeStatus.textContent = `Scanned ${cleanCode}. Matching against your list…`;
     barcodeResultBox.replaceChildren();
     const sid = activeStoreId();
@@ -2066,26 +2153,44 @@
       );
       return;
     }
-    barcodeStatus.textContent = `No match for ${code} (unknown or offline). Save & add it?`;
+    barcodeStatus.textContent = `Barcode ${code} wasn’t found. Tell us what this is (optional):`;
     const nameInput = make("input", { type: "text", placeholder: "Product name", ariaLabel: "Product name" });
+    const brandInput = make("input", { type: "text", placeholder: "Brand (optional)", ariaLabel: "Brand" });
     const sizeInput = make("input", { type: "text", placeholder: "Size / weight (optional, e.g. 500g)", ariaLabel: "Size" });
-    const aisleSel = make("select", { ariaLabel: "Aisle" }, ...getStoreAisles(sid).map((a) => new Option(a.title, a.id)));
+    const aisleSel = make("select", { ariaLabel: "Category / Aisle" }, ...getStoreAisles(sid).map((a) => new Option(a.title, a.id)));
     barcodeResultBox.replaceChildren(
       make("div", { className: "add-panel am-edit-grid", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
-        nameInput, sizeInput, aisleSel,
+        make("strong", { textContent: "Tell us what this is", style: "font-size:.9rem" }),
+        nameInput, brandInput, sizeInput, aisleSel,
+        make("p", {
+          className: "catalog-note",
+          style: "margin:0;font-size:.76rem",
+          textContent: canSaveAndShare()
+            ? (window.AisleHouseholdSync?.getScanSharingPref?.() !== false
+                ? "Adds to your list and anonymously shares product details to help improve AisleAgent."
+                : "Saves on your device only (anonymous scan sharing is off in More).")
+            : "Adds to your list for this session only.",
+        }),
         make("div", { className: "am-actions" },
           btn("Cancel", closeBarcodeScanner, "list-btn"),
           btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
           btn("Save & add", () => {
             const nm = nameInput.value.trim();
             if (!nm) { nameInput.focus(); return; }
+            const brand = brandInput.value.trim();
             const allowSave = canSaveAndShare();
             if (allowSave) {
-              store.barcodes[code] = { code, name: nm, quantity: sizeInput.value.trim(), aisleId: aisleSel.value, source: "manual" };
+              store.barcodes[code] = { code, name: nm, brand, quantity: sizeInput.value.trim(), aisleId: aisleSel.value, source: "manual" };
               store.aisleOverrides[sid] = store.aisleOverrides[sid] || {};
               store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
               rememberBarcodeLink(code, nm);
             }
+            window.AisleHouseholdSync?.logAnonymousScan?.({
+              barcode: code,
+              productName: nm,
+              brand,
+              category: aisleSel.value || "",
+            });
             addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: allowSave, note: sizeInput.value.trim() }]);
             toast(allowSave ? `Saved & added ${nm}` : `Added ${nm} (session only)`);
             closeBarcodeScanner();
@@ -2138,33 +2243,70 @@
         if (barcodeActive && result?.getText) handleScannedBarcode(result.getText());
       });
     } catch {
+      window.AisleAnalytics?.track?.("scanner_error", { reason: "decoder_unavailable" });
       barcodeStatus.textContent = "Live camera decoder unavailable. Type the barcode number below.";
+    }
+  }
+
+  function attemptBarcodeRecovery(reason) {
+    if (!barcodeDialog.open || barcodeRestarting) return;
+    window.AisleAnalytics?.track?.("scanner_error", { reason: reason || "camera_stopped" });
+    if (barcodeRecoveryAttempts >= 1) {
+      barcodeStatus.textContent = "Camera stopped. Tap Restart camera or type the barcode below.";
+      return;
+    }
+    barcodeRecoveryAttempts += 1;
+    barcodeStatus.textContent = "Camera paused — restarting…";
+    clearTimeout(barcodeRecoverTimer);
+    barcodeRecoverTimer = setTimeout(() => restartBarcodeCamera(false), 700);
+  }
+
+  async function restartBarcodeCamera(isManual) {
+    if (!barcodeDialog.open || barcodeRestarting) return;
+    if (isManual) barcodeRecoveryAttempts = 0;
+    barcodeRestarting = true;
+    stopBarcodeStream();
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        window.AisleAnalytics?.track?.("scanner_error", { reason: "unavailable" });
+        barcodeStatus.textContent = "Live camera is unavailable here. Type the barcode below.";
+        return;
+      }
+      barcodeStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      if (!barcodeDialog.open) {
+        stopBarcodeStream();
+        return;
+      }
+      barcodeVideo.srcObject = barcodeStream;
+      await barcodeVideo.play();
+      const track = barcodeStream.getVideoTracks()[0];
+      if (track) {
+        track.addEventListener("ended", () => attemptBarcodeRecovery("track_ended"));
+        track.addEventListener("mute", () => attemptBarcodeRecovery("track_muted"));
+        const caps = track.getCapabilities?.();
+        if (caps && caps.torch) barcodeTorchBtn.hidden = false;
+      }
+      startBarcodeLoop();
+    } catch (err) {
+      const denied = err?.name === "NotAllowedError";
+      window.AisleAnalytics?.track?.("scanner_error", { reason: denied ? "permission_denied" : "unavailable" });
+      barcodeStatus.textContent = denied
+        ? "Camera permission denied. Allow camera access in settings, or type the barcode below."
+        : "Could not open the camera on this device. Type the barcode below.";
+    } finally {
+      barcodeRestarting = false;
     }
   }
 
   async function openBarcodeScanner() {
     barcodeResultBox.replaceChildren();
     barcodeManualInput.value = "";
+    barcodeRecoveryAttempts = 0;
     barcodeDialog.showModal();
-    if (!navigator.mediaDevices?.getUserMedia) {
-      barcodeStatus.textContent = "Live camera is unavailable here. Type the barcode below.";
-      return;
-    }
-    try {
-      barcodeStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-      barcodeVideo.srcObject = barcodeStream;
-      await barcodeVideo.play();
-      const caps = barcodeStream.getVideoTracks()[0]?.getCapabilities?.();
-      if (caps && caps.torch) barcodeTorchBtn.hidden = false;
-      startBarcodeLoop();
-    } catch (err) {
-      barcodeStatus.textContent = err?.name === "NotAllowedError"
-        ? "Camera permission denied. Allow camera access in settings, or type the barcode below."
-        : "Could not open the camera on this device. Type the barcode below.";
-    }
+    await restartBarcodeCamera(true);
   }
   window._amOpenBarcodeScanner = () => openBarcodeScanner();
 
@@ -5464,10 +5606,30 @@
             <button type="submit" class="add-btn" style="min-height:44px;padding:.45rem .95rem;font-size:.84rem">Send</button>
           </form>
         `;
-        card.querySelector("#amFeedbackForm").onsubmit = (e) => {
+        card.querySelector("#amFeedbackForm").onsubmit = async (e) => {
           e.preventDefault();
-          toast("Thank you! Feedback recorded.");
-          card.remove();
+          const textInput = card.querySelector("#amFeedbackText");
+          const msg = String(textInput?.value || "").trim();
+          if (!msg) { textInput?.focus(); return; }
+          const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({
+            message: msg,
+            context: "end_of_shop",
+          });
+          if (sentToCloud) {
+            toast("Thank you! Your feedback has been sent.");
+            card.remove();
+            return;
+          }
+          const mailHref = `mailto:support@aisleagent.app?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+          card.innerHTML = `
+            <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem">Send your feedback</div>
+            <p class="catalog-note" style="margin:0 0 .55rem">You’re offline or browsing as a guest, so tap below to email this note directly.</p>
+            <div style="display:flex;gap:.45rem;flex-wrap:wrap">
+              <a href="${mailHref}" class="add-btn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center">Open email app</a>
+              <button type="button" class="list-btn" id="amFeedbackDoneBtn" style="min-height:44px;padding:.45rem .9rem;font-size:.84rem">Close</button>
+            </div>
+          `;
+          card.querySelector("#amFeedbackDoneBtn")?.addEventListener("click", () => card.remove());
         };
       };
       reviewTriggerNode = card;
@@ -5602,6 +5764,73 @@
       }
     }
 
+    // Optional actual till total comparison (4.6)
+    const tillInput = make("input", {
+      type: "number",
+      id: "amActualTillInput",
+      inputMode: "decimal",
+      min: "0.01",
+      max: "5000",
+      step: "0.01",
+      placeholder: "e.g. 42.50",
+      ariaLabel: "Actual till total in pounds",
+      value: list._actualTillTotal ? String(list._actualTillTotal) : "",
+      style: "flex:1;min-width:0;min-height:42px;padding:.4rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:.88rem;",
+    });
+    const tillFeedback = make("p", {
+      className: "catalog-note",
+      id: "amActualTillDiff",
+      style: "margin:.3rem 0 0;font-size:.8rem;",
+    });
+    const renderTillDiff = (actualVal) => {
+      if (!(actualVal > 0)) {
+        tillFeedback.textContent = "";
+        return;
+      }
+      const diff = Math.round((actualVal - total) * 100) / 100;
+      if (Math.abs(diff) < 0.01) {
+        tillFeedback.textContent = `Spot on! Matches the £${total.toFixed(2)} estimate.`;
+      } else if (diff < 0) {
+        tillFeedback.textContent = `£${Math.abs(diff).toFixed(2)} less than estimated (£${total.toFixed(2)}).`;
+      } else {
+        tillFeedback.textContent = `£${diff.toFixed(2)} more than estimated (£${total.toFixed(2)}).`;
+      }
+    };
+    if (list._actualTillTotal) renderTillDiff(Number(list._actualTillTotal));
+    const tillCard = make("div", {
+      id: "amActualTillCard",
+      style: "padding:.75rem .9rem;border-radius:14px;background:var(--paper);border:1px solid var(--line);text-align:left;",
+    },
+      make("label", {
+        htmlFor: "amActualTillInput",
+        textContent: "What did it actually cost? (optional)",
+        style: "display:block;font-size:.8rem;font-weight:750;color:var(--ink);margin-bottom:.35rem;",
+      }),
+      make("div", { style: "display:flex;gap:.45rem;align-items:center;" },
+        make("span", { textContent: "£", style: "font-weight:750;color:var(--muted);" }),
+        tillInput,
+        btn("Compare", () => {
+          const val = Number(tillInput.value);
+          if (!Number.isFinite(val) || val <= 0 || val > 5000) {
+            tillInput.focus();
+            tillFeedback.textContent = "Enter a valid till total between £0.01 and £5000.";
+            return;
+          }
+          list._actualTillTotal = Math.round(val * 100) / 100;
+          renderTillDiff(list._actualTillTotal);
+          window.AisleHouseholdSync?.logAnonymousShopTotal?.({
+            store: activeStoreKey || "other",
+            estimatedTotal: total,
+            actualTotal: list._actualTillTotal,
+            itemCount: allItems.length,
+            currency: "GBP",
+          });
+          toast("Till total compared");
+        }, "list-btn")
+      ),
+      tillFeedback
+    );
+
     const summary = make("div", { className: "am-summary" },
       ...(trophyNode ? [trophyNode] : []),
       ...(loyaltyNode ? [loyaltyNode] : []),
@@ -5613,10 +5842,11 @@
           make("strong", { textContent: `${tickedCount} / ${allItems.length}` })
         ),
         make("div", { className: `am-summary-stat${over ? " over" : ""}` },
-          make("small", { textContent: spendSub }),
-          make("strong", { textContent: `Est. £${total.toFixed(2)}` })
+          make("strong", { textContent: `Estimated total £${total.toFixed(2)}` }),
+          make("small", { textContent: spendSub })
         )
       ),
+      tillCard,
       ...leftoverNodes,
       actions
     );
@@ -5635,6 +5865,9 @@
 
   const finishShopDialog = make("dialog", { id: "amFinishShopDialog", className: "am-dialog" });
   finishShopDialog.setAttribute("aria-labelledby", "amFinishShopTitle");
+  finishShopDialog.addEventListener("click", (e) => {
+    if (e.target === finishShopDialog) finishShopDialog.close();
+  });
   document.body.append(finishShopDialog);
 
   function finishToNoList({ list, deleteList = false, saveTemplate = false, templateName = "" }) {
@@ -5654,6 +5887,7 @@
     lastSummaryListKey = "";
     aisleIndex = -1;
     saveStore();
+    window.AisleAnalytics?.track?.("shop_finished");
     syncStoreSelects();
     syncAisleDropdowns();
     renderListsManager();
@@ -5673,63 +5907,111 @@
   function openFinishShopDialog(list) {
     if (!list || list._isPlaceholder) return;
     const allowSave = canSaveAndShare();
+    const itemCount = (list.sections || []).reduce((n, s) => n + (s.items || []).length, 0);
+
+    const headRow = make("div", {
+      style: "display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem;",
+    },
+      make("h3", { id: "amFinishShopTitle", textContent: "I'm done — what next?", style: "margin:0;" }),
+      make("button", {
+        type: "button",
+        className: "am-dialog-close",
+        ariaLabel: "Close",
+        textContent: "✕",
+        onclick: () => finishShopDialog.close(),
+      })
+    );
+
+    const keepPrimaryBtn = btn("Just finish (keep list)", () => {
+      finishToNoList({ list, saveTemplate: false, deleteList: false });
+    }, "add-btn primary");
+    keepPrimaryBtn.style.cssText = "width:100%;min-height:48px;font-weight:750;";
+
+    // Secondary expandable "Save as template…" flow (input revealed & focused only when expanded)
     const tplInput = make("input", {
       type: "text",
       id: "amFinishTemplateName",
       value: list.name || "",
       placeholder: "Template name",
       ariaLabel: "Template name",
-      style: "width:100%;box-sizing:border-box;padding:.55rem .75rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.92rem;margin:.25rem 0 .75rem;",
+      style: "width:100%;box-sizing:border-box;padding:.55rem .75rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.92rem;margin:.25rem 0 .5rem;",
     });
-    const itemCount = (list.sections || []).reduce((n, s) => n + (s.items || []).length, 0);
-    const saveAndDeleteBtn = btn("Save template & delete list", () => {
-      finishToNoList({ list, saveTemplate: true, deleteList: true, templateName: tplInput.value.trim() || list.name });
-    }, "add-btn");
-    const saveOnlyBtn = btn("Save template & keep list", () => {
-      finishToNoList({ list, saveTemplate: true, deleteList: false, templateName: tplInput.value.trim() || list.name });
+    const deleteAfterCheck = make("input", {
+      type: "checkbox",
+      id: "amFinishDeleteAfter",
+    });
+    const tplPanel = make("div", {
+      hidden: true,
+      style: "padding:.7rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);",
+    },
+      make("label", {
+        htmlFor: "amFinishTemplateName",
+        textContent: "Template name",
+        style: "display:block;font-size:.8rem;font-weight:700;color:var(--muted);",
+      }),
+      tplInput,
+      make("label", {
+        htmlFor: "amFinishDeleteAfter",
+        style: "display:flex;align-items:center;gap:.45rem;font-size:.84rem;color:var(--ink);margin-bottom:.6rem;cursor:pointer;",
+      },
+        deleteAfterCheck,
+        make("span", { textContent: "Delete the finished list too" })
+      ),
+      btn("Save template", () => {
+        finishToNoList({
+          list,
+          saveTemplate: true,
+          deleteList: Boolean(deleteAfterCheck.checked),
+          templateName: tplInput.value.trim() || list.name,
+        });
+      }, "add-btn")
+    );
+    const saveTemplateToggleBtn = btn("Save as template…", () => {
+      const opening = tplPanel.hidden;
+      tplPanel.hidden = !opening;
+      if (opening) setTimeout(() => tplInput.focus(), 20);
     }, "list-btn");
-    const deleteOnlyBtn = btn("Delete list", () => {
-      finishToNoList({ list, saveTemplate: false, deleteList: true });
-    }, "list-btn danger");
-    const keepOnlyBtn = btn("Just finish (keep list)", () => {
-      finishToNoList({ list, saveTemplate: false, deleteList: false });
-    }, "list-btn");
-    const cancelBtn = btn("Cancel", () => finishShopDialog.close(), "list-btn");
+    saveTemplateToggleBtn.style.cssText = "width:100%;min-height:44px;";
 
-    const actionStack = allowSave
-      ? make("div", {
-          style: "display:flex;flex-direction:column;gap:.5rem;",
-        },
-          saveAndDeleteBtn,
-          saveOnlyBtn,
-          deleteOnlyBtn,
-          keepOnlyBtn,
-          cancelBtn
-        )
-      : make("div", {
-          style: "display:flex;flex-direction:column;gap:.5rem;",
-        },
-          deleteOnlyBtn,
-          keepOnlyBtn,
-          cancelBtn
-        );
+    // Danger delete button with explicit confirmation naming the list
+    const deleteConfirmBox = make("div", {
+      hidden: true,
+      style: "padding:.7rem;border-radius:12px;border:1px solid var(--danger,#c0392b);background:var(--paper);",
+    },
+      make("p", {
+        style: "margin:0 0 .55rem;font-size:.84rem;color:var(--ink);",
+        textContent: `Permanently delete “${list.name}”?`,
+      }),
+      make("div", { style: "display:flex;gap:.5rem;flex-wrap:wrap;" },
+        btn("Keep it", () => { deleteConfirmBox.hidden = true; deleteBtn.hidden = false; }, "list-btn"),
+        btn(`Delete “${list.name}”`, () => {
+          finishToNoList({ list, saveTemplate: false, deleteList: true });
+        }, "list-btn danger")
+      )
+    );
+    const deleteBtn = btn("Delete list", () => {
+      deleteBtn.hidden = true;
+      deleteConfirmBox.hidden = false;
+    }, "list-btn danger");
+    deleteBtn.style.cssText = "width:100%;min-height:44px;";
+
+    const actionStack = make("div", {
+      style: "display:flex;flex-direction:column;gap:.55rem;margin-top:.75rem;",
+    },
+      keepPrimaryBtn,
+      ...(allowSave ? [saveTemplateToggleBtn, tplPanel] : []),
+      deleteBtn,
+      deleteConfirmBox
+    );
 
     finishShopDialog.replaceChildren(
-      make("h3", { id: "amFinishShopTitle", textContent: "I'm done — what next?" }),
+      headRow,
       make("p", {
         className: "catalog-note",
         textContent: allowSave
-          ? `Choose what to do with “${list.name}” (${itemCount} item${itemCount === 1 ? "" : "s"}). Saved templates start blank with nothing ticked.`
-          : `Choose what to do with “${list.name}” (${itemCount} item${itemCount === 1 ? "" : "s"}). Sign in with Google to save lists as templates.`,
+          ? `“${list.name}” has ${itemCount} item${itemCount === 1 ? "" : "s"}. Saved templates start blank with nothing ticked.`
+          : `“${list.name}” has ${itemCount} item${itemCount === 1 ? "" : "s"}. Sign in with Google if you want to save it as a template.`,
       }),
-      ...(allowSave ? [
-        make("label", {
-          htmlFor: "amFinishTemplateName",
-          textContent: "Template name (optional)",
-          style: "display:block;font-size:.82rem;font-weight:700;color:var(--muted);margin-top:.5rem;",
-        }),
-        tplInput,
-      ] : []),
       actionStack
     );
     finishShopDialog.showModal();
@@ -5744,7 +6026,7 @@
     if (store.noListSelected || !store.lists.length) {
       lastSummaryListKey = "";
       updateHeader();
-      document.body.classList.remove("in-aisle");
+      document.body.classList.remove("in-aisle", "in-end-of-shop");
       if (forgotBar) forgotBar.hidden = true;
       if (btnNext) btnNext.hidden = true;
       if (btnPrev) btnPrev.disabled = true;
@@ -5758,7 +6040,7 @@
     if (btnNext) btnNext.hidden = false;
     if (aisleIndex >= secs.length && secs.length > 0) {
       updateHeader();
-      document.body.classList.add("in-aisle");
+      document.body.classList.add("in-aisle", "in-end-of-shop");
       if (route) route.hidden = true;
       btnPrev.textContent = "← Back to aisle";
       renderEndOfShopSummary(secs);
@@ -5771,6 +6053,7 @@
     }
 
     lastSummaryListKey = "";
+    document.body.classList.remove("in-end-of-shop");
     btnPrev.textContent = "← Back";
     baseRefreshCurrent();
 
@@ -8473,9 +8756,9 @@
   }
   syncBackupPanelVisibility();
 
-  // ---------- 7a. ADS (BANNER, INTERSTITIAL, REWARDED INTERSTITIAL) & REMOVE-ADS ----------
+  // ---------- 7a. ADS (BANNER, INTERSTITIAL, REWARDED INTERSTITIAL) & MONTHLY SUBSCRIPTION ----------
   const monetizationCfg = window.AisleMateMonetizationConfig || {};
-  const FALLBACK_PRICE_LABEL = String(monetizationCfg.adFreePriceLabel || "£2.99");
+  const FALLBACK_SUB_PRICE_LABEL = String(monetizationCfg.adFreeSubscriptionPriceLabel || "£1.49");
   const INTERSTITIAL_COOLDOWN_MS = Math.max(0, Number(monetizationCfg.interstitialCooldownMs ?? 0) || 0);
   const REWARD_INTERVAL_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardIntervalMs) || 15 * 60 * 1000);
   const REWARD_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardFreeDurationMs) || 15 * 60 * 1000);
@@ -8542,10 +8825,14 @@
     if (nativeMon && typeof nativeMon.getStateJson === "function") {
       try {
         const parsed = JSON.parse(nativeMon.getStateJson() || "{}");
+        const subActive = Boolean(parsed.subscriptionActive || parsed.adFree);
         return {
           native: true,
-          adFree: Boolean(parsed.adFree),
-          priceLabel: String(parsed.priceLabel || FALLBACK_PRICE_LABEL),
+          adFree: subActive,
+          subscriptionActive: subActive,
+          subscriptionAutoRenewing: Boolean(parsed.subscriptionAutoRenewing),
+          subscriptionPriceLabel: String(parsed.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL),
+          subscriptionProductReady: Boolean(parsed.subscriptionProductReady ?? parsed.billingReady),
           billingReady: Boolean(parsed.billingReady),
           billingBusy: Boolean(parsed.billingBusy),
           statusMessage: String(parsed.statusMessage || ""),
@@ -8572,7 +8859,10 @@
     return {
       native: false,
       adFree: false,
-      priceLabel: FALLBACK_PRICE_LABEL,
+      subscriptionActive: false,
+      subscriptionAutoRenewing: false,
+      subscriptionPriceLabel: FALLBACK_SUB_PRICE_LABEL,
+      subscriptionProductReady: false,
       billingReady: false,
       billingBusy: false,
       statusMessage: localMonStatus,
@@ -8979,25 +9269,30 @@
 
   const proStatusEl = make("p", { className: "am-pro-status" });
   const proNoteEl = make("p", { className: "am-pro-note" });
+  const proDisclosureEl = make("p", {
+    className: "am-pro-note",
+    style: "font-size:.78rem;opacity:.88;margin-top:.15rem",
+  });
   const proErrorsEl = make("p", { className: "am-pro-errors" });
-  const proBuyBtn = make("button", { type: "button", className: "add-btn" });
-  const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore purchase" });
+  const proSubBtn = make("button", { type: "button", className: "add-btn" });
+  const proManageSubBtn = make("button", { type: "button", className: "list-btn", textContent: "Manage subscription", hidden: true });
+  const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore subscription" });
   const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Test interstitial" });
   const proPreviewRewardBtn = make("button", { type: "button", className: "list-btn", textContent: "Test reward offer" });
+  let prevSubActive = false;
   const privacyPolicyDialog = make("dialog", { id: "amPrivacyPolicyDialog", className: "am-dialog" });
   privacyPolicyDialog.setAttribute("aria-labelledby", "amPrivacyPolicyTitle");
   document.body.append(privacyPolicyDialog);
 
-  function openPrivacyPolicyDialog() {
-    const publicUrl = String(monetizationCfg.privacyPolicyUrl || "").trim();
+  function openLegalDocDialog(title, localSrc, publicUrl) {
     const hasPublicUrl = /^https:\/\//i.test(publicUrl);
     const frame = make("iframe", {
-      src: "privacy-policy.html",
-      title: "AisleAgent Privacy Policy",
+      src: localSrc,
+      title: `AisleAgent ${title}`,
       style: "width:100%;height:min(62vh,460px);border:1px solid var(--line);border-radius:12px;background:var(--card);",
     });
     privacyPolicyDialog.replaceChildren(
-      make("h3", { id: "amPrivacyPolicyTitle", textContent: "Privacy policy" }),
+      make("h3", { id: "amPrivacyPolicyTitle", textContent: title }),
       frame,
       make("div", { className: "am-actions", style: "margin-top:.65rem" },
         ...(hasPublicUrl
@@ -9017,6 +9312,14 @@
     privacyPolicyDialog.showModal();
   }
 
+  function openPrivacyPolicyDialog() {
+    openLegalDocDialog("Privacy policy", "privacy-policy.html", String(monetizationCfg.privacyPolicyUrl || "").trim());
+  }
+
+  function openTermsDialog() {
+    openLegalDocDialog("Terms of service", "terms-of-service.html", String(monetizationCfg.termsOfServiceUrl || "").trim());
+  }
+
   const proPrivacyBtn = make("button", { type: "button", className: "am-pro-privacy", textContent: "Privacy & ad choices", hidden: true });
   const proPolicyLink = make("a", {
     href: /^https:\/\//i.test(String(monetizationCfg.privacyPolicyUrl || "").trim())
@@ -9031,14 +9334,32 @@
       openPrivacyPolicyDialog();
     },
   });
-  const proActionsEl = make("div", { className: "am-pro-actions" }, proBuyBtn, proRestoreBtn, proPreviewAdBtn, proPreviewRewardBtn);
-  const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proErrorsEl, make("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem" }, proPrivacyBtn, proPolicyLink));
+  const proTermsLink = make("a", {
+    href: /^https:\/\//i.test(String(monetizationCfg.termsOfServiceUrl || "").trim())
+      ? String(monetizationCfg.termsOfServiceUrl).trim()
+      : "terms-of-service.html",
+    className: "am-pro-privacy",
+    textContent: "Terms of service",
+    style: "text-decoration:underline",
+    onclick: (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openTermsDialog();
+    },
+  });
+  const proActionsEl = make("div", { className: "am-pro-actions" }, proSubBtn, proManageSubBtn, proRestoreBtn, proPreviewAdBtn, proPreviewRewardBtn);
+  const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proDisclosureEl, proErrorsEl, make("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem" }, proPrivacyBtn, proPolicyLink, proTermsLink));
   const adFreeDetails = makeSettingCard(
     "amAdFreeDetails",
-    "Ad-free version",
-    `${FALLBACK_PRICE_LABEL} one-time · removes all ads`,
+    "Go ad-free",
+    `${FALLBACK_SUB_PRICE_LABEL}/month · cancel anytime`,
     proPanel
   );
+  adFreeDetails.addEventListener("toggle", () => {
+    if (adFreeDetails.open) {
+      window.AisleAnalytics?.track?.("paywall_seen");
+    }
+  });
 
   proPreviewAdBtn.addEventListener("click", () => {
     triggerInterstitial(true);
@@ -9048,12 +9369,12 @@
     showRewardOffer(true);
   });
 
-  proBuyBtn.addEventListener("click", () => {
+  proSubBtn.addEventListener("click", () => {
     const st = readMonState();
-    if (st.adFree) return;
-    if (nativeMon && typeof nativeMon.purchaseRemoveAds === "function") {
+    if (st.subscriptionActive) return;
+    if (nativeMon && typeof nativeMon.purchaseAdFreeSubscription === "function") {
       localMonStatus = "";
-      try { nativeMon.purchaseRemoveAds(); } catch { localMonStatus = "Could not open Google Play right now."; renderAdFreeCard(); }
+      try { nativeMon.purchaseAdFreeSubscription(); } catch { localMonStatus = "Could not open Google Play right now."; renderAdFreeCard(); }
       return;
     }
     const checkoutUrl = String(monetizationCfg.webCheckoutUrl || "").trim();
@@ -9061,8 +9382,16 @@
       window.open(checkoutUrl, "_blank", "noopener,noreferrer");
       return;
     }
-    localMonStatus = "In-app purchase runs through Google Play in the Android app.";
+    localMonStatus = "Monthly subscription runs through Google Play in the Android app.";
     renderAdFreeCard();
+  });
+
+  proManageSubBtn.addEventListener("click", () => {
+    if (nativeMon && typeof nativeMon.openManageSubscription === "function") {
+      try { nativeMon.openManageSubscription(); } catch { localMonStatus = "Open Google Play > Subscriptions to manage your plan."; renderAdFreeCard(); }
+      return;
+    }
+    window.open("https://play.google.com/store/account/subscriptions", "_blank", "noopener,noreferrer");
   });
 
   proRestoreBtn.addEventListener("click", () => {
@@ -9083,19 +9412,32 @@
 
   function renderAdFreeCard() {
     const st = readMonState();
-    const price = st.priceLabel || FALLBACK_PRICE_LABEL;
-    if (st.adFree) {
+    const subPrice = st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL;
+    if (st.subscriptionActive && !prevSubActive) {
+      window.AisleAnalytics?.track?.("subscription_started");
+    }
+    prevSubActive = Boolean(st.subscriptionActive);
+
+    if (st.subscriptionActive) {
       stopRewardScheduler();
       closeAllAdOverlays();
-      adFreeDetails._setSub?.("Active · all ads removed");
+      const renewText = st.subscriptionAutoRenewing ? "auto-renews monthly" : "cancelled (ends at period end)";
+      adFreeDetails._setSub?.(`Monthly active · ${subPrice}/month (${renewText})`);
       proStatusEl.className = "am-pro-status active";
-      proStatusEl.textContent = "Ad-free unlocked — thank you for supporting AisleAgent.";
-      proNoteEl.textContent = "Banner, interstitial, and rewarded ads are disabled across every tab on this Google Play account.";
+      proStatusEl.textContent = `Ad-free monthly plan active (${subPrice}/month, ${renewText}).`;
+      proNoteEl.textContent = "Banner, interstitial, and rewarded ads are disabled while your monthly subscription is active.";
+      proDisclosureEl.textContent = "Manage or cancel anytime in Google Play → Subscriptions. Your subscription is tied to your Google Play account, not your AisleAgent sign-in.";
+      proDisclosureEl.hidden = false;
       proErrorsEl.textContent = "";
-      proActionsEl.hidden = true;
+      proActionsEl.hidden = false;
+      proSubBtn.hidden = true;
+      proManageSubBtn.hidden = false;
+      proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
+      proPreviewAdBtn.hidden = true;
+      proPreviewRewardBtn.hidden = true;
     } else {
       startRewardScheduler();
-      adFreeDetails._setSub?.(`${price} one-time · removes all ads & unlocks planner`);
+      adFreeDetails._setSub?.(`${subPrice}/month · cancel anytime`);
       const tabUnlocked = isRewardFreeActive(st);
       const minsLeft = tabUnlocked
         ? Math.max(1, Math.ceil((effectiveRewardFreeUntil(st) - Date.now()) / 60000))
@@ -9107,11 +9449,15 @@
       proStatusEl.className = tabUnlocked && !st.statusMessage && !localMonStatus ? "am-pro-status active" : "am-pro-status";
       proStatusEl.textContent = msg;
       proNoteEl.textContent = st.native
-        ? `One-time purchase via Google Play (no subscription). Removes all banners and pop-ups, and unlocks Plan 5 dinners straight away. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
-        : "One-time purchase on Android via Google Play (no subscription). Removes all banners and pop-ups, and unlocks Plan 5 dinners straight away. Ads never show while walking the aisles.";
+        ? `Remove all banners and pop-ups, and unlock Plan 5 dinners straight away for ${subPrice}/month. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
+        : `Remove all banners and pop-ups, and unlock Plan 5 dinners straight away. Available in the Android app via Google Play for ${subPrice}/month (cancel anytime). Ads never show while walking the aisles.`;
+      proDisclosureEl.textContent = `Monthly subscription (${subPrice}/month) auto-renews each month through Google Play until cancelled. Cancel anytime in Google Play → Subscriptions. Works with or without signing in.`;
+      proDisclosureEl.hidden = false;
       proActionsEl.hidden = false;
-      proBuyBtn.disabled = Boolean(st.native && st.billingBusy);
-      proBuyBtn.textContent = st.native && st.billingBusy ? "Opening Google Play…" : `Remove all ads · ${price}`;
+      proSubBtn.hidden = false;
+      proSubBtn.disabled = Boolean(st.native && st.billingBusy);
+      proSubBtn.textContent = st.native && st.billingBusy ? "Opening Google Play…" : `Subscribe · ${subPrice}/month`;
+      proManageSubBtn.hidden = true;
       proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
       proPreviewAdBtn.hidden = Boolean(st.native && !st.isTestAds);
       proPreviewRewardBtn.hidden = Boolean(st.native && !st.isTestAds);
@@ -9158,6 +9504,40 @@
     guideReplayBody
   );
 
+  const scanSharingToggle = make("input", {
+    type: "checkbox",
+    id: "amScanSharingToggle",
+    checked: isAnalyticsConsentGranted(),
+  });
+  const scanSharingBody = make("div", { className: "am-pro-panel" },
+    make("label", {
+      htmlFor: "amScanSharingToggle",
+      style: "display:flex;align-items:flex-start;gap:.6rem;cursor:pointer;font-size:.9rem;color:var(--ink);",
+    },
+      scanSharingToggle,
+      make("span", { textContent: "Help improve AisleAgent by sharing anonymous product scans" })
+    ),
+    make("p", {
+      className: "am-pro-note",
+      textContent: "When enabled (and signed in), scanned product names, barcodes, and optional actual till totals may be logged anonymously — never your name, email, account ID, or shopping list. Turn off anytime to stop immediately.",
+    })
+  );
+  const scanSharingDetails = makeSettingCard(
+    "amScanSharingDetails",
+    "Anonymous data sharing",
+    isAnalyticsConsentGranted() ? "On · no personal details shared" : "Off · nothing shared",
+    scanSharingBody
+  );
+  scanSharingToggle.addEventListener("change", () => {
+    const on = Boolean(scanSharingToggle.checked);
+    if (window.AisleHouseholdSync?.setScanSharingPref) {
+      window.AisleHouseholdSync.setScanSharingPref(on);
+    } else {
+      try { localStorage.setItem("aislemate-scan-sharing-v1", on ? "1" : "0"); } catch {}
+    }
+    scanSharingDetails._setSub?.(on ? "On · no personal details shared" : "Off · nothing shared");
+  });
+
   // Assemble More tab in the requested order: Your lists first, List templates next, Ad-free at the bottom!
   const orderedMore = [
     listsDetails,
@@ -9168,6 +9548,7 @@
     dietDetailsEl,
     celebrationsDetails,
     guideDetails,
+    scanSharingDetails,
     backupWrap,
     adFreeDetails,
   ].filter(Boolean);
@@ -9772,6 +10153,7 @@
           aisleVersion: AISLE_VERSION,
         };
         store.lists.push(newList);
+        window.AisleAnalytics?.track?.("first_list_created");
         store.noListSelected = false;
         store.activeId = newId;
         saveStore();
@@ -10737,6 +11119,7 @@
 
   function markOnboardingSeen() {
     try { localStorage.setItem(ONBOARDING_SEEN_KEY, "1"); } catch {}
+    window.AisleAnalytics?.track?.("onboarding_finished");
   }
 
   let onboardingStep = 0;
@@ -10887,4 +11270,38 @@
   }
   maybeOpenOnboardingGuide();
   window.addEventListener("aislemate-auth-unlocked", maybeOpenOnboardingGuide);
+
+  // Android home-screen shortcut navigation ("scan" | "add" | "list") — works as guest & offline.
+  function runAppShortcut(action) {
+    const clean = String(action || "").trim().toLowerCase();
+    if (!clean) return;
+    if (clean === "scan") {
+      if (window.AisleMateLiveScan?.open) {
+        try { window.AisleMateLiveScan.open(); return; } catch {}
+      }
+      if (typeof openBarcodeScanner === "function") {
+        openBarcodeScanner();
+      }
+      return;
+    }
+    if (clean === "list") {
+      if (typeof showView === "function") showView("list");
+      return;
+    }
+    if (clean === "add") {
+      if (typeof showView === "function") showView("list");
+      setTimeout(() => {
+        const input = document.querySelector("#manualForm input[type='text'], #manualForm input, #itemInput");
+        if (input && typeof input.focus === "function") input.focus();
+      }, 120);
+    }
+  }
+  window.addEventListener("aislemate-shortcut", (e) => {
+    runAppShortcut(e?.detail?.action);
+  });
+  if (window.__amPendingShortcut) {
+    const pending = window.__amPendingShortcut;
+    window.__amPendingShortcut = "";
+    setTimeout(() => runAppShortcut(pending), 220);
+  }
 })();

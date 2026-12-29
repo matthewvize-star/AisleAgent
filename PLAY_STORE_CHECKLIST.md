@@ -3,12 +3,12 @@
 Everything inside this repo is ready to build, sign, and submit for **Google Play** (`app.aisleagent.shopping`).
 
 ## Already done in this repo
-- **Package ID / target SDK:** `app.aisleagent.shopping`, `minSdk 24`, `targetSdk 36`, `versionCode 2`, `versionName 1.1` (`shopguide-android/app/build.gradle`)
+- **Package ID / target SDK:** `app.aisleagent.shopping`, `minSdk 24`, `targetSdk 36`, `versionCode 11`, `versionName 1.4` (`shopguide-android/app/build.gradle`)
 - **Signed APK + AAB builds:** `build-apk.sh` (`.github/workflows/build-apk.yml`) for device QA APKs, and `build-aab.sh` (`.github/workflows/build-aab.yml`) for the Google Play Console `.aab` bundle.
-- **Privacy Policy:** `privacy-policy.html` (ready for GitHub Pages and also bundled offline inside the app)
+- **Privacy Policy & Terms:** `privacy-policy.html` and `terms-of-service.html` (ready for GitHub Pages and also bundled offline inside the app)
 - **AdMob authorized sellers:** `app-ads.txt` (`pub-7997044317239968`)
-- **AdMob + UMP consent + Play Billing 9.2.1:** Configured in `monetization-config.js` and `shopguide-android/app/build.gradle` (`remove_ads`, £2.99 one-time)
-- **Tests, lint, build:** Automated suite passing (65/65) and service worker cache bumped (`aislemate-v70`)
+- **AdMob + UMP consent + Play Billing 9.2.1:** Configured in `monetization-config.js` and `shopguide-android/app/build.gradle` (`ad_free_monthly` / base plan `monthly`, £1.49/month auto-renewing)
+- **Tests, lint, build:** Service worker cache bumped (`aislemate-v101`)
 
 ---
 
@@ -40,11 +40,12 @@ If your Google Play Console developer account is a **new personal account** (cre
 - Keyboard hides bottom tabs and banner ad cleanly when typing.
 - Share list options (WhatsApp, Share…, Copy list, Save as PDF, More file options) work.
 - Test AdMob banner/interstitial/rewarded ads using the `use_test_ads = true` APK.
-- Test `remove_ads` (£2.99) and **Restore purchase** using a Play Console **Licence tester** account.
+- Test `ad_free_monthly` (£1.49/month: subscribe, accelerated renew, cancel keeps access until period end, expiry restores ads, resubscribe, offline grace window), and **Restore purchase** using a Play Console **Licence tester** account.
+- Test Android home-screen long-press shortcuts (**Scan barcode**, **Add item**, **Open current list**), camera scanner auto-recovery / **Restart camera**, end-of-shop summary & till total comparison, **Finish shop** dialog, and **Batched up for you** inside **Plan 5 dinners for me**.
 
 ### 4. Google AdMob & Play Console setup (Dec 26–28)
 - **AdMob → Privacy & messaging:** Create & publish a **GDPR / UK consent message** using your GitHub Pages Privacy Policy URL.
-- **Play Console → Monetise → Products → In-app products:** Confirm one-time product **`remove_ads`** is **Active** at **£2.99**.
+- **Play Console → Monetise → Products → Subscriptions:** Create subscription **`ad_free_monthly`** with auto-renewing base plan **`monthly`** at **£1.49/month** and set status to **Active**.
 - **Play Console → Store listing assets required:**
   - App icon: `512×512` PNG (use `assets/icon.png` — verify exact `512×512` size before uploading)
   - Feature graphic: `1024×500` PNG
@@ -84,7 +85,7 @@ Key features:
 • Easy sharing — send your list via WhatsApp, Share sheet, Copy, PDF, Email, or spreadsheet.
 • Offline-first & private — no account required; your shopping lists stay on your phone.
 
-Optional £2.99 one-time upgrade removes all ads permanently (no subscription).
+Optional ad-free subscription: £1.49/month auto-renewing (ad_free_monthly, cancel anytime in Google Play → Subscriptions; access continues until the end of the paid period). Removes all ads and unlocks planner features.
 
 Contact & support: matthewvize@gmail.com
 ```
@@ -103,7 +104,8 @@ Contact & support: matthewvize@gmail.com
    - **Device or other IDs → Device or other IDs (Advertising ID):** Collected & Shared · Used for *Advertising or marketing* & *Analytics* (Google AdMob). Not ephemeral. Optional via UMP consent / Android settings.
    - **App activity → App interactions:** Collected & Shared · Used for *Advertising or marketing*, *Analytics*, *Fraud prevention* (Google AdMob).
    - **App info and performance → Crash logs / Diagnostics:** Collected & Shared · Used for *Analytics* & *App functionality* (Google AdMob / Play Billing).
-   - **Financial info → Purchase history:** Collected · Used for *App functionality* (Google Play Billing one-time `remove_ads` purchase).
+   - **Financial info → Purchase history:** Collected · Used for *App functionality* (Google Play Billing auto-renewing `ad_free_monthly` subscription).
+   - **Anonymous product/shop contributions (optional):** When signed in with scan sharing enabled in Settings, anonymous barcode scan logs, optional actual till totals, and anonymous feedback notes (no account ID, email, or list contents) are stored in Firestore for app improvement.
 5. **Permissions note:** Camera, Microphone, and optional Location are processed on-device/ephemerally only for user-triggered features (barcode scan, OCR, voice entry) and are not stored on AisleAgent servers.
 6. **Ads declaration:** **Yes, my app contains ads.**
 7. **Target audience:** **18+** (or 13+ — general grocery utility, not directed at children under 13).
