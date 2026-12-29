@@ -84,7 +84,26 @@ service cloud.firestore {
     function isValidJoinedOwners(owners) {
       return owners is list
         && owners.size() <= 20
-        && (owners.size() == 0 || isValidId(owners[0]));
+        && (owners.size() <= 0 || isValidId(owners[0]))
+        && (owners.size() <= 1 || isValidId(owners[1]))
+        && (owners.size() <= 2 || isValidId(owners[2]))
+        && (owners.size() <= 3 || isValidId(owners[3]))
+        && (owners.size() <= 4 || isValidId(owners[4]))
+        && (owners.size() <= 5 || isValidId(owners[5]))
+        && (owners.size() <= 6 || isValidId(owners[6]))
+        && (owners.size() <= 7 || isValidId(owners[7]))
+        && (owners.size() <= 8 || isValidId(owners[8]))
+        && (owners.size() <= 9 || isValidId(owners[9]))
+        && (owners.size() <= 10 || isValidId(owners[10]))
+        && (owners.size() <= 11 || isValidId(owners[11]))
+        && (owners.size() <= 12 || isValidId(owners[12]))
+        && (owners.size() <= 13 || isValidId(owners[13]))
+        && (owners.size() <= 14 || isValidId(owners[14]))
+        && (owners.size() <= 15 || isValidId(owners[15]))
+        && (owners.size() <= 16 || isValidId(owners[16]))
+        && (owners.size() <= 17 || isValidId(owners[17]))
+        && (owners.size() <= 18 || isValidId(owners[18]))
+        && (owners.size() <= 19 || isValidId(owners[19]));
     }
 
     function isValidProfileSettings(data, owner) {
@@ -218,6 +237,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['message', 'context', 'createdAt'])
         && data.message is string && data.message.size() >= 3 && data.message.size() <= 600
         && data.context is string && data.context.size() >= 1 && data.context.size() <= 40
+        && data.context.matches('^[a-z0-9_\\-]+$')
         && data.createdAt == request.time;
     }
 

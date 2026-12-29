@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB" class="am-pinch-zoom-off">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FBFDFA">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1612">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -435,6 +435,17 @@ header .header-list-label.shared{color:var(--on-amber-soft)!important;background
 .am-wa-btn:hover{filter:brightness(1.06)}
 .am-auth-legal{margin:.75rem 0 0;font-size:.74rem;line-height:1.45;color:var(--muted)}
 .am-auth-legal a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
+.am-auth-consent{display:flex;align-items:flex-start;gap:.55rem;margin:.85rem 0 0;padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);text-align:left;cursor:pointer;font-size:.8rem;line-height:1.38;color:var(--ink)}
+.am-auth-consent input[type="checkbox"]{flex:none;width:18px;height:18px;margin:.08rem 0 0;accent-color:var(--primary);cursor:pointer}
+.am-auth-consent-copy{display:grid;gap:.12rem}
+.am-auth-consent-copy strong{font-size:.8rem;font-weight:750;color:var(--ink)}
+.am-auth-consent-copy span{font-size:.73rem;color:var(--muted)}
+.am-guide-consent{display:flex;align-items:flex-start;gap:.55rem;margin:.6rem 0 0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);text-align:left;cursor:pointer;font-size:.8rem;line-height:1.38;color:var(--ink)}
+.am-guide-consent input[type="checkbox"]{flex:none;width:18px;height:18px;margin:.08rem 0 0;accent-color:var(--primary);cursor:pointer}
+.am-guide-consent-copy{display:grid;gap:.12rem}
+.am-guide-consent-copy strong{font-size:.8rem;font-weight:750;color:var(--ink)}
+.am-guide-consent-copy span{font-size:.73rem;color:var(--muted)}
+html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 .am-cloud-sync-card{scroll-margin-top:110px;margin:0 0 1.15rem;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.15rem;box-shadow:var(--shadow)}
 .am-sync-head{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.35rem;flex-wrap:wrap}
 .am-sync-title{margin:0;display:flex;align-items:center;gap:.5rem;font:800 1.08rem/1.25 inherit;color:var(--ink);letter-spacing:-.015em}
@@ -742,6 +753,7 @@ header .header-list-label.shared{color:var(--on-amber-soft)!important;background
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
 <script src="product-catalog.js"></script>
+<script src="assets/add-product.js"></script>
 <script src="photo-ocr.js"></script>
 <script src="paddle-ocr.js"></script>
 <script src="prices.js"></script>
@@ -841,17 +853,22 @@ refreshCurrent()
 .am-week-subtab{flex:1;min-height:2.6rem;padding:.35rem .5rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .82rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:all .15s ease}
 .am-week-subtab.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .am-week-custom-banner{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-radius:12px;background:var(--mint,#d8f3dc);color:var(--on-mint,#1b4332);font-size:.82rem;font-weight:700;margin-bottom:.85rem}
-.am-dinner-card{display:flex;gap:.75rem;padding:.8rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.65rem;align-items:center}
+.am-dinner-card{display:flex;gap:.75rem;padding:.8rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.65rem;align-items:flex-start;max-width:100%;box-sizing:border-box;overflow:hidden}
 .am-dinner-media{width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none;background:var(--card);display:flex;align-items:center;justify-content:center}
 .am-dinner-media img{width:100%;height:100%;object-fit:cover;display:block}
 .am-dinner-media .placeholder{font-size:1.8rem}
-.am-dinner-info{flex:1;min-width:0}
+.am-dinner-info{flex:1;min-width:0;overflow:hidden}
 .am-dinner-header{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin-bottom:.25rem}
 .am-dinner-day{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--primary);background:var(--mint);padding:2px 8px;border-radius:999px}
-.am-dinner-title{font-weight:750;font-size:.96rem;line-height:1.25;color:var(--ink)}
+.am-dinner-title{font-weight:750;font-size:.96rem;line-height:1.25;color:var(--ink);word-break:break-word}
 .am-dinner-meta{font-size:.78rem;color:var(--muted);margin-top:.2rem}
-.am-dinner-actions{display:flex;flex-direction:column;gap:.4rem;flex:none}
-.am-dinner-actions button{min-height:40px;padding:.35rem .85rem;font-size:.82rem;display:inline-flex;align-items:center;justify-content:center}
+.am-dinner-actions{display:flex;flex-wrap:wrap;gap:.35rem;flex:none;align-items:center}
+.am-dinner-actions button{min-height:36px;padding:.3rem .65rem;font-size:.78rem;display:inline-flex;align-items:center;justify-content:center}
+.am-planner-meal-card{align-items:flex-start}
+.am-planner-card-controls{display:flex;align-items:center;gap:.35rem;margin-top:.4rem;flex-wrap:wrap;width:100%}
+.am-planner-day-select{min-height:36px;padding:.2rem .4rem;font-size:.76rem;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:650;flex:1 1 90px}
+.am-planner-card-controls .list-btn{min-height:36px;padding:.3rem .6rem;font-size:.76rem;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.am-planner-card-controls .list-btn.danger{background:var(--card);color:var(--red,#d90429);border-color:var(--line)}
 .am-cupboard-box{padding:.9rem 1rem;border:1px solid var(--line);border-radius:16px;background:var(--paper);margin-bottom:.85rem}
 .am-cupboard-box h4{margin:0 0 .35rem;font-size:.95rem;font-weight:750}
 .am-cupboard-helper-btn{display:inline-flex;align-items:center;gap:.35rem;min-height:40px;padding:.4rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font:700 .78rem inherit;cursor:pointer;margin:.45rem 0 .75rem}
@@ -1433,7 +1450,7 @@ updateHeader=()=>{head()};
 const products=renderProductResults;
 renderProductResults=list=>{products(list);
   const named=list.filter(x=>String(x.product_name||x.product_name_en||"").trim()),ranked=ProductCatalog.rank(named,productSearch.value.trim(),productStoreMatches),shown=ranked.length?ranked:named;
-  [...productResults.children].forEach((card,i)=>{if(shown[i])tag(card,show(priceFor(shown[i].product_name||shown[i].product_name_en)))})};
+  [...productResults.children].forEach((card,i)=>{if(shown[i]){const target=card.querySelector(".am-ap-meta-row")||card;tag(target,show(priceFor(shown[i].product_name||shown[i].product_name_en)))}})};
 const meals=renderMealResults;
 renderMealResults=found=>{meals(found);const byName=new Map(found.map(m=>[m.name,m]));
   document.querySelectorAll("#mealResults .meal-card").forEach(card=>{

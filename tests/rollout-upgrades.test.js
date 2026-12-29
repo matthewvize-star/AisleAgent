@@ -73,9 +73,15 @@ test("aislemate-features.js implements consent-gated analytics, unknown-barcode 
   }
   assert.ok(js.includes("window.AisleAnalytics"));
 
-  // Scan-sharing Settings card
+  // Scan-sharing Settings card + welcome screens (default on, synced via event)
   assert.ok(js.includes("amScanSharingDetails"));
   assert.ok(js.includes("Help improve AisleAgent by sharing anonymous product scans"));
+  assert.ok(js.includes("amOnboardingScanSharing"));
+  assert.ok(js.includes("aislemate-scan-sharing-changed"));
+  const sync = read("household-sync.js");
+  assert.ok(sync.includes("amAuthGateScanSharing"));
+  assert.match(sync, /amAuthGateScanSharing[\s\S]*?getScanSharingPref\(\)/);
+  assert.match(sync, /scanSharingCb\.onchange[\s\S]*?setScanSharingPref\(/);
 
   // Unknown-barcode "Tell us what this is" flow
   assert.ok(js.includes("Tell us what this is"));
@@ -88,7 +94,7 @@ test("aislemate-features.js implements consent-gated analytics, unknown-barcode 
   assert.ok(js.includes("What did it actually cost?"));
   assert.ok(js.includes("logAnonymousFeedback"));
   assert.ok(js.includes("logAnonymousShopTotal"));
-  assert.ok(js.includes("mailto:support@aisleagent.app"));
+  assert.ok(js.includes("mailto:matthewvize@gmail.com"));
 
   // Finish shop dialog: X close, primary Just finish (keep list), secondary Save as template, danger Delete list, no full-width Cancel
   assert.ok(js.includes("Just finish (keep list)"));

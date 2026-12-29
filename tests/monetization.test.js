@@ -268,6 +268,10 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.match(features, /purchaseAdFreeSubscription/);
   assert.match(features, /openManageSubscription/);
   assert.ok(!features.includes('purchaseRemoveAds'));
+  assert.ok(!features.includes('FALLBACK_PRICE_LABEL'));
+  assert.match(features, /function startAdFreeSubscriptionFromOverlay\(/);
+  assert.equal((features.match(/=> startAdFreeSubscriptionFromOverlay\(\{/g) || []).length, 3);
+  assert.ok(features.includes('Auto-renews at ${subPriceText} until cancelled in Google Play.'));
   const terms = await readFile(path.join(root, 'terms-of-service.html'), 'utf8');
   assert.ok(terms.includes('ad_free_monthly'));
   const privacy = await readFile(path.join(root, 'privacy-policy.html'), 'utf8');

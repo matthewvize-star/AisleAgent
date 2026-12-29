@@ -13,10 +13,10 @@ on:
         type: string
         default: ''
       version_name:
-        description: 'Visible Play versionName (e.g. 1.3)'
+        description: 'Visible Play versionName (e.g. 1.4)'
         required: false
         type: string
-        default: '1.3'
+        default: '1.4'
 
 permissions:
   contents: read
@@ -69,14 +69,14 @@ jobs:
           set -euo pipefail
           vc="${INPUT_VC// /}"
           if [[ -z "$vc" ]]; then
-            vc=$(( 10 + GITHUB_RUN_NUMBER ))
+            vc=$(( 11 + GITHUB_RUN_NUMBER ))
           elif [[ ! "$vc" =~ ^[0-9]+$ || "$vc" -lt 1 ]]; then
             echo "Invalid version_code '$vc': must be a positive integer." >&2
             exit 1
           fi
           vn="${INPUT_VN#"${INPUT_VN%%[![:space:]]*}"}"
           vn="${vn%"${vn##*[![:space:]]}"}"
-          vn="${vn:-1.3}"
+          vn="${vn:-1.4}"
           echo "code=$vc" >> "$GITHUB_OUTPUT"
           echo "name=$vn" >> "$GITHUB_OUTPUT"
           echo "Using versionName=$vn versionCode=$vc"

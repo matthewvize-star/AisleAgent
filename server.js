@@ -1,8 +1,16 @@
 const path = require("path");
+const dns = require("dns").promises;
+const net = require("net");
 const express = require("express");
 const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
 
 const app = express();
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = "0.0.0.0";
 const ROOT = __dirname;
@@ -26,6 +34,7 @@ const ALLOWED_FILES = new Set([
   "/household-sync.js",
   "/sw.js",
   "/logo.svg",
+  "/branding/favicon.svg",
   "/privacy-policy.html",
   "/terms-of-service.html",
   "/app-ads.txt",
@@ -150,7 +159,7 @@ app.get("/tts", async (req, res) => {
   return res.status(502).json({ error: "Voice temporarily unavailable" });
 });
 
-const OFF_UA = "AisleAgent/1.3 (Web)";
+const OFF_UA = "AisleAgent/1.4 (Web)";
 const PRICE_CODE_CACHE = new Map();
 const PRICE_CODE_TTL_MS = 15 * 60 * 1000;
 const PRICE_CODE_CACHE_LIMIT = 400;
@@ -400,6 +409,32 @@ const OFF_STORE_SEARCH_TAG = {
   ocado: "ocado",
 };
 
+function mentionsCompetingRetailerServer(item, shopId) {
+  const cleanId = String(shopId || "").trim().toLowerCase();
+  const haystack = `${item?.product_name || item?.name || ""} ${item?.brands || ""} ${item?.store || ""}`.trim();
+  if (!haystack) return false;
+  for (const [rid, rx] of Object.entries(STORE_PATTERNS)) {
+    if (rid !== cleanId && rx.test(haystack)) return true;
+  }
+  return false;
+}
+
+function serverMatchesStoreFilter(formattedHit, shopId) {
+  const cleanId = String(shopId || "").trim().toLowerCase();
+  if (!cleanId) return true;
+  if (mentionsCompetingRetailerServer(formattedHit, cleanId)) return false;
+  const offTag = OFF_STORE_SEARCH_TAG[cleanId];
+  if (!offTag) return true;
+  const haystack = `${formattedHit.product_name || ""} ${formattedHit.brands || ""}`;
+  if (STORE_PATTERNS[cleanId] && STORE_PATTERNS[cleanId].test(haystack)) return true;
+  const tags = (Array.isArray(formattedHit.stores_tags) ? formattedHit.stores_tags : [])
+    .map((t) => String(t).toLowerCase().replace(/^[a-z]{2}:/i, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))
+    .filter(Boolean);
+  if (!tags.length) return false;
+  const allowedTags = cleanId === "sainsburys" ? ["sainsbury-s", "sainsburys", "sainsbury"] : [offTag];
+  return tags.some((t) => allowedTags.some((a) => t === a || t.startsWith(a + "-")));
+}
+
 function formatOffHit(hit) {
   const rawName = String(hit.product_name || hit.product_name_en || "").trim();
   const product_name = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1) : "";
@@ -451,22 +486,15 @@ app.get("/off-search", async (req, res) => {
   const offStore = OFF_STORE_SEARCH_TAG[storeParam] || "";
 
   try {
-    const queries = [
-      fetchOffSearchQuery(`${terms} countries:"en:united-kingdom"`, 35),
-      ...(offStore
-        ? [fetchOffSearchQuery(`${terms} countries:"en:united-kingdom" stores:"${offStore}"`, 20)]
-        : []),
-    ];
-    const settled = await Promise.allSettled(queries);
-    const generalOk = settled[0].status === "fulfilled" ? settled[0].value : null;
-    const storeOk = settled[1] && settled[1].status === "fulfilled" ? settled[1].value : null;
-    if (!generalOk && !storeOk) {
-      return res.status(502).json({ error: "Product search temporarily unavailable" });
-    }
+    const primaryData = offStore
+      ? await fetchOffSearchQuery(`${terms} countries:"en:united-kingdom" stores:"${offStore}"`, 35)
+      : await fetchOffSearchQuery(`${terms} countries:"en:united-kingdom"`, 35);
+
     const merged = [];
     const seenCodes = new Set();
-    for (const rawHit of [...(storeOk?.hits || []), ...(generalOk?.hits || [])]) {
+    for (const rawHit of (primaryData?.hits || [])) {
       const formatted = formatOffHit(rawHit);
+      if (storeParam && !serverMatchesStoreFilter(formatted, storeParam)) continue;
       const code = String(formatted.code || "").trim();
       if (code && seenCodes.has(code)) continue;
       if (code) seenCodes.add(code);
@@ -509,7 +537,7 @@ app.get("/off-price/:code", async (req, res) => {
 app.get("/off-prices", async (req, res) => {
   const shopId = typeof req.query.store === "string" ? req.query.store.trim() : "";
   const rawCodes = typeof req.query.codes === "string" ? req.query.codes : "";
-  const rawQuery = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  const rawQuery = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const now = Date.now();
 
   const codes = [...new Set(
@@ -559,7 +587,11 @@ app.get("/off-prices", async (req, res) => {
   if (rawQuery.length >= 2) {
     const indexRows = await ensureUkPriceIndex();
     const scored = [];
+    const hasShopFilter = Boolean(shopId);
+    const isKnownShopFilter = Boolean(STORE_PATTERNS[String(shopId || "").toLowerCase()]);
     for (const row of indexRows) {
+      if (hasShopFilter && mentionsCompetingRetailerServer(row, shopId)) continue;
+      if (isKnownShopFilter && !storeMatchesShop(row.store, shopId)) continue;
       const sc = scorePriceMatch(row, rawQuery, shopId);
       if (sc > 0) scored.push({ row, sc });
     }
@@ -635,28 +667,167 @@ app.get("/off-product/:code", async (req, res) => {
   }
 });
 
+function isBlockedIpv4(ip) {
+  const parts = ip.split(".").map((n) => Number(n));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b, c] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a === 198 && b === 51 && c === 100) return true;
+  if (a === 203 && b === 0 && c === 113) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isBlockedIp(rawIp) {
+  const ip = String(rawIp || "").trim().toLowerCase().split("%")[0];
+  const ver = net.isIP(ip);
+  if (ver === 4) return isBlockedIpv4(ip);
+  if (ver !== 6) return true;
+  if (ip === "::" || ip === "::1") return true;
+  const v4Mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (v4Mapped) return isBlockedIpv4(v4Mapped[1]);
+  if (/^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/i.test(ip)) return true;
+  if (/^(fc|fd|fe8|fe9|fea|feb|ff)/i.test(ip)) return true;
+  if (ip.startsWith("2001:db8:")) return true;
+  return false;
+}
+
+function sanitizeHttpUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || "").trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    if (parsed.username || parsed.password) return "";
+    return parsed.href;
+  } catch {
+    return "";
+  }
+}
+
+async function assertSafePublicUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid recipe URL");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Only http and https URLs are supported");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("URLs with credentials are not allowed");
+  }
+  if (parsed.port && parsed.port !== "80" && parsed.port !== "443") {
+    throw new Error("Custom ports are not allowed");
+  }
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || hostname.endsWith(".internal")) {
+    throw new Error("Private hosts are not allowed");
+  }
+  if (net.isIP(hostname)) {
+    if (isBlockedIp(hostname)) throw new Error("Private IP addresses are not allowed");
+    return parsed;
+  }
+  let resolved;
+  try {
+    resolved = await dns.lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw new Error("Could not resolve recipe website");
+  }
+  if (!resolved.length || resolved.some((entry) => isBlockedIp(entry.address))) {
+    throw new Error("Target host resolves to a restricted address");
+  }
+  return parsed;
+}
+
+async function fetchPublicHtml(initialUrl, signal) {
+  const MAX_REDIRECTS = 3;
+  const MAX_BYTES = 2 * 1024 * 1024;
+  let currentUrl = initialUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const safeUrl = await assertSafePublicUrl(currentUrl);
+    const upstream = await fetch(safeUrl.href, {
+      signal,
+      redirect: "manual",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AisleAgent/1.4 RecipeParser",
+        Accept: "text/html,application/xhtml+xml",
+      },
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const location = upstream.headers.get("location");
+      if (!location || hop === MAX_REDIRECTS) {
+        throw new Error("Too many redirects");
+      }
+      currentUrl = new URL(location, safeUrl).href;
+      continue;
+    }
+    if (!upstream.ok) {
+      const err = new Error(`Website returned HTTP ${upstream.status}`);
+      err.publicStatus = 502;
+      throw err;
+    }
+    const contentType = String(upstream.headers.get("content-type") || "").toLowerCase();
+    if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      const err = new Error("Target URL is not a web page");
+      err.publicStatus = 400;
+      throw err;
+    }
+    if (!upstream.body || typeof upstream.body.getReader !== "function") {
+      const text = await upstream.text();
+      if (Buffer.byteLength(text, "utf8") > MAX_BYTES) {
+        const err = new Error("Page is too large to import");
+        err.publicStatus = 413;
+        throw err;
+      }
+      return text;
+    }
+    const reader = upstream.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BYTES) {
+          const err = new Error("Page is too large to import");
+          err.publicStatus = 413;
+          throw err;
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      try { await reader.cancel(); } catch {}
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+  throw new Error("Too many redirects");
+}
+
 app.get("/api/scrape-recipe", async (req, res) => {
   let targetUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
-  if (targetUrl && !/^https?:\/\//i.test(targetUrl)) {
+  if (targetUrl && !/^[a-z][a-z0-9+.-]*:\/\//i.test(targetUrl)) {
     targetUrl = "https://" + targetUrl;
   }
   if (!/^https?:\/\//i.test(targetUrl)) {
     return res.status(400).json({ error: "Invalid recipe URL" });
   }
+  try {
+    await assertSafePublicUrl(targetUrl);
+  } catch (err) {
+    return res.status(400).json({ error: err?.message || "Invalid recipe URL" });
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 7000);
   try {
-    const upstream = await fetch(targetUrl, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AisleAgent/1.3 RecipeParser",
-        Accept: "text/html,application/xhtml+xml",
-      },
-    });
-    if (!upstream.ok) {
-      return res.status(502).json({ error: `Website returned HTTP ${upstream.status}` });
-    }
-    const html = await upstream.text();
+    const html = await fetchPublicHtml(targetUrl, controller.signal);
     let recipeData = null;
 
     // Extract Schema.org JSON-LD
@@ -839,7 +1010,9 @@ app.get("/api/scrape-recipe", async (req, res) => {
     if (!thumbnail) {
       const ogImg = html.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
         || html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
-      if (ogImg && ogImg[1].startsWith("http")) thumbnail = ogImg[1].trim();
+      if (ogImg && ogImg[1]) thumbnail = sanitizeHttpUrl(ogImg[1]);
+    } else {
+      thumbnail = sanitizeHttpUrl(thumbnail);
     }
 
     return res.json({
@@ -853,7 +1026,11 @@ app.get("/api/scrape-recipe", async (req, res) => {
       }
     });
   } catch (err) {
-    return res.status(502).json({ error: "Could not fetch recipe from URL: " + (err?.message || "network error") });
+    const status = err && Number.isInteger(err.publicStatus) ? err.publicStatus : 502;
+    const message = status === 400 || status === 413
+      ? err.message
+      : "Could not fetch recipe from that URL";
+    return res.status(status).json({ error: message });
   } finally {
     clearTimeout(timeout);
   }

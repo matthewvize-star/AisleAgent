@@ -52,7 +52,7 @@ import java.util.List;
  * Coordinates Google UMP UK/GDPR consent, compact 50dp AdMob banner positioned above the
  * bottom navigation bar (on List, Recipes, More — never on Shop/tour), AdMob rewarded
  * interstitial ads (for Plan 5 dinners, granting a 15-min interstitial grace window),
- * respectful 5-min cooldown interstitials, and Google Play Billing monthly subscription.
+ * respectful 2-min cooldown interstitials, and Google Play Billing monthly subscription.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     static final String TAG = "AisleAgentAds";
@@ -321,7 +321,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         lastInterstitialShownAtMs = System.currentTimeMillis();
                         prefs.edit().putLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, lastInterstitialShownAtMs).apply();
                         interstitialError = "";
-                        Log.i(TAG, "Interstitial showed (5 min cooldown started)");
+                        Log.i(TAG, "Interstitial showed (2 min cooldown started)");
                         notifyListener();
                     });
                 }

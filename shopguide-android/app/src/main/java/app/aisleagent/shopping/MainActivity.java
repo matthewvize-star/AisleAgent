@@ -99,40 +99,134 @@ public class MainActivity extends Activity {
     private ExecutorService authExecutor;
     private CancellationSignal authCancelSignal;
 
+    private static boolean isBlockedAddress(java.net.InetAddress ip) {
+        if (ip == null) return true;
+        if (ip.isAnyLocalAddress() || ip.isLoopbackAddress() || ip.isSiteLocalAddress()
+            || ip.isLinkLocalAddress() || ip.isMulticastAddress()) {
+            return true;
+        }
+        byte[] b = ip.getAddress();
+        if (b.length == 4) {
+            int a0 = b[0] & 0xff;
+            int a1 = b[1] & 0xff;
+            int a2 = b[2] & 0xff;
+            if (a0 == 0 || a0 == 10 || a0 == 127) return true;
+            if (a0 == 100 && a1 >= 64 && a1 <= 127) return true;
+            if (a0 == 169 && a1 == 254) return true;
+            if (a0 == 172 && a1 >= 16 && a1 <= 31) return true;
+            if (a0 == 192 && a1 == 0 && (a2 == 0 || a2 == 2)) return true;
+            if (a0 == 192 && a1 == 168) return true;
+            if (a0 == 198 && (a1 == 18 || a1 == 19)) return true;
+            if (a0 == 198 && a1 == 51 && a2 == 100) return true;
+            if (a0 == 203 && a1 == 0 && a2 == 113) return true;
+            if (a0 >= 224) return true;
+            return false;
+        }
+        if (b.length == 16) {
+            int first = b[0] & 0xff;
+            if ((first & 0xfe) == 0xfc) return true; // fc00::/7 unique local
+            boolean v4Mapped = true;
+            for (int i = 0; i < 10; i++) {
+                if (b[i] != 0) { v4Mapped = false; break; }
+            }
+            if (v4Mapped && (b[10] & 0xff) == 0xff && (b[11] & 0xff) == 0xff) {
+                try {
+                    return isBlockedAddress(java.net.InetAddress.getByAddress(
+                        new byte[]{b[12], b[13], b[14], b[15]}
+                    ));
+                } catch (Exception e) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static java.net.URL validateExternalHttpsUrl(String raw) throws java.io.IOException {
+        java.net.URL url = new java.net.URL(raw.replaceFirst("(?i)^http://", "https://"));
+        if (!"https".equals(url.getProtocol())) {
+            throw new java.io.IOException("Only web links are supported");
+        }
+        if (url.getUserInfo() != null && !url.getUserInfo().isEmpty()) {
+            throw new java.io.IOException("Credentials in URLs are not allowed");
+        }
+        int port = url.getPort();
+        if (port != -1 && port != 443) {
+            throw new java.io.IOException("Custom ports are not allowed");
+        }
+        String host = url.getHost();
+        if (host == null || host.isEmpty()) {
+            throw new java.io.IOException("Invalid host");
+        }
+        String lower = host.toLowerCase(Locale.ROOT);
+        if ("localhost".equals(lower) || lower.endsWith(".localhost") || lower.endsWith(".local") || lower.endsWith(".internal")) {
+            throw new java.io.IOException("Local addresses are not allowed");
+        }
+        java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(host);
+        if (addrs.length == 0) {
+            throw new java.io.IOException("Host could not be resolved");
+        }
+        for (java.net.InetAddress ip : addrs) {
+            if (isBlockedAddress(ip)) {
+                throw new java.io.IOException("Local addresses are not allowed");
+            }
+        }
+        return url;
+    }
+
     private class NativeHttp {
         @android.webkit.JavascriptInterface
         public void get(String id, String address) {
             new Thread(() -> {
                 String error = null;
                 String body = "";
-                java.net.HttpURLConnection connection = null;
                 try {
-                    java.net.URL url = new java.net.URL(address.replaceFirst("(?i)^http://", "https://"));
-                    if (!"https".equals(url.getProtocol())) throw new java.io.IOException("Only web links are supported");
-                    java.net.InetAddress ip = java.net.InetAddress.getByName(url.getHost());
-                    if (ip.isAnyLocalAddress() || ip.isLoopbackAddress() || ip.isSiteLocalAddress() || ip.isLinkLocalAddress())
-                        throw new java.io.IOException("Local addresses are not allowed");
-                    connection = (java.net.HttpURLConnection) url.openConnection();
-                    connection.setConnectTimeout(10000);
-                    connection.setReadTimeout(10000);
-                    connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AisleAgent RecipeImport");
-                    connection.setRequestProperty("Accept", "text/html");
-                    int status = connection.getResponseCode();
-                    if (status != 200) throw new java.io.IOException("Website returned HTTP " + status);
-                    try (java.io.InputStream in = connection.getInputStream()) {
-                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                        byte[] buffer = new byte[8192];
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, read);
-                            if (out.size() > 5_000_000) throw new java.io.IOException("Page is too large");
+                    String current = address;
+                    int maxRedirects = 3;
+                    for (int hop = 0; hop <= maxRedirects; hop++) {
+                        java.net.URL url = validateExternalHttpsUrl(current);
+                        java.net.HttpURLConnection connection = null;
+                        try {
+                            connection = (java.net.HttpURLConnection) url.openConnection();
+                            connection.setInstanceFollowRedirects(false);
+                            connection.setConnectTimeout(10000);
+                            connection.setReadTimeout(10000);
+                            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AisleAgent/1.4 RecipeImport");
+                            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+                            int status = connection.getResponseCode();
+                            if (status >= 300 && status < 400) {
+                                String location = connection.getHeaderField("Location");
+                                if (location == null || location.isEmpty() || hop == maxRedirects) {
+                                    throw new java.io.IOException("Too many redirects");
+                                }
+                                current = new java.net.URL(url, location).toString();
+                                continue;
+                            }
+                            if (status != 200) throw new java.io.IOException("Website returned HTTP " + status);
+                            String contentType = connection.getContentType();
+                            if (contentType != null && !contentType.isEmpty()) {
+                                String ct = contentType.toLowerCase(Locale.ROOT);
+                                if (!ct.contains("text/html") && !ct.contains("application/xhtml+xml")) {
+                                    throw new java.io.IOException("Not a web page");
+                                }
+                            }
+                            try (java.io.InputStream in = connection.getInputStream()) {
+                                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                                byte[] buffer = new byte[8192];
+                                int read;
+                                while ((read = in.read(buffer)) != -1) {
+                                    out.write(buffer, 0, read);
+                                    if (out.size() > 2_000_000) throw new java.io.IOException("Page is too large");
+                                }
+                                body = out.toString("UTF-8");
+                            }
+                            break;
+                        } finally {
+                            if (connection != null) connection.disconnect();
                         }
-                        body = out.toString("UTF-8");
                     }
                 } catch (Exception e) {
-                    error = "Could not load that page: " + e.getMessage();
-                } finally {
-                    if (connection != null) connection.disconnect();
+                    error = "Could not load that page.";
                 }
                 String script = "window.__amHttp[" + org.json.JSONObject.quote(id) + "]?.("
                     + (error == null ? "null" : org.json.JSONObject.quote(error)) + ","
@@ -148,6 +242,19 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void keepAwake(boolean on) {
             runOnUiThread(() -> webView.setKeepScreenOn(on));
+        }
+        @JavascriptInterface public void setPinchZoom(boolean on) {
+            runOnUiThread(() -> {
+                WebSettings s = webView.getSettings();
+                s.setSupportZoom(on);
+                s.setBuiltInZoomControls(on);
+                s.setDisplayZoomControls(false);
+                if (!on) {
+                    while (webView.zoomOut()) {
+                        // Reset zoom back to 1x when pinch-to-zoom is turned off
+                    }
+                }
+            });
         }
         @JavascriptInterface public void share(String text) {
             runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
@@ -568,7 +675,7 @@ public class MainActivity extends Activity {
         if ("/off-search".equals(path)) return productSearch(uri.getQueryParameter("q"), uri.getQueryParameter("store"));
         if (path != null && path.startsWith("/off-product/")) return productByBarcode(path.substring("/off-product/".length()));
         String name = path == null || path.equals("/") ? "index.html" : path.substring(1);
-        if (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.startsWith("ocr/") && !name.startsWith("assets/")) {
+        if (name.contains("..") || (!ASSETS.contains(name) && !name.equals("paddle-ocr.js") && !name.equals("branding/favicon.svg") && !name.startsWith("ocr/") && !name.startsWith("assets/"))) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
         }
         String mime = name.endsWith(".js") || name.endsWith(".mjs") ? "application/javascript"
@@ -584,13 +691,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static boolean isAllowedImageHost(String host) {
+        if (host == null || host.isEmpty()) return false;
+        String h = host.toLowerCase(Locale.ROOT);
+        String[] allowed = {"pexels.com", "unsplash.com", "base.cooking", "imgur.com"};
+        for (String domain : allowed) {
+            if (h.equals(domain) || h.endsWith("." + domain)) return true;
+        }
+        return false;
+    }
+
     private WebResourceResponse fetchExternalImage(String imageUrl) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(imageUrl).openConnection();
+            URL parsed = validateExternalHttpsUrl(imageUrl);
+            connection = (HttpURLConnection) parsed.openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(6000);
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AisleAgent/1.3");
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AisleAgent/1.4");
             connection.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
             int responseCode = connection.getResponseCode();
             if (responseCode == 200) {
@@ -598,15 +717,19 @@ public class MainActivity extends Activity {
                 if (contentType == null || contentType.isEmpty()) {
                     contentType = "image/jpeg";
                 }
+                if (!contentType.toLowerCase(Locale.ROOT).startsWith("image/")) {
+                    return null;
+                }
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 try (InputStream in = connection.getInputStream()) {
                     byte[] buffer = new byte[8192];
                     int read;
                     while ((read = in.read(buffer)) != -1) {
                         out.write(buffer, 0, read);
+                        if (out.size() > 10_000_000) return null;
                     }
                 }
-                return new WebResourceResponse(contentType, null, new ByteArrayInputStream(out.toByteArray()));
+                return new WebResourceResponse(contentType.split(";")[0].trim(), null, new ByteArrayInputStream(out.toByteArray()));
             }
         } catch (Exception ignored) {
         } finally {
@@ -621,8 +744,7 @@ public class MainActivity extends Activity {
         if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) {
             return localAsset(uri);
         }
-        String host = uri.getHost();
-        if (host != null && (host.contains("pexels.com") || host.contains("unsplash.com") || host.contains("base.cooking") || host.contains("imgur.com"))) {
+        if ("https".equals(uri.getScheme()) && isAllowedImageHost(uri.getHost())) {
             return fetchExternalImage(uri.toString());
         }
         return null;
@@ -863,6 +985,9 @@ public class MainActivity extends Activity {
         webView.getSettings().setSafeBrowsingEnabled(false);
         webView.getSettings().setLoadsImagesAutomatically(true);
         webView.getSettings().setBlockNetworkImage(false);
+        webView.getSettings().setSupportZoom(false);
+        webView.getSettings().setBuiltInZoomControls(false);
+        webView.getSettings().setDisplayZoomControls(false);
         webView.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return handleIntercept(request.getUrl());

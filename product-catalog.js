@@ -122,5 +122,205 @@
     if(!normalize(clean))throw new Error("Enter a product name.");
     return{code:`manual:${normalize(clean)}`,product_name:clean,manual:true,aisleId}
   }
-  return{normalize,productKey,score,rank,readAll,save,manualProduct}
+  const FALLBACK_AISLE_TITLES={
+    fruit:"Fruit & veg",
+    meat:"Meat & fish",
+    dairy:"Cheese, milk & dairy",
+    bakery:"Bakery, bread & cakes",
+    cupboard:"World foods, tins & pasta",
+    breakfast:"Jam, sugar, baking & eggs",
+    hotdrinks:"Cereal, tea & coffee",
+    treats:"Crisps, biscuits & chocolate",
+    drinks:"Soft drinks & juice",
+    alcohol:"Beer, wine & spirits",
+    frozen:"Frozen",
+    chilled:"Deli, ready meals & pizza",
+    house:"Household",
+    health:"Health & beauty",
+    baby:"Baby & toddler",
+    pets:"Pets",
+    other:"Other"
+  };
+  function formatTagFallback(tags){
+    if(!Array.isArray(tags)||!tags.length)return"";
+    const preferred=tags.find(t=>/^en:/i.test(String(t)))||tags[0];
+    const clean=String(preferred||"").replace(/^[a-z]{2}:/i,"").replace(/[-_]+/g," ").trim();
+    if(!clean||/^(groceries|food|foods|beverages|plant-based-foods-and-beverages)$/i.test(clean))return"";
+    return clean.charAt(0).toUpperCase()+clean.slice(1);
+  }
+  function resolveCategoryLabel(product,options={}){
+    if(!product)return"Other";
+    const explicitCategory=String(product.category||"").trim();
+    if(explicitCategory)return explicitCategory;
+    const name=String(product.product_name||product.product_name_en||product.name||"").trim();
+    const tags=Array.isArray(product.categories_tags)?product.categories_tags:[];
+    const unit=String(product.unit||"");
+    let aisleId=String(product.aisleId||"").trim();
+    if(!aisleId&&typeof options.assignAisle==="function"){
+      try{aisleId=String(options.assignAisle(name,tags,unit)||"").trim()}catch{}
+    }
+    if(aisleId&&aisleId!=="other"){
+      if(typeof options.aisleTitle==="function"){
+        const titled=String(options.aisleTitle(aisleId)||"").trim();
+        if(titled)return titled;
+      }
+      if(FALLBACK_AISLE_TITLES[aisleId])return FALLBACK_AISLE_TITLES[aisleId];
+    }
+    const tagFallback=formatTagFallback(tags);
+    if(tagFallback)return tagFallback;
+    if(aisleId&&typeof options.aisleTitle==="function"){
+      const titled=String(options.aisleTitle(aisleId)||"").trim();
+      if(titled)return titled;
+    }
+    return FALLBACK_AISLE_TITLES[aisleId||"other"]||"Other";
+  }
+  function buildPriceItems(priceItems){
+    if(!priceItems||typeof priceItems!=="object")return[];
+    return Object.entries(priceItems).map(([key,info],idx)=>{
+      const title=String(key||"").replace(/\b[a-z]/g,c=>c.toUpperCase()).trim();
+      if(!title)return null;
+      return{
+        code:`price-${idx+1}`,
+        product_name:title,
+        brands:info&&info.count>=2?"UK reported price":"UK guide",
+        quantity:"",
+        categories_tags:[],
+        stores_tags:[],
+        offlineExample:true,
+        ...(info&&typeof info.price==="number"?{_estPrice:info.price}:{})
+      };
+    }).filter(Boolean);
+  }
+  function isDuplicateEntry(candidate,existingEntries,normalizeFn){
+    const normFn=typeof normalizeFn==="function"?normalizeFn:normalize;
+    const list=Array.isArray(existingEntries)?existingEntries:[];
+    if(!candidate||!list.length)return false;
+    const rawName=typeof candidate==="string"?candidate:(candidate.product_name||candidate.product_name_en||candidate.name||"");
+    const candNorm=normFn(rawName);
+    const candClean=normalize(rawName);
+    const candCode=typeof candidate==="object"?String(candidate.code||candidate.productCode||"").trim():"";
+    const hasRealCode=Boolean(candCode&&!/^(?:price-\d+|offline-\d+|manual:|recipe:|usage:)/.test(candCode));
+    for(const existing of list){
+      if(!existing)continue;
+      const exCode=typeof existing==="object"?String(existing.productCode||existing.code||"").trim():"";
+      if(hasRealCode&&exCode&&productKey(exCode)===productKey(candCode))return true;
+      const exName=typeof existing==="string"?existing:(existing.name||existing.product_name||existing.product_name_en||"");
+      if(candNorm&&normFn(exName)===candNorm)return true;
+      if(candClean&&normalize(exName)===candClean)return true;
+    }
+    return false;
+  }
+  function buildCustomAddLabel(query,targetLabel="list"){
+    const clean=String(query||"").trim();
+    if(!clean)return"";
+    const target=String(targetLabel||"list").trim()||"list";
+    return`+ Add “${clean}” to ${target}`;
+  }
+  const RETAILER_PATTERNS={
+    tesco:{tags:["tesco"],regex:/\btesco(?:'s|’s|s)?\b/i},
+    sainsburys:{tags:["sainsbury-s","sainsburys","sainsbury"],regex:/\bsainsbury/i},
+    asda:{tags:["asda"],regex:/\basda\b/i},
+    morrisons:{tags:["morrisons","morrison"],regex:/\bmorrisons?\b/i},
+    aldi:{tags:["aldi"],regex:/\baldi\b/i},
+    lidl:{tags:["lidl"],regex:/\blidl\b/i},
+    waitrose:{tags:["waitrose"],regex:/\bwaitrose\b/i},
+    "marks-and-spencer":{tags:["marks-and-spencer","marks-spencer","m-s"],regex:/\b(?:marks\s*(?:&|and)\s*spencer|m\s*&\s*s)\b/i},
+    coop:{tags:["co-op","coop"],regex:/\bco-?op\b/i},
+    iceland:{tags:["iceland"],regex:/\biceland\b/i},
+    ocado:{tags:["ocado"],regex:/\bocado\b/i}
+  };
+  function normalizeStoreTag(tag){
+    return String(tag||"").toLowerCase().replace(/^[a-z]{2}:/i,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  }
+  function mentionsCompetingRetailer(product,storeId){
+    const cleanId=String(storeId||"").trim().toLowerCase();
+    const haystack=`${product?.product_name||product?.product_name_en||product?.name||""} ${product?.brands||""} ${product?.store||""}`.trim();
+    if(!haystack)return false;
+    for(const[rid,def] of Object.entries(RETAILER_PATTERNS)){
+      if(rid!==cleanId&&def.regex.test(haystack))return true;
+    }
+    return false;
+  }
+  function matchesStoreFilter(product,storeId,retailersMap){
+    if(!product)return false;
+    const cleanId=String(storeId||"").trim().toLowerCase();
+    if(!cleanId)return true;
+    if(mentionsCompetingRetailer(product,cleanId))return false;
+    const sourceKind=String(product._sourceKind||"");
+    const code=String(product.code||"");
+    if(sourceKind==="usage"||sourceKind==="recipe"||sourceKind==="price"||product.manual||product.offlineExample||code.startsWith("manual:")||code.startsWith("recipe:")||code.startsWith("usage:")||code.startsWith("price-")||code.startsWith("offline-")){
+      return true;
+    }
+    const allowed=[...(retailersMap?.[cleanId]?.tags||[]),...(RETAILER_PATTERNS[cleanId]?.tags||[])].map(normalizeStoreTag).filter(Boolean);
+    const productTags=(Array.isArray(product.stores_tags)?product.stores_tags:[]).map(normalizeStoreTag).filter(Boolean);
+    const haystack=`${product.product_name||product.product_name_en||product.name||""} ${product.brands||""}`;
+    const textMatchesCurrent=Boolean(RETAILER_PATTERNS[cleanId]?.regex?.test(haystack));
+    if(allowed.length){
+      if(textMatchesCurrent)return true;
+      if(!productTags.length)return false;
+      return productTags.some(tag=>allowed.some(a=>tag===a||tag.startsWith(a+"-")));
+    }
+    if(productTags.length){
+      const customSlug=cleanId.replace(/^custom-/,"").replace(/-[a-z0-9]{4}$/,"");
+      return customSlug.length>=3&&productTags.some(tag=>tag.includes(customSlug));
+    }
+    return true;
+  }
+  function mergeCatalogCandidates(sources,query,options={}){
+    const cleanQuery=String(query||"").trim();
+    if(!cleanQuery)return[];
+    const limit=Math.max(1,Number(options.limit)||24);
+    const storeId=String(options.storeId||"").trim().toLowerCase();
+    const retailersMap=options.retailers||null;
+    const storeMatches=typeof options.storeMatches==="function"?options.storeMatches:(p)=>matchesStoreFilter(p,storeId,retailersMap);
+    const src=sources||{};
+    const pool=[];
+    const pushProduct=(item,sourceKind)=>{
+      if(!item)return;
+      const productName=String(item.product_name||item.product_name_en||item.name||"").trim();
+      if(!productName)return;
+      const enriched={
+        ...item,
+        product_name:productName,
+        product_name_en:String(item.product_name_en||productName).trim(),
+        brands:String(item.brands||"").trim(),
+        quantity:String(item.quantity||"").trim(),
+        categories_tags:Array.isArray(item.categories_tags)?item.categories_tags:[],
+        stores_tags:Array.isArray(item.stores_tags)?item.stores_tags:[],
+        _sourceKind:item._sourceKind||sourceKind||"catalog"
+      };
+      if(storeId&&!matchesStoreFilter(enriched,storeId,retailersMap))return;
+      pool.push(enriched);
+    };
+    if(Array.isArray(src.remote))src.remote.forEach(p=>pushProduct(p,"remote"));
+    if(Array.isArray(src.saved))src.saved.forEach(p=>pushProduct(p,"saved"));
+    if(Array.isArray(src.offline))src.offline.forEach(p=>pushProduct(p,"offline"));
+    if(Array.isArray(src.prices))src.prices.forEach(p=>pushProduct(p,"price"));
+    if(Array.isArray(src.usage))src.usage.forEach(p=>pushProduct(p,"usage"));
+    if(Array.isArray(src.recipes))src.recipes.forEach(p=>pushProduct(p,"recipe"));
+
+    const ranked=rank(pool,cleanQuery,storeMatches);
+    const seen=new Set();
+    const seenPriceByName=new Map();
+    const out=[];
+    for(const item of ranked){
+      const normName=normalize(item.product_name);
+      if(item._sourceKind==="price"&&seenPriceByName.has(normName)){
+        const prev=seenPriceByName.get(normName);
+        if(prev&&typeof prev._estPrice!=="number"&&typeof item._estPrice==="number")prev._estPrice=item._estPrice;
+        continue;
+      }
+      const key=`${normName}|${normalize(item.brands)}|${normalize(item.quantity)}`;
+      if(seen.has(key))continue;
+      seen.add(key);
+      const aisleId=item.aisleId||(typeof options.assignAisle==="function"?options.assignAisle(item.product_name,item.categories_tags,item.unit||""):"other");
+      const category=resolveCategoryLabel({...item,aisleId},options);
+      const entry={...item,aisleId,category};
+      if(!seenPriceByName.has(normName))seenPriceByName.set(normName,entry);
+      out.push(entry);
+      if(out.length>=limit)break;
+    }
+    return out;
+  }
+  return{normalize,productKey,score,rank,readAll,save,manualProduct,resolveCategoryLabel,buildPriceItems,isDuplicateEntry,buildCustomAddLabel,RETAILER_PATTERNS,mentionsCompetingRetailer,matchesStoreFilter,mergeCatalogCandidates}
 });

@@ -351,6 +351,7 @@
     redrawAll();
     renderStorePanel();
     if (typeof renderListsManager === "function") renderListsManager();
+    if (productSearch?.value?.trim()) window._amBrowseAddWidget?.search(true);
     if (!silent) toast(`Switched to ${activeStoreName(nextId)}`);
   }
 
@@ -656,6 +657,120 @@
     return true;
   }
   window._amAddSmartItems = addSmartItems;
+  function findDuplicateOnActiveList(name, code = "") {
+    const list = activeList();
+    if (!list || list._isPlaceholder) return null;
+    if (typeof window._amFindDuplicateInList === "function") {
+      return window._amFindDuplicateInList(list, name, code);
+    }
+    const cleanCode = String(code || "").trim();
+    const hasRealCode = Boolean(cleanCode && !/^(?:price-\d+|offline-\d+|manual:|recipe:|usage:)/.test(cleanCode));
+    const norm = ShoppingCore.normalizeName(name);
+    for (const sec of list.sections || []) {
+      for (const it of sec.items || []) {
+        if (hasRealCode && it.productCode && ProductCatalog?.productKey?.(it.productCode) === ProductCatalog?.productKey?.(cleanCode)) {
+          return { sec, item: it };
+        }
+        if (norm && ShoppingCore.normalizeName(it.name) === norm) {
+          return { sec, item: it };
+        }
+      }
+    }
+    return null;
+  }
+  function addCatalogProductToList(product, name, opts = {}) {
+    if (typeof addProductToList === "function") {
+      return addProductToList(product, name);
+    }
+    const cleanName = String(name || product?.product_name || product?.product_name_en || "").trim();
+    if (!cleanName) return false;
+    const dup = findDuplicateOnActiveList(cleanName, product?.code);
+    if (dup) {
+      const msg = `“${dup.item.name}” is already in ${dup.sec.title}.`;
+      if (opts.statusEl) opts.statusEl.textContent = msg;
+      toast(msg);
+      return false;
+    }
+    const ok = addSmartItems([{
+      name: cleanName,
+      qty: Number(opts.qty) || 1,
+      unit: opts.unit || "each",
+      aisleId: product?.aisleId || resolveAisle(cleanName, product?.categories_tags || [], activeStoreId()).aisleId,
+      productCode: String(product?.code || ""),
+      verified: isAisleVerified(cleanName),
+      price: typeof product?._livePrice === "number" ? product._livePrice : opts.price,
+    }]);
+    if (!ok) return false;
+    const dest = resolveAisle(cleanName, product?.categories_tags || [], activeStoreId()).aisleId;
+    toast(`Added “${cleanName}” → ${aisleTitleFor(dest)}`);
+    return true;
+  }
+  function addCustomOrParsedToList(rawText, opts = {}) {
+    const typed = String(rawText || "").trim();
+    if (!typed) return false;
+    const list = activeList();
+    if (list._isPlaceholder) {
+      toast("Create or select a list first.");
+      if (opts.statusEl) opts.statusEl.textContent = "Create or select a list first.";
+      return false;
+    }
+    const hasMulti = /[,;\n]/.test(typed);
+    const parsed = hasMulti && ShoppingCore.parseVoiceInput
+      ? ShoppingCore.parseVoiceInput(typed)
+      : [(ShoppingCore.parseIngredient ? ShoppingCore.parseIngredient(typed) : { name: typed, qty: 1, unit: "each" })];
+    const items = (parsed && parsed.length ? parsed : [{ name: typed, qty: 1, unit: "each" }])
+      .map((it) => ({
+        name: String(it?.name || "").trim(),
+        qty: it?.qty > 0 ? it.qty : 1,
+        unit: it?.unit || "each",
+      }))
+      .filter((it) => it.name);
+    if (!items.length) return false;
+
+    const toAdd = [];
+    const duplicates = [];
+    for (const it of items) {
+      const dup = findDuplicateOnActiveList(it.name);
+      if (dup) {
+        duplicates.push(dup);
+        continue;
+      }
+      if (toAdd.some((x) => ShoppingCore.normalizeName(x.name) === ShoppingCore.normalizeName(it.name))) {
+        continue;
+      }
+      toAdd.push({
+        ...it,
+        verified: isAisleVerified(it.name),
+        ...(opts.source ? { source: { ...opts.source, qty: it.qty, unit: it.unit } } : {}),
+      });
+    }
+    if (!toAdd.length) {
+      const firstDup = duplicates[0];
+      const msg = firstDup
+        ? `“${firstDup.item.name}” is already in ${firstDup.sec.title}.`
+        : `“${typed}” is already on your list.`;
+      if (opts.statusEl) opts.statusEl.textContent = msg;
+      toast(msg);
+      return false;
+    }
+    if (toAdd.length === 1 && typeof window._amAddCustomToActiveList === "function") {
+      const ok = window._amAddCustomToActiveList(toAdd[0].name, {
+        qty: toAdd[0].qty,
+        unit: toAdd[0].unit,
+        statusEl: opts.statusEl,
+      });
+      if (!ok) return false;
+    } else {
+      if (!addSmartItems(toAdd)) return false;
+      const firstAisle = resolveAisle(toAdd[0].name, [], activeStoreId(), toAdd[0].unit).aisleId;
+      const msg = toAdd.length === 1
+        ? `Added “${toAdd[0].name}” → ${aisleTitleFor(firstAisle)}`
+        : `Added ${toAdd.length} items${duplicates.length ? ` (${duplicates.length} duplicate${duplicates.length === 1 ? "" : "s"} skipped)` : ""}`;
+      if (opts.statusEl) opts.statusEl.textContent = msg;
+      toast(msg);
+    }
+    return { added: toAdd, skipped: duplicates };
+  }
   function renameListItem(oldAisleId, oldName, newName, preferredAisleId = "") {
     const list = activeList();
     if (!list || !oldName || !newName) return false;
@@ -866,23 +981,8 @@
       #recipeDialog .am-recipe-add-title{font-size:.84rem;font-weight:750;color:var(--ink)}
       #recipeDialog .am-recipe-add-grid{display:grid;gap:.5rem}
       #recipeDialog .am-recipe-add-row{display:flex;gap:.5rem;align-items:center}
-      #recipeDialog .am-recipe-search-input{width:100%!important;min-width:0}
       #recipeDialog .am-add-qty{width:4.5rem!important;flex:none;text-align:center}
       #recipeDialog .am-add-unit{flex:1 1 0!important;width:auto!important;min-width:0!important}
-      #recipeDialog .am-recipe-search-status{margin:0;font-size:.76rem;color:var(--muted);min-height:0}
-      #recipeDialog .am-recipe-search-status:empty{display:none}
-      #recipeDialog .am-recipe-search-results{display:none;max-height:14.5rem;overflow-y:auto;border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:.25rem;gap:.2rem}
-      #recipeDialog .am-recipe-search-results.open{display:grid}
-      #recipeDialog .am-recipe-search-row{display:flex;align-items:center;gap:.6rem;padding:.45rem .55rem;border-radius:10px;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 75%,transparent)}
-      #recipeDialog .am-recipe-search-thumb{width:2.35rem;height:2.35rem;border-radius:8px;object-fit:contain;background:var(--paper);flex:none;display:grid;place-items:center;font-size:1.1rem}
-      #recipeDialog .am-recipe-search-copy{flex:1;min-width:0}
-      #recipeDialog .am-recipe-search-name{font-size:.86rem;font-weight:700;color:var(--ink);line-height:1.25;overflow-wrap:anywhere}
-      #recipeDialog .am-recipe-search-meta{font-size:.73rem;color:var(--muted);line-height:1.3;margin-top:.1rem}
-      #recipeDialog .am-recipe-search-row .add-btn{min-height:38px!important;padding:.3rem .8rem!important;font-size:.8rem!important;border-radius:10px!important;flex:none;white-space:nowrap}
-      #recipeDialog .am-recipe-custom-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem .65rem;border-radius:10px;border:1px dashed var(--line);background:var(--paper)}
-      #recipeDialog .am-recipe-custom-copy{flex:1;min-width:0;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
-      #recipeDialog .am-recipe-custom-copy strong{color:var(--ink)}
-      #recipeDialog .am-recipe-custom-row .list-btn{min-height:36px!important;padding:.25rem .75rem!important;font-size:.78rem!important;border-radius:10px!important;flex:none;white-space:nowrap}
       #recipeDialog .am-recipe-extras{display:grid;gap:.4rem}
       #recipeDialog .am-recipe-extras-label{font-size:.76rem;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
       #recipeDialog .am-recipe-extras-chips{display:flex;flex-wrap:wrap;gap:.4rem}
@@ -1126,10 +1226,8 @@
       #app button.am-lr-remove{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--muted)!important;display:grid!important;place-content:center!important;cursor:pointer;padding:0!important;flex:none;box-shadow:none!important}
       #app button.am-lr-remove:hover{background:color-mix(in srgb,var(--red) 12%,transparent)!important;color:var(--red)!important}
       #app button.am-lr-remove svg{width:1rem;height:1rem}
-      .am-list-quick-add{display:flex;gap:.45rem;align-items:stretch;margin:.7rem 0 .25rem}
+      .am-list-quick-add{display:block;margin:.7rem 0 .25rem;min-width:0}
       .am-list-quick-add[hidden]{display:none!important}
-      #app .am-list-quick-add input{flex:1;min-width:0;min-height:46px!important;padding:.45rem .85rem!important;border-radius:14px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.9rem!important}
-      #app .am-list-quick-add button{flex:none;min-height:46px!important;padding:0 1.05rem!important;border-radius:14px!important;border:0!important;background:var(--mint)!important;color:var(--on-mint)!important;font-weight:750!important;font-size:.86rem!important;cursor:pointer;white-space:nowrap}
       .am-lr-row :is(input,button):focus-visible,.am-list-undo button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
       @media(max-width:360px){.am-lr-row{gap:.36rem}#app .am-lr-stepper button{width:27px!important;height:27px!important;min-width:27px!important;min-height:27px!important}.am-lr-stepper b{min-width:1.35rem;font-size:.74rem}#app button.am-lr-remove{width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important}}
       .am-list-footer .ghost-btn{flex:1;min-width:9rem;margin:0}
@@ -1547,6 +1645,9 @@
       .am-interstitial-desc{margin:0;font-size:.9rem;line-height:1.45;color:var(--muted)}
       .am-interstitial-actions{display:grid;gap:.6rem;margin-top:.2rem}
       .am-interstitial-btn{min-height:3.2rem;border-radius:14px;background:var(--primary);color:var(--primary-ink);font-weight:900;font-size:1rem;cursor:pointer;border:0;box-shadow:0 4px 16px color-mix(in srgb,var(--primary) 35%,transparent)}
+      .am-interstitial-subscribe{min-height:3rem;border-radius:14px;background:var(--card);color:var(--primary);border:2px solid var(--primary);font-weight:850;font-size:.95rem;cursor:pointer;padding:.45rem .9rem}
+      .am-interstitial-disclosure{margin:.1rem 0 0;font-size:.73rem;line-height:1.38;color:var(--muted)}
+      .am-interstitial-disclosure a,.am-interstitial-disclosure button{color:var(--primary);text-decoration:underline;text-underline-offset:2px;background:none;border:0;padding:0;font:inherit;cursor:pointer}
       .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.84rem;font-weight:700;cursor:pointer;padding:.4rem}
       .am-reward-countdown{justify-self:center;font-size:.82rem;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;padding:.24rem .7rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
       .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
@@ -3502,7 +3603,7 @@
           renderBudgetBar();
           if (addPanelOpen) {
             if (browseWrap) browseWrap.open = true;
-            setTimeout(() => (productSearch || quickAddInput)?.focus(), 30);
+            setTimeout(() => (productSearch || quickAddWidget?.input)?.focus(), 30);
           }
         }, `am-add-toggle${drawerVisible ? " open" : ""}`, { "aria-expanded": String(drawerVisible) })
       );
@@ -3572,77 +3673,86 @@
     budgetBox.replaceChildren(...parts);
   }
 
-  // Add items manually (type "2 milk" or "bananas" + Enter, or use tools / full details)
-  const quickAddInput = make("input", {
-    type: "text",
-    placeholder: "e.g. milk, 2 tins beans…",
-    ariaLabel: "Add items manually",
-    autocomplete: "off",
-  });
-  const quickAddForm = make("form", { className: "am-quick-add" },
-    quickAddInput,
-    make("button", { type: "submit", textContent: "Add" })
-  );
+  // Add product / Add items manually (uses shared AisleAddProduct component)
   const quickTypoHint = make("div", { className: "am-typo-hint", hidden: true });
-  quickAddInput.addEventListener("input", () => {
-    const raw = quickAddInput.value.trim();
-    if (!raw || /[,;]/.test(raw) || !ShoppingCore.suggestTypoCorrection) {
-      quickTypoHint.hidden = true;
-      quickTypoHint.replaceChildren();
-      return;
-    }
-    const parsedOne = ShoppingCore.parseIngredient ? ShoppingCore.parseIngredient(raw) : { name: raw };
-    const typo = ShoppingCore.suggestTypoCorrection(parsedOne.name || raw);
-    if (!typo) {
-      quickTypoHint.hidden = true;
-      quickTypoHint.replaceChildren();
-      return;
-    }
-    quickTypoHint.hidden = false;
-    quickTypoHint.replaceChildren(
-      make("span", { textContent: `Did you mean “${typo.suggestion}”?` }),
-      btn(`Use “${typo.suggestion}”`, () => {
-        const prefix = parsedOne.qty && parsedOne.qty !== 1 ? `${parsedOne.qty} ` : "";
-        const unitPart = parsedOne.unit && parsedOne.unit !== "each" ? `${parsedOne.unit} ` : "";
-        quickAddInput.value = `${prefix}${unitPart}${typo.suggestion}`.trim();
+  const quickAddMount = make("div");
+  const quickAddWidget = window.AisleAddProduct?.mount?.({
+    container: quickAddMount,
+    compact: true,
+    openOnFocus: true,
+    targetLabel: "list",
+    placeholder: "Add product (e.g. milk, 2 tins beans)…",
+    ariaLabel: "Add items manually",
+    getExistingItems: () => (activeList().sections || []).flatMap((s) => s.items || []),
+    onAddProduct: (product, name) => {
+      const ok = addCatalogProductToList(product, name);
+      if (ok) {
         quickTypoHint.hidden = true;
         quickTypoHint.replaceChildren();
-        quickAddInput.focus();
-      }, "")
-    );
-  });
-  quickAddForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const raw = quickAddInput.value.trim();
-    if (!raw) return;
-    const parsed = ShoppingCore.parseVoiceInput(raw);
-    const items = parsed.length ? parsed : [{ name: raw, qty: 1, unit: "each" }];
-    addSmartItems(items.map((it) => ({
-      name: it.name,
-      qty: it.qty || 1,
-      unit: it.unit || "each",
-    })));
-    quickAddInput.value = "";
-    quickAddInput.focus();
-    const firstAisle = resolveAisle(items[0].name, [], activeStoreId(), items[0].unit).aisleId;
-    const singleTypo = items.length === 1 ? ShoppingCore.suggestTypoCorrection?.(items[0].name) : null;
-    if (singleTypo && typeof window._amRenameListItem === "function") {
-      quickTypoHint.hidden = false;
-      quickTypoHint.replaceChildren(
-        make("span", { textContent: `Did you mean “${singleTypo.suggestion}”?` }),
-        btn(`Fix to ${singleTypo.suggestion}`, () => {
-          window._amRenameListItem(firstAisle, items[0].name, singleTypo.suggestion, singleTypo.aisleId);
+        quickAddWidget?.input?.focus();
+      }
+      return ok;
+    },
+    onAddCustom: (typed, helpers) => {
+      const res = addCustomOrParsedToList(typed, { statusEl: helpers?.statusEl });
+      if (!res) return false;
+      const added = Array.isArray(res.added) ? res.added : [{ name: typed, unit: "each" }];
+      if (added.length === 1) {
+        const firstAisle = resolveAisle(added[0].name, [], activeStoreId(), added[0].unit).aisleId;
+        const singleTypo = ShoppingCore.suggestTypoCorrection?.(added[0].name);
+        if (singleTypo && typeof window._amRenameListItem === "function") {
+          quickTypoHint.hidden = false;
+          quickTypoHint.replaceChildren(
+            make("span", { textContent: `Did you mean “${singleTypo.suggestion}”?` }),
+            btn(`Fix to ${singleTypo.suggestion}`, () => {
+              window._amRenameListItem(firstAisle, added[0].name, singleTypo.suggestion, singleTypo.aisleId);
+              quickTypoHint.hidden = true;
+              quickTypoHint.replaceChildren();
+              toast(`Updated to ${singleTypo.suggestion}`);
+            }, "")
+          );
+        } else {
           quickTypoHint.hidden = true;
           quickTypoHint.replaceChildren();
-          toast(`Updated to ${singleTypo.suggestion}`);
+        }
+      } else {
+        quickTypoHint.hidden = true;
+        quickTypoHint.replaceChildren();
+      }
+      quickAddWidget?.input?.focus();
+      return true;
+    },
+  }) || null;
+  if (quickAddWidget?.input) {
+    quickAddWidget.input.addEventListener("input", () => {
+      const raw = quickAddWidget.input.value.trim();
+      if (!raw || /[,;]/.test(raw) || !ShoppingCore.suggestTypoCorrection) {
+        quickTypoHint.hidden = true;
+        quickTypoHint.replaceChildren();
+        return;
+      }
+      const parsedOne = ShoppingCore.parseIngredient ? ShoppingCore.parseIngredient(raw) : { name: raw };
+      const typo = ShoppingCore.suggestTypoCorrection(parsedOne.name || raw);
+      if (!typo) {
+        quickTypoHint.hidden = true;
+        quickTypoHint.replaceChildren();
+        return;
+      }
+      quickTypoHint.hidden = false;
+      quickTypoHint.replaceChildren(
+        make("span", { textContent: `Did you mean “${typo.suggestion}”?` }),
+        btn(`Use “${typo.suggestion}”`, () => {
+          const prefix = parsedOne.qty && parsedOne.qty !== 1 ? `${parsedOne.qty} ` : "";
+          const unitPart = parsedOne.unit && parsedOne.unit !== "each" ? `${parsedOne.unit} ` : "";
+          quickAddWidget.input.value = `${prefix}${unitPart}${typo.suggestion}`.trim();
+          quickTypoHint.hidden = true;
+          quickTypoHint.replaceChildren();
+          quickAddWidget.input.focus();
+          quickAddWidget.search(false);
         }, "")
       );
-    } else {
-      quickTypoHint.hidden = true;
-      quickTypoHint.replaceChildren();
-    }
-    toast(items.length === 1 ? `Added ${items[0].name} → ${aisleTitleFor(firstAisle)}` : `Added ${items.length} items`);
-  });
+    });
+  }
 
   const detailsToggleBtn = make("button", {
     type: "button",
@@ -3990,13 +4100,82 @@
   const manualAisleIn = $("#manualAisle");
   const manualNoteIn = $("#manualNote");
   const manualSubmitBtn = $("#manualSubmit");
+  const manualFormEl = $("#manualForm");
+  const manualStatusEl = $("#manualStatus");
 
   let hubDetails = null;
   let pendingManualPrice;
+  let manualAddWidget = null;
   if (manualPanel) {
     if (manualPanel.querySelector("h3")) manualPanel.querySelector("h3").remove();
     const manualLookupResults = make("div", { className: "am-price-lookup" });
     const manualLookupStatus = make("p", { className: "catalog-status", style: "margin:.25rem 0 0" });
+    if (manualNameIn && manualFormEl && window.AisleAddProduct?.mount) {
+      manualAddWidget = window.AisleAddProduct.mount({
+        preserveInputHost: true,
+        preserveFormSubmit: true,
+        inputEl: manualNameIn,
+        statusEl: manualStatusEl || undefined,
+        mountAfterEl: manualNameIn,
+        targetLabel: "list",
+        compact: true,
+        openOnFocus: true,
+        getExistingItems: () => (activeList().sections || []).flatMap((s) => s.items || []),
+        onAddProduct: (product, name) => {
+          const dup = findDuplicateOnActiveList(name, product?.code);
+          if (dup) {
+            const msg = `“${dup.item.name}” is already in ${dup.sec.title}.`;
+            if (manualStatusEl) manualStatusEl.textContent = msg;
+            toast(msg);
+            return false;
+          }
+          const q = Math.max(0.1, Number(manualQtyIn?.value) || 1);
+          const u = manualUnitIn?.value || product?.unit || "each";
+          const pickedAisle = manualAisleIn?.value || "";
+          const noteVal = (manualNoteIn?.value || "").trim();
+          const chosenPrice = pendingManualPrice;
+          pendingManualPrice = undefined;
+          const sid = activeStoreId();
+          const resolved = pickedAisle
+            ? { aisleId: pickedAisle, verified: true }
+            : resolveAisle(name, product?.categories_tags || [], sid, u);
+          const noteParts = [noteVal, product?.quantity, product?.brands && !/^(offline example|uk staple|uk reported price|uk guide)$/i.test(product.brands) ? product.brands : ""].filter(Boolean);
+          const ok = addSmartItems([{
+            name,
+            qty: q,
+            unit: u,
+            aisleId: resolved.aisleId,
+            verified: resolved.verified,
+            productCode: String(product?.code || ""),
+            ...(noteParts.length ? { note: noteParts.join(" · ") } : {}),
+            ...(typeof chosenPrice === "number" ? { price: chosenPrice } : typeof product?._livePrice === "number" ? { price: product._livePrice } : {}),
+          }]);
+          if (!ok) return false;
+          manualFormEl.reset();
+          manualLookupResults.replaceChildren();
+          manualLookupStatus.textContent = "";
+          if (manualStatusEl) manualStatusEl.textContent = `Added “${name}” to ${aisleTitleFor(resolved.aisleId)}.`;
+          toast(`Added “${name}” → ${aisleTitleFor(resolved.aisleId)}`);
+          manualNameIn.focus();
+          return true;
+        },
+        onAddCustom: (typed) => {
+          const clean = String(typed || "").trim();
+          if (!clean) return false;
+          manualNameIn.value = clean;
+          const dup = findDuplicateOnActiveList(clean);
+          if (dup) {
+            const msg = `“${dup.item.name}” is already in ${dup.sec.title}.`;
+            if (manualStatusEl) manualStatusEl.textContent = msg;
+            toast(msg);
+            return false;
+          }
+          if (typeof manualFormEl.requestSubmit === "function") manualFormEl.requestSubmit();
+          else manualFormEl.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          return true;
+        },
+      });
+    }
     const manualCheckBtn = btn("Check live UK prices", async () => {
       const q = (manualNameIn?.value || "").trim();
       if (q.length < 2) {
@@ -4053,7 +4232,7 @@
       make("h3", { textContent: "Add items manually" }),
       detailsToggleBtn
     ),
-    quickAddForm,
+    quickAddMount,
     quickTypoHint,
     quickToolbar,
     ...(hubDetails ? [hubDetails] : [])
@@ -4131,9 +4310,11 @@
 
   const jumpToManualAdd = (prefill = "") => {
     const term = String(prefill || productSearch?.value || "").trim();
-    if (term && !quickAddInput.value.trim()) quickAddInput.value = term;
+    if (term && quickAddWidget?.input && !quickAddWidget.input.value.trim()) {
+      quickAddWidget.input.value = term;
+    }
     addHub.scrollIntoView({ behavior: "smooth", block: "center" });
-    setTimeout(() => quickAddInput.focus(), 80);
+    setTimeout(() => quickAddWidget?.input?.focus(), 80);
   };
   const browseWrap = browsePanel ? make("details", { className: "am-collapse", id: "amBrowseWrap", open: true },
     make("summary", { textContent: "Global product search" }),
@@ -4162,15 +4343,6 @@
         browseInfoBtn
       );
     }
-    const fallbackBar = make("div", { className: "am-browse-fallback", hidden: true },
-      make("span", { textContent: "Can’t find it?" }),
-      btn("Add items manually ↓", () => jumpToManualAdd(), "am-link-btn")
-    );
-    const syncBrowseFallback = () => {
-      fallbackBar.hidden = (productSearch?.value || "").trim().length < 2;
-    };
-    productSearch?.addEventListener("input", syncBrowseFallback);
-    browsePanel.append(fallbackBar);
   }
 
   addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
@@ -4199,6 +4371,12 @@
         if (sec) {
           const at = Math.min(Math.max(0, lastListRemoved.idx), sec.items.length);
           sec.items.splice(at, 0, lastListRemoved.item);
+          if (Array.isArray(lastListRemoved.prevMeals)) {
+            curList.meals = Array.isArray(curList.meals) ? curList.meals : [];
+            for (const pm of lastListRemoved.prevMeals) {
+              if (pm && !curList.meals.some((m) => m.id === pm.id)) curList.meals.push(pm);
+            }
+          }
           if (lastListRemoved.wasDone) doneSet().add(itemKey(sec.id, lastListRemoved.item.name));
           persistDone();
           saveStore();
@@ -4209,36 +4387,37 @@
       }, "")
     );
   }
-  const listQuickAddInput = make("input", {
-    type: "text",
-    placeholder: "Forgot something? e.g. 2 milk, kitchen roll",
+  const listQuickAddForm = make("div", { className: "am-list-quick-add" });
+  const listQuickAddWidget = window.AisleAddProduct?.mount?.({
+    container: listQuickAddForm,
+    variantClass: "am-ap--bottom",
+    compact: true,
+    openOnFocus: true,
+    targetLabel: "list",
+    placeholder: "Forgot something? Search or add product…",
     ariaLabel: "Add forgotten item",
-    autocomplete: "off",
-  });
-  const listQuickAddForm = make("form", { className: "am-list-quick-add" },
-    listQuickAddInput,
-    make("button", { type: "submit", textContent: "Add" })
-  );
-  listQuickAddForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const raw = listQuickAddInput.value.trim();
-    if (!raw) { listQuickAddInput.focus(); return; }
-    const parsed = ShoppingCore.parseIngredient ? ShoppingCore.parseIngredient(raw) : { name: raw, qty: 1, unit: "each" };
-    const name = (parsed?.name || raw).trim();
-    if (!name) return;
-    addSmartItems([{
-      name,
-      qty: parsed?.qty > 0 ? parsed.qty : 1,
-      unit: parsed?.unit || "each",
-      verified: isAisleVerified(name),
-      source: { type: "manual", label: "Quick add", qty: parsed?.qty > 0 ? parsed.qty : 1, unit: parsed?.unit || "each" },
-    }]);
-    listQuickAddInput.value = "";
-    lastListRemoved = null;
-    syncListUndo();
-    toast(`Added “${name}”`);
-    listQuickAddInput.focus();
-  });
+    getExistingItems: () => (activeList().sections || []).flatMap((s) => s.items || []),
+    onAddProduct: (product, name) => {
+      const ok = addCatalogProductToList(product, name);
+      if (ok) {
+        lastListRemoved = null;
+        syncListUndo();
+        listQuickAddWidget?.input?.focus();
+      }
+      return ok;
+    },
+    onAddCustom: (typed, helpers) => {
+      const res = addCustomOrParsedToList(typed, {
+        statusEl: helpers?.statusEl,
+        source: { type: "manual", label: "Quick add" },
+      });
+      if (!res) return false;
+      lastListRemoved = null;
+      syncListUndo();
+      listQuickAddWidget?.input?.focus();
+      return true;
+    },
+  }) || null;
 
   // Mount in clean, list-first order: summary card -> collapsible Add drawer -> filter bar -> undo -> review list -> quick add -> footer
   viewList.append(
@@ -4274,6 +4453,9 @@
         const manualBox = $("#manualForm")?.closest(".add-panel");
         manualBox?.querySelectorAll(".am-price-lookup").forEach((el) => el.replaceChildren());
         manualBox?.querySelectorAll(".catalog-status:not(#manualStatus)").forEach((el) => { el.textContent = ""; });
+        if (manualNameIn && !manualNameIn.value.trim()) {
+          manualAddWidget?.clear(manualStatusEl?.textContent || "");
+        }
         syncAddDrawer();
         renderBudgetBar();
         renderFavouritesBar();
@@ -4284,8 +4466,8 @@
   }
 
   // ---------- LIVE UK PRICE INTEGRATION IN BROWSE PRODUCTS ----------
-  if (typeof renderProductResults === "function" && productResults) {
-    const baseRenderProducts = renderProductResults;
+  if (productResults) {
+    const baseRenderProducts = typeof renderProductResults === "function" ? renderProductResults : null;
     const uomLabel = (u) => (u === "l" ? "litres" : u);
     const formatQtyDisplay = (qty) => (ShoppingCore.formatQtyValue ? ShoppingCore.formatQtyValue(qty) : String(qty));
     const unitStepCfg = (u) => (ShoppingCore.getUnitStepConfig ? ShoppingCore.getUnitStepConfig(u) : { unit: u || "each", step: 1, defaultQty: 1, decimals: 0 });
@@ -4326,7 +4508,7 @@
         if (existingBar) existingBar.remove();
         return;
       }
-      const { sec, item } = found;
+      const { item } = found;
       card.classList.add("is-added");
       const currentUnit = item.unit || "each";
       const currentQty = Number(item.qty) || 0;
@@ -4471,12 +4653,10 @@
     if (baseAddProduct) {
       addProductToList = (product, name) => {
         if (!viewList.hidden && addDrawer && !addDrawer.hidden) addPanelOpen = true;
-        const beforeCount = totalItems();
-        baseAddProduct(product, name);
-        if (totalItems() === beforeCount) {
+        const ok = baseAddProduct(product, name);
+        if (!ok) {
           syncAllProductCardControls();
-          if (!activeList()._isPlaceholder) toast(`“${name}” is already on your list`);
-          return;
+          return false;
         }
         if (typeof product?._livePrice === "number" && Number.isFinite(product._livePrice)) {
           const norm = ShoppingCore.normalizeName(name);
@@ -4494,33 +4674,45 @@
         renderBudgetBar();
         syncAllProductCardControls();
         toast(`Added ${name}${typeof product?._livePrice === "number" ? ` (£${product._livePrice.toFixed(2)})` : ""}`);
+        return true;
       };
     }
 
-    renderProductResults = (list) => {
+    const baseAddCustomFromBrowse = typeof window._amAddCustomToActiveList === "function" ? window._amAddCustomToActiveList : null;
+    if (baseAddCustomFromBrowse) {
+      window._amAddCustomToActiveList = (rawText, opts) => {
+        if (!viewList.hidden && addDrawer && !addDrawer.hidden) addPanelOpen = true;
+        const ok = baseAddCustomFromBrowse(rawText, opts);
+        if (!ok) return false;
+        syncAddDrawer();
+        renderBudgetBar();
+        renderFavouritesBar();
+        syncAllProductCardControls();
+        return true;
+      };
+    }
+
+    const enhanceBrowseResults = ({ query = "", matches = [], listEl = productResults, statusEl = productStatus } = {}) => {
       const seq = ++productLiveSeq;
       cardSyncFns.clear();
-      baseRenderProducts(list);
-      const named = (list || []).filter((x) => String(x.product_name || x.product_name_en || "").trim());
-      const ranked = ProductCatalog.rank(named, productSearch.value.trim(), productStoreMatches);
-      const shown = ranked.length ? ranked : named;
-      const cards = [...productResults.children];
+      const targetList = listEl || productResults;
+      const cards = [...targetList.querySelectorAll(".am-ap-row")];
+      const shown = Array.isArray(matches) ? matches : [];
 
-      // Ensure every product card displays a clear estimated UK price until a live report upgrades it
-      // and wire inline UOM dropdown + dynamic +/- stepper once added (or if already on the list).
       cards.forEach((card, idx) => {
         const prod = shown[idx];
         if (!prod) return;
         const pName = String(prod.product_name || prod.product_name_en || "").trim();
+        const priceHost = card.querySelector(".am-ap-meta-row") || card.querySelector(".am-ap-copy") || card;
         let pr = card.querySelector(".price");
         if (!pr) {
-          const est = estimatePrice({ name: pName, aisleId: productAisleId(prod) });
+          const est = estimatePrice({ name: pName, aisleId: prod.aisleId || productAisleId(prod) });
           pr = make("small", {
             className: "price",
-            style: "opacity:.72;font-weight:600",
+            style: "opacity:.78;font-weight:700",
             textContent: `~£${est.unit.toFixed(2)} est.`,
           });
-          card.append(pr);
+          priceHost.append(pr);
         } else if (pr.textContent.startsWith("~") && !pr.textContent.includes("est.")) {
           pr.textContent = `${pr.textContent} est.`;
         }
@@ -4533,19 +4725,20 @@
         if (!card || !info) return;
         product._livePrice = info.latestPrice;
         product._livePriceInfo = info;
+        const priceHost = card.querySelector(".am-ap-meta-row") || card.querySelector(".am-ap-copy") || card;
         let pr = card.querySelector(".price");
         if (!pr) {
           pr = make("small", { className: "price" });
-          card.append(pr);
+          priceHost.append(pr);
         }
         pr.className = "price am-live-price";
         pr.textContent = `£${info.latestPrice.toFixed(2)}`;
-        const copy = card.querySelector(".catalog-result-copy");
-        let meta = copy?.querySelector(".catalog-result-meta");
+        const metaRow = card.querySelector(".am-ap-meta-row");
+        let meta = metaRow?.querySelector(".am-ap-meta");
         const srcText = `Live · ${formatLiveSource(info)}`;
-        if (!meta && copy) {
-          meta = make("div", { className: "catalog-result-meta", textContent: srcText });
-          copy.append(meta);
+        if (!meta && metaRow) {
+          meta = make("span", { className: "am-ap-meta", textContent: srcText });
+          metaRow.append(meta);
         } else if (meta && !meta.textContent.includes(srcText)) {
           meta.textContent = meta.textContent ? `${meta.textContent} · ${srcText}` : srcText;
         }
@@ -4553,9 +4746,8 @@
 
       const sid = activeStoreId();
       const codes = shown.map((p) => String(p.code || "").replace(/\D/g, "")).filter((c) => c.length >= 6);
-      const q = productSearch.value.trim();
+      const q = String(query || productSearch?.value || "").trim();
 
-      // Apply any immediately cached barcode live prices before async round-trip
       shown.forEach((p, idx) => {
         const c = String(p.code || "").replace(/\D/g, "");
         const hit = c ? liveCodePriceCache.get(`${c}|${sid}`)?.data : null;
@@ -4563,7 +4755,7 @@
       });
 
       if (!navigator.onLine || (!codes.length && q.length < 2)) return;
-      fetchLivePrices({ codes, query: q, shopId: sid }).then(({ prices, matches, summary }) => {
+      fetchLivePrices({ codes, query: q, shopId: sid }).then(({ prices, matches: liveMatches, summary }) => {
         if (seq !== productLiveSeq) return;
         let liveCards = 0;
         const shownCodes = new Set();
@@ -4577,26 +4769,34 @@
           }
         });
 
-        // Show reported live UK GBP matches for this search term when available
-        productResults.querySelector(".am-live-strip")?.remove();
-        const extraMatches = (matches || []).filter((m) => !m.code || !shownCodes.has(m.code) || !prices[m.code]);
-        if (extraMatches.length) {
+        targetList.querySelector(".am-live-strip")?.remove();
+        const extraMatches = (liveMatches || []).filter((m) => {
+          if (ProductCatalog.mentionsCompetingRetailer && ProductCatalog.mentionsCompetingRetailer(m, sid)) return false;
+          if (BASE_STORE_IDS.has(sid) && !m.shopMatched) return false;
+          return !m.code || !shownCodes.has(m.code) || !prices[m.code];
+        });
+        if ((extraMatches.length && targetList.children.length > 0) || (extraMatches.length && q === productSearch?.value?.trim())) {
           const strip = make("div", { className: "am-live-strip" },
             make("div", { className: "am-live-strip-head" },
-              make("span", { textContent: `Live UK prices reported for “${q}”` }),
+              make("span", { textContent: `Live ${activeStoreName(sid)} prices reported for “${q}”` }),
               ...(summary ? [make("small", { textContent: `Median £${summary.medianPrice.toFixed(2)} · Open Prices` })] : [])
             ),
             ...extraMatches.slice(0, 5).map((m) => {
               const aisleId = resolveAisle(m.name, [], sid).aisleId;
-              const liveProd = { code: m.code || "", product_name: m.name };
+              const liveProd = { code: m.code || "", product_name: m.name, aisleId, categories_tags: [] };
               let rowEl = null;
               const addBtn = make("button", {
                 type: "button",
-                className: "add-btn",
-                textContent: "Add",
-                ariaLabel: `Add ${m.name} at £${m.price.toFixed(2)}`,
+                className: "am-ap-plus-btn",
+                textContent: "+",
+                ariaLabel: `Add ${m.name} (${aisleTitleFor(aisleId, sid)}) at £${m.price.toFixed(2)}`,
                 onclick: () => {
-                  addSmartItems([{
+                  const dup = findDuplicateOnActiveList(m.name, m.code);
+                  if (dup) {
+                    toast(`“${dup.item.name}” is already in ${dup.sec.title}.`);
+                    return;
+                  }
+                  if (!addSmartItems([{
                     name: m.name,
                     qty: Math.max(1, Math.min(99, parseInt(productQty?.value, 10) || 1)),
                     unit: "each",
@@ -4604,7 +4804,8 @@
                     productCode: m.code || "",
                     price: m.price,
                     note: [m.quantity, m.store].filter(Boolean).join(" · "),
-                  }]);
+                  }])) return;
+                  window._amBrowseAddWidget?.clear(`Added “${m.name}” to ${aisleTitleFor(aisleId, sid)}.`);
                   syncAllProductCardControls();
                   toast(`Added ${m.name} (£${m.price.toFixed(2)} · ${m.store})`);
                 },
@@ -4623,19 +4824,35 @@
               return rowEl;
             })
           );
-          productResults.prepend(strip);
+          targetList.append(strip);
         }
 
         const totalLive = liveCards + extraMatches.length;
-        if (totalLive > 0 && productStatus) {
-          if (!shown.length || productStatus.textContent.startsWith("No saved or bundled")) {
-            productStatus.textContent = `${totalLive} live UK shelf price${totalLive === 1 ? "" : "s"} found for “${q}”.`;
-          } else if (!productStatus.textContent.includes("live UK price")) {
-            productStatus.textContent += ` · ${totalLive} live UK price${totalLive === 1 ? "" : "s"} found.`;
+        if (totalLive > 0 && statusEl) {
+          if (!shown.length || statusEl.textContent.startsWith("No ")) {
+            statusEl.textContent = `${totalLive} live ${activeStoreName(sid)} shelf price${totalLive === 1 ? "" : "s"} found for “${q}”.`;
+          } else if (!statusEl.textContent.includes("live ")) {
+            statusEl.textContent += ` · ${totalLive} live ${activeStoreName(sid)} price${totalLive === 1 ? "" : "s"} found.`;
           }
         }
       });
     };
+
+    window._amEnhanceBrowseResults = enhanceBrowseResults;
+    if (baseRenderProducts) {
+      renderProductResults = (list) => {
+        baseRenderProducts(list);
+        const sid = activeStoreId();
+        const named = (list || []).filter((x) => String(x.product_name || x.product_name_en || "").trim() && (!ProductCatalog.matchesStoreFilter || ProductCatalog.matchesStoreFilter(x, sid, RETAILERS)));
+        const ranked = ProductCatalog.rank(named, productSearch.value.trim(), productStoreMatches);
+        enhanceBrowseResults({
+          query: productSearch.value.trim(),
+          matches: ranked.length ? ranked : named,
+          listEl: productResults,
+          statusEl: productStatus,
+        });
+      };
+    }
   }
 
   // ---------- GAMIFICATION: AUDIO-HAPTIC FEEDBACK, CONFETTI & MILESTONES (NO TIMERS) ----------
@@ -5113,7 +5330,13 @@
       if (curIdx < 0) return;
       const curDone = doneSet();
       const wasDone = curDone.has(key);
-      lastListRemoved = { secId: sec.id, item: { ...it }, idx: curIdx, wasDone };
+      lastListRemoved = {
+        secId: sec.id,
+        item: { ...it },
+        idx: curIdx,
+        wasDone,
+        prevMeals: Array.isArray(activeList()?.meals) ? activeList().meals.map((m) => ({ ...m })) : [],
+      };
       sec.items.splice(curIdx, 1);
       if (wasDone) curDone.delete(key);
       persistDone();
@@ -5363,7 +5586,8 @@
             renderBudgetBar();
             browseWrap.open = true;
             productSearch.value = rawFilter;
-            if (typeof searchProducts === "function") searchProducts();
+            if (window._amBrowseAddWidget) window._amBrowseAddWidget.search(true);
+            else if (typeof searchProducts === "function") searchProducts();
             browseWrap.scrollIntoView({ behavior: "smooth", block: "start" });
           }, "list-btn")
         )
@@ -5385,41 +5609,7 @@
 
   function openForgotDialog() {
     clearAutoSkip();
-    const input = make("input", {
-      type: "text",
-      placeholder: "e.g. butter, 2 tins beans…",
-      ariaLabel: "Forgot something item",
-      autocomplete: "off",
-    });
-    const form = make("form", { className: "am-quick-add" },
-      input,
-      make("button", { type: "submit", textContent: "Add" })
-    );
     const addedNote = make("p", { className: "catalog-status", style: "margin:.35rem 0 0;min-height:1.1rem;color:var(--primary)", textContent: "" });
-    const addOne = (entries) => {
-      addSmartItems(entries);
-      const first = entries[0];
-      if (first) {
-        const destId = resolveAisle(first.name, [], activeStoreId(), first.unit).aisleId;
-        const msg = entries.length === 1
-          ? `Added ${first.name} → ${aisleTitleFor(destId)}`
-          : `Added ${entries.length} items`;
-        addedNote.textContent = msg;
-        toast(msg);
-      }
-      renderForgotUsuals();
-    };
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const raw = input.value.trim();
-      if (!raw) return;
-      const parsed = ShoppingCore.parseVoiceInput(raw);
-      const items = parsed.length ? parsed : [{ name: raw, qty: 1, unit: "each" }];
-      addOne(items.map((it) => ({ name: it.name, qty: it.qty || 1, unit: it.unit || "each" })));
-      input.value = "";
-      input.focus();
-    });
-
     const usualWrap = make("div", { className: "am-forgot-usuals" });
     const renderForgotUsuals = () => {
       const top = getRankedUsuals(6);
@@ -5430,16 +5620,57 @@
           ...top.map((u) => make("button", {
             type: "button",
             className: `am-usual-chip${u.due ? " due" : ""}`,
-            onclick: () => addOne([{ name: u.name, qty: 1, unit: "each", aisleId: u.aisleId }]),
+            onclick: () => {
+              const dup = findDuplicateOnActiveList(u.name);
+              if (dup) {
+                const msg = `“${dup.item.name}” is already in ${dup.sec.title}.`;
+                addedNote.textContent = msg;
+                toast(msg);
+                return;
+              }
+              if (!addSmartItems([{ name: u.name, qty: 1, unit: "each", aisleId: u.aisleId }])) return;
+              const destId = resolveAisle(u.name, [], activeStoreId()).aisleId;
+              const msg = `Added ${u.name} → ${aisleTitleFor(destId)}`;
+              addedNote.textContent = msg;
+              toast(msg);
+              renderForgotUsuals();
+            },
           }, `+ ${u.name}`, ...(u.due ? [make("span", { className: "am-usual-low", textContent: "low" })] : [])))
         )
       );
     };
     renderForgotUsuals();
 
+    const forgotMount = make("div");
+    const forgotWidget = window.AisleAddProduct?.mount?.({
+      container: forgotMount,
+      compact: true,
+      openOnFocus: true,
+      targetLabel: "list",
+      placeholder: "Search product or type item (e.g. butter)…",
+      ariaLabel: "Forgot something item",
+      getExistingItems: () => (activeList().sections || []).flatMap((s) => s.items || []),
+      onAddProduct: (product, name) => {
+        const ok = addCatalogProductToList(product, name, { statusEl: addedNote });
+        if (!ok) return false;
+        const destId = resolveAisle(name, product?.categories_tags || [], activeStoreId()).aisleId;
+        addedNote.textContent = `Added ${name} → ${aisleTitleFor(destId)}`;
+        renderForgotUsuals();
+        forgotWidget?.input?.focus();
+        return true;
+      },
+      onAddCustom: (typed) => {
+        const res = addCustomOrParsedToList(typed, { statusEl: addedNote });
+        if (!res) return false;
+        renderForgotUsuals();
+        forgotWidget?.input?.focus();
+        return true;
+      },
+    }) || null;
+
     forgotDialog.replaceChildren(
       make("h3", { id: "amForgotTitle", textContent: "Forgot something?" }),
-      form,
+      forgotMount,
       addedNote,
       make("div", { className: "am-forgot-tools" },
         btn("🎤 Say items", () => { forgotDialog.close(); openVoiceEntry(); }, "primary"),
@@ -5451,7 +5682,7 @@
       )
     );
     forgotDialog.showModal();
-    setTimeout(() => input.focus(), 40);
+    setTimeout(() => forgotWidget?.input?.focus(), 40);
   }
 
   // ---------- 5d. END-OF-SHOP SUMMARY, TOUR FORGOT BUTTON & LEARNED ORDER ----------
@@ -5620,7 +5851,7 @@
             card.remove();
             return;
           }
-          const mailHref = `mailto:support@aisleagent.app?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+          const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
           card.innerHTML = `
             <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem">Send your feedback</div>
             <p class="catalog-note" style="margin:0 0 .55rem">You’re offline or browsing as a guest, so tap below to email this note directly.</p>
@@ -6613,7 +6844,7 @@
           ...(similarCb ? [make("label", { className: "am-checkline" }, similarCb, `Also default similar items (“${similarKw}”) here`)] : []),
           make("label", { className: "am-checkline" }, favCb, "Save to Favourites"),
         ] : [
-          make("p", { className: "catalog-status", style: "margin:.15rem 0 0", textContent: "Not signed in — edits apply to this session only and won’t be saved." }),
+          make("p", { className: "catalog-status", style: "margin:.15rem 0 0", textContent: "Local device mode — edits apply to this session; sign in to sync aisle customisations across devices." }),
         ])
       ),
       make("div", { className: "am-actions" },
@@ -7670,12 +7901,8 @@
       placeholder: "Short description (optional)",
       ariaLabel: "Template description",
     });
-    const addItemInput = make("input", {
-      type: "text",
-      placeholder: "Add item (e.g. 2 milk, satsumas, toilet roll x 9)",
-      ariaLabel: "Add item to template",
-      autocomplete: "off",
-    });
+    const tmplAddMount = make("div");
+    let tmplAddWidget = null;
     const itemsBox = make("div", { className: "am-tmpl-edit-items" });
     const countLabel = make("small", { className: "catalog-status" });
     const errEl = make("p", { className: "catalog-status", style: "color:var(--red);margin:0", textContent: "" });
@@ -7684,7 +7911,7 @@
       countLabel.textContent = `${flatItems.length} item${flatItems.length === 1 ? "" : "s"} in template`;
       if (!flatItems.length) {
         itemsBox.replaceChildren(
-          make("p", { className: "catalog-status", textContent: "No items yet — add items above." })
+          make("p", { className: "catalog-status", textContent: "No items yet — search or type an item above." })
         );
         return;
       }
@@ -7737,41 +7964,55 @@
       );
     };
 
-    const appendFromInput = () => {
-      const raw = addItemInput.value.trim();
-      if (!raw) return;
-      const parsed = ShoppingCore.parseVoiceInput ? ShoppingCore.parseVoiceInput(raw) : [{ name: raw, qty: 1, unit: "each" }];
-      const entries = parsed.length ? parsed : [{ name: raw, qty: 1, unit: "each" }];
-      const sid = activeStoreId();
-      for (const entry of entries) {
-        const cleanName = String(entry.name || "").trim();
-        if (!cleanName) continue;
-        const unit = entry.unit || "each";
-        const qty = Number(entry.qty) || 1;
-        const res = resolveAisle(cleanName, [], sid, unit);
-        const existingIdx = flatItems.findIndex(
-          (x) => ShoppingCore.normalizeName(x.name) === ShoppingCore.normalizeName(cleanName) && (x.unit || "each") === unit
-        );
-        if (existingIdx >= 0) {
-          flatItems[existingIdx].qty += qty;
-        } else {
-          flatItems.unshift({ aisleId: res.aisleId, name: cleanName, qty, unit, note: "" });
-        }
+    const appendTemplateEntry = (entry, product = null) => {
+      const cleanName = String(entry?.name || "").trim();
+      if (!cleanName) return false;
+      const isDup = typeof ProductCatalog !== "undefined" && typeof ProductCatalog.isDuplicateEntry === "function"
+        ? ProductCatalog.isDuplicateEntry(product || cleanName, flatItems, ShoppingCore.normalizeName)
+        : flatItems.some((x) => ShoppingCore.normalizeName(x.name) === ShoppingCore.normalizeName(cleanName));
+      if (isDup) {
+        const msg = `“${cleanName}” is already in this template.`;
+        errEl.textContent = msg;
+        toast(msg);
+        return false;
       }
-      addItemInput.value = "";
+      const sid = activeStoreId();
+      const unit = entry.unit || product?.unit || "each";
+      const qty = Number(entry.qty) > 0 ? Number(entry.qty) : 1;
+      const aisleId = product?.aisleId || resolveAisle(cleanName, product?.categories_tags || [], sid, unit).aisleId;
+      flatItems.unshift({ aisleId, name: cleanName, qty, unit, note: "" });
       errEl.textContent = "";
       drawItems();
-      addItemInput.focus();
+      tmplAddWidget?.input?.focus();
+      return true;
     };
 
-    const addForm = make("form", { className: "am-quick-add" },
-      addItemInput,
-      make("button", { type: "submit", textContent: "Add" })
-    );
-    addForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      appendFromInput();
-    });
+    tmplAddWidget = window.AisleAddProduct?.mount?.({
+      container: tmplAddMount,
+      compact: true,
+      openOnFocus: true,
+      targetLabel: "template",
+      placeholder: "Search products or type item to add…",
+      ariaLabel: "Add item to template",
+      getExistingItems: () => flatItems,
+      onAddProduct: (product, name) => appendTemplateEntry({ name, qty: 1, unit: product?.unit || "each" }, product),
+      onAddCustom: (typed) => {
+        const raw = String(typed || "").trim();
+        if (!raw) return false;
+        const parsed = /[,;\n]/.test(raw) && ShoppingCore.parseVoiceInput
+          ? ShoppingCore.parseVoiceInput(raw)
+          : [(ShoppingCore.parseIngredient ? ShoppingCore.parseIngredient(raw) : { name: raw, qty: 1, unit: "each" })];
+        const entries = (parsed && parsed.length ? parsed : [{ name: raw, qty: 1, unit: "each" }])
+          .map((e) => ({ name: String(e?.name || "").trim(), qty: Number(e?.qty) || 1, unit: e?.unit || "each" }))
+          .filter((e) => e.name);
+        if (!entries.length) return false;
+        let addedAny = false;
+        for (const entry of entries) {
+          if (appendTemplateEntry(entry, null)) addedAny = true;
+        }
+        return addedAny;
+      },
+    }) || null;
 
     const buildItemsMap = () => {
       const map = {};
@@ -7797,7 +8038,7 @@
       }
       if (!flatItems.length) {
         errEl.textContent = "Add at least one item to the template.";
-        addItemInput.focus();
+        tmplAddWidget?.input?.focus();
         return;
       }
       const saved = window._amSaveListTemplate?.({
@@ -7862,7 +8103,7 @@
         make("label", {}, "Template name", nameInput),
         make("label", {}, "Description", descInput)
       ),
-      addForm,
+      tmplAddMount,
       countLabel,
       itemsBox,
       errEl,
@@ -7875,7 +8116,7 @@
       )
     );
     templateEditDialog.showModal();
-    setTimeout(() => (existingTmpl ? addItemInput : nameInput).focus(), 30);
+    setTimeout(() => (existingTmpl ? tmplAddWidget?.input : nameInput)?.focus(), 30);
   }
 
   function buildTemplatesContent({ inDialog = false } = {}) {
@@ -8377,6 +8618,68 @@
     celebrationsDetails._setSub?.(celebrationsSummaryText());
   }
   renderCelebrationsPanel();
+
+  // Accessibility settings card (pinch-to-zoom toggle, off by default)
+  const PINCH_ZOOM_PREF_KEY = "aislemate-pinch-zoom-v1";
+  const isPinchZoomEnabled = () => {
+    try { return localStorage.getItem(PINCH_ZOOM_PREF_KEY) === "1"; } catch { return false; }
+  };
+  const applyPinchZoomSetting = (enabled) => {
+    const on = Boolean(enabled);
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) {
+      vp.setAttribute(
+        "content",
+        on
+          ? "width=device-width, initial-scale=1, viewport-fit=cover"
+          : "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+      );
+    }
+    document.documentElement.classList.toggle("am-pinch-zoom-off", !on);
+    try { window.NativeTts?.setPinchZoom?.(on); } catch {}
+  };
+  const accessibilitySummaryText = () => (isPinchZoomEnabled() ? "Pinch-to-zoom on" : "Pinch-to-zoom off");
+  const accessibilityBody = make("div", { className: "am-voice-panel", id: "amAccessibilityPanel" });
+  const accessibilityDetails = makeSettingCard(
+    "amAccessibilityDetails",
+    "Accessibility",
+    accessibilitySummaryText(),
+    accessibilityBody
+  );
+  function renderAccessibilityPanel() {
+    const enabled = isPinchZoomEnabled();
+    const toggleBtn = make("button", {
+      type: "button",
+      id: "amPinchZoomSwitch",
+      className: `am-voice-switch${enabled ? " on" : ""}`,
+      role: "switch",
+      ariaLabel: "Toggle pinch-to-zoom",
+      onclick: () => {
+        const next = !isPinchZoomEnabled();
+        try { localStorage.setItem(PINCH_ZOOM_PREF_KEY, next ? "1" : "0"); } catch {}
+        applyPinchZoomSetting(next);
+        renderAccessibilityPanel();
+        toast(next ? "Pinch-to-zoom on" : "Pinch-to-zoom off");
+      },
+    });
+    toggleBtn.setAttribute("aria-checked", String(enabled));
+    accessibilityBody.replaceChildren(
+      make("div", { className: "am-voice-head" },
+        make("div", { className: "am-voice-head-copy" },
+          make("strong", { textContent: "Pinch to zoom" }),
+          make("small", {
+            textContent: enabled
+              ? "Pinch with two fingers to zoom in on lists and recipes."
+              : "Locked to normal size to prevent accidental zooming while shopping.",
+          })
+        ),
+        toggleBtn
+      )
+    );
+    accessibilityDetails._setSub?.(accessibilitySummaryText());
+  }
+  applyPinchZoomSetting(isPinchZoomEnabled());
+  renderAccessibilityPanel();
 
   // Modern Share List sheet (WhatsApp, native share, email, copy, print/PDF, and attachable docs)
   const shareDialog = make("dialog", { id: "amShareDialog", className: "am-dialog" });
@@ -8938,6 +9241,51 @@
     }
   }
 
+  function startAdFreeSubscriptionFromOverlay({ closeOverlay, statusEl, onPause } = {}) {
+    const st = readMonState();
+    if (st.subscriptionActive) {
+      closeAllAdOverlays();
+      return true;
+    }
+    if (typeof onPause === "function") onPause();
+    const subPrice = `${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
+    if (nativeMon && typeof nativeMon.purchaseAdFreeSubscription === "function") {
+      localMonStatus = "";
+      if (typeof closeOverlay === "function") closeOverlay();
+      try {
+        nativeMon.purchaseAdFreeSubscription();
+      } catch {
+        localMonStatus = "Could not open Google Play right now.";
+        renderAdFreeCard();
+        toast("Could not open Google Play right now.");
+      }
+      return true;
+    }
+    const checkoutUrl = String(monetizationCfg.webCheckoutUrl || "").trim();
+    if (checkoutUrl && /^https:\/\//i.test(checkoutUrl)) {
+      if (typeof closeOverlay === "function") closeOverlay();
+      window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+      return true;
+    }
+    const msg = `Monthly subscription (${subPrice}) runs through Google Play in the Android app.`;
+    if (statusEl) {
+      statusEl.textContent = msg;
+      statusEl.hidden = false;
+    } else {
+      toast(msg);
+    }
+    return false;
+  }
+
+  function makeSubscriptionDisclosure(subPriceText) {
+    return make("p", { className: "am-interstitial-disclosure" },
+      document.createTextNode(`Auto-renews at ${subPriceText} until cancelled in Google Play. `),
+      make("button", { type: "button", textContent: "Privacy", onclick: openPrivacyPolicyDialog }),
+      document.createTextNode(" · "),
+      make("button", { type: "button", textContent: "Terms", onclick: openTermsDialog })
+    );
+  }
+
   const webAdSlot = make("aside", {
     className: "am-ad-slot",
     id: "amAdSlot",
@@ -8977,7 +9325,7 @@
       const removeBtn = make("button", {
         type: "button",
         className: "am-ad-preview-link",
-        textContent: `Remove ads · ${FALLBACK_PRICE_LABEL}`,
+        textContent: `Remove ads · ${FALLBACK_SUB_PRICE_LABEL}/month`,
         onclick: openAdFreeCard,
       });
       const preview = make("div", { className: "am-ad-preview" },
@@ -9185,10 +9533,12 @@
     saveMonTimers(monTimers);
 
     let remaining = REWARD_INTRO_SECONDS;
+    const subPrice = `${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
     const countdownEl = make("span", {
       className: "am-reward-countdown",
       textContent: `Starting in ${remaining}s…`,
     });
+    const rewardStatusEl = make("p", { className: "am-pro-status", hidden: true });
 
     const overlay = make("div", {
       className: "am-interstitial-overlay am-reward-overlay",
@@ -9216,6 +9566,7 @@
             : "Completing this unlocks Recipes and More for 15 minutes (regular ads every 2 minutes).",
         }),
         countdownEl,
+        rewardStatusEl,
         make("div", { className: "am-interstitial-actions" },
           make("button", {
             type: "button",
@@ -9223,6 +9574,20 @@
             textContent: "Watch now",
             onclick: startRewardAdNow,
           }),
+          make("button", {
+            type: "button",
+            className: "am-interstitial-subscribe",
+            textContent: `Remove all ads · ${subPrice}`,
+            onclick: () => startAdFreeSubscriptionFromOverlay({
+              closeOverlay: cancelRewardOffer,
+              statusEl: rewardStatusEl,
+              onPause: () => {
+                clearRewardCountdown();
+                countdownEl.hidden = true;
+              },
+            }),
+          }),
+          makeSubscriptionDisclosure(subPrice),
           make("button", {
             type: "button",
             className: "am-interstitial-skip",
@@ -9537,6 +9902,15 @@
     }
     scanSharingDetails._setSub?.(on ? "On · no personal details shared" : "Off · nothing shared");
   });
+  window.addEventListener("aislemate-scan-sharing-changed", (ev) => {
+    const on = typeof ev?.detail?.enabled === "boolean" ? ev.detail.enabled : isAnalyticsConsentGranted();
+    scanSharingToggle.checked = on;
+    scanSharingDetails._setSub?.(on ? "On · no personal details shared" : "Off · nothing shared");
+    const gateCb = document.getElementById("amAuthGateScanSharing");
+    if (gateCb && gateCb.checked !== on) gateCb.checked = on;
+    const guideCb = document.getElementById("amOnboardingScanSharing");
+    if (guideCb && guideCb.checked !== on) guideCb.checked = on;
+  });
 
   // Assemble More tab in the requested order: Your lists first, List templates next, Ad-free at the bottom!
   const orderedMore = [
@@ -9547,6 +9921,7 @@
     prefDetailsEl,
     dietDetailsEl,
     celebrationsDetails,
+    accessibilityDetails,
     guideDetails,
     scanSharingDetails,
     backupWrap,
@@ -9593,7 +9968,8 @@
   function showWebInterstitialPreview() {
     const st = readMonState();
     if (st.adFree || document.querySelector(".am-interstitial-overlay")) return;
-    const price = st.priceLabel || FALLBACK_PRICE_LABEL;
+    const price = `${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
+    const interstitialStatusEl = make("p", { className: "am-pro-status", hidden: true });
     const overlay = make("div", {
       className: "am-interstitial-overlay",
       role: "dialog",
@@ -9612,15 +9988,20 @@
         make("div", { className: "am-popup-ad-body" },
           make("div", { className: "am-popup-ad-pill", textContent: "Android AdMob slot" }),
           make("h3", { className: "am-interstitial-title", textContent: "Full-screen interstitial ad" }),
-          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows occasionally at natural pauses (e.g. browsing Recipes or after completing a shop, at most once every 5 minutes and never during a 15-minute reward window)." })
+          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows occasionally at natural pauses (e.g. browsing Recipes or after completing a shop, at most once every 2 minutes and never during a 15-minute reward window)." })
         ),
+        interstitialStatusEl,
         make("div", { className: "am-interstitial-actions" },
           make("button", {
             type: "button",
             className: "am-interstitial-btn",
             textContent: `Remove all ads · ${price}`,
-            onclick: () => { overlay.remove(); openAdFreeCard(); },
+            onclick: () => startAdFreeSubscriptionFromOverlay({
+              closeOverlay: () => { overlay.remove(); syncAdBanner(); },
+              statusEl: interstitialStatusEl,
+            }),
           }),
+          makeSubscriptionDisclosure(price),
           make("button", {
             type: "button",
             className: "am-interstitial-skip",
@@ -9644,7 +10025,7 @@
     if (initialSt.native && nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
       try { nativeMon.prepareRewardedAd(); } catch {}
     }
-    const price = initialSt.priceLabel || FALLBACK_PRICE_LABEL;
+    const price = `${initialSt.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
     const statusEl = make("p", {
       className: "am-pro-status",
       textContent: !navigator.onLine ? "You're offline — reconnect to watch an ad and unlock 5 dinners." : "",
@@ -9730,15 +10111,19 @@
           }),
           make("button", {
             type: "button",
-            className: "am-interstitial-skip",
-            textContent: "Cancel",
-            onclick: cancelFeatureOverlay,
+            className: "am-interstitial-subscribe",
+            textContent: `Remove all ads · ${price}`,
+            onclick: () => startAdFreeSubscriptionFromOverlay({
+              closeOverlay: cancelFeatureOverlay,
+              statusEl,
+            }),
           }),
+          makeSubscriptionDisclosure(price),
           make("button", {
             type: "button",
             className: "am-interstitial-skip",
-            textContent: `Remove all ads · ${price}`,
-            onclick: () => { cancelFeatureOverlay(); openAdFreeCard(); },
+            textContent: "Cancel",
+            onclick: cancelFeatureOverlay,
           })
         )
       )
@@ -10493,28 +10878,20 @@
       }
       addPrevUnit = nextUnit;
     };
-    const addSearchInput = make("input", {
-      className: "am-recipe-search-input",
-      type: "search",
-      placeholder: "Search products or ingredients, e.g. chicken",
-      autocomplete: "off",
-      ariaLabel: "Search products or ingredients",
-    });
-    const addSearchStatus = make("p", { className: "am-recipe-search-status", ariaLive: "polite" });
-    const addSearchResults = make("div", { className: "am-recipe-search-results", ariaLabel: "Ingredient search results" });
-
-    let ingSearchSeq = 0;
-    let ingSearchTimer = null;
-    let ingSearchAbort = null;
+    const recipeAddMount = make("div");
+    const recipeQtyRow = make("div", { className: "am-recipe-add-row" }, addQtyInput, addUnitSelect);
 
     const commitIngredient = (rawName, overrideUnit = "") => {
       const name = String(rawName || "").trim();
-      if (!name) return;
+      if (!name) return false;
       const qty = Math.max(0.1, Number(addQtyInput.value) || 1);
       const unit = addUnitSelect.value || overrideUnit || "each";
-      if (draft.some((d) => d.name.toLowerCase() === name.toLowerCase())) {
+      const dup = typeof ProductCatalog !== "undefined" && typeof ProductCatalog.isDuplicateEntry === "function"
+        ? ProductCatalog.isDuplicateEntry(name, draft, ShoppingCore?.normalizeName)
+        : draft.some((d) => d.name.toLowerCase() === name.toLowerCase());
+      if (dup) {
         toast(`“${name}” is already in this recipe`);
-        return;
+        return false;
       }
       draft.push({
         origName: name,
@@ -10528,235 +10905,32 @@
         isCustomAdded: true,
         _editing: false,
       });
-      addSearchInput.value = "";
       addQtyInput.value = "1";
       addUnitSelect.value = "each";
       addPrevUnit = "each";
-      addSearchStatus.textContent = "";
-      addSearchResults.classList.remove("open");
-      addSearchResults.replaceChildren();
       drawChecks();
       toast(`Added “${name}”`);
+      return true;
     };
 
-    const gatherLocalMatches = async (rawQuery) => {
-      const q = rawQuery.toLowerCase().trim();
-      const tokens = q.split(/\s+/).filter(Boolean);
-      const seen = new Set();
-      const out = [];
-      const pushUnique = (item) => {
-        const key = String(item.name || "").trim().toLowerCase();
-        if (!key || seen.has(key)) return;
-        seen.add(key);
-        out.push(item);
-      };
-      const storeLabel = (typeof RETAILERS !== "undefined" && RETAILERS[selectedSupermarket]?.name) || "your shop";
-
-      // 1. Saved / cached products from ProductCatalog
-      if (typeof ProductCatalog !== "undefined" && typeof ProductCatalog.readAll === "function") {
-        const saved = await ProductCatalog.readAll().catch(() => []);
-        const rankedSaved = typeof ProductCatalog.rank === "function" ? ProductCatalog.rank(saved, rawQuery, productStoreMatches) : saved;
-        rankedSaved.slice(0, 8).forEach((p) => {
-          const name = String(p.product_name || p.product_name_en || "").trim();
-          if (!name) return;
-          const tagged = typeof productStoreMatches === "function" && productStoreMatches(p);
-          const aisle = typeof productAisleId === "function" && typeof aisleTitle === "function" ? aisleTitle(productAisleId(p)) : "";
-          pushUnique({
-            name,
-            img: String(p.image_front_small_url || ""),
-            meta: [tagged ? `✓ ${storeLabel}` : "", aisle, p.brands, p.quantity].filter(Boolean).join(" · "),
-            icon: "🛒",
-          });
-        });
-      }
-
-      // 2. Offline UK staples + reported price items
-      if (typeof offlineStapleFallback === "function") {
-        offlineStapleFallback(rawQuery).slice(0, 8).forEach((p) => {
-          const name = String(p.product_name || p.product_name_en || "").trim();
-          if (!name) return;
-          const aisle = typeof productAisleId === "function" && typeof aisleTitle === "function" ? aisleTitle(productAisleId(p)) : "";
-          pushUnique({
-            name,
-            img: String(p.image_front_small_url || ""),
-            meta: [aisle, p.brands || "UK staple", p.quantity].filter(Boolean).join(" · "),
-            icon: "🛒",
-          });
-        });
-      }
-
-      // 3. Previously bought items
-      if (typeof store !== "undefined" && store.usage) {
-        Object.values(store.usage).forEach((u) => {
-          if (!u || !u.name) return;
-          const norm = u.name.toLowerCase();
-          if (tokens.every((t) => norm.includes(t))) {
-            pushUnique({ name: u.name, img: "", meta: "From your previous lists", icon: "↺" });
-          }
-        });
-      }
-
-      // 4. Ingredients from recipe database
-      const recipePool = [
-        ...(typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []),
-        ...(Array.isArray(window.RECIPE_CATALOG?.recipes) ? window.RECIPE_CATALOG.recipes : []),
-      ];
-      for (const m of recipePool) {
-        for (const ing of (m.ingredients || [])) {
-          const name = String(ing.name || ing.display || "").trim();
-          if (!name) continue;
-          const norm = name.toLowerCase();
-          if (tokens.every((t) => norm.includes(t))) {
-            pushUnique({ name, img: "", meta: `Ingredient · ${m.name}`, icon: "🍽️" });
-            if (out.length >= 24) break;
-          }
-        }
-        if (out.length >= 24) break;
-      }
-
-      return out.sort((a, b) => {
-        const aS = a.name.toLowerCase().startsWith(q);
-        const bS = b.name.toLowerCase().startsWith(q);
-        if (aS && !bS) return -1;
-        if (!aS && bS) return 1;
-        return a.name.length - b.name.length;
-      }).slice(0, 10);
-    };
-
-    const renderIngSearchResults = (query, items) => {
-      addSearchResults.replaceChildren();
-      items.forEach((item) => {
-        const thumb = item.img && item.img.startsWith("https://")
-          ? make("img", { className: "am-recipe-search-thumb", src: item.img, alt: "", loading: "lazy" })
-          : make("div", { className: "am-recipe-search-thumb", textContent: item.icon || "🛒" });
-        if (thumb.tagName === "IMG") {
-          thumb.onerror = () => thumb.replaceWith(make("div", { className: "am-recipe-search-thumb", textContent: "🛒" }));
-        }
-        const copy = make("div", { className: "am-recipe-search-copy" },
-          make("div", { className: "am-recipe-search-name", textContent: item.name }),
-          item.meta ? make("div", { className: "am-recipe-search-meta", textContent: item.meta }) : null
-        );
-        const addBtn = make("button", {
-          type: "button",
-          className: "add-btn",
-          textContent: "+ Add",
-          ariaLabel: `Add ${item.name}`,
-          onclick: () => commitIngredient(item.name),
-        });
-        addSearchResults.append(make("div", { className: "am-recipe-search-row" }, thumb, copy, addBtn));
-      });
-
-      // Always keep a clean custom fallback when users can't find their ingredient
-      const customCopy = make("div", { className: "am-recipe-custom-copy" });
-      customCopy.append(
-        document.createTextNode(items.length ? "Can't find it? " : "No matches — add "),
-        make("strong", { textContent: `“${query}”` }),
-        document.createTextNode(items.length ? "" : " as your own")
-      );
-      const customBtn = make("button", {
-        type: "button",
-        className: "list-btn",
-        textContent: "+ Add custom",
-        onclick: () => commitIngredient(query),
-      });
-      addSearchResults.append(make("div", { className: "am-recipe-custom-row" }, customCopy, customBtn));
-      addSearchResults.classList.add("open");
-    };
-
-    const runIngSearch = async () => {
-      const query = addSearchInput.value.trim();
-      const seq = ++ingSearchSeq;
-      if (ingSearchAbort) ingSearchAbort.abort();
-      if (query.length < 2) {
-        addSearchStatus.textContent = query ? "Type 1 more letter to search." : "";
-        addSearchResults.classList.remove("open");
-        addSearchResults.replaceChildren();
-        return;
-      }
-      const localItems = await gatherLocalMatches(query);
-      if (seq !== ingSearchSeq) return;
-      renderIngSearchResults(query, localItems);
-      const storeLabel = (typeof RETAILERS !== "undefined" && RETAILERS[selectedSupermarket]?.name) || "your shop";
-      if (!navigator.onLine) {
-        addSearchStatus.textContent = localItems.length
-          ? `${localItems.length} offline match${localItems.length === 1 ? "" : "es"}`
-          : "Offline — add your own below.";
-        return;
-      }
-      addSearchStatus.textContent = localItems.length
-        ? `${localItems.length} quick match${localItems.length === 1 ? "" : "es"} · checking ${storeLabel}…`
-        : `Searching ${storeLabel}…`;
-      const controller = new AbortController();
-      ingSearchAbort = controller;
-      const timer = setTimeout(() => controller.abort(), 8000);
-      try {
-        const res = await fetch(`/off-search?q=${encodeURIComponent(query)}&store=${encodeURIComponent(selectedSupermarket)}`, { signal: controller.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = await res.json();
-        if (seq !== ingSearchSeq) return;
-        const liveHits = Array.isArray(body.hits) && typeof cleanProductHit === "function"
-          ? body.hits.map(cleanProductHit).filter((h) => h.product_name)
-          : [];
-        if (liveHits.length) {
-          const rankedLive = typeof ProductCatalog !== "undefined" && typeof ProductCatalog.rank === "function"
-            ? ProductCatalog.rank(liveHits, query, productStoreMatches)
-            : liveHits;
-          const seen = new Set();
-          const merged = [];
-          const pushItem = (it) => {
-            const k = it.name.toLowerCase();
-            if (seen.has(k)) return;
-            seen.add(k);
-            merged.push(it);
-          };
-          localItems.slice(0, 4).forEach(pushItem);
-          rankedLive.slice(0, 8).forEach((p) => {
-            const name = String(p.product_name || p.product_name_en || "").trim();
-            if (!name) return;
-            const tagged = typeof productStoreMatches === "function" && productStoreMatches(p);
-            const aisle = typeof productAisleId === "function" && typeof aisleTitle === "function" ? aisleTitle(productAisleId(p)) : "";
-            pushItem({
-              name,
-              img: String(p.image_front_small_url || ""),
-              meta: [tagged ? `✓ ${storeLabel}` : "", aisle, p.brands, p.quantity].filter(Boolean).join(" · "),
-              icon: "🛒",
-            });
-          });
-          renderIngSearchResults(query, merged.slice(0, 12));
-          addSearchStatus.textContent = `${merged.slice(0, 12).length} match${merged.length === 1 ? "" : "es"} for “${query}”`;
-        } else {
-          addSearchStatus.textContent = localItems.length ? `${localItems.length} match${localItems.length === 1 ? "" : "es"}` : "";
-        }
-      } catch (err) {
-        if (seq !== ingSearchSeq) return;
-        addSearchStatus.textContent = localItems.length ? `${localItems.length} match${localItems.length === 1 ? "" : "es"}` : "";
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-
-    addSearchInput.addEventListener("input", () => {
-      clearTimeout(ingSearchTimer);
-      ingSearchSeq++;
-      if (ingSearchAbort) ingSearchAbort.abort();
-      ingSearchTimer = setTimeout(runIngSearch, 250);
-    });
-    addSearchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        clearTimeout(ingSearchTimer);
-        runIngSearch();
-      }
+    window.AisleAddProduct?.mount?.({
+      container: recipeAddMount,
+      compact: true,
+      includeRecipes: true,
+      includeUsage: true,
+      openOnFocus: true,
+      targetLabel: "recipe",
+      extraControls: recipeQtyRow,
+      placeholder: "Search products or ingredients, e.g. chicken",
+      ariaLabel: "Search products or ingredients",
+      getExistingItems: () => draft,
+      onAddProduct: (product, name) => commitIngredient(name, product?.unit || product?.quantity || ""),
+      onAddCustom: (typed) => commitIngredient(typed),
     });
 
     const addCustomRow = make("div", { className: "am-recipe-add-box" },
       make("div", { className: "am-recipe-add-title", textContent: "+ Add an ingredient" }),
-      make("div", { className: "am-recipe-add-grid" },
-        addSearchInput,
-        make("div", { className: "am-recipe-add-row" }, addQtyInput, addUnitSelect),
-        addSearchStatus,
-        addSearchResults
-      )
+      make("div", { className: "am-recipe-add-grid" }, recipeAddMount)
     );
 
     const suggestionChips = make("div", { className: "am-recipe-extras" },
@@ -11181,7 +11355,29 @@
               document.createTextNode(desc)
             )
           ))
-        )
+        ),
+        ...(isFirst ? [
+          make("label", { className: "am-guide-consent", htmlFor: "amOnboardingScanSharing" },
+            make("input", {
+              type: "checkbox",
+              id: "amOnboardingScanSharing",
+              checked: isAnalyticsConsentGranted(),
+              onchange: (e) => {
+                const on = Boolean(e.target.checked);
+                if (window.AisleHouseholdSync?.setScanSharingPref) {
+                  window.AisleHouseholdSync.setScanSharingPref(on);
+                } else {
+                  try { localStorage.setItem("aislemate-scan-sharing-v1", on ? "1" : "0"); } catch {}
+                  window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { enabled: on } }));
+                }
+              },
+            }),
+            make("span", { className: "am-guide-consent-copy" },
+              make("strong", { textContent: "Share anonymous product scans" }),
+              make("span", { textContent: "Helps improve AisleAgent. No personal details shared — toggle off anytime." })
+            )
+          ),
+        ] : [])
       ),
       dots,
       make("div", { className: "am-guide-foot" },
@@ -11291,7 +11487,12 @@
     if (clean === "add") {
       if (typeof showView === "function") showView("list");
       setTimeout(() => {
-        const input = document.querySelector("#manualForm input[type='text'], #manualForm input, #itemInput");
+        if (!addPanelOpen) {
+          addPanelOpen = true;
+          syncAddDrawer();
+          renderBudgetBar();
+        }
+        const input = document.querySelector("#amAddHub .am-ap-input, #productSearch, #manualName, #itemInput");
         if (input && typeof input.focus === "function") input.focus();
       }, 120);
     }

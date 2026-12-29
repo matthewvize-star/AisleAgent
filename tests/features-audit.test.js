@@ -223,5 +223,22 @@ test("UI wiring: drag handles, recipe list picker, long-press menu, barcode-only
   assert.ok(html.includes("Scan barcode"));
 
   // 5. Service worker cache bumped for Play Store release
-  assert.match(sw, /const CACHE = "aislemate-v101";/);
+  assert.match(sw, /const CACHE = "aislemate-v110";/);
+});
+
+test("Accessibility card exposes pinch-to-zoom toggle (off by default) synced to viewport, CSS, and Android WebView", () => {
+  const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const mainJava = fs.readFileSync(path.join(root, "shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java"), "utf8");
+  assert.ok(features.includes("amAccessibilityDetails"));
+  assert.ok(features.includes("amPinchZoomSwitch"));
+  assert.ok(features.includes("aislemate-pinch-zoom-v1"));
+  assert.match(features, /getItem\(PINCH_ZOOM_PREF_KEY\) === "1"/);
+  assert.ok(features.includes("am-pinch-zoom-off"));
+  assert.ok(html.includes('class="am-pinch-zoom-off"'));
+  assert.ok(html.includes("html.am-pinch-zoom-off"));
+  assert.ok(mainJava.includes("public void setPinchZoom(boolean on)"));
+  assert.ok(mainJava.includes("setSupportZoom(on)"));
+  assert.ok(mainJava.includes("setSupportZoom(false)"));
+  assert.ok(mainJava.includes("setDisplayZoomControls(false)"));
 });

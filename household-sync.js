@@ -630,6 +630,7 @@ function sanitizeForFirestore(value, depth, insideArray) {
         // Preserve our own nested-array wrapper when already encoded
         if (k !== '__amArr') continue;
       }
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       // Remove stale keys from old firebase-sync.js
       if (k === 'cloudId' || k === 'uid') continue;
       const v = value[k];
@@ -656,6 +657,7 @@ function restoreFromFirestore(value, depth) {
     const out = {};
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       out[k] = restoreFromFirestore(value[k], level + 1);
     }
     return out;
@@ -2266,8 +2268,8 @@ function syncHeaderBtn() {
         : '<path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A6 6 0 0 1 17.8 9a4 4 0 0 1-.3 10Z"/><path d="m9.5 13.5 2 2 3.5-3.5"/>';
     }
   } else {
-    hdrCode.textContent = inGuest ? 'Not saved' : 'Sign in';
-    hdrBtn.setAttribute('title', 'Not signed in — nothing is saved and sharing is turned off. Tap to sign in with Google.');
+    hdrCode.textContent = inGuest ? 'Local mode' : 'Sign in';
+    hdrBtn.setAttribute('title', 'Browsing without Google Sign-In — device settings & caches stay saved locally; sign in to sync lists & share.');
     if (hdrIcon) {
       hdrIcon.innerHTML = '<path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.93A6 6 0 0 1 17.8 9a4 4 0 0 1-.3 10Z"/>';
     }
@@ -2293,7 +2295,7 @@ function ensureCardMounted() {
 
 function statusBadgeHtml() {
   if (!isVerifiedGoogleUser(currentUser)) {
-    return '<span class="am-sync-badge is-local">Not saved · Sign in</span>';
+    return '<span class="am-sync-badge is-local">Local only · Sign in to sync</span>';
   }
   if (syncStatus === 'syncing') {
     return '<span class="am-sync-badge is-syncing">Syncing…</span>';
@@ -2391,7 +2393,7 @@ function renderCard() {
     + '<p class="am-sync-lead">'
     + (st.signedIn
         ? '  Lists, custom recipes, shops, aisles, and preferences stay backed up to your Google account. Invite someone with a one-use link so you can both view and edit each other’s lists.'
-        : '  You’re using AisleAgent without signing in. Your list works for this session only — nothing is saved when you close the app, and sharing, backups, templates, and custom recipes are turned off.')
+        : '  You’re using AisleAgent without signing in. App preferences and caches stay saved locally on this device, while cloud sync, list backups, templates, custom recipes, and household sharing require Google Sign-In.')
     + '</p>'
     + '<div class="am-sync-section">'
     + '  <div class="am-sync-acct">'
@@ -2402,7 +2404,7 @@ function renderCard() {
     + '      </div>'
     +        (st.signedIn
               ? '<div class="am-sync-meta">' + ownListCount + ' list' + (ownListCount === 1 ? '' : 's') + ' · ' + recipeCount + ' custom recipe' + (recipeCount === 1 ? '' : 's') + ' · customisations synced</div>'
-              : '<div class="am-sync-meta">Sign in anytime to save this session’s list and unlock backups &amp; sharing.</div>')
+              : '<div class="am-sync-meta">Sign in anytime to back up your shopping lists, custom recipes &amp; sharing across devices.</div>')
     + '    </div>'
     + '    <div>'
     +        (st.signedIn
@@ -2855,7 +2857,7 @@ function promptSignInForFeature(title, message) {
     document.body.appendChild(dlg);
   }
   const heading = title || 'Sign in with Google';
-  const desc = message || 'You’re using AisleAgent without signing in, so saving and sharing are turned off. Sign in with Google to save your data and unlock sharing.';
+  const desc = message || 'You’re using AisleAgent without signing in. Local device preferences stay saved here; sign in with Google to save cloud backups and unlock sharing.';
   dlg.innerHTML = ''
     + '<h3 style="margin:0 0 .45rem;font-size:1.12rem">' + escHtml(heading) + '</h3>'
     + '<p style="margin:0 0 1rem;font-size:.9rem;color:var(--muted);line-height:1.48">' + escHtml(desc) + '</p>'
@@ -2921,7 +2923,7 @@ function enterGuestMode() {
   }
   updateAuthGate();
   redrawApp();
-  notifyToast('Continue without signing in: nothing is saved and sharing is turned off.');
+  notifyToast('Continuing without signing in — device preferences stay local, while cloud sync & sharing are off.');
 }
 
 function openSignInGate() {
@@ -2997,19 +2999,35 @@ function updateAuthGate() {
     + '  </button>'
     + (!unverifiedEmail && !sharedSignInRequired
         ? '  <button type="button" class="am-auth-guest-btn" id="btnAuthGateGuest"' + (authGateBusy ? ' disabled' : '') + '>Continue without signing in</button>'
-          + '  <p class="am-auth-guest-note">Session only — lists &amp; recipes aren’t saved, and sharing is turned off.</p>'
+          + '  <p class="am-auth-guest-note">Local device only — settings &amp; caches stay on this device; cloud sync, backups, saved recipes &amp; sharing need sign-in.</p>'
         : !unverifiedEmail && sharedSignInRequired
         ? '  <button type="button" class="am-auth-guest-btn" id="btnAuthGateDeclineInvite"' + (authGateBusy ? ' disabled' : '') + '>'
           + (pendingInvite ? 'Decline invite &amp; continue without signing in' : 'Skip shared list &amp; continue without signing in')
           + '</button>'
-          + '  <p class="am-auth-guest-note">Session only — shared lists stay hidden, nothing is saved, and sharing is turned off.</p>'
+          + '  <p class="am-auth-guest-note">Local device only — shared lists stay hidden, local settings stay here, and cloud sync &amp; sharing are off.</p>'
         : unverifiedEmail
         ? '  <button type="button" class="am-auth-secondary-btn" id="btnAuthGateSignOut">Use a different account</button>'
         : '')
     + '  <p class="am-auth-error" id="amAuthGateError" role="status" aria-live="polite"' + (effectiveError ? '' : ' hidden') + '>' + escHtml(effectiveError) + '</p>'
+    + (!unverifiedEmail
+        ? '  <label class="am-auth-consent" for="amAuthGateScanSharing">'
+          + '    <input type="checkbox" id="amAuthGateScanSharing"' + (getScanSharingPref() ? ' checked' : '') + ' />'
+          + '    <span class="am-auth-consent-copy">'
+          + '      <strong>Share anonymous product scans</strong>'
+          + '      <span>Helps improve AisleAgent. No personal details shared — toggle off anytime.</span>'
+          + '    </span>'
+          + '  </label>'
+        : '')
     + '  <p class="am-auth-note">' + (sharedSignInRequired ? 'Shared lists require a Google account so only trusted members can view and edit them.' : 'If you start a list without signing in, signing in later saves it to your account.') + '</p>'
     + '  <p class="am-auth-legal"><a href="privacy-policy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> · <a href="terms-of-service.html" target="_blank" rel="noopener noreferrer">Terms of Service</a></p>'
     + '</div>';
+
+  const scanSharingCb = gate.querySelector('#amAuthGateScanSharing');
+  if (scanSharingCb) {
+    scanSharingCb.onchange = () => {
+      setScanSharingPref(Boolean(scanSharingCb.checked));
+    };
+  }
 
   const btnGoogle = gate.querySelector('#btnAuthGateGoogle');
   if (btnGoogle) {

@@ -19,6 +19,12 @@
       "purpose": "any"
     },
     {
+      "src": "./assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "./assets/favicon.png",
       "sizes": "64x64",
       "type": "image/png",

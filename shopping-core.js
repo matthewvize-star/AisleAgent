@@ -563,6 +563,7 @@
       for(const template of templates){
         if(!list.sections.some(section=>section.id===template.id))list.sections.push({...template,items:[]})
       }
+      syncPlannedMealsWithList(list);
     }
     const activeId=lists.some(list=>list.id===source.activeId)?source.activeId:(lists[0]?.id||"");
     return{
@@ -2741,11 +2742,80 @@
     };
   }
 
+  function getPlannedMealsStats(list){
+    const statsById=new Map();
+    if(!list||list._isPlaceholder)return statsById;
+    const meals=Array.isArray(list.meals)?list.meals:[];
+    if(!meals.length)return statsById;
+    const doneKeys=list._done instanceof Set
+      ?list._done
+      :new Set(Array.isArray(list.done)?list.done:[]);
+    const entries=meals.map((meal,index)=>{
+      const key=meal&&meal.id!=null?String(meal.id):`idx:${index}`;
+      const stat={key,meal,total:0,remaining:0,ticked:0};
+      statsById.set(key,stat);
+      return{
+        meal,
+        stat,
+        id:meal&&meal.id!=null?String(meal.id):"",
+        recipeId:meal&&meal.recipeId!=null?String(meal.recipeId):"",
+        normName:normalizeName(meal&&meal.name)
+      };
+    });
+    for(const sec of (Array.isArray(list.sections)?list.sections:[])){
+      for(const item of (Array.isArray(sec&&sec.items)?sec.items:[])){
+        if(!item||(item.qty!==undefined&&!(Number(item.qty)>0)))continue;
+        const linked=getRecipeSources(item,meals);
+        if(!linked.length)continue;
+        const ticked=doneKeys.has(`${sec.id}::${item.name}`);
+        const matchedEntries=new Set();
+        for(const src of linked){
+          const srcMealId=src&&src.mealId?String(src.mealId):"";
+          const srcRecipeId=src&&src.recipeId?String(src.recipeId):"";
+          const srcNormName=normalizeName(src&&src.name);
+          for(const entry of entries){
+            if(
+              (srcMealId&&entry.id&&srcMealId===entry.id)||
+              (srcRecipeId&&entry.recipeId&&srcRecipeId===entry.recipeId)||
+              (srcNormName&&entry.normName&&srcNormName===entry.normName)
+            ){
+              matchedEntries.add(entry);
+            }
+          }
+        }
+        for(const entry of matchedEntries){
+          entry.stat.total+=1;
+          if(ticked)entry.stat.ticked+=1;
+          else entry.stat.remaining+=1;
+        }
+      }
+    }
+    return statsById;
+  }
+
+  function syncPlannedMealsWithList(list){
+    if(!list||list._isPlaceholder||!Array.isArray(list.meals)){
+      return{prunedCount:0,meals:[],statsById:new Map()};
+    }
+    const statsById=getPlannedMealsStats(list);
+    const kept=[];
+    for(let i=0;i<list.meals.length;i++){
+      const meal=list.meals[i];
+      const key=meal&&meal.id!=null?String(meal.id):`idx:${i}`;
+      const stat=statsById.get(key);
+      if(stat&&stat.total>0)kept.push(meal);
+    }
+    const prunedCount=list.meals.length-kept.length;
+    if(prunedCount>0)list.meals=kept;
+    return{prunedCount,meals:list.meals,statsById};
+  }
+
   function mergeRecipeIntoList(list,meal,additions=[]){
     if(!list||!meal)return{addedCount:0,mergedCount:0,duplicateMeal:false};
     list.meals=Array.isArray(list.meals)?list.meals:[];
     list.sections=Array.isArray(list.sections)?list.sections:[];
     list.done=Array.isArray(list.done)?list.done:[];
+    syncPlannedMealsWithList(list);
     const mealAlreadyPlanned=list.meals.some(existing=>existing.recipeId===meal.id);
     const mealId=`${meal.id}-${Date.now()}`;
     const existingFlat=list.sections.flatMap(sec=>(sec.items||[]).map(item=>({...item,aisleId:item.aisleId||sec.id})));
@@ -2764,8 +2834,9 @@
       }
     }
     for(const sec of list.sections){
-      sec.items=merged.filter(item=>item.aisleId===sec.id);
+      sec.items=merged.filter(item=>item.aisleId===sectionIdOrSec(sec));
     }
+    function sectionIdOrSec(sec){return sec&&sec.id}
     // Untick any item that just received new quantity from this recipe
     const doneSetLocal=new Set(list.done);
     for(const item of merged){
@@ -2963,6 +3034,6 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
 });
 
