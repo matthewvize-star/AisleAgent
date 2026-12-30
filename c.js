@@ -361,6 +361,7 @@ const secTitle=$("#secTitle"),secMeta=$("#secMeta"),secItems=$("#secItems"),btnN
 const viewTour=$("#viewTour"),viewList=$("#viewList"),viewLists=$("#viewLists"),fullList=$("#fullList"),listsContainer=$("#listsContainer");
 const pip=$("#pip"),camVideo=$("#camVideo"),hostTip=$("#hostTip");
 const supermarketSelect=$("#supermarketSelect"),productSearch=$("#productSearch"),productQty=$("#productQty"),productResults=$("#productResults"),productStatus=$("#productStatus");
+function browseAddQty(){return Math.max(1,Math.min(99,parseInt(productQty?.value,10)||1));}
 const productRetry=$("#productRetry"),mealSearch=$("#mealSearch"),mealRetry=$("#mealRetry"),mealStatus=$("#mealStatus"),mealResults=$("#mealResults"),plannedMeals=$("#plannedMeals"),mealPlan=$("#mealPlan");
 const MEAL_CACHE_KEY="aislemate-meal-search-v1",PRODUCT_CACHE_KEY="aislemate-product-search-v1";
 const OFFLINE_PRODUCTS=OfflineData.fallbackProducts;
@@ -2019,7 +2020,7 @@ if(typeof window!=="undefined"&&window.AisleAddProduct&&typeof window.AisleAddPr
     getStoreLabel:()=>RETAILERS[activeBrowseStoreId()]?.name||"your shop",
     getRetailers:()=>RETAILERS,
     productStoreMatches,
-    aisleTitleFor:(id)=>aisleTitle(id),
+    aisleTitleFor:(id)=> (typeof window._amAisleTitleFor==="function"?window._amAisleTitleFor(id):aisleTitle(id)),
     assignAisle:(name,tags,unit)=>ShoppingCore.assignAisle(name,tags,unit),
     getUsage:()=>store?.usage||{},
     getHouseMeals:()=>typeof HOUSE_MEALS!=="undefined"?HOUSE_MEALS:[],
@@ -2192,7 +2193,7 @@ function addProductToList(product,name){
     toast(`⚠ That's ${it.qty} — ${it.name} ×${it.qty}. Got both?`,()=>{it.qty=prevQty;persistDone();updateHeader();renderFullList();});
     return true
   }
-  const qty=Math.max(1,Math.min(99,parseInt(productQty.value,10)||1));
+  const qty=browseAddQty();
   const note=[product.quantity,product.brands&&!/^(offline example|uk staple|uk reported price|uk guide)$/i.test(product.brands)?product.brands:""].filter(Boolean).join(" · ");
   const catTags=Array.isArray(product.categories_tags)?product.categories_tags.map(s=>String(s||"").trim()).filter(Boolean).slice(0,12):[];
   sec.items.push({name:cleanName,qty,unit:"each",aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(catTags.length?{categories_tags:catTags}:{}),...(note?{note}:{}),...(product.manual||product.offlineExample?{}:{sourceSupermarket:selectedSupermarket})});
@@ -2201,7 +2202,7 @@ function addProductToList(product,name){
   productSearch.value="";
   productResults.replaceChildren();
   productRetry.hidden=true;
-  productQty.value="1";
+  if(productQty)productQty.value="1";
   productStatus.textContent=`Added “${cleanName}” ×${qty} to ${sec.title}.`;
   setGuide(random(LINES.add)+` “${cleanName}”${qty>1?" ×"+qty:""}.`,{face:"🧭"});
   return true
@@ -2223,7 +2224,7 @@ if(typeof window!=="undefined"&&window.AisleAddProduct&&typeof window.AisleAddPr
     getStoreLabel:()=>RETAILERS[activeList()?.storeId||selectedSupermarket]?.name||"your shop",
     getExistingItems:()=>(activeList().sections||[]).flatMap(s=>s.items||[]),
     onAddProduct:(product,name)=>addProductToList(product,name),
-    onAddCustom:(typed,helpers)=>(typeof window._amAddCustomToActiveList==="function"?window._amAddCustomToActiveList:addCustomTextToActiveList)(typed,{qty:Math.max(1,Math.min(99,parseInt(productQty.value,10)||1)),statusEl:helpers?.statusEl}),
+    onAddCustom:(typed,helpers)=>(typeof window._amAddCustomToActiveList==="function"?window._amAddCustomToActiveList:addCustomTextToActiveList)(typed,{qty:browseAddQty(),statusEl:helpers?.statusEl}),
     onAfterRender:(info)=>{if(typeof window._amEnhanceBrowseResults==="function")window._amEnhanceBrowseResults(info);}
   });
 }

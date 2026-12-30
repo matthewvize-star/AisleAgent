@@ -2824,26 +2824,102 @@
     return 0;
   }
 
-  function scoreBarcodeProductMatch(productName,itemName,options={}){
-    const brandHint=options.brand||"";
-    const aliases=Array.isArray(options.aliases)?options.aliases:[];
+  const BARCODE_LIST_ALIASES={
+    "ham or beef":["unsmoked gammon","gammon","roast beef","beef joint"],
+    "stuffing, big":["stuffing","sage & onion stuffing"],
+    sprouts:["brussels sprouts"],
+    "pineapple juice (cartons)":["pineapple juice"],
+    "tin foil":["aluminium foil","kitchen foil","foil","bacofoil"],
+    "roasters (goose fat)":["goose fat","roast potatoes"],
+    "yorkshire puds":["yorkshire pudding","yorkshire puddings"],
+    "spiced rum":["spiced rum","captain morgan","kraken"],
+    "quality street":["quality street","quality st"],
+    celebrations:["mars celebrations","celebrations"],
+    milk:["semi skimmed milk","whole milk","skimmed milk","british milk","cravendale"],
+    eggs:["free range eggs","large eggs","medium eggs"],
+    butter:["lurpak","kerrygold","salted butter","unsalted butter","anchor"],
+    bread:["warburtons","hovis","kingsmill","sliced bread","sourdough"],
+    pasta:["spaghetti","penne","fusilli","tagliatelle","barilla","de cecco"],
+    rice:["basmati rice","jasmine rice","tilda","long grain rice"],
+    cereal:["cornflakes","weetabix","bran flakes","cheerios","porridge oats"],
+    coffee:["nescafe","kenco","douwe egberts","espresso","instant coffee"],
+    tea:["pg tips","tetley","yorkshire tea","twinings"],
+    "baked beans":["heinz beanz","baked beans","beans in tomato sauce","beanz"],
+    baked_beans:["heinz beanz","baked beans","beans"],
+    "toilet roll":["andrex","cushelle","toilet tissue","toilet paper"],
+    "washing up liquid":["fairy","washing up"]
+  };
+
+  function barcodeAliasList(aliases,itemName){
+    const extra=[];
+    const push=(list)=>{if(Array.isArray(list))extra.push(...list)};
+    const raw=String(itemName||"");
+    const lower=raw.toLowerCase();
+    const under=lower.replace(/\s+/g,"_");
+    if(aliases&&typeof aliases==="object"){
+      push(aliases[raw]);
+      push(aliases[lower]);
+      push(aliases[under]);
+    }
+    push(BARCODE_LIST_ALIASES[lower]);
+    push(BARCODE_LIST_ALIASES[under]);
+    return extra;
+  }
+
+  function barcodeNamesEqual(a,b,brandHint=""){
+    const rawA=String(a||"").trim().toLowerCase().replace(/\s+/g," ");
+    const rawB=String(b||"").trim().toLowerCase().replace(/\s+/g," ");
+    if(rawA&&rawA===rawB)return true;
+    const keys=new Set();
+    for(const brand of [brandHint,""]){
+      const left=normalizeForBarcodeMatch(a,brand).sortedKey;
+      const right=normalizeForBarcodeMatch(b,brand).sortedKey;
+      if(left)keys.add("L:"+left);
+      if(right)keys.add("R:"+right);
+      if(left&&right&&left===right)return true;
+    }
+    const leftPlain=normalizeForBarcodeMatch(a,"").sortedKey;
+    const rightBrand=normalizeForBarcodeMatch(b,brandHint).sortedKey;
+    const leftBrand=normalizeForBarcodeMatch(a,brandHint).sortedKey;
+    const rightPlain=normalizeForBarcodeMatch(b,"").sortedKey;
+    return Boolean((leftPlain&&leftPlain===rightBrand)||(leftBrand&&leftBrand===rightPlain));
+  }
+
+  function isGenericStapleBarcodeMatch(productName,itemName,brandHint=""){
+    const item=normalizeForBarcodeMatch(itemName,"");
+    const prodBrand=normalizeForBarcodeMatch(productName,brandHint);
+    const prodPlain=normalizeForBarcodeMatch(productName,"");
+    const prodTokens=new Set([...(prodBrand.tokens||[]),...(prodPlain.tokens||[])]);
+    const itemKey=item.sortedKey;
+    const productText=String(productName||"").toLowerCase();
+    if(itemKey==="milk"){
+      if(!prodTokens.has("milk")&&!/\bmilk\b/.test(productText))return false;
+      if(/\b(?:oat|almond|soya|soy|coconut|rice|goat|lactose|condensed|evaporated|powdered?|chocolate)\b/.test(productText))return false;
+      return true;
+    }
+    if(itemKey==="baked bean"){
+      if(!prodTokens.has("bean")&&!/\bbeanz?\b/.test(productText))return false;
+      if(/\b(?:kidney|black|butter|cannellini|green|runner|jelly|refried|borlotti)\b/.test(productText))return false;
+      return prodTokens.has("tomato")||prodTokens.has("sauce")||prodTokens.has("baked")||/\bbeanz\b/.test(productText);
+    }
+    return false;
+  }
+
+  function scoreBarcodeProductMatchOnce(productName,itemName,brandHint=""){
     const prod=normalizeForBarcodeMatch(productName,brandHint);
     if(!prod.tokens.length)return 0;
-
-    const candidates=[itemName,...aliases];
+    const it=normalizeForBarcodeMatch(itemName,brandHint);
+    const itPlain=normalizeForBarcodeMatch(itemName,"");
+    const itemForms=[it,itPlain].filter((form,idx,arr)=>form.tokens.length&&arr.findIndex(x=>x.sortedKey===form.sortedKey)===idx);
     let best=0;
-    for(const cand of candidates){
-      const it=normalizeForBarcodeMatch(cand,"");
-      if(!it.tokens.length)continue;
-
+    for(const form of itemForms){
       let score=0;
-      if(prod.sortedKey===it.sortedKey){
+      if(prod.sortedKey===form.sortedKey){
         score=0.98;
       }else{
-        // Order-independent coverage of item tokens inside product tokens
         let matchedItemWeight=0;
         let exactItemHits=0;
-        for(const itTok of it.tokens){
+        for(const itTok of form.tokens){
           let bestTok=0;
           for(const pTok of prod.tokens){
             const s=tokenSimilarity(pTok,itTok);
@@ -2854,29 +2930,26 @@
             exactItemHits++;
           }
         }
-        const itemCov=matchedItemWeight/it.tokens.length;
-
+        const itemCov=matchedItemWeight/form.tokens.length;
         let matchedProdWeight=0;
         for(const pTok of prod.tokens){
           let bestTok=0;
-          for(const itTok of it.tokens){
+          for(const itTok of form.tokens){
             const s=tokenSimilarity(pTok,itTok);
             if(s>bestTok)bestTok=s;
           }
           if(bestTok>=0.8)matchedProdWeight+=bestTok;
         }
         const prodCov=matchedProdWeight/prod.tokens.length;
-
-        if(exactItemHits===it.tokens.length){
-          // All item words present (extra descriptors on product like "British" / "Fresh" tolerated)
+        if(exactItemHits===form.tokens.length){
           if(prodCov>=0.66)score=0.94;
           else if(prodCov>=0.45)score=0.89;
           else score=0.82;
         }else if(itemCov>=0.66){
           score=0.62+0.2*Math.min(itemCov,prodCov);
-        }else if(itemCov>=0.5&&it.tokens.length>=2){
+        }else if(itemCov>=0.5&&form.tokens.length>=2){
           score=0.52+0.12*prodCov;
-        }else if(exactItemHits===1&&it.tokens.length===1&&prod.tokens.length<=3){
+        }else if(exactItemHits===1&&form.tokens.length===1&&prod.tokens.length<=3){
           score=0.72;
         }else if(exactItemHits>0){
           score=Math.min(0.49,0.28+0.2*itemCov);
@@ -2884,6 +2957,27 @@
       }
       if(score>best)best=score;
     }
+    return best;
+  }
+
+  function scoreBarcodeProductMatch(productName,itemName,options={}){
+    const brandHint=options.brand||"";
+    const aliases=Array.isArray(options.aliases)?options.aliases:[];
+    if(barcodeNamesEqual(productName,itemName,brandHint))return 1;
+    const candidates=[itemName,...aliases];
+    let best=0;
+    for(const cand of candidates){
+      if(barcodeNamesEqual(productName,cand,brandHint)){
+        best=Math.max(best,0.98);
+        continue;
+      }
+      const score=Math.max(
+        scoreBarcodeProductMatchOnce(productName,cand,brandHint),
+        scoreBarcodeProductMatchOnce(productName,cand,"")
+      );
+      if(score>best)best=score;
+    }
+    if(isGenericStapleBarcodeMatch(productName,itemName,brandHint))best=Math.max(best,0.93);
     return Math.round(best*1000)/1000;
   }
 
@@ -2953,9 +3047,10 @@
     // 2. Fuzzy score unticked items first; also track ticked matches to avoid false "add new"
     const scoredAll=[];
     for(const it of listItems){
-      const extra=(aliases&&aliases[String(it.name||"").toLowerCase()])||[];
-      const sc=scoreBarcodeProductMatch(productName,it.name,{brand,aliases:extra});
-      if(sc>=0.5)scoredAll.push({...it,score:sc,via:"fuzzy"});
+      const extra=barcodeAliasList(aliases,it.name);
+      let sc=scoreBarcodeProductMatch(productName,it.name,{brand,aliases:extra});
+      if(barcodeNamesEqual(productName,it.name,brand))sc=1;
+      if(sc>=0.5)scoredAll.push({...it,score:sc,via:sc>=1?"exact":(isGenericStapleBarcodeMatch(productName,it.name,brand)?"staple":"fuzzy")});
     }
     scoredAll.sort((a,b)=>b.score-a.score||Number(Boolean(a.done))-Number(Boolean(b.done))||a.name.length-b.name.length);
 
@@ -2985,8 +3080,8 @@
     const top=unticked[0];
     const second=unticked[1];
     const gap=second?top.score-second.score:1;
-    // Confident ONLY when single strong match clearly beats runner-up
-    if(top.score>=0.88&&(!second||gap>=0.14)){
+    // Exact name matches always tick when they uniquely lead; otherwise keep the strong-gap rule
+    if((top.score>=0.98&&(!second||second.score<0.98))||(top.score>=0.88&&(!second||gap>=0.14))){
       return{
         status:"confident",
         match:top,
@@ -3344,6 +3439,6 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
 });
 

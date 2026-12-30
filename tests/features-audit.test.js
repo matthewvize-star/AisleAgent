@@ -81,16 +81,28 @@ test("matchBarcodeToList handles confident single match, remembered links, ambig
   assert.equal(rememberedHit.match.key, "dairy::butter");
   assert.equal(rememberedHit.match.via, "remembered-link");
 
-  // Two similar tomato entries -> must ask user to choose instead of guessing
-  const ambig = core.matchBarcodeToList({
+  // Exact chopped-tomato scan ticks the chopped tin even when fresh tomatoes are also listed
+  const chopped = core.matchBarcodeToList({
     code: "5000157000222",
     name: "Napolina Chopped Tomatoes 400g",
     brand: "Napolina",
     items,
   });
+  assert.equal(chopped.status, "confident");
+  assert.equal(chopped.match.key, "cupboard::chopped tomatoes");
+
+  // Two similar bean entries still ask the user to choose instead of guessing
+  const ambig = core.matchBarcodeToList({
+    code: "5000157000223",
+    name: "Beanz in a rich tomato sauce",
+    brand: "Heinz",
+    items: [
+      { key: "cupboard::beans", name: "Beans", qty: 1, done: false },
+      { key: "cupboard::heinz beans", name: "Heinz beans", qty: 1, done: false },
+    ],
+  });
   assert.equal(ambig.status, "ambiguous");
   assert.ok(ambig.candidates.length >= 2);
-  assert.equal(ambig.candidates[0].key, "cupboard::chopped tomatoes");
 
   // Already ticked confident match
   const doneHit = core.matchBarcodeToList({

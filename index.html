@@ -133,8 +133,6 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
 .catalog-controls select,.catalog-controls input{min-width:0;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:600 .9rem Nunito,system-ui,sans-serif}
 #supermarketSelect,#productSearch{grid-column:1/-1;width:100%}
-.catalog-quantity{grid-column:1/-1;display:flex;align-items:center;gap:.5rem;font-size:.82rem;font-weight:700}
-#productQty{width:5rem}
 .catalog-note,.catalog-status{font-size:.78rem;color:var(--muted);line-height:1.45}
 .catalog-note{margin:.5rem 0}
 #productResults{display:grid;gap:.55rem}
@@ -659,11 +657,7 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
           <option value="centra">Centra · Northern Ireland only</option>
         </select>
         <label class="sr-only" for="productSearch">Search products</label>
-        <input type="search" id="productSearch" placeholder="Search products, e.g. milk" autocomplete="off">
-        <div class="catalog-quantity">
-          <label for="productQty">Quantity</label>
-          <input type="number" id="productQty" min="1" max="99" value="1" inputmode="numeric">
-        </div>
+        <input type="search" id="productSearch" placeholder="Search products or add an item, e.g. milk or 2 tins beans" autocomplete="off">
       </div>
       <p class="catalog-note">Powered by Open Food Facts · store matches shown first (not live stock).</p>
       <p class="catalog-status" id="productStatus" aria-live="polite"></p>

@@ -13,7 +13,7 @@ function loadSubstitutionCandidate() {
   const start = features.indexOf("function substitutionCandidate(");
   const end = features.indexOf("function applySubstitution(", start);
   assert.ok(start > 0 && end > start);
-  const context = {};
+  const context = { ShoppingCore };
   vm.createContext(context);
   vm.runInContext(`${features.slice(start, end)}\nthis.substitutionCandidate = substitutionCandidate;`, context);
   return context.substitutionCandidate;
@@ -21,29 +21,33 @@ function loadSubstitutionCandidate() {
 
 test("confident-only substitution requires one unticked candidate at >=0.62 with a 0.10 gap", () => {
   const pick = loadSubstitutionCandidate();
-  const found = { name: "Semi skimmed milk" };
-  assert.equal(pick({ status: "confident", candidates: [{ name: "Milk", score: 0.9, done: false }] }, found), null);
-  assert.equal(pick({ status: "ambiguous", candidates: [{ name: "Milk", score: 0.61, done: false }] }, found), null);
+  const found = { name: "Beanz in a rich tomato sauce", brand: "Heinz" };
+  assert.equal(pick({ status: "confident", candidates: [{ name: "Beans", score: 0.9, done: false }] }, found), null);
+  assert.equal(pick({ status: "ambiguous", candidates: [{ name: "Beans", score: 0.61, done: false }] }, found), null);
   assert.equal(pick({
     status: "ambiguous",
     candidates: [
-      { name: "Milk", score: 0.70, done: false },
-      { name: "Oat milk", score: 0.65, done: false },
+      { name: "Beans", score: 0.70, done: false },
+      { name: "Heinz beans", score: 0.65, done: false },
     ],
   }, found), null);
   const hit = pick({
     status: "ambiguous",
     candidates: [
-      { name: "Milk", score: 0.74, done: false },
-      { name: "Oat milk", score: 0.60, done: false },
+      { name: "Beans", score: 0.74, done: false },
+      { name: "Heinz beans", score: 0.60, done: false },
     ],
   }, found);
-  assert.equal(hit.name, "Milk");
+  assert.equal(hit.name, "Beans");
   assert.equal(pick({
     status: "ambiguous",
-    candidates: [{ name: "Milk", score: 0.80, done: true }],
+    candidates: [{ name: "Beans", score: 0.80, done: true }],
   }, found), null);
-  assert.equal(pick({ status: "ambiguous", candidates: [{ name: "Milk", score: 0.80, done: false }] }, null), null);
+  assert.equal(pick({ status: "ambiguous", candidates: [{ name: "Beans", score: 0.80, done: false }] }, null), null);
+  assert.equal(pick({
+    status: "ambiguous",
+    candidates: [{ name: "Milk", score: 0.82, done: false }],
+  }, { name: "Tesco Semi skimmed milk", brand: "Tesco" }), null);
 });
 
 function loadTickHelpers() {
