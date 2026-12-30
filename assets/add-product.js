@@ -48,26 +48,29 @@
       .am-ap-retry{min-height:44px;justify-self:start;padding:.4rem .85rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-weight:700;cursor:pointer}
       .am-ap-results{display:grid;gap:.45rem;min-width:0;max-width:100%}
       .am-ap-results[hidden]{display:none!important}
-      .am-ap-list{display:grid;gap:.45rem;padding:.05rem;min-width:0}
+      .am-ap-list{display:grid;gap:0;padding:0;min-width:0;max-height:none;overflow:visible;border-top:1px solid var(--line)}
       .am-ap-list:empty{display:none}
-      .am-ap-row{display:grid;grid-template-columns:2.85rem minmax(0,1fr) auto;align-items:center;gap:.45rem .65rem;padding:.62rem .72rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);min-width:0}
-      .am-ap-row.is-added{border-color:color-mix(in srgb,var(--primary) 45%,var(--line))}
-      .am-ap-thumb{width:2.85rem;height:2.85rem;border-radius:10px;object-fit:contain;background:var(--card);display:grid;place-items:center;color:var(--muted);font-size:1.15rem;flex:none;overflow:hidden}
+      .am-ap-show-all{width:100%;min-height:44px;justify-self:stretch;margin-top:.75rem;padding:.75rem .85rem;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--ink);font-weight:650;cursor:pointer;text-align:center}
+      .am-ap-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:.75rem;padding:.75rem 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);min-width:0}
+      .am-ap-row.is-added{border-color:var(--line)}
+      .am-ap-thumb{width:52px;height:52px;border-radius:12px;object-fit:contain;background:#fff;display:grid;place-items:center;color:var(--muted);font-size:1.45rem;flex:none;overflow:hidden}
+      .am-ap-thumb.own{background:var(--mint)}
       .am-ap-thumb img{width:100%;height:100%;object-fit:contain;display:block}
-      .am-ap-copy{min-width:0;display:grid;gap:.2rem}
-      .am-ap-name{font-weight:750;font-size:.9rem;line-height:1.28;color:var(--ink);overflow-wrap:anywhere}
+      .am-ap-copy{min-width:0;display:grid;gap:.15rem}
+      .am-ap-name{font-weight:650;font-size:.97rem;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}
       .am-ap-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:.28rem .45rem;min-width:0}
-      .am-ap-cat{display:inline-flex;align-items:center;padding:.12rem .5rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.72rem;font-weight:750;line-height:1.3;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-      .am-ap-meta{font-size:.75rem;color:var(--muted);line-height:1.3;overflow-wrap:anywhere}
-      .am-ap-plus-btn{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-weight:800;font-size:1.35rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none;transition:transform .12s ease,opacity .14s ease}
+      .am-ap-cat{display:inline-flex;align-items:center;margin-top:.15rem;padding:.18rem .5rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.72rem;font-weight:650;line-height:1.3;white-space:normal;max-width:100%;overflow:visible;overflow-wrap:anywhere}
+      .am-ap-meta{font-size:.78rem;color:var(--muted);line-height:1.3;overflow-wrap:anywhere}
+      .am-ap-copy .price{display:block;margin-top:.1rem;font-size:.84rem;font-weight:650;color:var(--ink)}
+      .am-ap-plus-btn{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-weight:800;font-size:1.35rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none;transition:transform .12s ease,opacity .14s ease}
       .am-ap-plus-btn:active{transform:scale(.95)}
       .am-ap-plus-btn.is-duplicate{background:var(--paper);color:var(--muted);border:1.5px solid var(--line)}
-      .am-ap-custom-btn{width:100%;min-height:48px;padding:.58rem .9rem;border-radius:12px;border:1.5px dashed var(--primary);background:color-mix(in srgb,var(--mint) 45%,var(--card));color:var(--on-mint);font-family:inherit;font-size:.88rem;font-weight:800;line-height:1.3;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;gap:.4rem;overflow-wrap:anywhere;word-break:break-word;transition:transform .12s ease,background-color .14s ease}
-      .am-ap-custom-btn:hover,.am-ap-custom-btn:focus-visible{background:color-mix(in srgb,var(--mint) 72%,var(--card))}
-      .am-ap-custom-btn:active{transform:scale(.99)}
+      .am-ap-custom-btn{cursor:pointer}
+      .am-ap-custom-btn[hidden]{display:none!important}
+      .am-ap-custom-btn:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
       @media(prefers-color-scheme:dark){
-        .am-ap-row{background:var(--paper);border-color:var(--line)}
-        .am-ap-custom-btn{background:color-mix(in srgb,var(--mint) 65%,var(--card));color:var(--on-mint);border-color:var(--primary)}
+        .am-ap-row{background:transparent;border-color:var(--line)}
+        .am-ap-thumb{background:#fff}
       }
       /* Keep UOM qty stepper full-width inside result rows without nested scrolling */
       .am-ap-results .am-catalog-qtybar{grid-column:1/-1;justify-self:stretch}
@@ -208,12 +211,20 @@
     listEl.className = listEl.className ? `${listEl.className} am-ap-list` : "am-ap-list";
     if (!listEl.getAttribute("aria-label")) listEl.setAttribute("aria-label", "Matching products");
 
-    const customBtn = document.createElement("button");
-    customBtn.type = "button";
-    customBtn.className = "am-ap-custom-btn";
+    const customBtn = document.createElement("article");
+    customBtn.className = "am-ap-row catalog-result am-ap-custom-btn";
     customBtn.hidden = true;
+    customBtn.tabIndex = 0;
+    customBtn.setAttribute("role", "button");
 
-    resultsBox.append(listEl, customBtn);
+    const showAllBtn = document.createElement("button");
+    showAllBtn.type = "button";
+    showAllBtn.className = "am-ap-show-all";
+    showAllBtn.hidden = true;
+    let showAllResults = false;
+    const RESULT_PREVIEW = Math.max(1, Number(cfg.previewCount) || 3);
+
+    resultsBox.append(listEl, showAllBtn);
 
     if (cfg.preserveInputHost && inputEl.parentElement) {
       // Mount non-destructively right after existing input / form without breaking form structure
@@ -282,8 +293,10 @@
       currentQuery = "";
       currentMatches = [];
       listEl.replaceChildren();
-      customBtn.textContent = "";
+      customBtn.replaceChildren();
       customBtn.hidden = true;
+      showAllBtn.hidden = true;
+      showAllResults = false;
       resultsBox.hidden = true;
       retryBtn.hidden = true;
       if (typeof statusMessage === "string") statusEl.textContent = statusMessage;
@@ -294,15 +307,43 @@
       const trimmed = String(query || "").trim();
       if (!trimmed) {
         customBtn.hidden = true;
-        customBtn.textContent = "";
+        customBtn.replaceChildren();
         return false;
       }
-      const label = `Add '${trimmed}' anyway`;
-      customBtn.textContent = label;
-      customBtn.setAttribute("aria-label", label);
-      const hasResults = Boolean(listEl && listEl.children.length);
-      customBtn.hidden = hasResults;
-      return !hasResults;
+      const built = (typeof ProductCatalog !== "undefined" && typeof ProductCatalog.buildCustomAddLabel === "function")
+        ? ProductCatalog.buildCustomAddLabel(trimmed, targetLabel)
+        : `+ Add “${trimmed}” to ${targetLabel}`;
+      const title = String(built || "").replace(/^\+\s*/, "") || `Add “${trimmed}” to ${targetLabel}`;
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "am-ap-thumb own";
+      thumbWrap.textContent = "✏️";
+      const copy = document.createElement("div");
+      copy.className = "am-ap-copy";
+      const titleEl = document.createElement("div");
+      titleEl.className = "am-ap-name catalog-result-name";
+      titleEl.textContent = title;
+      const catBadge = document.createElement("span");
+      catBadge.className = "am-ap-cat";
+      catBadge.textContent = "Your own item";
+      const metaText = document.createElement("div");
+      metaText.className = "am-ap-meta";
+      metaText.textContent = "Can't see the one you want?";
+      copy.append(titleEl, catBadge, metaText);
+      const plusBtn = document.createElement("button");
+      plusBtn.type = "button";
+      plusBtn.className = "am-ap-plus-btn";
+      plusBtn.textContent = "+";
+      plusBtn.setAttribute("aria-label", title);
+      plusBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handleAddCustom(inputEl.value);
+      });
+      customBtn.replaceChildren(thumbWrap, copy, plusBtn);
+      customBtn.setAttribute("aria-label", title);
+      customBtn.hidden = false;
+      if (customBtn.parentElement !== listEl) listEl.append(customBtn);
+      return true;
     }
 
     function handleAddProduct(product) {
@@ -374,16 +415,19 @@
       const listItems = collapsed;
       currentMatches = listItems;
       cfg._allItems = allItems;
+      const visibleItems = showAllResults ? listItems : listItems.slice(0, RESULT_PREVIEW);
 
       listEl.replaceChildren();
-      for (const product of listItems) {
+      for (const product of visibleItems) {
         const name = String(product.product_name || product.product_name_en || "").trim();
         if (!name) continue;
-        const aisleId = product.aisleId || (typeof env.assignAisle === "function" ? env.assignAisle(name, product.categories_tags || [], product.unit || "") : "other");
-        const category = product.category || (
+        const aisleId = (typeof env.assignAisle === "function" ? env.assignAisle(name, product.categories_tags || [], product.unit || "") : "")
+          || product.aisleId
+          || "other";
+        const category = (
           typeof ProductCatalog !== "undefined" && typeof ProductCatalog.resolveCategoryLabel === "function"
-            ? ProductCatalog.resolveCategoryLabel({ ...product, aisleId }, { assignAisle: env.assignAisle, aisleTitle: env.aisleTitleFor })
-            : env.aisleTitleFor(aisleId)
+            ? ProductCatalog.resolveCategoryLabel({ ...product, aisleId, category: "" }, { assignAisle: env.assignAisle, aisleTitle: env.aisleTitleFor })
+            : (product.category || env.aisleTitleFor(aisleId))
         );
         const dup = checkIsDuplicate({ ...product, product_name: name });
 
@@ -411,28 +455,24 @@
         titleEl.textContent = name;
         copy.append(titleEl);
 
-        const metaRow = document.createElement("div");
-        metaRow.className = "am-ap-meta-row";
         const catBadge = document.createElement("span");
         catBadge.className = "am-ap-cat";
         catBadge.textContent = category || "Other";
-        metaRow.append(catBadge);
+        copy.append(catBadge);
 
         const matchedStore = storeMatchFn(product);
         const rawBrand = String(product.brands || "").trim();
         const showBrand = rawBrand && !/^uk staple$/i.test(rawBrand) && !(matchedStore && rawBrand.toLowerCase() === storeLabel.toLowerCase());
         const extraMeta = [
-          matchedStore ? `✓ ${storeLabel}` : "",
-          showBrand ? rawBrand : "",
+          matchedStore ? storeLabel : (showBrand ? rawBrand : ""),
           product.quantity || "",
         ].filter(Boolean).join(" · ");
         if (extraMeta) {
-          const metaText = document.createElement("span");
-          metaText.className = "am-ap-meta";
+          const metaText = document.createElement("div");
+          metaText.className = "am-ap-meta catalog-result-meta";
           metaText.textContent = extraMeta;
-          metaRow.append(metaText);
+          copy.append(metaText);
         }
-        copy.append(metaRow);
 
         const plusBtn = document.createElement("button");
         plusBtn.type = "button";
@@ -450,6 +490,12 @@
       }
 
       updateCustomButton(trimmed);
+      if (listItems.length > RESULT_PREVIEW) {
+        showAllBtn.hidden = false;
+        showAllBtn.textContent = showAllResults ? "Show fewer" : `Show all (${listItems.length})`;
+      } else {
+        showAllBtn.hidden = true;
+      }
       resultsBox.hidden = false;
       if (listItems.length) {
         statusEl.textContent = `${listItems.length} product${listItems.length === 1 ? "" : "s"}`;
@@ -648,6 +694,17 @@
     customBtn.addEventListener("click", (e) => {
       e.preventDefault();
       handleAddCustom(inputEl.value);
+    });
+    customBtn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleAddCustom(inputEl.value);
+      }
+    });
+    showAllBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      showAllResults = !showAllResults;
+      renderResults(inputEl.value.trim(), currentMatches);
     });
 
     inputEl.addEventListener("input", () => {

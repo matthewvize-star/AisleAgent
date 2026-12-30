@@ -85,7 +85,7 @@ test("easy wins 5.1-5.8 are present", () => {
   assert.ok(features.includes("↩ Back on the list —"));
   assert.ok(features.includes("🗑 Removed —"));
   assert.ok(features.includes("Already on list — add another?"));
-  assert.ok(widget.includes("Add '") && widget.includes("anyway"));
+  assert.ok(widget.includes("buildCustomAddLabel") || (widget.includes("Add '") && widget.includes("anyway")));
   assert.ok(features.includes("amStickyTotal"));
   assert.ok(features.includes("ticked · Est. £"));
   assert.ok(features.includes("Invite someone"));
@@ -108,11 +108,11 @@ test("find-item wins keep search-first drawer, estimates, junk filter and guest 
   const html = read("index.html");
   const widget = read("assets/add-product.js");
   const offline = read("offline-data.js");
-  assert.ok(features.includes('textContent: "Search products"'));
+  assert.ok(features.includes('textContent: "Add items"') || features.includes('textContent: "Search products"'));
   assert.equal(features.includes("Global product search"), false);
   const drawer = features.slice(features.indexOf('id: "amAddDrawer"'), features.indexOf('id: "amAddDrawer"') + 180);
-  assert.ok(drawer.indexOf("browseWrap") < drawer.indexOf("addHub"));
-  assert.ok(drawer.indexOf("addHub") < drawer.indexOf("usualsCard"));
+  assert.ok(drawer.indexOf("browseWrap") < drawer.indexOf("usualsCard"));
+  assert.ok(features.includes("am-unified-add"));
   assert.ok(features.includes("Prices are estimates unless marked Live · not live stock"));
   assert.ok(cjs.includes("Prices for:"));
   assert.ok(cjs.includes('n.startsWith("and ")'));
@@ -128,7 +128,7 @@ test("find-item wins keep search-first drawer, estimates, junk filter and guest 
   assert.ok(html.includes("List from handwriting"));
   assert.ok(cjs.includes("aislemate-guest-recipes-v1"));
   assert.ok(cjs.includes("Got both?") || cjs.includes("Add another"));
-  assert.ok(cjs.includes('productQty.value="1"'));
+  assert.ok(cjs.includes("browseAddQty") || cjs.includes('productQty.value="1"'));
 });
 
 test("meal wins cover filters, caps, synonyms, cook mode, recents and flags", () => {

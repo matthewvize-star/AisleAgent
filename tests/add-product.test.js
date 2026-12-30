@@ -100,7 +100,8 @@ test("Shared Add Product widget is bundled, mounted across every add-item surfac
   assert.ok(widgetSrc.includes("am-ap-cat"));
   assert.ok(widgetSrc.includes("am-ap-plus-btn"));
   assert.ok(widgetSrc.includes("am-ap-custom-btn"));
-  assert.ok(widgetSrc.includes("Add '") && widgetSrc.includes("anyway"));
+  assert.ok(widgetSrc.includes("buildCustomAddLabel") || (widgetSrc.includes("Add '") && widgetSrc.includes("anyway")));
+  assert.ok(widgetSrc.includes("Show all"));
   assert.ok(widgetSrc.includes("isDuplicateEntry"));
   assert.ok(widgetSrc.includes("clearSearch("));
   assert.equal(/createElement\(\s*["']form["']/.test(widgetSrc), false, "AisleAddProduct must not create <form> tags");
