@@ -758,6 +758,19 @@ function renderItemRow(sec,it,opts={}){
   const key=itemKey(sec.id,it.name),done=doneSet(),label=document.createElement("label");label.className="item";
   const cb=document.createElement("input");cb.type="checkbox";cb.checked=done.has(key);
   cb.addEventListener("change",()=>{
+    const qty=Number(it.qty)||1;
+    if(cb.checked&&qty>1&&cb.dataset.qtyOk!=="1"&&typeof window._amConfirm==="function"){
+      cb.checked=false;
+      cb.dataset.qtyConfirm="1";
+      window._amConfirm(`Have you got all ${qty}?`,`Mark “${it.name}” (×${qty}) as in the trolley?`,`Yes, got all ${qty}`,()=>{
+        cb.dataset.qtyOk="1";
+        cb.checked=true;
+        cb.dispatchEvent(new Event("change"));
+        delete cb.dataset.qtyOk;
+      });
+      return;
+    }
+    delete cb.dataset.qtyConfirm;
     if(cb.checked)done.add(key);else done.delete(key);
     persistDone();updateHeader();refreshCurrent();
     if(opts.onChange)opts.onChange();

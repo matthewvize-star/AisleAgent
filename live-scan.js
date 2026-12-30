@@ -302,6 +302,7 @@
   function tickItemWithUndo(entry, code) {
     if (typeof window._amTickMatchedItemWithUndo === "function") {
       window._amTickMatchedItemWithUndo(entry, code, {
+        fromScan: true,
         onAfter: () => {
           setPipBadge("hit", entry.name, "Ticked off");
         },

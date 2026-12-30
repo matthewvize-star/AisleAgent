@@ -2428,7 +2428,7 @@
                 onclick: () => {
                   rememberBarcodeLink(cleanCode, cand.name);
                   closeBarcodeScanner();
-                  tickMatchedItemWithUndo(cand, cleanCode);
+                  tickMatchedItemWithUndo(cand, cleanCode, { fromScan: true });
                 },
               },
                 make("span", {},
@@ -5445,6 +5445,7 @@
     const cb = row.querySelector("input[type=checkbox]");
     if (cb) {
       cb.addEventListener("change", () => {
+        if (cb.dataset.qtyConfirm === "1") return;
         trackTickOrder(sec, it.name, cb.checked);
         const cardEl = row.closest(".section-card");
         if (cardEl) {
@@ -5683,6 +5684,23 @@
     const row = make("div", { className: `am-lr-row${isTicked ? " is-done" : ""}` });
 
     cb.addEventListener("change", () => {
+      const qty = Number(it.qty) || 1;
+      if (cb.checked && qty > 1 && cb.dataset.qtyOk !== "1") {
+        cb.checked = false;
+        showConfirm(
+          `Have you got all ${qty}?`,
+          `Mark “${it.name}” (×${qty}) as in the trolley?`,
+          `Yes, got all ${qty}`,
+          () => {
+            cb.dataset.qtyOk = "1";
+            cb.checked = true;
+            cb.dispatchEvent(new Event("change"));
+            delete cb.dataset.qtyOk;
+          }
+        );
+        return;
+      }
+      delete cb.dataset.qtyOk;
       const curDone = doneSet();
       if (cb.checked) curDone.add(key);
       else curDone.delete(key);
