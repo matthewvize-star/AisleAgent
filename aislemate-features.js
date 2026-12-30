@@ -10619,7 +10619,7 @@
     };
     weeklyRemindersBody.replaceChildren(
       makeNudgeBlock("plan", "Plan the weekly shop", "Asks what’s for dinner before the big shop."),
-      makeNudgeBlock("cook", "Skip the takeaway", "A midweek nudge to cook from the last shop."),
+      makeNudgeBlock("cook", "Skip the takeaway this week", "A midweek nudge to cook from the last shop."),
       make("p", {
         className: "am-nudge-note",
         textContent: perm === "granted"

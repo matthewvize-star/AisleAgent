@@ -46,7 +46,7 @@ final class WeeklyNudgeScheduler {
         "If takeaway can wait, there's probably a dinner in the cupboard.",
         "Midweek. Last shop's ingredients may still cover dinner.",
         "The fridge still has last shop's ingredients. A home-cooked dinner is an option.",
-        "Skip the takeaway if you've already got the makings of dinner.",
+        "You've already got the makings of dinner from the last shop.",
         "Wednesday evening. See what last shop can still make for dinner.",
     };
 
@@ -206,7 +206,7 @@ final class WeeklyNudgeScheduler {
         if (nm == null) return;
         ensureChannel(context);
         String body = pickLine(context, kind);
-        String title = ACTION_COOK.equals(kind) ? "Dinner tonight" : "This week's dinners";
+        String title = ACTION_COOK.equals(kind) ? "Skip the takeaway this week" : "This week's dinners";
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         open.putExtra(EXTRA_NUDGE_ACTION, kind);
