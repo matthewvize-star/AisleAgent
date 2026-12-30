@@ -979,15 +979,15 @@
       html body{background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
       header{background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
       header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.5rem .75rem}
-      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important}
-      header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:0 1 auto!important}
-      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;color:var(--ink)!important;font-size:1.22rem!important;line-height:1.15!important}
+      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:wrap!important}
+      header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:1 1 auto!important}
+      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;color:var(--ink)!important;font-size:1.22rem!important;line-height:1.15!important}
       header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:.3rem!important}
       header .header-meta-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;min-width:0!important}
-      header .header-list-label{flex:none!important;color:var(--muted)!important;font-size:.76rem!important;font-weight:650!important;letter-spacing:-.005em!important;white-space:nowrap!important}
+      header .header-list-label{flex:1 1 auto!important;min-width:0!important;color:var(--muted)!important;font-size:.76rem!important;font-weight:650!important;letter-spacing:-.005em!important;white-space:normal!important;overflow-wrap:anywhere!important}
       header .header-progress{flex:0 1 auto!important;min-width:0!important;max-width:none!important}
       @media(max-width:420px){header h1{font-size:1.16rem!important}}
-      header #count{text-align:right!important;line-height:1.2!important;white-space:nowrap!important}
+      header #count{text-align:right!important;line-height:1.2!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
       #listName,.list-switch{width:100%!important;flex:none!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;background:var(--card)!important;border:1px solid var(--line)!important;border-radius:13px!important;padding:.45rem .9rem!important;color:var(--ink)!important;font-size:.94rem!important;font-weight:700!important;box-shadow:0 1px 3px rgba(17,30,23,.04)!important;min-height:46px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important}
       .list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line))!important;background:color-mix(in srgb,var(--mint) 38%,var(--card))!important;color:var(--ink)!important}
       header .progress-row{display:flex!important;align-items:center!important;gap:.55rem!important;margin-top:.1rem!important}
@@ -1270,7 +1270,7 @@
       #app .am-unified-add .catalog-note{text-align:center;margin:.65rem 0 .75rem}
       #app .am-unified-add .am-ap-copy .price{grid-column:auto;justify-self:start}
       #tabs{max-width:100%;overflow:hidden}
-      #tabs button{min-width:0}
+      #tabs button{min-width:0;font-size:clamp(11px,3.3vw,13px)!important;line-height:1.15!important}
       #tabs svg{width:min(3.4rem,100%);max-width:100%}
       .catalog-status:empty{display:none!important;margin:0!important}
       .am-browse-fallback{margin-top:.45rem;padding:.45rem .72rem;border-radius:12px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
@@ -1419,7 +1419,7 @@
       #app details.am-setting-card>.am-setting-body>.lists-panel>h3,#app details.am-setting-card>.am-setting-body>.add-panel>h3{display:none!important}
       #app details.am-setting-card .am-setting-copy{display:grid;gap:.12rem;min-width:0;flex:1}
       #app details.am-setting-card .am-setting-copy strong{font-size:.98rem;font-weight:750;color:var(--ink);line-height:1.25}
-      #app details.am-setting-card .am-setting-copy small{font-size:.77rem;font-weight:500;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #app details.am-setting-card .am-setting-copy small{font-size:.77rem;font-weight:500;color:var(--muted);line-height:1.3;white-space:normal;overflow:visible;text-overflow:unset;overflow-wrap:anywhere}
       #app details.lists-panel>:not(summary){margin-left:1.1rem!important;margin-right:1.1rem!important}
       #app details.lists-panel>:last-child{margin-bottom:1.1rem!important}
       #app details.lists-panel>input.preference-search{width:calc(100% - 2.2rem)!important;margin-top:.95rem!important;padding:.55rem .85rem!important}
@@ -4724,7 +4724,7 @@
     const catalogNoteEl = browsePanel.querySelector(".catalog-note");
     const resultsHost = browsePanel.querySelector(".am-ap-results") || productResults;
     if (catalogNoteEl && resultsHost) resultsHost.after(catalogNoteEl);
-    if (catalogNoteEl) catalogNoteEl.textContent = "Powered by Open Food Facts · store matches shown first";
+    if (catalogNoteEl) catalogNoteEl.textContent = "Open Food Facts · store matches first";
     browsePanel.append(quickToolbar);
     if (hubDetails) browsePanel.append(hubDetails);
     productSearch?.addEventListener("input", () => {

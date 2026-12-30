@@ -158,7 +158,8 @@ function minuteMentions(step) {
   const text = String(step || "")
     .replace(/½/g, ".5")
     .replace(/(\d)\s*\.5/g, "$1.5")
-    .replace(/\b(?:within|up to)\s+\d+\s*(?:hours?|days?|weeks?|months?)\b/gi, " ");
+    .replace(/\b(?:within|up to)\s+\d+(?:\s*[–-]\s*\d+)?\s*(?:hours?|days?|weeks?|months?)\b/gi, " ")
+    .replace(/\b(?:taste|check|try)\s+after\s+\d+\s*(?:hours?|days?)\b/gi, " ");
   for (const match of text.matchAll(/(?:(\d+(?:\.\d+)?)\s*[–-]\s*)?(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?)\b/gi)) {
     const high = Number(match[2]);
     const unit = match[3].toLowerCase();

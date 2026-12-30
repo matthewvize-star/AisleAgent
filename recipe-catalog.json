@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T09:04:22.763Z",
+  "generatedAt": "2026-12-30T09:42:46.260Z",
   "recipeCount": 1277,
   "recipes": [
     {
@@ -19718,7 +19718,7 @@
       "difficulty": "Medium",
       "method": "Chicken & Poultry",
       "description": "Creamy chicken and mushroom filling under a puff pastry lid.",
-      "instructions": "Heat the oven to 200°C (180°C fan / gas 6). Cube chicken and slice mushrooms.\nBrown chicken in 1 tbsp oil for 5 minutes, add mushrooms for\nStir in 1 tbsp flour, then gradually the stock.\nSimmer 8 minutes, add cream and season. Cool slightly in a pie dish.\nCover with pastry, seal, slit the top and brush with milk.\nBake 25-30 minutes until puffed and deep golden, with the filling bubbling.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75°C instant or 70°C for 2 minutes). Wash hands, boards and knives after handling raw meat.",
+      "instructions": "Heat the oven to 200°C (180°C fan / gas 6). Cube chicken and slice mushrooms.\nBrown chicken in 1 tbsp oil for 5 minutes, then add the mushrooms and cook for 4 minutes until they soften. The chicken will finish cooking in the oven.\nStir in 1 tbsp flour, then gradually the stock.\nSimmer 8 minutes, add cream and season. Cool slightly in a pie dish.\nCover with pastry, seal, slit the top and brush with milk.\nBake 25-30 minutes until puffed and deep golden, with the filling bubbling.\nFood safety check: cook meat, poultry and eggs thoroughly until steaming hot throughout with no pink meat and clear juices (UK FSA: 75°C instant or 70°C for 2 minutes). Wash hands, boards and knives after handling raw meat.",
       "prepTimeMins": 20,
       "cookTimeMins": 45,
       "totalTimeMins": 65,
@@ -40709,7 +40709,7 @@
       "dietary": {
         "vegetarian": false,
         "vegan": false,
-        "glutenFree": false,
+        "glutenFree": true,
         "dairyFree": false
       },
       "tips": "",
@@ -44749,7 +44749,7 @@
       "difficulty": "Medium",
       "method": "Chicken & Poultry",
       "description": "Crisp-skinned thighs roasted in garlic thyme butter.",
-      "instructions": "Heat the oven to 200°C (180°C fan / gas 6). Pat the thighs dry and season.\nBrown skin side down in an ovenproof pan over medium-high for 7 minutes; turn for\nPour off excess fat. Add butter, sliced garlic and thyme for 1 minute, then stock.\nRoast skin side up for 30-35 minutes until 75°C at the bone and juices run clear.\nRest 5 minutes and spoon over the juices.",
+      "instructions": "Heat the oven to 200°C (180°C fan / gas 6). Pat the thighs dry and season.\nBrown skin side down in an ovenproof pan over medium-high for 7 minutes; turn and brown the other side for 5 minutes.\nPour off excess fat. Add butter, sliced garlic and thyme for 1 minute, then stock.\nRoast skin side up for 30-35 minutes until 75°C at the bone and juices run clear.\nRest 5 minutes and spoon over the juices.",
       "prepTimeMins": 10,
       "cookTimeMins": 45,
       "totalTimeMins": 55,
@@ -57229,7 +57229,7 @@
       "servings": 4,
       "cuisine": "",
       "method": "",
-      "instructions": "Boil 1 litre of the water and use some of it to rinse the jar, spoons and cloth you will use, then leave them to air-dry.\nSteep the tea in 750ml freshly boiled water for 10 minutes, then strain out the leaves or remove the bags. Add the extra tea if using.\nStir the sugar into the hot tea until dissolved, then add the remaining cold water to make about 5 litres and pour it into a clean wide-mouthed jar.\nLeave the tea to cool until it is below 40°C, then add the SCOBY and starter liquid.\nCover the jar with a clean cloth held on with a rubber band and leave it in a warm, dark place for 10–14 days.\nTaste after 10 days: the brew should smell pleasantly sharp rather than mouldy. If you see fuzzy mould, throw the batch away.\nStrain most of the kombucha into clean bottles, adding the fruit juice if using, and leave a little liquid with the SCOBY for the next batch.\nSeal the bottles and leave them for 3–7 days to carbonate, then chill. Open bottles carefully over a sink.",
+      "instructions": "Wash a 5-litre wide-mouthed jar, spoons and a clean cloth in boiling water, then leave them to air-dry. Do not leave metal spoons sitting in the brew.\nBoil 750ml of the water, pour it over the tea and steep for 10 minutes, then strain out the leaves or remove the bags. Add the extra tea if using.\nStir the sugar into the hot tea until dissolved, then add the remaining cold water to make about 5 litres and pour it into the jar.\nLeave the tea to cool until it is below 40°C, then add the SCOBY and starter liquid. If the tea is still hot it can kill the culture.\nCover the jar with the cloth held on with a rubber band and leave it in a warm, dark place for 10–14 days.\nTaste after 10 days: the brew should smell pleasantly sharp rather than mouldy. If you see fuzzy mould, throw the batch away.\nStrain most of the kombucha into clean bottles, adding the fruit juice if using, and leave a little liquid with the SCOBY for the next batch.\nSeal the bottles and leave them for 3–7 days to carbonate, then chill. Open bottles carefully over a sink.",
       "video": "",
       "sourceUrl": "https://based.cooking/kombucha/",
       "attribution": {
@@ -57241,10 +57241,10 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
-        "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "vegetarian": true,
+        "vegan": true,
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -57255,9 +57255,9 @@
       "verificationStatus": "community-public-domain",
       "verificationNote": "Public domain community recipe (untested by AisleAgent)",
       "description": "",
-      "prepTimeMins": 44650,
+      "prepTimeMins": 30240,
       "cookTimeMins": 10,
-      "totalTimeMins": 44660
+      "totalTimeMins": 30250
     },
     {
       "id": "am-r-839",
@@ -57919,7 +57919,7 @@
       "servings": 4,
       "cuisine": "",
       "method": "",
-      "instructions": "Toast the rye bread until it is very dark, almost black on the outside, then set it aside.\nBring the water to the boil, take the pan off the heat, and add the scorched bread, half the raisins, a few lemon slices and the coffee beans if using.\nLeave the mixture to cool to room temperature, then strain it into a clean jug, discarding the solids.\nStir in the sugar and yeast, then add the remaining raisins and the apple slices if using.\nPour into a sterilised jar, seal, and leave in a warm place at 26–30°C for 12–24 hours, opening the lid once or twice to release pressure, until the kvass tastes lightly fizzy and tangy.\nStrain out the raisins and fruit, stir in the juice of the remaining lemon, and chill before drinking.",
+      "instructions": "Toast the rye bread in a dry frying pan or under a hot grill for 4–6 minutes until it is very dark, almost black on the outside, then set it aside.\nBring the water to the boil, take the pan off the heat, and add the scorched bread, half the raisins, a few lemon slices and the coffee beans if using.\nLeave the mixture to cool to room temperature, then strain it into a clean jug, discarding the solids.\nStir in the sugar and yeast, then add the remaining raisins and the apple slices if using.\nPour into a sterilised jar, seal loosely, and leave in a warm place for 12–24 hours, opening the lid once or twice to release pressure, until the kvass tastes lightly fizzy and tangy. Do not leave a tightly sealed jar unattended, because the yeast builds pressure.\nStrain out the raisins and fruit, stir in the juice of the remaining lemon, and chill before drinking. Drink within a few days.",
       "video": "",
       "sourceUrl": "https://based.cooking/kvass/",
       "attribution": {
@@ -57946,8 +57946,8 @@
       "verificationNote": "Public domain community recipe (untested by AisleAgent)",
       "description": "",
       "prepTimeMins": 1440,
-      "cookTimeMins": 10,
-      "totalTimeMins": 1450
+      "cookTimeMins": 6,
+      "totalTimeMins": 1446
     },
     {
       "id": "am-r-634",
@@ -62774,7 +62774,7 @@
       "difficulty": "Medium",
       "method": "50/50 Family",
       "description": "Creamy cheese sauce, macaroni and cauliflower baked until bubbling and bronzed.",
-      "instructions": "Heat the oven to 200°C (180°C fan / gas 6).\nBoil the macaroni for 7 minutes, adding the cauliflower for the last\nDrain.\nMelt the butter over medium-low heat, stir in flour and mustard powder and cook 1 minute.\nWhisk in the milk a little at a time, then simmer, whisking, 4-5 minutes until it coats a spoon.\nOff the heat, stir in 100g cheese until melted. Season.\nFold in pasta and cauliflower, tip into a dish and top with the remaining cheese.\nBake 18-20 minutes until bubbling and golden.",
+      "instructions": "Heat the oven to 200°C (180°C fan / gas 6).\nBoil the macaroni for 7 minutes, adding the cauliflower for the last 3 minutes until both are just tender.\nDrain the pasta and cauliflower well.\nMelt the butter over medium-low heat, stir in flour and mustard powder and cook 1 minute.\nWhisk in the milk a little at a time, then simmer, whisking, 4-5 minutes until it coats a spoon.\nOff the heat, stir in 100g cheese until melted. Season.\nFold in pasta and cauliflower, tip into a dish and top with the remaining cheese.\nBake 18-20 minutes until bubbling and golden.",
       "prepTimeMins": 10,
       "cookTimeMins": 35,
       "totalTimeMins": 45,
@@ -63948,10 +63948,10 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
+        "vegetarian": true,
         "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -75473,7 +75473,7 @@
       "servings": 4,
       "cuisine": "",
       "method": "",
-      "instructions": "Heat the oven to 200°C (180°C fan / gas 6). Put the garlic, cardamom, cinnamon, star anise and ginger on a tray and roast for 10–12 minutes until toasted and fragrant.\nPut the bones in a large pan, cover with the water and bring to the boil. Skim off the scum, then add the roasted spices, ideally tied in muslin.\nAdd the stock cubes, fish sauce and honey or sugar. Cover and simmer gently for 2 hours until the broth tastes rich. Add the sliced beef for the last 10 minutes so it cooks through and is piping hot.\nMeanwhile, cook the rice noodles according to the packet, usually 3–4 minutes, until just tender, then drain.\nLift out the bones and spices. Taste the broth and add salt if needed.\nSlice the spring onions and chop the coriander. Cut the lime into wedges.\nPut noodles in bowls, ladle over the broth and beef, and garnish with spring onion, coriander and lime.",
+      "instructions": "If you can, freeze the steak for 20 minutes so it slices more thinly. Slice the beef as thinly as you can and keep it chilled.\nHeat the oven to 200°C (180°C fan / gas 6). Put the garlic, cardamom, cinnamon, star anise and ginger on a tray and roast for 10–12 minutes until toasted and fragrant.\nPut the bones in a large pan, cover with the water and bring to the boil. Skim off the scum, then add the roasted spices, ideally tied in a piece of muslin or a clean cloth.\nAdd the stock cubes, fish sauce and honey or sugar. Cover and simmer gently for 2 hours until the broth tastes rich. Do not let it boil hard.\nMeanwhile, cook the rice noodles according to the packet, usually 3–4 minutes, until just tender, then drain.\nAdd the sliced beef to the broth for the last 10 minutes so it cooks through and is piping hot. Lift out the bones and spices. Taste the broth and add salt if needed.\nSlice the spring onions and chop the coriander. Cut the lime into wedges.\nPut noodles in bowls, ladle over the broth and beef, and garnish with spring onion, coriander and lime.",
       "video": "",
       "sourceUrl": "https://based.cooking/pho-soup/",
       "attribution": {
@@ -75499,9 +75499,9 @@
       "verificationStatus": "community-public-domain",
       "verificationNote": "Public domain community recipe (untested by AisleAgent)",
       "description": "",
-      "prepTimeMins": 10,
+      "prepTimeMins": 30,
       "cookTimeMins": 136,
-      "totalTimeMins": 146
+      "totalTimeMins": 166
     },
     {
       "id": "bc-pickled-onions",
@@ -85381,8 +85381,8 @@
       "dietary": {
         "vegetarian": false,
         "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -91589,7 +91589,7 @@
       "dietary": {
         "vegetarian": false,
         "vegan": false,
-        "glutenFree": false,
+        "glutenFree": true,
         "dairyFree": false
       },
       "tips": "",
@@ -106874,10 +106874,10 @@
       "emoji": "🐟",
       "ingredients": [
         {
-          "name": "tuna salad",
-          "qty": 400,
-          "unit": "g",
-          "display": "400g tuna salad"
+          "name": "145g tins tuna in spring water, drained",
+          "qty": 2,
+          "unit": "each",
+          "display": "2 x 145g tins tuna in spring water, drained"
         },
         {
           "name": "sandwich rolls",
@@ -106886,10 +106886,10 @@
           "display": "4 sandwich rolls"
         },
         {
-          "name": "cheese, thinly sliced",
+          "name": "Cheddar, thinly sliced",
           "qty": 50,
           "unit": "g",
-          "display": "50g cheese, thinly sliced"
+          "display": "50g Cheddar, thinly sliced"
         },
         {
           "name": "tomatoes, sliced",
@@ -106904,10 +106904,10 @@
           "display": "40g baby spinach"
         },
         {
-          "name": "pickle slices",
+          "name": "pickled cucumber",
           "qty": 8,
-          "unit": "each",
-          "display": "8 pickle slices"
+          "unit": "slice",
+          "display": "8 slices pickled cucumber"
         },
         {
           "name": "mayonnaise",
@@ -106931,7 +106931,7 @@
       "servings": 4,
       "cuisine": "",
       "method": "",
-      "instructions": "Split the rolls and toast the cut sides lightly.\nSpread the mayonnaise and mustard over the bases.\nLay the cheese on the bottom half of each roll, then spoon over the tuna salad.\nAdd the spinach, tomato slices and pickles.\nSeason with salt and pepper.\nClose the rolls and serve.",
+      "instructions": "Drain the tuna well and flake it into a bowl. Mix with 1 tbsp of the mayonnaise until the tuna salad just holds together.\nSplit the rolls and toast the cut sides lightly.\nSpread the remaining mayonnaise and the mustard over the bases.\nLay the Cheddar on the bottom half of each roll, then spoon over the tuna salad.\nAdd the spinach, sliced tomatoes and pickled cucumber.\nSeason with salt and pepper.\nClose the rolls and serve. Keep unused tuna chilled and eat it within 24 hours.",
       "video": "",
       "sourceUrl": "https://based.cooking/tuna-sub/",
       "attribution": {
@@ -106957,9 +106957,9 @@
       "verificationStatus": "community-public-domain",
       "verificationNote": "Public domain community recipe (untested by AisleAgent)",
       "description": "",
-      "prepTimeMins": 18,
+      "prepTimeMins": 27,
       "cookTimeMins": 10,
-      "totalTimeMins": 28
+      "totalTimeMins": 37
     },
     {
       "id": "bc-couscous",

@@ -184,7 +184,7 @@ test("weekly reminder wiring stays Android-local, uses weekly_nudges, and keeps 
 
   assert.ok(html.includes('script src="weekly-nudges.js"'));
   assert.ok(sw.includes("./weekly-nudges.js"));
-  assert.match(sw, /const CACHE = "aislemate-v125";/);
+  assert.match(sw, /const CACHE = "aislemate-v126";/);
   assert.ok(features.includes("Asks what’s for dinner before the big shop."));
   assert.ok(features.includes("weekly dinner reminders"));
   assert.equal(features.includes("what’s for tea"), false);
