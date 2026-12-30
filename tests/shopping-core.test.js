@@ -15,6 +15,10 @@ test("parses quantities and converts compatible units to base units",()=>{
   assert.deepEqual(core.parseIngredient("1 tbsp oil"),{
     name:"oil",canonicalName:"oil",qty:15,unit:"ml",dimension:"volume"
   });
+  const boneIn=core.parseIngredient("8 bone-in, skin-on chicken thighs (about 1.2kg)");
+  assert.equal(boneIn.qty,8);
+  assert.match(boneIn.name,/^bone-in,/i);
+  assert.equal(/bone -in/.test(boneIn.name),false);
 });
 
 test("merges equivalent ingredient names and keeps each source",()=>{
