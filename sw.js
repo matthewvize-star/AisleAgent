@@ -1,6 +1,32 @@
-const CACHE = "aislemate-v113";
+const CACHE = "aislemate-v114";
 const EXTERNAL_CACHE = "aislemate-network-v1";
-const ASSETS = ["./", "./index.html", "./household-sync.js", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./assets/add-product.js", "./recipe-catalog.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./branding/favicon.svg", "./assets/favicon.png", "./assets/hero-aisles.jpg", "./assets/icon.png", "./privacy-policy.html", "./terms-of-service.html"];
+const FOOD_PHOTOS = [
+  "./assets/food/beef-stew-dumplings.jpg",
+  "./assets/food/carbonara.jpg",
+  "./assets/food/chicken-fajitas.jpg",
+  "./assets/food/chicken-leek-pie.jpg",
+  "./assets/food/chicken-stir-fry.jpg",
+  "./assets/food/chilli-con-carne.jpg",
+  "./assets/food/cottage-pie.jpg",
+  "./assets/food/fish-and-chips.jpg",
+  "./assets/food/full-english-breakfast.jpg",
+  "./assets/food/jacket-potatoes.jpg",
+  "./assets/food/lasagne.jpg",
+  "./assets/food/mac-and-cheese.jpg",
+  "./assets/food/margherita-pizza.jpg",
+  "./assets/food/moussaka.jpg",
+  "./assets/food/oven-bang-bang-chicken.jpg",
+  "./assets/food/paprika-marry-me-chicken.jpg",
+  "./assets/food/roast-chicken-dinner.jpg",
+  "./assets/food/sausage-and-mash.jpg",
+  "./assets/food/shepherds-pie.jpg",
+  "./assets/food/spaghetti-bolognese.jpg",
+  "./assets/food/sweet-and-sour-chicken.jpg",
+  "./assets/food/toad-in-the-hole.jpg",
+  "./assets/food/tomato-soup.jpg",
+  "./assets/food/tuna-pasta-bake.jpg"
+];
+const ASSETS = ["./", "./index.html", "./household-sync.js", "./c.js", "./live-scan.js", "./aislemate-features.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./assets/add-product.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./branding/favicon.svg", "./favicon.ico", "./assets/favicon.png", "./assets/hero-aisles.jpg", "./assets/icon.png", "./assets/icon-192.png", "./assets/icon-512.png", "./assets/icon-512-maskable.png", "./assets/apple-touch-icon.png", "./assets/og-share.png", "./privacy-policy.html", "./terms-of-service.html", ...FOOD_PHOTOS];
 const CACHED_EXTERNAL_HOSTS = new Set([
   "world.openfoodfacts.org",
   "images.openfoodfacts.org",
@@ -27,7 +53,7 @@ function isNeverCacheHost(hostname) {
 }
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
+  event.waitUntil(caches.open(CACHE).then(cache => Promise.all(ASSETS.map(url => cache.add(url).catch(() => undefined)))));
   self.skipWaiting();
 });
 
@@ -67,6 +93,8 @@ self.addEventListener("fetch", event => {
   if (
     requestUrl.pathname === "/tts" ||
     requestUrl.pathname === "/tts-voices" ||
+    requestUrl.pathname.endsWith("/tts") ||
+    requestUrl.pathname.endsWith("/tts-voices") ||
     requestUrl.pathname === "/off-search" ||
     requestUrl.pathname === "/off-prices" ||
     requestUrl.pathname.startsWith("/off-price/") ||
@@ -122,4 +150,3 @@ self.addEventListener("notificationclick", event => {
     })
   );
 });
-

@@ -52,8 +52,8 @@ test("onboarding is three screens, skippable, and persists completion", () => {
   assert.ok(features.includes('id: "food"'));
   assert.ok(features.includes('id: "app"'));
   assert.ok(features.includes("Welcome to AisleAgent"));
-  assert.ok(features.includes("Recipes. List. Route."));
-  assert.ok(features.includes("Pick meals, build your list, walk the shop once."));
+  assert.ok(features.includes("Plan. Shop. Cook."));
+  assert.ok(features.includes("Pick meals, shop the list, then cook from Ready to cook."));
   assert.ok(features.includes("WELCOME TO AISLEAGENT"));
   assert.ok(features.includes("FOOD PREFERENCES"));
   assert.ok(features.includes("APP CHOICES"));
@@ -117,9 +117,9 @@ test("find-item wins keep search-first drawer, estimates, junk filter and guest 
   assert.ok(cjs.includes("Prices for:"));
   assert.ok(cjs.includes('n.startsWith("and ")'));
   assert.ok(offline.includes("stores_tags:[]"));
-  assert.ok(widget.includes("Showing ${listItems.length} of ${allItems.length} products") || widget.includes("Showing "));
-  assert.ok(widget.includes("Show more"));
-  assert.ok(widget.includes("maxResults"));
+  assert.ok(widget.includes("Showing ") || widget.includes("product"));
+  assert.equal(widget.includes("Show more"), false);
+  assert.ok(widget.includes("rankCollapsedResults") || widget.includes("maxResults"));
   assert.equal(html.includes("const GUESS="), false);
   assert.ok(html.includes("AisleMateEstimatePrice"));
   assert.ok(features.includes("Star an item to pin it here"));
@@ -127,7 +127,7 @@ test("find-item wins keep search-first drawer, estimates, junk filter and guest 
   assert.ok(html.includes("List from photo"));
   assert.ok(html.includes("List from handwriting"));
   assert.ok(cjs.includes("aislemate-guest-recipes-v1"));
-  assert.ok(cjs.includes("Got both?"));
+  assert.ok(cjs.includes("Got both?") || cjs.includes("Add another"));
   assert.ok(cjs.includes('productQty.value="1"'));
 });
 

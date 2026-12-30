@@ -8,7 +8,7 @@ Everything inside this repo is ready to build, sign, and submit for **Google Pla
 - **Privacy Policy & Terms:** `privacy-policy.html` and `terms-of-service.html` (ready for GitHub Pages and also bundled offline inside the app)
 - **AdMob authorized sellers:** `app-ads.txt` (`pub-7997044317239968`)
 - **AdMob + UMP consent + Play Billing 9.2.1:** Configured in `monetization-config.js` and `shopguide-android/app/build.gradle` (`ad_free_monthly` / base plan `monthly`, £1.49/month auto-renewing)
-- **Tests, lint, build:** Service worker cache bumped (`aislemate-v109`)
+- **Tests, lint, build:** Service worker cache bumped (`aislemate-v114`)
 
 ---
 
@@ -47,7 +47,7 @@ If your Google Play Console developer account is a **new personal account** (cre
 - **AdMob → Privacy & messaging:** Create & publish a **GDPR / UK consent message** using your GitHub Pages Privacy Policy URL.
 - **Play Console → Monetise → Products → Subscriptions:** Create subscription **`ad_free_monthly`** with auto-renewing base plan **`monthly`** at **£1.49/month** and set status to **Active**.
 - **Play Console → Store listing assets required:**
-  - App icon: `512×512` PNG (use `assets/icon.png` — verify exact `512×512` size before uploading)
+  - App icon: `512×512` PNG (use `play-store-assets/app-icon-512x512.png`)
   - Feature graphic: `1024×500` PNG
   - Phone screenshots: at least 2 (recommend 4–6 showing Start/List, Shop aisle route, Recipes/"What's for dinner?", Before the tills + loyalty card, and Share list)
 

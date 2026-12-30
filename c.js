@@ -196,15 +196,28 @@ function syncListMealsWithSections(targetList){
   if(!targetList||targetList._isPlaceholder||typeof ShoppingCore?.syncPlannedMealsWithList!=="function")return null;
   return ShoppingCore.syncPlannedMealsWithList(targetList);
 }
-function saveStore(){if(!canSaveAndShare()){
-  try{localStorage.setItem("aislemate-guest-recipes-v1",JSON.stringify({bookmarkedRecipes:store.bookmarkedRecipes||[],customRecipes:store.customRecipes||[],preferences:store.preferences||{},dietaryRequirements:store.dietaryRequirements||[],favourites:store.favourites||[]}));}catch{}
-  return;
-}
+function saveStore(){
   if(Array.isArray(store?.lists)){
     for(const l of store.lists)syncListMealsWithSections(l);
   }
   try{localStorage.setItem(STORE_KEY,JSON.stringify(store,(k,v)=>(k&&k.charAt(0)==="_"?undefined:v)))}catch(e){}
+  if(!canSaveAndShare()){
+    try{localStorage.setItem("aislemate-guest-recipes-v1",JSON.stringify({bookmarkedRecipes:store.bookmarkedRecipes||[],customRecipes:store.customRecipes||[],preferences:store.preferences||{},dietaryRequirements:store.dietaryRequirements||[],favourites:store.favourites||[]}));}catch{}
+  }
 }
+window.ensureRecipeCatalog=function(){
+  if(window.RECIPE_CATALOG&&Array.isArray(window.RECIPE_CATALOG.recipes))return Promise.resolve(window.RECIPE_CATALOG);
+  if(window._amCatalogPromise)return window._amCatalogPromise;
+  window._amCatalogPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="./recipe-catalog.js";
+    script.async=true;
+    script.onload=()=>resolve(window.RECIPE_CATALOG||{recipes:[]});
+    script.onerror=()=>{window._amCatalogPromise=null;reject(new Error("Recipe catalogue could not be loaded"));};
+    document.head.append(script);
+  });
+  return window._amCatalogPromise;
+};
 let store=loadStore(),aisleIndex=-1,cameraStream=null;
 store.preferences=store.preferences&&typeof store.preferences==="object"?store.preferences:{ingredients:{},cuisines:{},methods:{}};
 store.preferences.ingredients=store.preferences.ingredients&&typeof store.preferences.ingredients==="object"?store.preferences.ingredients:{};
@@ -667,7 +680,7 @@ function speak(text,{force=false,voiceOverride}={}){
     emitVoiceStatus("loading",`Loading ${meta?meta.name:"HD voice"}…`,wantNeural);
     const ac=typeof AbortController!=="undefined"?new AbortController():null;
     ttsAbort=ac;
-    const url=`/tts?voice=${encodeURIComponent(wantNeural)}&text=${encodeURIComponent(shortLine)}`;
+    const url=`./tts?voice=${encodeURIComponent(wantNeural)}&text=${encodeURIComponent(shortLine)}`;
     fetch(url,{signal:ac?ac.signal:undefined})
       .then(res=>{
         if(!res.ok)throw new Error(`HTTP ${res.status}`);
@@ -718,7 +731,7 @@ window.AisleMateVoice={
   refresh:refreshVoiceOptions,
 };
 if(location.protocol!=="file:"){
-  fetch("/tts-voices").then(r=>r.ok?r.json():null).then(data=>{
+  fetch("./tts-voices").then(r=>r.ok?r.json():null).then(data=>{
     if(data?.voices?.length){neuralVoices=data.voices;neuralAvailable=true;refreshVoiceOptions()}
     else{neuralAvailable=false;refreshVoiceOptions()}
   }).catch(()=>{neuralAvailable=false;refreshVoiceOptions()});
@@ -1458,6 +1471,10 @@ async function searchRecipeProviders(query,signal){
 async function searchMeals(){
   const query=mealSearch.value.trim(),normalized=query.toLowerCase(),sequence=++mealSearchSequence;
   if(mealSearchAbort)mealSearchAbort.abort();
+  if(!window.RECIPE_CATALOG?.recipes){
+    try{await window.ensureRecipeCatalog?.()}catch{}
+    if(sequence!==mealSearchSequence)return;
+  }
   if(query.length<2){
     const saved=cachedMealSuggestions();
     renderMealResults(filterMealsByChip([...houseMeals(""),...saved]).slice(0, window._amMealShown||40));
@@ -1634,22 +1651,8 @@ function showRecipe(meal, opts = {}){
     cookBtn=document.createElement("button");cookBtn.type="button";cookBtn.id="amCookModeBtn";cookBtn.className="list-btn";cookBtn.textContent="Cook mode";
     $("#recipeSteps")?.before(cookBtn);
   }
-  cookBtn.onclick=()=>{
-    const on=cookBtn.getAttribute("aria-pressed")!=="true";
-    cookBtn.setAttribute("aria-pressed",String(on));
-    [...($("#recipeSteps")?.children||[])].forEach(li=>{
-      li.style.minHeight="48px";
-      li.onclick=()=>{
-        if(cookBtn.getAttribute("aria-pressed")!=="true")return;
-        const done=li.getAttribute("aria-pressed")==="true";
-        li.setAttribute("aria-pressed",String(!done));
-        li.style.textDecoration=done?"none":"line-through";
-        li.textContent=(done?"":"✓ ")+li.textContent.replace(/^✓ /,"");
-      };
-    });
-    if(on)window._amSetKeepAwake?.(true);
-    else window._amSyncKeepAwake?.();
-  };
+  cookBtn.onclick=()=>startHandsFreeCookMode(meal);
+  if(opts&&opts.cook)startHandsFreeCookMode(meal);
   const extraEl=$("#recipeExtraNotes");
   if(extraEl){
     const noteRows=[];
@@ -1698,6 +1701,178 @@ function showRecipe(meal, opts = {}){
   $("#recipeAdd").hidden=(activeList().meals||[]).some(item=>item.recipeId===meal.id);
   $("#recipeAdd").onclick=()=>{addMealToList(meal);$("#recipeDialog").close()}
 }
+let cookWakeLock=null,cookTimerId=0,cookTimerLeft=0;
+function cookedMealIds(list=activeList()){
+  return Array.isArray(list?.cookedMealIds)?list.cookedMealIds.map(String):[];
+}
+function mealIsCooked(meal,list=activeList()){
+  const ids=new Set(cookedMealIds(list));
+  return ids.has(String(meal?.id||""))||ids.has(String(meal?.recipeId||""));
+}
+function readyToCookMeals(list=activeList()){
+  if(!list||list._isPlaceholder)return[];
+  const synced=syncListMealsWithSections(list);
+  const meals=Array.isArray(list.meals)?list.meals:[];
+  return meals.filter(meal=>{
+    if(mealIsCooked(meal,list))return false;
+    const stat=synced?.statsById?.get(String(meal.id));
+    return Boolean(stat&&stat.total>0&&stat.remaining===0);
+  });
+}
+function markMealCooked(meal){
+  const list=activeList();
+  if(!list||list._isPlaceholder||!meal)return;
+  const ids=new Set(cookedMealIds(list));
+  if(meal.id)ids.add(String(meal.id));
+  if(meal.recipeId)ids.add(String(meal.recipeId));
+  list.cookedMealIds=[...ids];
+  saveStore();
+  window._amRenderReadyToCookStrip?.();
+}
+async function requestCookWakeLock(){
+  try{
+    if(navigator.wakeLock?.request)cookWakeLock=await navigator.wakeLock.request("screen");
+  }catch{}
+  window._amSetKeepAwake?.(true);
+}
+function releaseCookWakeLock(){
+  try{cookWakeLock?.release?.()}catch{}
+  cookWakeLock=null;
+  window._amSyncKeepAwake?.();
+}
+function stopCookTimer(){
+  if(cookTimerId){clearInterval(cookTimerId);cookTimerId=0}
+  cookTimerLeft=0;
+}
+function alertCookTimerDone(){
+  try{navigator.vibrate?.([180,80,180])}catch{}
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const osc=ctx.createOscillator();
+    const gain=ctx.createGain();
+    osc.frequency.value=880;gain.gain.value=0.08;
+    osc.connect(gain);gain.connect(ctx.destination);
+    osc.start();setTimeout(()=>{try{osc.stop();ctx.close()}catch{}},420);
+  }catch{}
+  if(typeof toast==="function")toast("Timer finished.");
+}
+function startHandsFreeCookMode(meal){
+  if(!meal)return;
+  let overlay=document.getElementById("amCookOverlay");
+  if(!overlay){
+    overlay=document.createElement("div");
+    overlay.id="amCookOverlay";
+    overlay.setAttribute("role","dialog");
+    overlay.setAttribute("aria-modal","true");
+    overlay.setAttribute("aria-labelledby","amCookTitle");
+    document.body.append(overlay);
+  }
+  const steps=String(meal.instructions||"").split(/\r?\n+/).map(line=>line.trim()).filter(line=>line&&!/^(step\s*)?\d+[.)]?$/i.test(line));
+  const method=steps.length?steps:["No method saved for this recipe."];
+  let index=0;
+  const ingredients=(meal.ingredients||[]).map(item=>item.display||`${item.qty||""} ${item.unit&&item.unit!=="each"?item.unit:""} ${item.name||item}`.trim());
+  const render=()=>{
+    const step=method[index]||"";
+    const seconds=ShoppingCore.parseCookDuration?ShoppingCore.parseCookDuration(step):null;
+    overlay.hidden=false;
+    overlay.replaceChildren();
+    const close=document.createElement("button");
+    close.type="button";close.className="list-btn";close.textContent="Close";
+    close.onclick=()=>{stopCookTimer();releaseCookWakeLock();overlay.hidden=true};
+    const title=document.createElement("h2");
+    title.id="amCookTitle";title.textContent=meal.name;
+    const meta=document.createElement("p");
+    meta.className="catalog-note";
+    meta.textContent=`Step ${index+1} of ${method.length}`;
+    const body=document.createElement("p");
+    body.className="am-cook-step";
+    body.textContent=step;
+    overlay.append(close,title,meta,body);
+    if(seconds){
+      const timerBtn=document.createElement("button");
+      timerBtn.type="button";timerBtn.className="add-btn";
+      const label=()=>{
+        if(!cookTimerId)return `Start ${Math.round(seconds/60)||seconds}${seconds>=60?" min":" sec"} timer`;
+        const m=Math.floor(cookTimerLeft/60),s=cookTimerLeft%60;
+        return `Timer ${m}:${String(s).padStart(2,"0")}`;
+      };
+      timerBtn.textContent=label();
+      timerBtn.onclick=()=>{
+        if(cookTimerId){stopCookTimer();timerBtn.textContent=label();return}
+        cookTimerLeft=seconds;
+        timerBtn.textContent=label();
+        cookTimerId=setInterval(()=>{
+          cookTimerLeft-=1;
+          timerBtn.textContent=label();
+          if(cookTimerLeft<=0){stopCookTimer();alertCookTimerDone();timerBtn.textContent="Timer finished";}
+        },1000);
+      };
+      overlay.append(timerBtn);
+    }
+    const peek=document.createElement("details");
+    peek.className="am-cook-peek";
+    const sum=document.createElement("summary");
+    sum.textContent="Ingredients";
+    const ul=document.createElement("ul");
+    ingredients.forEach(text=>{const li=document.createElement("li");li.textContent=text;ul.append(li)});
+    peek.append(sum,ul);
+    overlay.append(peek);
+    const nav=document.createElement("div");
+    nav.className="am-cook-nav";
+    const prev=document.createElement("button");
+    prev.type="button";prev.className="list-btn";prev.textContent="Prev";prev.disabled=index===0;
+    prev.onclick=()=>{stopCookTimer();index=Math.max(0,index-1);render()};
+    const next=document.createElement("button");
+    next.type="button";next.className="add-btn";next.textContent=index===method.length-1?"Last step":"Next";
+    next.disabled=index===method.length-1;
+    next.onclick=()=>{stopCookTimer();index=Math.min(method.length-1,index+1);render()};
+    nav.append(prev,next);
+    overlay.append(nav);
+    const actions=document.createElement("div");
+    actions.className="am-cook-actions";
+    const cooked=document.createElement("button");
+    cooked.type="button";cooked.className="add-btn";cooked.textContent="Cooked it";
+    cooked.onclick=()=>{
+      markMealCooked(meal);
+      stopCookTimer();releaseCookWakeLock();overlay.hidden=true;
+      if(typeof toast==="function")toast(`Cooked ${meal.name}.`);
+      window._amRefreshPlannerSubtabIfActive?.();
+    };
+    const swap=document.createElement("button");
+    swap.type="button";swap.className="list-btn";swap.textContent="Not tonight";
+    swap.onclick=()=>{
+      const remaining=readyToCookMeals().filter(m=>String(m.id)!==String(meal.id)&&String(m.recipeId||"")!==String(meal.recipeId||meal.id||""));
+      const nextMeal=ShoppingCore.quickestMeal?ShoppingCore.quickestMeal(remaining):remaining[0];
+      stopCookTimer();
+      if(!nextMeal){if(typeof toast==="function")toast("No other bought meals waiting.");return}
+      const matched=(typeof HOUSE_MEALS!=="undefined"?HOUSE_MEALS:[]).find(x=>x.id===nextMeal.recipeId||x.name===nextMeal.name);
+      startHandsFreeCookMode(matched||{...nextMeal,id:nextMeal.recipeId||nextMeal.id});
+    };
+    const staple=document.createElement("button");
+    staple.type="button";staple.className="list-btn";staple.textContent="Add to next shop";
+    staple.onclick=()=>{
+      const name=prompt("Which staple did you run out of?");
+      const clean=String(name||"").trim();
+      if(!clean)return;
+      if(typeof window._amAddCustomToActiveList==="function")window._amAddCustomToActiveList(clean);
+      else if(typeof window._amAddSmartItems==="function")window._amAddSmartItems([clean]);
+      else{
+        const list=activeList();
+        if(!list||list._isPlaceholder){toast?.("Create or select a list first.");return}
+        const aisle=ShoppingCore.assignAisle?ShoppingCore.assignAisle(clean):"other";
+        const sec=(list.sections||[]).find(s=>s.id===aisle)||(list.sections||[]).find(s=>s.id==="other")||list.sections?.[0];
+        if(sec){sec.items.push({name:clean,qty:1,unit:"each",aisleId:sec.id});saveStore();updateHeader();renderFullList();}
+      }
+      if(typeof toast==="function")toast(`Added ${clean} for the next shop.`);
+    };
+    actions.append(cooked,swap,staple);
+    overlay.append(actions);
+  };
+  requestCookWakeLock();
+  render();
+}
+window._amStartCookMode=startHandsFreeCookMode;
+window._amReadyToCookMeals=readyToCookMeals;
 async function openRecipe(meal, opts = {}){
   if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   try{
@@ -1855,11 +2030,12 @@ function renderProductResults(products){
   // Filter to active shop first, then rank best name match
   const named=products.filter(product=>String(product.product_name||product.product_name_en||"").trim()&&(!ProductCatalog.matchesStoreFilter||ProductCatalog.matchesStoreFilter(product,sid,RETAILERS)));
   const ranked=ProductCatalog.rank(named,query,productStoreMatches);
+  const collapsed=ProductCatalog.rankCollapsedResults?ProductCatalog.rankCollapsedResults(ranked.length?ranked:named,query,productStoreMatches):(ranked.length?ranked:named);
   const junk=(p)=>{
     const n=ShoppingCore.normalizeName(p.product_name||p.product_name_en||"");
     return !n||n.length<3||/^\d+$/.test(n)||n.startsWith("and ");
   };
-  const matches=(ranked.length?ranked:named).filter(p=>!junk(p));
+  const matches=collapsed.filter(p=>!junk(p));
   const storeLabel=RETAILERS[sid]?.name||"your shop";
   if(!matches.length){
     productStatus.textContent=`No matching ${storeLabel} products for “${query}”. Add it directly below.`;
@@ -2066,7 +2242,7 @@ function renderListsManager(){
 
   listsContainer.innerHTML="";
   if(!store.lists.length){
-    const empty=document.createElement("p");empty.className="catalog-note";empty.textContent=canSaveAndShare()?"No saved lists yet. Create a new list or load a template.":"No lists in this session yet. Create a list or load a template.";
+    const empty=document.createElement("p");empty.className="catalog-note";empty.textContent="No saved lists yet. Create a new list or load a template.";
     listsContainer.append(empty);
     return
   }
@@ -2337,6 +2513,7 @@ function stopCamera(){
  $("#btnCam").innerHTML=scanIcon+'<span>Scan barcode</span>';camVideo.srcObject=null
 }
 async function toggleCamera(){
+  if(window.AisleMateLiveScan)return;
   if(cameraStream){stopCamera();setGuide("Camera off.");return}
   if(location.protocol==="file:"){hostTip.hidden=false;setGuide("Camera needs a hosted HTTPS page.",{gentle:true});return}
   hostTip.hidden=true;
@@ -2885,7 +3062,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       stapleBtn.type = "button";
       stapleBtn.className = "am-cupboard-helper-btn";
       stapleBtn.style.cssText = "display:inline-flex; align-items:center; min-height:36px; padding:.3rem .8rem; border-radius:999px; border:1px solid var(--line); background:var(--paper); font-size:.78rem; font-weight:700; color:var(--primary); cursor:pointer;";
-      stapleBtn.textContent = "⚡ Untick common staples (oil, salt, pepper, flour, spices)";
+      stapleBtn.textContent = "Mark oil, salt, pepper… as already have.";
       stapleBtn.onclick = () => {
         const stapleRegex = /oil|salt|pepper|flour|sugar|stock|vinegar|spice|herb|paprika|cumin|oregano/i;
         let tagged = 0;
@@ -3391,11 +3568,12 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         const viewBtn = document.createElement("button");
         viewBtn.type = "button";
         viewBtn.className = "list-btn";
-        viewBtn.textContent = "View";
-        viewBtn.setAttribute("aria-label", `View ${m.name}`);
+        const ready = Boolean(stat && stat.total > 0 && stat.remaining === 0 && !mealIsCooked(m, list));
+        viewBtn.textContent = ready ? "Cook" : "View";
+        viewBtn.setAttribute("aria-label", ready ? `Cook ${m.name}` : `View ${m.name}`);
         viewBtn.addEventListener("click", () => {
           const matched = (typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).find(x => x.id === m.recipeId || x.name === m.name);
-          openRecipe(matched || { ...m, id: m.recipeId });
+          openRecipe(matched || { ...m, id: m.recipeId }, ready ? { cook: true } : {});
         });
 
         const removeBtn = document.createElement("button");
@@ -3802,12 +3980,23 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   showView=which=>{
     view=which;baseShow(which);recipes.hidden=which!=="recipes";
     if(which==="recipes"){
+      window.ensureRecipeCatalog?.().then(()=>{
+        renderPlannedMeals();
+        if(activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
+        if(activeRecipeSubtab==="planner")renderPlannerSubtab();
+        if(mealSearch?.value?.trim().length>=2)searchMeals();
+      }).catch(()=>{});
       renderPlannedMeals();
       if(activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
       if(activeRecipeSubtab==="planner")renderPlannerSubtab();
     }
     if(which==="list")renderUsuals();
-    for(const b of nav.children)b.classList.toggle("on",b.dataset.view===which);
+    for(const b of nav.children){
+      const on=b.dataset.view===which;
+      b.classList.toggle("on",on);
+      if(on)b.setAttribute("aria-current","page");
+      else b.removeAttribute("aria-current");
+    }
     native.keepAwake?.(which==="tour" && localStorage.getItem("aislemate-keep-awake-v1")!=="0");window.scrollTo(0,0)
   };
   for(const [id,label] of [["tour","Shop"],["list","List"],["recipes","Recipes"],["lists","More"]]){
@@ -4086,7 +4275,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     try{
       toast("Reading barcode…");
       if(!window.ZXing){
-        try{await new Promise((ok,fail)=>document.head.append(make("script",{src:"/ocr/zxing.js",onload:ok,onerror:fail})))}
+        try{await new Promise((ok,fail)=>document.head.append(make("script",{src:"./ocr/zxing.js",onload:ok,onerror:fail})))}
         catch{await new Promise((ok,fail)=>document.head.append(make("script",{src:"https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",onload:ok,onerror:fail})))}
       }
       const code=(await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url)).getText();

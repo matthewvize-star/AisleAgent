@@ -25,13 +25,67 @@
     }
     return previous[b.length]
   }
+  function isWholeWordMatch(name,query){
+    const n=normalize(name),q=normalize(query);
+    if(!n||!q)return false;
+    if(n===q)return true;
+    const words=n.split(" "),tokens=q.split(" ");
+    return tokens.every(token=>words.includes(token));
+  }
+  function isUsualProduct(product){
+    return Boolean(product&&(product._sourceKind==="usage"||/^your usuals$/i.test(String(product.brands||"").trim())||String(product.code||"").startsWith("usage:")));
+  }
+  function packRichness(quantity){
+    const q=String(quantity||"").trim();
+    return q?1+q.length:0;
+  }
+  function mergeSearchHit(base,extra){
+    const out={...base};
+    if(isUsualProduct(base)||isUsualProduct(extra)){
+      out.brands="Your usuals";
+      if(base._sourceKind==="usage"||extra._sourceKind==="usage")out._sourceKind="usage";
+    }
+    if(packRichness(extra.quantity)>packRichness(out.quantity))out.quantity=String(extra.quantity||"").trim();
+    const extraImg=String(extra.image_front_small_url||"");
+    const baseImg=String(out.image_front_small_url||"");
+    if(extraImg.startsWith("https://")&&!baseImg.startsWith("https://"))out.image_front_small_url=extraImg;
+    if(typeof out._estPrice!=="number"&&typeof extra._estPrice==="number")out._estPrice=extra._estPrice;
+    if(typeof extra.price==="number"&&typeof out.price!=="number")out.price=extra.price;
+    if(!out.aisleId&&extra.aisleId)out.aisleId=extra.aisleId;
+    if((!Array.isArray(out.stores_tags)||!out.stores_tags.length)&&Array.isArray(extra.stores_tags)&&extra.stores_tags.length)out.stores_tags=extra.stores_tags;
+    const synthetic=/^(?:price-\d+|offline-\d+|manual:|recipe:|usage:)/;
+    if(synthetic.test(String(out.code||""))&&extra.code&&!synthetic.test(String(extra.code)))out.code=extra.code;
+    return out;
+  }
+  function collapseSearchResults(products){
+    const map=new Map(),order=[];
+    for(const product of Array.isArray(products)?products:[]){
+      const name=normalize(product?.product_name||product?.product_name_en||product?.name);
+      if(!name)continue;
+      const aisle=normalize(product.aisleId||"");
+      const key=`${name}|${aisle}`;
+      if(!map.has(key)){map.set(key,{...product});order.push(key)}
+      else map.set(key,mergeSearchHit(map.get(key),product));
+    }
+    return order.map(key=>map.get(key));
+  }
+  function rankCollapsedResults(products,query,storeMatches=()=>false){
+    const q=normalize(query);
+    return collapseSearchResults(products).slice().sort((a,b)=>{
+      const aUsual=isUsualProduct(a)&&normalize(a.product_name||a.product_name_en)===q;
+      const bUsual=isUsualProduct(b)&&normalize(b.product_name||b.product_name_en)===q;
+      if(aUsual!==bUsual)return aUsual?-1:1;
+      return score(b,query)-score(a,query)||Number(storeMatches(b))-Number(storeMatches(a))||completeness(b)-completeness(a)||String(a.product_name||"").localeCompare(String(b.product_name||""));
+    });
+  }
   function score(product,query){
     const q=normalize(query),name=normalize(product.product_name||product.product_name_en),brand=normalize(product.brands);
     if(!q||!name)return 0;
     const text=`${name} ${brand}`,compact=text.replace(/ /g,""),qcompact=q.replace(/ /g,"");
-    if(name===q)return 120;
-    if(name.startsWith(q))return 110;
-    if(text.includes(q)||compact.includes(qcompact))return 100;
+    if(name===q)return 200;
+    if(isWholeWordMatch(name,q))return 160;
+    if(name.startsWith(q))return 80;
+    if(text.includes(q)||compact.includes(qcompact))return 70;
     const words=text.split(" "),tokens=q.split(" ");
     let total=0;
     for(const token of tokens){
@@ -315,27 +369,15 @@
     if(Array.isArray(src.recipes))src.recipes.forEach(p=>pushProduct(p,"recipe"));
 
     const ranked=rank(pool,cleanQuery,storeMatches);
-    const seen=new Set();
-    const seenPriceByName=new Map();
-    const out=[];
+    const prepared=[];
     for(const item of ranked){
-      const normName=normalize(item.product_name);
-      if(item._sourceKind==="price"&&seenPriceByName.has(normName)){
-        const prev=seenPriceByName.get(normName);
-        if(prev&&typeof prev._estPrice!=="number"&&typeof item._estPrice==="number")prev._estPrice=item._estPrice;
-        continue;
-      }
-      const key=`${normName}|${normalize(item.brands)}|${normalize(item.quantity)}`;
-      if(seen.has(key))continue;
-      seen.add(key);
       const aisleId=item.aisleId||(typeof options.assignAisle==="function"?options.assignAisle(item.product_name,item.categories_tags,item.unit||""):"other");
       const category=resolveCategoryLabel({...item,aisleId},options);
-      const entry={...item,aisleId,category};
-      if(!seenPriceByName.has(normName))seenPriceByName.set(normName,entry);
-      out.push(entry);
-      if(out.length>=limit)break;
+      prepared.push({...item,aisleId,category});
     }
-    return out;
+    const collapsed=rankCollapsedResults(prepared,cleanQuery,storeMatches);
+    if(Number.isFinite(limit)&&limit>0&&options.capResults===true)return collapsed.slice(0,limit);
+    return collapsed;
   }
-  return{normalize,productKey,score,rank,readAll,save,manualProduct,resolveCategoryLabel,buildPriceItems,isDuplicateEntry,buildCustomAddLabel,RETAILER_PATTERNS,mentionsCompetingRetailer,matchesStoreFilter,mergeCatalogCandidates}
+  return{normalize,productKey,score,rank,readAll,save,manualProduct,resolveCategoryLabel,buildPriceItems,isDuplicateEntry,buildCustomAddLabel,RETAILER_PATTERNS,mentionsCompetingRetailer,matchesStoreFilter,mergeCatalogCandidates,collapseSearchResults,rankCollapsedResults,isWholeWordMatch}
 });

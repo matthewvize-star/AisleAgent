@@ -368,8 +368,10 @@
       const storeLabel = activeStoreLabel();
       const storeMatchFn = typeof env.productStoreMatches === "function" ? env.productStoreMatches : () => false;
       const allItems = Array.isArray(items) ? items : [];
-      const shownCount = Math.min(allItems.length, Math.max(maxResults, Number(cfg._shownCount) || maxResults));
-      const listItems = allItems.slice(0, shownCount);
+      const collapsed = typeof ProductCatalog !== "undefined" && typeof ProductCatalog.rankCollapsedResults === "function"
+        ? ProductCatalog.rankCollapsedResults(allItems, trimmed)
+        : allItems;
+      const listItems = collapsed;
       currentMatches = listItems;
       cfg._allItems = allItems;
 
@@ -449,19 +451,8 @@
 
       updateCustomButton(trimmed);
       resultsBox.hidden = false;
-      if (allItems.length > listItems.length) {
-        statusEl.textContent = `Showing ${listItems.length} of ${allItems.length} products`;
-        const more = document.createElement("button");
-        more.type = "button";
-        more.className = "list-btn";
-        more.textContent = "Show more";
-        more.onclick = () => {
-          cfg._shownCount = listItems.length + maxResults;
-          renderResults(trimmed, allItems);
-        };
-        listEl.append(more);
-      } else if (allItems.length > maxResults) {
-        statusEl.textContent = `Showing ${listItems.length} of ${allItems.length} products`;
+      if (listItems.length) {
+        statusEl.textContent = `${listItems.length} product${listItems.length === 1 ? "" : "s"}`;
       }
 
       if (typeof cfg.onAfterRender === "function") {

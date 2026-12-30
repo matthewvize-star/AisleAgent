@@ -196,9 +196,9 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v113", () => {
+test("Service worker cache bumped to aislemate-v114", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v113";/);
+  assert.match(sw, /const CACHE = "aislemate-v114";/);
 });
 
 test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {
@@ -221,13 +221,16 @@ test("Optional sign-in lets users continue unsigned in with saving and sharing d
   assert.match(sync, /stripForeignListsFromStore/);
   assert.match(sync, /if \(!isVerifiedGoogleUser\(currentUser\)\) return;/);
 
-  assert.match(cjs, /function saveStore\(\)\{if\(!canSaveAndShare\(\)\)\{/);
+  assert.match(cjs, /function saveStore\(\)\{/);
+  assert.ok(cjs.includes("localStorage.setItem(STORE_KEY"));
   assert.ok(cjs.includes("aislemate-guest-recipes-v1"));
   assert.match(cjs, /getSharedOwnerInfo\(id\)\.isShared&&!canSaveAndShare\(\)/);
   assert.match(cjs, /customRecipeBtn/);
   assert.match(cjs, /toggleRecipeBookmark/);
   assert.match(cjs, /syncAppSharePanel/);
-  assert.match(cjs, /No lists in this session yet/);
+  assert.match(cjs, /No saved lists yet/);
+  const guestFn = sync.slice(sync.indexOf("function enterGuestMode()"), sync.indexOf("function openSignInGate()"));
+  assert.equal(guestFn.includes("localStorage.removeItem(STORE_KEY)"), false);
 
   assert.match(features, /am-guest-lock-card/);
   assert.match(features, /backupGuestGate/);

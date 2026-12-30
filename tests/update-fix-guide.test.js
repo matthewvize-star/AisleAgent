@@ -28,7 +28,8 @@ test("T8 scan banners, prompts, substitution, review gate, candidate picker", ()
   const src = features + "\n" + live;
   assert.ok(src.includes("✓ In the trolley —"));
   assert.ok(src.includes("✨ New one! Added & ticked —"));
-  assert.ok(src.includes("Got both?"));
+  assert.ok(src.includes("Add another"));
+  assert.ok(src.includes("Just confirming"));
   assert.ok(src.includes(" to your list?"));
   assert.ok(src.includes("Add & tick off"));
   assert.ok(src.includes("No thanks"));

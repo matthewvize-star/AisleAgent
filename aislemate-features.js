@@ -2413,11 +2413,20 @@
         };
         void showAlreadyDonePanel;
         const it=matchRes.match.it; const prevQty=it.qty||1;
-        it.qty=prevQty+1; persistDone(); redrawAll();
-        playScanSound("alert");
-        enqueueScanOutcome(cleanCode, found, it.name);
-        toast(`⚠ That's ${it.qty} — ${it.name} ×${it.qty}. Got both?`,
-          ()=>{it.qty=prevQty;persistDone();redrawAll();});
+        showConfirm(
+          `Add another ${it.name}?`,
+          `“${it.name}” is already ticked. Add another, or just confirming this scan?`,
+          "Add another",
+          () => {
+            it.qty=prevQty+1; persistDone(); redrawAll();
+            playScanSound("alert");
+            enqueueScanOutcome(cleanCode, found, it.name);
+            toast(`Added another ${it.name}. Now ×${it.qty}.`,
+              ()=>{it.qty=prevQty;persistDone();redrawAll();});
+          },
+          false,
+          "Just confirming"
+        );
         return;
       }
       closeBarcodeScanner();
@@ -2619,7 +2628,7 @@
       if (!window.ZXing) {
         try {
           await new Promise((ok, fail) => {
-            document.head.append(make("script", { src: "/ocr/zxing.js", onload: ok, onerror: fail }));
+            document.head.append(make("script", { src: "./ocr/zxing.js", onload: ok, onerror: fail }));
           });
         } catch {
           await new Promise((ok, fail) => {
@@ -3357,7 +3366,7 @@
       if (!barcodeCode) {
         try {
           if (!window.ZXing) {
-            try { await loadOnceScript("/ocr/zxing.js"); }
+            try { await loadOnceScript("./ocr/zxing.js"); }
             catch { await loadOnceScript("https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"); }
           }
           if (window.ZXing && !itemPhotoZxing) {
@@ -5141,9 +5150,12 @@
         const sid = activeStoreId();
         const named = (list || []).filter((x) => String(x.product_name || x.product_name_en || "").trim() && (!ProductCatalog.matchesStoreFilter || ProductCatalog.matchesStoreFilter(x, sid, RETAILERS)));
         const ranked = ProductCatalog.rank(named, productSearch.value.trim(), productStoreMatches);
+        const collapsed = ProductCatalog.rankCollapsedResults
+          ? ProductCatalog.rankCollapsedResults(ranked.length ? ranked : named, productSearch.value.trim(), productStoreMatches)
+          : (ranked.length ? ranked : named);
         enhanceBrowseResults({
           query: productSearch.value.trim(),
-          matches: ranked.length ? ranked : named,
+          matches: collapsed,
           listEl: productResults,
           statusEl: productStatus,
         });
@@ -5314,9 +5326,9 @@
       playTrolleyTone("fanfare");
       hapticTick("fanfare");
       launchConfetti();
-      toast(`🏆 ${res.milestone.title} ${res.milestone.message}`);
+      toast(res.milestone.message);
     } else {
-      toast(`🛒 ${res.milestone.title} ${res.milestone.message}`);
+      toast(res.milestone.message);
     }
   }
 
@@ -5514,8 +5526,8 @@
           hapticTick("aisle_clear");
           const hasRemainingElsewhere = secs.some((s) => s.id !== curSec.id && remainingIn(s).length > 0);
           setGuide(hasRemainingElsewhere
-            ? "🎉 Aisle cleared! Back to your aisle map…"
-            : "🎉 All items ticked off! Heading to the tills…");
+            ? (ShoppingCore.pickRotatingLine?.("aisle_cleared") || "Aisle done. Pick the next one.")
+            : (ShoppingCore.pickRotatingLine?.("complete") || "All items ticked off."));
           clearAutoSkip();
           autoSkipTimer = setTimeout(() => {
             autoSkipTimer = null;
@@ -5557,6 +5569,26 @@
           }));
         }
       }
+      const sources = ShoppingCore?.getRecipeSources ? ShoppingCore.getRecipeSources(it, activeList()?.meals) : [];
+      if (sources.length) {
+        const pills = make("div", { className: "am-item-meal-pills" });
+        sources.forEach((src) => {
+          const pill = make("button", {
+            type: "button",
+            className: "am-lr-recipe",
+            title: `View recipe: ${src.name}`,
+            ariaLabel: `View recipe: ${src.name}`,
+            onclick: (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openMealFromListSource(src);
+            },
+          });
+          pill.append(make("span", { textContent: src.name }));
+          pills.append(pill);
+        });
+        row.querySelector(".item-body")?.append(pills);
+      }
     }
     return row;
   };
@@ -5566,9 +5598,7 @@
     const hasRemainingElsewhere = secs.some((s) => s.id !== clearedSecId && remainingIn(s).length > 0);
     if (hasRemainingElsewhere) {
       aisleIndex = -1;
-      const msg = clearedSec
-        ? `🎉 ${clearedSec.title} cleared! Pick your next aisle from the map.`
-        : "Aisle cleared! Pick your next aisle from the map.";
+      const msg = ShoppingCore.pickRotatingLine?.("aisle_cleared") || "Aisle done. Pick the next one.";
       setGuide(msg);
       if (speakAnnouncement) window.AisleMateVoice?.speakOnce(msg);
       refreshCurrent();
@@ -6019,6 +6049,60 @@
     setTimeout(() => forgotWidget?.input?.focus(), 40);
   }
 
+  function readyCookMeals(list) {
+    if (typeof window._amReadyToCookMeals === "function") return window._amReadyToCookMeals(list) || [];
+    return [];
+  }
+  function openReadyMeal(meal, cook) {
+    const matched = (typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).find((x) => x.id === meal.recipeId || x.name === meal.name);
+    const target = matched || { ...meal, id: meal.recipeId || meal.id };
+    if (cook && typeof window._amStartCookMode === "function") {
+      if (typeof openRecipe === "function") openRecipe(target, { cook: true });
+      else window._amStartCookMode(target);
+      return;
+    }
+    if (typeof openRecipe === "function") openRecipe(target);
+  }
+  function readyCookActions(list) {
+    const meals = readyCookMeals(list);
+    if (!meals.length) return [];
+    const tonight = ShoppingCore.suggestTonightMeal ? ShoppingCore.suggestTonightMeal(meals) : meals[0];
+    const wrap = make("div", { className: "am-ready-cook" });
+    wrap.append(make("p", { className: "am-ready-cook-kicker", textContent: "Ready to cook" }));
+    if (tonight) {
+      wrap.append(btn(`Cook ${tonight.name}`, () => openReadyMeal(tonight, true), "primary"));
+    }
+    if (meals.length > 1) {
+      wrap.append(btn(`This week's meals (${meals.length})`, () => {
+        if (typeof showView === "function") showView("recipes");
+        window._amSwitchRecipeSubtab?.("planner");
+      }, ""));
+    }
+    return [wrap];
+  }
+  function renderReadyToCookStrip() {
+    let strip = document.getElementById("amReadyToCookStrip");
+    if (!strip) {
+      strip = make("div", { id: "amReadyToCookStrip", className: "am-ready-strip", hidden: true });
+      const app = document.getElementById("app");
+      app?.parentElement?.insertBefore(strip, app);
+    }
+    const meals = readyCookMeals(activeList());
+    strip.hidden = meals.length === 0;
+    strip.replaceChildren();
+    if (!meals.length) return;
+    const tonight = ShoppingCore.suggestTonightMeal ? ShoppingCore.suggestTonightMeal(meals) : meals[0];
+    const label = make("button", { type: "button", className: "am-ready-strip-btn" });
+    label.textContent = `Ready to cook (${meals.length})`;
+    label.onclick = () => openReadyMeal(tonight, true);
+    strip.append(label);
+    if (tonight) {
+      const hint = make("span", { className: "am-ready-strip-hint", textContent: tonight.name });
+      strip.append(hint);
+    }
+  }
+  window._amRenderReadyToCookStrip = renderReadyToCookStrip;
+
   // ---------- 5d. END-OF-SHOP SUMMARY, TOUR FORGOT BUTTON & LEARNED ORDER ----------
   function renderEndOfShopSummary(secs) {
     const list = activeList();
@@ -6059,6 +6143,7 @@
 
     const actions = make("div", { className: "am-summary-actions" },
       btn("I'm done ✓", () => openFinishShopDialog(list), "primary"),
+      ...readyCookActions(list),
       ...(leftovers.length ? [btn("Jump to remaining", () => {
         const nextIdx = secs.findIndex((s) => remainingIn(s).length > 0);
         if (nextIdx >= 0) { aisleIndex = nextIdx; refreshCurrent(); }
@@ -6377,7 +6462,7 @@
       }
       const diff = Math.round((actualVal - total) * 100) / 100;
       if (Math.abs(diff) < 0.01) {
-        tillFeedback.textContent = `Spot on! Matches the £${total.toFixed(2)} estimate.`;
+        tillFeedback.textContent = `Matched the £${total.toFixed(2)} estimate.`;
       } else if (diff < 0) {
         tillFeedback.textContent = `£${Math.abs(diff).toFixed(2)} less than estimated (£${total.toFixed(2)}).`;
       } else {
@@ -6608,6 +6693,7 @@
   // Enhance Tour (#route) hero + in-aisle Forgot something / Mark done / Learned order
   const baseRefreshCurrent = refreshCurrent;
   refreshCurrent = () => {
+    renderReadyToCookStrip();
     const forgotBar = $("#amForgotBar");
     const secs = sections();
     const route = $("#route");
@@ -6666,8 +6752,8 @@
               if (!still.length) {
                 const hasOther = sections().some((s) => s.id !== sec.id && remainingIn(s).length > 0);
                 setGuide(hasOther
-                  ? "🎉 Aisle cleared! Back to your aisle map…"
-                  : "🎉 All items ticked off! Heading to the tills…");
+                  ? (ShoppingCore.pickRotatingLine?.("aisle_cleared") || "Aisle done. Pick the next one.")
+                  : (ShoppingCore.pickRotatingLine?.("complete") || "All items ticked off."));
               } else if (still.length <= 2) {
                 setGuide(`Nearly there — left: ${still.map((i) => i.name).join(", ")}.`);
               }
@@ -10259,7 +10345,7 @@
   const guideReplayBody = make("div", { className: "am-pro-panel" },
     make("p", {
       className: "am-pro-note",
-      textContent: "Take the quick 5-step walkthrough to see how to build lists, plan recipes, scan barcodes, and reorder aisles.",
+      textContent: "Take the quick 3-step walkthrough to see how to plan meals, shop the list, and cook when you get home.",
     }),
     make("div", { className: "am-pro-actions" },
       btn("Open how-to guide", () => openOnboardingGuide(0), "list-btn")
@@ -10268,7 +10354,7 @@
   const guideDetails = makeSettingCard(
     "amGuideDetails",
     "How-to guide",
-    "Quick 5-step walkthrough of AisleAgent",
+    "Quick 3-step walkthrough of plan, shop, and cook",
     guideReplayBody
   );
 
@@ -11654,7 +11740,7 @@
     if (isFirst) window.AisleAnalytics?.track?.("onboarding_started");
 
     const kickers = ["WELCOME TO AISLEAGENT", "FOOD PREFERENCES", "APP CHOICES"];
-    const headlines = ["Recipes. List. Route.", "What do you eat?", "Make it yours."];
+    const headlines = ["Plan. Shop. Cook.", "What do you eat?", "Make it yours."];
     const body = make("div", { className: "am-onb-body" });
     body.append(
       make("div", { className: "am-onb-kicker", textContent: kickers[onboardingStep] }),
@@ -11663,45 +11749,39 @@
 
     if (onboardingStep === 0) {
       body.append(
-        make("p", { className: "am-onb-lead", textContent: "Recipes. List. Route." }),
-        make("p", { className: "am-onb-lead", textContent: "Pick meals, build your list, walk the shop once." }),
+        make("p", { className: "am-onb-lead", textContent: "Plan. Shop. Cook." }),
+        make("p", { className: "am-onb-lead", textContent: "Pick meals, shop the list, then cook from Ready to cook." }),
         make("p", { className: "am-onb-lead", textContent: "Set your preferences now, or skip and do it later in Settings." }),
         make("div", { className: "am-onb-stats" },
-          make("div", { className: "am-onb-stat", textContent: "🍝 1,277 recipes" }),
-          make("div", { className: "am-onb-stat", textContent: "🛒 One list — batched up" }),
-          make("div", { className: "am-onb-stat", textContent: "🧭 One walk — aisle by aisle" })
+          make("div", { className: "am-onb-stat", textContent: "🍝 Plan the week's dinners" }),
+          make("div", { className: "am-onb-stat", textContent: "🛒 Shop once, aisle by aisle" }),
+          make("div", { className: "am-onb-stat", textContent: "🍳 Cook when the shop is done" })
         )
       );
     } else if (onboardingStep === 1) {
       const dietWrap = make("div", { className: "am-onb-chips" });
       const reqs = ShoppingCore.DIETARY_REQUIREMENTS || {};
-      Object.keys(reqs).forEach((id) => {
-        const selected = (store.dietaryRequirements || []).includes(id);
-        dietWrap.append(makePrefChip(reqs[id].label || id, selected, () => {
-          store.dietaryRequirements = store.dietaryRequirements || [];
-          const i = store.dietaryRequirements.indexOf(id);
-          if (i >= 0) store.dietaryRequirements.splice(i, 1);
-          else store.dietaryRequirements.push(id);
-          saveStore();
-          if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
-          renderOnboardingStep();
-        }));
-      });
-      body.append(make("p", { className: "am-onb-label", textContent: "Dietary requirements" }), dietWrap);
       const allergyIds = ["nut-free", "gluten-free", "dairy-free", "egg-free", "lactose-free"];
+      const lifestyleIds = Object.keys(reqs).filter((id) => !allergyIds.includes(id));
+      const toggleDiet = (id) => {
+        store.dietaryRequirements = store.dietaryRequirements || [];
+        const i = store.dietaryRequirements.indexOf(id);
+        if (i >= 0) store.dietaryRequirements.splice(i, 1);
+        else store.dietaryRequirements.push(id);
+        saveStore();
+        if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
+        renderOnboardingStep();
+      };
+      lifestyleIds.forEach((id) => {
+        const selected = (store.dietaryRequirements || []).includes(id);
+        dietWrap.append(makePrefChip(reqs[id].label || id, selected, () => toggleDiet(id)));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Lifestyle diets" }), dietWrap);
       const allergyWrap = make("div", { className: "am-onb-chips" });
       allergyIds.forEach((id) => {
         if (!reqs[id]) return;
         const selected = (store.dietaryRequirements || []).includes(id);
-        allergyWrap.append(makePrefChip(reqs[id].label || id, selected, () => {
-          store.dietaryRequirements = store.dietaryRequirements || [];
-          const i = store.dietaryRequirements.indexOf(id);
-          if (i >= 0) store.dietaryRequirements.splice(i, 1);
-          else store.dietaryRequirements.push(id);
-          saveStore();
-          if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
-          renderOnboardingStep();
-        }));
+        allergyWrap.append(makePrefChip(reqs[id].label || id, selected, () => toggleDiet(id)));
       });
       body.append(make("p", { className: "am-onb-label", textContent: "Allergies to avoid" }), allergyWrap);
       const dislikeWrap = make("div", { className: "am-onb-chips" });
@@ -11748,15 +11828,18 @@
         makePrefToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1"),
         makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.")
       );
-      const signInBtn = btn("Sync and share lists", () => {
-        window.AisleHouseholdSync?.signInWithGoogle?.() || window.AisleHouseholdSync?.openSignInGate?.();
-        finishGuide();
-      }, "add-btn am-onb-signin");
-      const guestBtn = btn("Continue without account", () => {
-        window.AisleHouseholdSync?.enterGuestMode?.();
-        finishGuide();
-      }, "list-btn am-onb-guest");
-      body.append(make("div", { className: "am-onb-auth" }, signInBtn, guestBtn));
+      const alreadyGuest = Boolean(window.AisleHouseholdSync?.isGuestMode?.());
+      if (!alreadyGuest) {
+        const signInBtn = btn("Sync and share lists", () => {
+          window.AisleHouseholdSync?.signInWithGoogle?.() || window.AisleHouseholdSync?.openSignInGate?.();
+          finishGuide();
+        }, "add-btn am-onb-signin");
+        const guestBtn = btn("Continue without account", () => {
+          window.AisleHouseholdSync?.enterGuestMode?.();
+          finishGuide();
+        }, "list-btn am-onb-guest");
+        body.append(make("div", { className: "am-onb-auth" }, signInBtn, guestBtn));
+      }
     }
 
     const dots = make("div", { className: "am-guide-dots", ariaHidden: "true" },
@@ -11843,6 +11926,7 @@
   renderFavouritesBar();
   renderFullList();
   refreshCurrent();
+  renderReadyToCookStrip();
   syncListFooterActions();
   syncBackupPanelVisibility();
   renderStorePanel();
