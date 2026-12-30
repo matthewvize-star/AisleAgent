@@ -22,6 +22,12 @@ const US_UNITS =
   /(?:\d+(?:\.\d+)?\s*°?\s*F\b|\b\d+(?:\.\d+)?\s*(?:cups?|ounces?|oz|pounds?|lbs?|quarts?)\b|\b\d+\s*fluid ounces?\b|[¾½¼⅔⅓]\s*(?:lb|cup))/i;
 const US_TERMS =
   /\b(?:zucchini|eggplant|cilantro|scallions?|all-purpose flour|heavy cream|heavy whipping cream|confectioners'? sugar|powdered sugar|cornstarch|baking soda|broil(?:er|ed|ing)?|arugula|garbanzo beans?)\b/i;
+const US_SPELLING =
+  /\b(?:aluminum|color|colors|colored|flavor|flavors|flavored|yogurt|favorite|favorites|center|centers)\b/i;
+const UNIT_ARTEFACT = /\(~|~\s*\d+\s*centimet|\b\d+\s*cm\s*\(~/i;
+const INFORMAL = /\b(?:whatever you desire|as you desire|if you desire|enjoy!)\b/i;
+const BOILERPLATE_SAFETY =
+  /^(?:Cook the poultry until no pink remains|Cook the chicken until no pink remains|Cook until the meat is browned with no pink remaining|Cook until piping hot all the way through)/i;
 const UK_TERMS_OK_IF_ALSO = {
   zucchini: /courgette/i,
   eggplant: /aubergine/i,
@@ -41,7 +47,7 @@ const RICE_SAFETY =
   /(?:cool(?:ed)? (?:cooked )?rice|refrigerat(?:e|ed).{0,40}rice|reheat(?:ed)? (?:only )?once|do not reheat.{0,20}rice|leftover rice)/i;
 
 const OVEN_COOK = /\b(?:bake|roast|air[- ]fry|preheat|heat (?:the )?oven|oven to)\b/i;
-const PREHEAT = /\b(?:preheat|heat (?:the )?oven|oven heats? to|oven to|fan oven|packet)\b/i;
+const PREHEAT = /\b(?:preheat|heat (?:the )?(?:oven|air fryer)|oven heats? to|oven to|fan oven|packet)\b/i;
 const CELSIUS = /\d+\s*°?\s*C\b/i;
 const FAN = /\bfan\b/i;
 const GAS = /\bgas(?:\s*mark)?\s*\d|\bgas\s*\d/i;
@@ -175,6 +181,24 @@ export function lintRecipe(recipe) {
       issues.push(issue("error", "non-uk-terms", `Non-UK ingredient term: ${term}`));
     }
   }
+  if (US_SPELLING.test(termHay) || /\bsaut[eé]/i.test(termHay) || /\baluminum foil\b/i.test(termHay)) {
+    const hit = termHay.match(US_SPELLING)?.[0] || termHay.match(/\bsaut[eé]\w*/i)?.[0] || "aluminum foil";
+    issues.push(issue("error", "us-spelling", `US spelling or term: ${hit}`));
+  }
+  if (UNIT_ARTEFACT.test(blob)) {
+    issues.push(issue("error", "unit-artefact", "Duplicate or leftover unit conversion artefact"));
+  }
+  if (INFORMAL.test(method)) {
+    issues.push(issue("error", "informal-method", "Method still uses informal blog wording"));
+  }
+  if (steps.length && BOILERPLATE_SAFETY.test(steps[steps.length - 1])) {
+    issues.push(issue("error", "late-safety-line", "Safety cue is appended after the final step"));
+  }
+  const serveIndex = steps.findIndex((s) => /\b(?:serve|serving)\b/i.test(s));
+  const lateCue = steps.findIndex((s, i) => i > 0 && BOILERPLATE_SAFETY.test(s));
+  if (serveIndex >= 0 && lateCue > serveIndex) {
+    issues.push(issue("error", "late-safety-line", "Safety cue appears after the serving step"));
+  }
 
   const ovenHay = method.replace(/\bno-bake\b/gi, " ").replace(/\bbaking (?:parchment|paper|tin|tray|powder|soda)\b/gi, " ");
   if (OVEN_COOK.test(ovenHay) && !PREHEAT.test(method)) {
@@ -191,10 +215,11 @@ export function lintRecipe(recipe) {
   }
 
   const ingBlob = ingredients.map((i) => `${i.name} ${i.display}`).join(" ")
-    .replace(/\b(?:chicken|beef|vegetable|fish)\s+(?:stock|broth|bouillon|gravy|seasoning)\b/gi, " ");
+    .replace(/\b(?:chicken|beef|vegetable|fish)(?:\s+or\s+(?:chicken|beef|vegetable|fish))?\s+(?:stock|broth|bouillon|gravy|seasoning)\b/gi, " ");
   const poultryRaw = CHICKEN.test(ingBlob) && !COOKED_POULTRY.test(ingBlob);
   const minceIngredient = MINCE.test(ingBlob) && !/\b(?:meat-free|vegetarian|quorn)\b/i.test(ingBlob);
-  const rawPork = /\b(?:pork|bacon|gammon|sausages?|chorizo|pancetta|lardons?)\b/i.test(ingBlob);
+  const porkHay = ingBlob.replace(/\b(?:cooked|ready[- ]cooked)\b[^|]{0,40}\b(?:bacon|ham|sausages?)\b|\b(?:bacon|ham|sausages?)[^|]{0,40}\b(?:cooked|ready[- ]cooked)\b/gi, " ");
+  const rawPork = /\b(?:pork|bacon|gammon|sausages?|chorizo|pancetta|lardons?)\b/i.test(porkHay);
   const needsDoneness = poultryRaw || minceIngredient || rawPork;
   if (needsDoneness && !DONENESS.test(method)) {
     issues.push(issue("error", "missing-doneness", "Chicken, pork or mince without a safe cooking cue"));
