@@ -210,7 +210,23 @@ service cloud.firestore {
 
     match /scans/{scanId} {
       allow get, list, update, delete: if false;
-      allow create: if isVerified() && isValidId(scanId) && isValidAnonymousScan(incoming());
+      allow create: if isSignedIn()
+        && incoming().keys().hasOnly(
+             ['barcode','productName','brand','category','scannedAt'])
+        && incoming().keys().hasAll(
+             ['barcode','productName','brand','category','scannedAt'])
+        && incoming().barcode is string
+        && incoming().barcode.size() >= 4
+        && incoming().barcode.size() <= 64
+        && incoming().barcode.matches('^[0-9A-Za-z-]+$')
+        && incoming().productName is string
+        && incoming().productName.size() >= 1
+        && incoming().productName.size() <= 120
+        && incoming().brand is string
+        && incoming().brand.size() <= 80
+        && incoming().category is string
+        && incoming().category.size() <= 80
+        && incoming().scannedAt == request.time;
     }
 
     // Anonymous actual-vs-estimated shop totals (create-only, no PII, no client reads)

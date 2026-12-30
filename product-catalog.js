@@ -105,7 +105,7 @@
   }
   async function save(products){
     const records=products.filter(product=>product&&product.code&&(product.product_name||product.product_name_en))
-      .map(product=>({id:productKey(product.code),product}));
+      .map(product=>({id:productKey(product.code),product,savedAt:Date.now()}));
     if(!records.length)return;
     const db=await open();
     try{
@@ -114,7 +114,22 @@
         for(const record of records)store.put(record);
         transaction.oncomplete=()=>resolve();
         transaction.onabort=transaction.onerror=()=>reject(transaction.error||new Error("Could not save product database"))
-      })
+      });
+      const all=await new Promise((resolve,reject)=>{
+        const transaction=db.transaction("products","readonly"),request=transaction.objectStore("products").getAll();
+        request.onsuccess=()=>resolve(request.result||[]);
+        transaction.onabort=transaction.onerror=()=>reject(transaction.error||new Error("Could not read product database"));
+      });
+      if(all.length>500){
+        const ordered=all.slice().sort((a,b)=>(a.savedAt||0)-(b.savedAt||0));
+        const drop=ordered.slice(0, all.length-500);
+        await new Promise((resolve,reject)=>{
+          const transaction=db.transaction("products","readwrite"),store=transaction.objectStore("products");
+          for(const rec of drop)store.delete(rec.id);
+          transaction.oncomplete=()=>resolve();
+          transaction.onabort=transaction.onerror=()=>reject(transaction.error||new Error("Could not trim product database"));
+        });
+      }
     }finally{db.close()}
   }
   function manualProduct(name,aisleId){

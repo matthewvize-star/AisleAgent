@@ -34,6 +34,8 @@
   const ANALYTICS_ONCE_KEY = "aislemate_analytics_once_v1";
   const ANALYTICS_LOG_KEY = "aislemate_analytics_events_v1";
   const ANALYTICS_ALLOWED_EVENTS = new Set([
+    "onboarding_started",
+    "onboarding_skipped",
     "onboarding_finished",
     "first_list_created",
     "first_barcode_scan",
@@ -402,17 +404,77 @@
   window._amShowToast = toast;
   window.toast = toast;
 
+  let _amAudioCtx=null;
+  function scanSoundsOn(){try{return localStorage.getItem(
+    "aislemate-scanner-sounds-v1")!=="0"}catch{return true}}
+  function primeScanAudio(){try{
+    _amAudioCtx=_amAudioCtx||new (window.AudioContext||
+      window.webkitAudioContext)();
+    if(_amAudioCtx.state==="suspended")_amAudioCtx.resume();
+  }catch{}}
+  function tone(freq,startMs,durMs){const t=_amAudioCtx.currentTime
+    +startMs/1000;const o=_amAudioCtx.createOscillator();
+    const g=_amAudioCtx.createGain();o.type="sine";
+    o.frequency.value=freq;g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.18,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+durMs/1000);
+    o.connect(g).connect(_amAudioCtx.destination);
+    o.start(t);o.stop(t+durMs/1000+0.02);}
+  function playScanSound(kind,force){ // kind: success|new|alert
+    if(!force&&!scanSoundsOn())return; primeScanAudio();
+    if(!_amAudioCtx)return;
+    try{
+      if(kind==="success"){tone(880,0,120);
+        navigator.vibrate?.(40);}
+      else if(kind==="new"){tone(880,0,110);tone(880,160,110);
+        navigator.vibrate?.([40,40,40]);}
+      else if(kind==="alert"){tone(440,0,150);tone(330,180,200);
+        navigator.vibrate?.([60,40,60]);}
+    }catch{}}
+  window._amPlayScanSound=playScanSound;
+  let _amWakeLock=null;
+  async function setKeepAwake(on){try{
+    if(on&&navigator.wakeLock&&!_amWakeLock){
+      _amWakeLock=await navigator.wakeLock.request("screen");
+      _amWakeLock.addEventListener("release",
+        ()=>{_amWakeLock=null;});}
+    else if(!on&&_amWakeLock){await _amWakeLock.release();
+      _amWakeLock=null;}}catch{}}
+  function keepAwakeWanted(){
+    try{if(localStorage.getItem("aislemate-keep-awake-v1")==="0")return false;}catch{}
+    if(document.hidden)return false;
+    const shopping=(!viewTour?.hidden)||(!viewList?.hidden)||barcodeDialog?.open;
+    return Boolean(shopping);
+  }
+  function syncKeepAwake(){
+    const on=keepAwakeWanted();
+    try{window.NativeTts?.keepAwake?.(on && (!viewTour?.hidden || barcodeDialog?.open));}catch{}
+    setKeepAwake(on);
+  }
+  window._amSetKeepAwake=setKeepAwake;
+  window._amSyncKeepAwake=syncKeepAwake;
+  document.addEventListener("visibilitychange",()=>syncKeepAwake());
+  const _amLastScan={code:"",at:0};
+  function enqueueScanOutcome(cleanCode, found, productName){
+    window.AisleScanLog?.enqueue({
+      barcode:cleanCode,
+      productName:productName||found?.name||"",
+      brand:found?.brand||"",
+      category:found?.categories?.[0]||""
+    });
+  }
+
   // Unified non-blocking confirmation modal (replaces all native browser confirm() popups)
   const confirmDialog = make("dialog", { id: "amConfirmDialog", className: "am-dialog" });
   confirmDialog.setAttribute("aria-labelledby", "amConfirmTitle");
   document.body.append(confirmDialog);
 
-  function showConfirm(title, message, confirmLabel, onConfirm, danger = false) {
+  function showConfirm(title, message, confirmLabel, onConfirm, danger = false, cancelLabel = "Cancel", onCancel) {
     confirmDialog.replaceChildren(
       make("h3", { id: "amConfirmTitle", textContent: title }),
       make("p", { className: "catalog-status", textContent: message, style: "font-size:.92rem;color:var(--ink)" }),
       make("div", { className: "am-exit-actions" },
-        btn("Cancel", () => confirmDialog.close(), "list-btn"),
+        btn(cancelLabel || "Cancel", () => { confirmDialog.close(); onCancel?.(); }, "list-btn"),
         btn(confirmLabel || "Confirm", () => {
           confirmDialog.close();
           onConfirm?.();
@@ -653,6 +715,7 @@
     });
     mergeIntoList(list, prepared);
     persistDone();
+    prepared.forEach((e) => rememberRecentItem(e.name));
     redrawAll();
     return true;
   }
@@ -746,9 +809,20 @@
     }
     if (!toAdd.length) {
       const firstDup = duplicates[0];
-      const msg = firstDup
-        ? `“${firstDup.item.name}” is already in ${firstDup.sec.title}.`
-        : `“${typed}” is already on your list.`;
+      if (firstDup) {
+        showConfirm(
+          "Already on list — add another?",
+          `“${firstDup.item.name}” is already on your list.`,
+          "Add another",
+          () => {
+            firstDup.item.qty = (Number(firstDup.item.qty) || 1) + 1;
+            persistDone();
+            redrawAll();
+          }
+        );
+        return false;
+      }
+      const msg = `“${typed}” is already on your list.`;
       if (opts.statusEl) opts.statusEl.textContent = msg;
       toast(msg);
       return false;
@@ -801,6 +875,48 @@
     return true;
   }
   window._amRenameListItem = renameListItem;
+  function updateStickyTotalBar() {
+    let bar = document.getElementById("amStickyTotal");
+    if (!bar) {
+      bar = make("div", { id: "amStickyTotal" });
+      bar.style.cssText = "position:sticky;bottom:0;z-index:20;padding:.55rem .85rem;background:var(--card);border-top:1px solid var(--line);color:var(--ink);font-weight:750;text-align:center";
+      document.body.append(bar);
+    }
+    const onShop = (!viewTour?.hidden) || (!viewList?.hidden);
+    const totalN = typeof totalItems === "function" ? totalItems() : 0;
+    if (!onShop || totalN === 0) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const ticked = typeof doneCount === "function" ? doneCount() : 0;
+    const est = typeof basketTotal === "function" ? basketTotal() : 0;
+    bar.textContent = `${ticked}/${totalN} ticked · Est. £${est.toFixed(2)}`;
+  }
+  function rememberRecentItem(name) {
+    const clean = String(name || "").trim();
+    if (!clean) return;
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem("aislemate-recent-items-v1") || "[]"); } catch { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    const norm = ShoppingCore.normalizeName(clean);
+    arr = [clean, ...arr.filter((n) => ShoppingCore.normalizeName(n) !== norm)].slice(0, 10);
+    try { localStorage.setItem("aislemate-recent-items-v1", JSON.stringify(arr)); } catch {}
+    renderRecentItemsRow();
+  }
+  function renderRecentItemsRow() {
+    let host = document.getElementById("amRecentItems");
+    const mount = document.getElementById("amAddHub") || document.querySelector("[data-am-add-product]");
+    if (!host) {
+      host = make("div", { id: "amRecentItems" });
+      if (mount?.parentElement) mount.parentElement.insertBefore(host, mount);
+    }
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem("aislemate-recent-items-v1") || "[]"); } catch { arr = []; }
+    if (!Array.isArray(arr) || !arr.length) { host.hidden = true; host.replaceChildren(); return; }
+    host.hidden = false;
+    host.replaceChildren(
+      make("span", { textContent: "Recent" }),
+      ...arr.map((name) => btn(name, () => addCustomOrParsedToList(name), "list-btn"))
+    );
+  }
   function redrawAll() {
     saveStore();
     updateHeader();
@@ -810,6 +926,9 @@
     renderFavouritesBar();
     renderFullList();
     refreshCurrent();
+    updateStickyTotalBar();
+    renderRecentItemsRow();
+    syncKeepAwake();
   }
 
   // Material 3 adaptive Light & Dark theme — Emerald Forest / Soft Mint / Warm Amber / Soft Off-White
@@ -1255,6 +1374,7 @@
       .dietary-grid input[type=checkbox]{flex:none;margin:-2px -6px -2px -13px!important}
       body.am-compact label.item{min-height:2.45rem!important;padding:.22rem 0!important}
       body.am-compact .item-note{display:none}
+      body.am-compact .item-note[data-sub="1"]{display:block}
       body.am-compact .section-card{padding:.65rem .9rem!important;margin-bottom:.6rem!important}
 
       #app details.am-collapse,#app details.lists-panel{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important;margin-bottom:.7rem!important;padding:0!important;overflow:hidden}
@@ -1653,7 +1773,30 @@
       .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
       .am-pro-errors:empty{display:none}
       .am-no-list-guide-btn{margin-top:.35rem;min-height:44px!important;padding:.35rem .85rem!important;border:0!important;background:transparent!important;color:var(--primary)!important;font-size:.84rem!important;font-weight:750!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-      .am-guide-dialog{padding:1rem 1rem 1.1rem!important;max-width:28rem!important;overflow:hidden}
+      .am-guide-dialog{padding:1rem 1rem 1.1rem!important;max-width:28rem!important;overflow:auto}
+      .am-onb-body{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:.55rem}
+      .am-onb-kicker{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--primary)}
+      .am-onb-headline{margin:0;font-size:34px;font-weight:800;line-height:1.05;color:var(--ink)}
+      .am-onb-lead,.am-onb-label,.am-onb-sub{margin:0;font-size:13px;line-height:1.4;color:var(--ink)}
+      .am-onb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+      .am-onb-stat{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:.55rem;text-align:center;color:var(--ink);font-size:13px}
+      .am-onb-chips{display:flex;flex-wrap:wrap;gap:.4rem}
+      .am-onb-chip{min-height:48px;border-radius:999px;padding:9px 13px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+      .am-onb-chip.on{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:var(--primary-btn)}
+      .am-onb-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--ink);text-align:left}
+      .am-onb-switch{width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none}
+      .am-onb-switch.on{background:var(--primary-btn)}
+      .am-onb-switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--card)}
+      .am-onb-switch.on i{left:25px}
+      .am-onb-auth{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+      .am-onb-signin,.am-onb-guest{min-height:48px}
+      .am-onb-guest{background:var(--paper);border:1px solid var(--line);color:var(--ink)}
+      .am-onb-store{min-height:48px;width:100%}
+      .am-onb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+      .am-guide-dot{width:8px;height:8px;border-radius:4px;background:var(--line);display:inline-block}
+      .am-guide-dot.active{width:22px;background:var(--primary)}
+      .am-guide-dialog :focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+      @media (prefers-reduced-motion:reduce){.am-guide-dialog *{transition:none!important;animation:none!important}}
       .am-guide-dialog[open]{display:grid;gap:.65rem}
       .am-guide-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
       .am-guide-count{font-size:.78rem;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -1922,7 +2065,7 @@
     if (e.key === "Enter") {
       e.preventDefault();
       const code = barcodeManualInput.value.trim();
-      if (code) handleScannedBarcode(code);
+      if (code) { primeScanAudio(); handleScannedBarcode(code); }
     }
   });
   const barcodeRestartBtn = btn("Restart camera", () => restartBarcodeCamera(true), "list-btn");
@@ -1943,7 +2086,7 @@
       barcodeManualInput,
       btn("Look up", () => {
         const code = barcodeManualInput.value.trim();
-        if (code) handleScannedBarcode(code);
+        if (code) { primeScanAudio(); handleScannedBarcode(code); }
       }, "add-btn")
     ),
     barcodeResultBox
@@ -1971,6 +2114,7 @@
     stopBarcodeStream();
     barcodeRecoveryAttempts = 0;
     if (barcodeDialog.open) barcodeDialog.close();
+    syncKeepAwake();
   }
   barcodeDialog.addEventListener("close", stopBarcodeStream);
   document.addEventListener("visibilitychange", () => {
@@ -2032,12 +2176,6 @@
           };
           store.barcodes[code] = record;
           saveStore();
-          window.AisleHouseholdSync?.logAnonymousScan?.({
-            barcode: code,
-            productName: record.name,
-            brand: record.brand || "",
-            category: Array.isArray(record.categories) ? String(record.categories[0] || "") : "",
-          });
           return { ...record, fromCache: false };
         }
       } catch {}
@@ -2081,7 +2219,7 @@
   }
   window._amRememberBarcodeLink = rememberBarcodeLink;
 
-  function tickMatchedItemWithUndo(entry, code, { onAfter } = {}) {
+  function tickMatchedItemWithUndo(entry, code, { onAfter, fromScan=false } = {}) {
     if (!entry?.sec || !entry?.it) return false;
     const list = activeList();
     const key = itemKey(entry.sec.id, entry.it.name);
@@ -2103,18 +2241,20 @@
       store.usage[norm] = { name: entry.it.name, aisleId: entry.sec.id, count: u.count + 1 };
       persistDone();
       redrawAll();
-      try { navigator.vibrate?.([18, 25, 22]); } catch {}
-      toast(`Ticked off ${entry.it.name}`, () => {
-        if (activeList() !== list) return;
-        doneSet().delete(key);
-        entry.it.productCode = wasCode;
-        persistDone();
-        redrawAll();
-      });
+      if (!fromScan) {
+        try { navigator.vibrate?.([18, 25, 22]); } catch {}
+        toast(`Ticked off ${entry.it.name}`, () => {
+          if (activeList() !== list) return;
+          doneSet().delete(key);
+          entry.it.productCode = wasCode;
+          persistDone();
+          redrawAll();
+        });
+      }
       onAfter?.(true);
     };
 
-    if ((entry.it.qty || 1) > 1) {
+    if (!fromScan && (entry.it.qty || 1) > 1) {
       showConfirm(
         `Have you got all ${entry.it.qty}?`,
         `Mark “${entry.it.name}” (×${entry.it.qty}) as in the trolley?`,
@@ -2128,9 +2268,85 @@
   }
   window._amTickMatchedItemWithUndo = tickMatchedItemWithUndo;
 
+  function substitutionCandidate(matchRes, found) {
+    if (!found || matchRes.status !== "ambiguous") return null;
+    const unticked = (matchRes.candidates || []).filter((c) => !c.done);
+    if (!unticked.length) return null;
+    const top = unticked[0];
+    const second = unticked[1];
+    if (!(top.score >= 0.62)) return null;
+    const close = unticked.filter((c) => (top.score - (c.score || 0)) < 0.10);
+    if (close.length !== 1) return null;
+    if (second && (top.score - second.score) < 0.10) return null;
+    return top;
+  }
+
+  function applySubstitution(cand, found, cleanCode, livePrice) {
+    const it = cand.it;
+    const original = JSON.parse(JSON.stringify(it));
+    const oldKey = itemKey(cand.sec.id, it.name);
+    const listItem = it.name;
+    const scannedItem = found.name;
+    it.name = scannedItem;
+    it.productCode = cleanCode;
+    if (livePrice?.found) it.price = livePrice.latestPrice;
+    else if (typeof found.price === "number") it.price = found.price;
+    else delete it.price;
+    const subNote = `Substituted for ${listItem}`;
+    it.note = original.note && !String(original.note).includes(subNote)
+      ? `${subNote} · ${original.note}`
+      : subNote;
+    doneSet().delete(oldKey);
+    doneSet().add(itemKey(cand.sec.id, it.name));
+    rememberBarcodeLink(cleanCode, scannedItem);
+    persistDone();
+    redrawAll();
+    playScanSound("new");
+    enqueueScanOutcome(cleanCode, found, scannedItem);
+    toast(`🔁 Swapped — ${scannedItem} (was ${listItem})`, () => {
+      Object.keys(it).forEach((k) => { if (!(k in original)) delete it[k]; });
+      Object.assign(it, original);
+      doneSet().delete(itemKey(cand.sec.id, scannedItem));
+      persistDone();
+      redrawAll();
+    });
+  }
+
+  function offerSubstitution(cand, found, cleanCode, livePrice, sid) {
+    const listItem = cand.it?.name || cand.name;
+    const scannedItem = found.name;
+    showConfirm(
+      `Swap ${listItem} for ${scannedItem}?`,
+      `Swap ${listItem} for ${scannedItem}?`,
+      "Swap",
+      () => {
+        showConfirm(
+          "Are you sure?",
+          `${listItem} will be replaced by ${scannedItem}.`,
+          "Yes, replace it",
+          () => { closeBarcodeScanner(); applySubstitution(cand, found, cleanCode, livePrice); },
+          false,
+          "Cancel",
+          () => renderBarcodeAddNew(cleanCode, found, livePrice, sid)
+        );
+      },
+      false,
+      "No thanks",
+      () => renderBarcodeAddNew(cleanCode, found, livePrice, sid)
+    );
+  }
+
   async function handleScannedBarcode(code) {
     barcodeActive = false;
     const cleanCode = String(code || "").replace(/\s+/g, "");
+    const now=Date.now();
+    if(cleanCode&&cleanCode===_amLastScan.code&&
+       now-_amLastScan.at<2000)return; // same physical scan
+    _amLastScan.code=cleanCode;_amLastScan.at=now;
+    if (!cleanCode) {
+      barcodeStatus.textContent = "Could not read that barcode. Type the barcode below.";
+      return;
+    }
     native.buzz?.();
     window.AisleAnalytics?.track?.("first_barcode_scan");
     barcodeStatus.textContent = `Scanned ${cleanCode}. Matching against your list…`;
@@ -2155,25 +2371,51 @@
 
     if (matchRes.status === "confident" && matchRes.match) {
       if (matchRes.alreadyDone) {
-        barcodeStatus.textContent = `“${matchRes.match.name}” is already ticked off on this list.`;
-        barcodeResultBox.replaceChildren(
-          make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
-            make("strong", { textContent: matchRes.match.name }),
-            make("p", { className: "catalog-status", textContent: "Already in your trolley." }),
-            make("div", { className: "am-actions" },
-              btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
-              btn("Done", closeBarcodeScanner, "add-btn")
+        const showAlreadyDonePanel = () => {
+          barcodeStatus.textContent = `“${matchRes.match.name}” is already ticked off on this list.`;
+          barcodeResultBox.replaceChildren(
+            make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
+              make("strong", { textContent: matchRes.match.name }),
+              make("p", { className: "catalog-status", textContent: "Already in your trolley." }),
+              make("div", { className: "am-actions" },
+                btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
+                btn("Done", closeBarcodeScanner, "add-btn")
+              )
             )
-          )
-        );
+          );
+        };
+        void showAlreadyDonePanel;
+        const it=matchRes.match.it; const prevQty=it.qty||1;
+        it.qty=prevQty+1; persistDone(); redrawAll();
+        playScanSound("alert");
+        enqueueScanOutcome(cleanCode, found, it.name);
+        toast(`⚠ That's ${it.qty} — ${it.name} ×${it.qty}. Got both?`,
+          ()=>{it.qty=prevQty;persistDone();redrawAll();});
         return;
       }
+      const tickName = matchRes.match.it?.name || matchRes.match.name;
+      const wasCode = matchRes.match.it?.productCode || "";
       closeBarcodeScanner();
-      tickMatchedItemWithUndo(matchRes.match, cleanCode);
+      tickMatchedItemWithUndo(matchRes.match, cleanCode, { fromScan: true });
+      playScanSound("success");
+      enqueueScanOutcome(cleanCode, found, tickName);
+      toast(`✓ In the trolley — ${tickName}`, () => {
+        const entry = matchRes.match;
+        if (!entry?.it || !entry?.sec) return;
+        doneSet().delete(itemKey(entry.sec.id, entry.it.name));
+        entry.it.productCode = wasCode;
+        persistDone();
+        redrawAll();
+      });
       return;
     }
 
     if (matchRes.status === "ambiguous" && matchRes.candidates.length) {
+      const swapCand = substitutionCandidate(matchRes, found);
+      if (swapCand) {
+        offerSubstitution(swapCand, found, cleanCode, livePrice, sid);
+        return;
+      }
       barcodeStatus.textContent = `${found?.name ? `Scanned “${found.name}”. ` : ""}Which item on your list is this?`;
       const showAddNew = () => renderBarcodeAddNew(cleanCode, found, livePrice, sid);
       barcodeResultBox.replaceChildren(
@@ -2186,7 +2428,7 @@
                 onclick: () => {
                   rememberBarcodeLink(cleanCode, cand.name);
                   closeBarcodeScanner();
-                  tickMatchedItemWithUndo(cand, cleanCode);
+                  tickMatchedItemWithUndo(cand, cleanCode, { fromScan: true });
                 },
               },
                 make("span", {},
@@ -2214,7 +2456,7 @@
       const resolved = found.aisleId && getStoreAisles(sid).some((a) => a.id === found.aisleId)
         ? { aisleId: found.aisleId, verified: Boolean(found.source === "manual" || isAisleVerified(found.name, sid)) }
         : resolveAisle(found.name, found.categories || [], sid);
-      barcodeStatus.textContent = `Not on your list. Add this item?`;
+      barcodeStatus.textContent = `Add ${found.name} to your list?`;
       const est = estimatePrice({ name: found.name, aisleId: resolved.aisleId });
       const priceText = livePrice?.found
         ? `Live price: £${livePrice.latestPrice.toFixed(2)} · ${formatLiveSource(livePrice)}`
@@ -2232,9 +2474,9 @@
             textContent: priceText,
           }),
           make("div", { className: "am-actions" },
-            btn("Cancel", closeBarcodeScanner, "list-btn"),
+            btn("No thanks", closeBarcodeScanner, "list-btn"),
             btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
-            btn("Add to list", () => {
+            btn("Add & tick off", () => {
               addSmartItems([{
                 name: found.name,
                 qty: 1,
@@ -2246,15 +2488,34 @@
                 ...(livePrice?.found ? { price: livePrice.latestPrice } : {}),
               }]);
               rememberBarcodeLink(code, found.name);
-              toast(`Added ${found.name}${livePrice?.found ? ` (£${livePrice.latestPrice.toFixed(2)})` : ""}`);
+              const list = activeList();
+              const norm = ShoppingCore.normalizeName(found.name);
+              let added = null, addedSec = null;
+              for (const sec of list.sections || []) {
+                const hit = (sec.items || []).find((it) => ShoppingCore.normalizeName(it.name) === norm);
+                if (hit) { added = hit; addedSec = sec; break; }
+              }
+              if (added && addedSec) doneSet().add(itemKey(addedSec.id, added.name));
+              persistDone();
+              redrawAll();
+              playScanSound("new");
+              enqueueScanOutcome(code, found, found.name);
               closeBarcodeScanner();
+              toast(`✨ New one! Added & ticked — ${found.name}`, () => {
+                if (!added || !addedSec) return;
+                addedSec.items = (addedSec.items || []).filter((it) => it !== added);
+                doneSet().delete(itemKey(addedSec.id, added.name));
+                persistDone();
+                redrawAll();
+              });
             }, "add-btn")
           )
         )
       );
       return;
     }
-    barcodeStatus.textContent = `Barcode ${code} wasn’t found. Tell us what this is (optional):`;
+    playScanSound("alert");
+    barcodeStatus.textContent = "Tell us what this is";
     const nameInput = make("input", { type: "text", placeholder: "Product name", ariaLabel: "Product name" });
     const brandInput = make("input", { type: "text", placeholder: "Brand (optional)", ariaLabel: "Brand" });
     const sizeInput = make("input", { type: "text", placeholder: "Size / weight (optional, e.g. 500g)", ariaLabel: "Size" });
@@ -2286,15 +2547,27 @@
               store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
               rememberBarcodeLink(code, nm);
             }
-            window.AisleHouseholdSync?.logAnonymousScan?.({
-              barcode: code,
-              productName: nm,
-              brand,
-              category: aisleSel.value || "",
-            });
+            enqueueScanOutcome(code, { brand, categories: [aisleSel.value || ""] }, nm);
             addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: allowSave, note: sizeInput.value.trim() }]);
-            toast(allowSave ? `Saved & added ${nm}` : `Added ${nm} (session only)`);
+            const list = activeList();
+            const norm = ShoppingCore.normalizeName(nm);
+            let added = null, addedSec = null;
+            for (const sec of list.sections || []) {
+              const hit = (sec.items || []).find((it) => ShoppingCore.normalizeName(it.name) === norm);
+              if (hit) { added = hit; addedSec = sec; break; }
+            }
+            if (added && addedSec) doneSet().add(itemKey(addedSec.id, added.name));
+            persistDone();
+            redrawAll();
+            playScanSound("new");
             closeBarcodeScanner();
+            toast(`✨ New one! Added & ticked — ${nm}`, () => {
+              if (!added || !addedSec) return;
+              addedSec.items = (addedSec.items || []).filter((it) => it !== added);
+              doneSet().delete(itemKey(addedSec.id, added.name));
+              persistDone();
+              redrawAll();
+            });
           }, "add-btn")
         )
       )
@@ -2403,10 +2676,12 @@
   }
 
   async function openBarcodeScanner() {
+    primeScanAudio();
     barcodeResultBox.replaceChildren();
     barcodeManualInput.value = "";
     barcodeRecoveryAttempts = 0;
     barcodeDialog.showModal();
+    syncKeepAwake();
     await restartBarcodeCamera(true);
   }
   window._amOpenBarcodeScanner = () => openBarcodeScanner();
@@ -2508,7 +2783,13 @@
     voiceAddSelectedBtn.disabled = count === 0;
   }
 
+  let voiceReviewQueued = false;
   function renderVoiceReview() {
+    if (voiceReviewBox.contains(document.activeElement)) {
+      voiceReviewQueued = true;
+      return;
+    }
+    voiceReviewQueued = false;
     const sid = activeStoreId();
     const defs = getStoreAisles(sid);
     parsedVoiceDraft = ShoppingCore.parseVoiceInput(voiceTranscript.value);
@@ -3515,7 +3796,7 @@
         form,
         make("div", { className: "am-no-list-alts" },
           btn("Use a template", () => openTemplatesDialog(), "list-btn"),
-          btn("From photo", () => $("#btnPhotoList")?.click(), "list-btn")
+          btn("List from photo", () => $("#btnPhotoList")?.click(), "list-btn")
         ),
         btn("How to use AisleAgent", () => window._amOpenHowToGuide?.(), "am-no-list-guide-btn")
       );
@@ -3779,7 +4060,7 @@
   };
   const quickToolbar = make("div", { className: "am-capture-bar" },
     captureBtn("Voice", MIC_ICON_SVG, "Add items by voice", openVoiceEntry),
-    captureBtn("Camera", CAMERA_ICON_SVG, "Take a photo or choose from files", openPhotoChoice),
+    captureBtn("Photo item", CAMERA_ICON_SVG, "Take a photo or choose from files", openPhotoChoice),
     captureBtn("Barcode", BARCODE_ICON_SVG, "Scan a barcode", openBarcodeScanner, true)
   );
 
@@ -3887,14 +4168,13 @@
 
   const favBox = make("div", { className: "add-panel", id: "amFavBox", hidden: true });
   function renderFavouritesBar() {
-    if (!canSaveAndShare()) {
-      favBox.hidden = true;
+    const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
+    const favs = (store.favourites || []).filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
+    favBox.hidden = false;
+    if (!favs.length) {
+      favBox.replaceChildren(make("p", { className: "catalog-note", textContent: "Star an item to pin it here" }));
       return;
     }
-    const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
-    const favs = store.favourites.filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
-    favBox.hidden = !favs.length;
-    if (!favs.length) return;
     favBox.replaceChildren(
       make("h3", { textContent: "Favourites" }),
       make("div", { className: "chips" },
@@ -4301,7 +4581,7 @@
   function syncListFooterActions() {
     const totalN = totalItems();
     const doneN = doneCount();
-    listShareBtn.hidden = totalN === 0 || !canSaveAndShare();
+    listShareBtn.hidden = totalN === 0;
     clearTickedBtn.hidden = doneN === 0;
     if (doneN > 0) clearTickedBtn.textContent = `Clear ticked (${doneN})`;
     safeResetBtn.hidden = totalN === 0;
@@ -4317,12 +4597,13 @@
     setTimeout(() => quickAddWidget?.input?.focus(), 80);
   };
   const browseWrap = browsePanel ? make("details", { className: "am-collapse", id: "amBrowseWrap", open: true },
-    make("summary", { textContent: "Global product search" }),
+    make("summary", { textContent: "Search products" }),
     browsePanel
   ) : null;
   if (browsePanel?.querySelector("h3")) browsePanel.querySelector("h3").remove();
   if (browsePanel) {
-    browsePanel.querySelector(".catalog-note")?.remove();
+    const catalogNote = browsePanel.querySelector(".catalog-note");
+    if (catalogNote) catalogNote.textContent = "Prices are estimates unless marked Live · not live stock";
     const controls = browsePanel.querySelector(".catalog-controls");
     if (controls && productSearch && supermarketSelect) {
       const qtyBox = controls.querySelector(".catalog-quantity");
@@ -4347,9 +4628,9 @@
 
   addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
     ...(browseWrap ? [browseWrap] : []),
+    addHub,
     usualsCard,
-    favBox,
-    addHub
+    favBox
   );
   syncAddDrawer();
 
@@ -4363,7 +4644,7 @@
     }
     listUndoBanner.hidden = false;
     listUndoBanner.replaceChildren(
-      make("span", { textContent: `Removed “${lastListRemoved.item.name}”` }),
+      make("span", { textContent: `🗑 Removed — ${lastListRemoved.item.name}` }),
       btn("Undo", () => {
         if (!lastListRemoved) return;
         const curList = activeList();
@@ -5164,6 +5445,7 @@
     const cb = row.querySelector("input[type=checkbox]");
     if (cb) {
       cb.addEventListener("change", () => {
+        if (cb.dataset.qtyConfirm === "1") return;
         trackTickOrder(sec, it.name, cb.checked);
         const cardEl = row.closest(".section-card");
         if (cardEl) {
@@ -5186,8 +5468,18 @@
         if (!cb.checked) {
           clearAutoSkip();
           playTrolleyTone("untick");
+          toast(`↩ Back on the list — ${it.name}`, () => {
+            doneSet().add(itemKey(sec.id, it.name));
+            persistDone();
+            redrawAll();
+          });
           return;
         }
+        toast(`✓ In the trolley — ${it.name}`, () => {
+          doneSet().delete(itemKey(sec.id, it.name));
+          persistDone();
+          redrawAll();
+        });
 
         // Ticked!
         playTrolleyTone("ding");
@@ -5392,6 +5684,23 @@
     const row = make("div", { className: `am-lr-row${isTicked ? " is-done" : ""}` });
 
     cb.addEventListener("change", () => {
+      const qty = Number(it.qty) || 1;
+      if (cb.checked && qty > 1 && cb.dataset.qtyOk !== "1") {
+        cb.checked = false;
+        showConfirm(
+          `Have you got all ${qty}?`,
+          `Mark “${it.name}” (×${qty}) as in the trolley?`,
+          `Yes, got all ${qty}`,
+          () => {
+            cb.dataset.qtyOk = "1";
+            cb.checked = true;
+            cb.dispatchEvent(new Event("change"));
+            delete cb.dataset.qtyOk;
+          }
+        );
+        return;
+      }
+      delete cb.dataset.qtyOk;
       const curDone = doneSet();
       if (cb.checked) curDone.add(key);
       else curDone.delete(key);
@@ -5417,8 +5726,18 @@
       syncListFooterActions();
       if (!cb.checked) {
         playTrolleyTone("untick");
+        toast(`↩ Back on the list — ${it.name}`, () => {
+          doneSet().add(key);
+          persistDone();
+          redrawAll();
+        });
         return;
       }
+      toast(`✓ In the trolley — ${it.name}`, () => {
+        doneSet().delete(key);
+        persistDone();
+        redrawAll();
+      });
       playTrolleyTone("ding");
       hapticTick("tick");
       row.classList.add("am-item-popped");
@@ -5801,68 +6120,91 @@
       : null;
 
     let reviewTriggerNode = null;
-    if (runStats && runStats.percent === 100 && !store.reviewPromptAnswered) {
+    let reviewed = false;
+    try { reviewed = localStorage.getItem("aislemate-reviewed-v1") === "1"; } catch {}
+    if (!reviewed) {
       const card = make("div", {
         className: "am-review-trigger-card",
         style: "margin:0;padding:1rem;border-radius:16px;background:var(--paper);border:1px solid var(--line);text-align:left;",
       });
-      card.innerHTML = `
-        <div style="font-weight:750;font-size:.92rem;color:var(--ink);margin-bottom:.3rem">Did AisleAgent save you time today?</div>
-        <p class="catalog-note" style="margin:0 0 .65rem">Your feedback helps us keep the app free and optimize supermarket walking layouts.</p>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-          <button type="button" class="list-btn" id="amReviewNoBtn" style="min-height:44px;padding:.45rem .95rem;font-size:.84rem">Not really</button>
-          <button type="button" class="add-btn" id="amReviewYesBtn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem">⭐ Yes, loved it!</button>
-        </div>
-      `;
-      card.querySelector("#amReviewYesBtn").onclick = () => {
-        store.reviewPromptAnswered = true;
-        persistDone();
-        card.innerHTML = `
-          <div style="font-weight:750;font-size:.92rem;color:var(--primary);margin-bottom:.3rem">🎉 Thank you so much!</div>
-          <p class="catalog-note" style="margin:0 0 .65rem">A quick 5-star rating on Google Play / App Store helps other shoppers find AisleAgent.</p>
-          <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-            <a href="https://play.google.com/store/apps/details?id=app.aisleagent.shopping" target="_blank" rel="noopener" class="add-btn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">⭐ Rate 5 Stars</a>
-            <button type="button" class="list-btn" id="amReviewDismissBtn" style="min-height:44px;padding:.45rem .9rem;font-size:.84rem">Done</button>
-          </div>
-        `;
-        card.querySelector("#amReviewDismissBtn")?.addEventListener("click", () => card.remove());
-      };
-      card.querySelector("#amReviewNoBtn").onclick = () => {
-        store.reviewPromptAnswered = true;
-        persistDone();
-        card.innerHTML = `
-          <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem">How can we make your next shop faster?</div>
-          <form style="display:flex;gap:.45rem;margin-top:.4rem" id="amFeedbackForm">
-            <input type="text" placeholder="e.g. aisle order in my local Lidl..." style="flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" id="amFeedbackText">
-            <button type="submit" class="add-btn" style="min-height:44px;padding:.45rem .95rem;font-size:.84rem">Send</button>
-          </form>
-        `;
-        card.querySelector("#amFeedbackForm").onsubmit = async (e) => {
-          e.preventDefault();
-          const textInput = card.querySelector("#amFeedbackText");
-          const msg = String(textInput?.value || "").trim();
-          if (!msg) { textInput?.focus(); return; }
-          const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({
-            message: msg,
-            context: "end_of_shop",
-          });
-          if (sentToCloud) {
-            toast("Thank you! Your feedback has been sent.");
-            card.remove();
-            return;
-          }
-          const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
-          card.innerHTML = `
-            <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem">Send your feedback</div>
-            <p class="catalog-note" style="margin:0 0 .55rem">You’re offline or browsing as a guest, so tap below to email this note directly.</p>
-            <div style="display:flex;gap:.45rem;flex-wrap:wrap">
-              <a href="${mailHref}" class="add-btn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center">Open email app</a>
-              <button type="button" class="list-btn" id="amFeedbackDoneBtn" style="min-height:44px;padding:.45rem .9rem;font-size:.84rem">Close</button>
-            </div>
-          `;
-          card.querySelector("#amFeedbackDoneBtn")?.addEventListener("click", () => card.remove());
-        };
-      };
+      const reviewLink = make("a", {
+        href: "https://play.google.com/store/apps/details?id=app.aisleagent.shopping",
+        target: "_blank",
+        rel: "noopener",
+        className: "add-btn",
+        textContent: "⭐ Leave a review",
+        style: "min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem",
+      });
+      reviewLink.addEventListener("click", () => {
+        try { localStorage.setItem("aislemate-reviewed-v1", "1"); } catch {}
+      });
+      const feedbackBtn = btn("Send feedback", () => {
+        card.replaceChildren(
+          make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "How can we make your next shop faster?" }),
+          (() => {
+            const form = make("form", { id: "amFeedbackForm", style: "display:flex;gap:.45rem;margin-top:.4rem" });
+            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
+            const sendBtn = make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:44px;padding:.45rem .95rem;font-size:.84rem" });
+            form.append(textInput, sendBtn);
+            form.onsubmit = async (e) => {
+              e.preventDefault();
+              const msg = String(textInput?.value || "").trim();
+              if (!msg) { textInput?.focus(); return; }
+              const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({
+                message: msg,
+                context: "end_of_shop",
+              });
+              if (sentToCloud) {
+                toast("Thank you! Your feedback has been sent.");
+                card.remove();
+                return;
+              }
+              const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+              card.replaceChildren(
+                make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "Send your feedback" }),
+                make("p", { className: "catalog-note", style: "margin:0 0 .55rem", textContent: "You’re offline or browsing as a guest, so tap below to email this note directly." }),
+                make("div", { style: "display:flex;gap:.45rem;flex-wrap:wrap" },
+                  make("a", { href: mailHref, className: "add-btn", textContent: "Open email app", style: "min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center" }),
+                  btn("Close", () => card.remove(), "list-btn")
+                )
+              );
+            };
+            return form;
+          })()
+        );
+      }, "list-btn");
+      card.append(
+        make("div", { style: "display:flex;gap:.5rem;flex-wrap:wrap" }, reviewLink, feedbackBtn)
+      );
+      reviewTriggerNode = card;
+    } else {
+      const card = make("div", {
+        className: "am-review-trigger-card",
+        style: "margin:0;padding:1rem;border-radius:16px;background:var(--paper);border:1px solid var(--line);text-align:left;",
+      });
+      card.append(btn("Send feedback", () => {
+        card.replaceChildren(
+          make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "How can we make your next shop faster?" }),
+          (() => {
+            const form = make("form", { id: "amFeedbackForm", style: "display:flex;gap:.45rem;margin-top:.4rem" });
+            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
+            form.append(textInput, make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:44px;padding:.45rem .95rem;font-size:.84rem" }));
+            form.onsubmit = async (e) => {
+              e.preventDefault();
+              const msg = String(textInput?.value || "").trim();
+              if (!msg) { textInput?.focus(); return; }
+              const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({ message: msg, context: "end_of_shop" });
+              if (sentToCloud) { toast("Thank you! Your feedback has been sent."); card.remove(); return; }
+              const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+              card.replaceChildren(
+                make("p", { className: "catalog-note", textContent: "You’re offline or browsing as a guest, so tap below to email this note directly." }),
+                make("a", { href: mailHref, className: "add-btn", textContent: "Open email app" })
+              );
+            };
+            return form;
+          })()
+        );
+      }, "list-btn"));
       reviewTriggerNode = card;
     }
 
@@ -6064,9 +6406,6 @@
 
     const summary = make("div", { className: "am-summary" },
       ...(trophyNode ? [trophyNode] : []),
-      ...(loyaltyNode ? [loyaltyNode] : []),
-      ...(reviewTriggerNode ? [reviewTriggerNode] : []),
-      make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
       make("div", { className: "am-summary-stats" },
         make("div", { className: "am-summary-stat" },
           make("small", { textContent: "In the trolley" }),
@@ -6077,9 +6416,12 @@
           make("small", { textContent: spendSub })
         )
       ),
-      tillCard,
+      make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
       ...leftoverNodes,
-      actions
+      tillCard,
+      actions,
+      ...(reviewTriggerNode ? [reviewTriggerNode] : []),
+      ...(loyaltyNode ? [loyaltyNode] : [])
     );
     secItems.replaceChildren(summary);
 
@@ -8840,10 +9182,6 @@
   }
 
   function openShareListDialog() {
-    if (!canSaveAndShare()) {
-      requireSignInForFeature("Sign in to share lists", "Sharing shopping lists is turned off when you’re not signed in.");
-      return;
-    }
     const list = activeList();
     if (!list || list._isPlaceholder) {
       toast("Select or create a list first.");
@@ -8917,7 +9255,57 @@
         }
       };
 
+      const shareExactText = () => {
+        const lines = [`${list.name}`];
+        for (const sec of list.sections || []) {
+          for (const it of sec.items || []) {
+            const ticked = doneSet().has(itemKey(sec.id, it.name));
+            const qty = Number(it.qty) || 1;
+            const qtyBit = qty === 1 ? "" : ` ×${qty}`;
+            lines.push(`${ticked ? "✓" : "☐"} ${it.name}${qtyBit}`);
+          }
+        }
+        return lines.join("\n");
+      };
       const mainGrid = make("div", { className: "am-share-grid" },
+        makeOption("🔗", "Invite someone", "They can view and edit this list", {
+          onClick: async () => {
+            if (!canSaveAndShare()) {
+              requireSignInForFeature("Sign in to invite someone", "Inviting someone needs an account.");
+              return;
+            }
+            const tryInvite = async () => window.AisleHouseholdSync?.createInvite?.();
+            try {
+              let code = await tryInvite();
+              if (!code) {
+                await new Promise((r) => setTimeout(r, 800));
+                code = await tryInvite();
+              }
+              if (!code) throw new Error("Could not create invite link.");
+              toast("Invite link ready — valid for 7 days.");
+              shareDialog.close();
+            } catch (err) {
+              toast(err instanceof Error ? err.message : "Could not create invite link.");
+            }
+          },
+        }),
+        makeOption("📝", "Share as text", "Copy or send the list", {
+          onClick: async () => {
+            const text = shareExactText();
+            if (navigator.share) {
+              try { await navigator.share({ title: list.name, text }); shareDialog.close(); return; } catch (err) { if (err?.name === "AbortError") return; }
+            }
+            try {
+              if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+                toast("List copied — paste it anywhere");
+                shareDialog.close();
+                return;
+              }
+            } catch {}
+            toast("List copied — paste it anywhere");
+          },
+        }),
         makeOption("💬", "WhatsApp", "Send to a chat", { href: waHref, className: "whatsapp" }),
         makeOption("📤", "Share…", "Other apps", {
           className: "primary",
@@ -9924,6 +10312,31 @@
     accessibilityDetails,
     guideDetails,
     scanSharingDetails,
+    (() => {
+      const soundsOn = prefOnSafe("aislemate-scanner-sounds-v1");
+      const awakeOn = prefOnSafe("aislemate-keep-awake-v1");
+      const body = make("div", { className: "am-pro-panel" });
+      const addToggle = (label, key, sub) => {
+        const input = make("input", { type: "checkbox", checked: prefOnSafe(key) });
+        const row = make("label", { style: "display:flex;align-items:center;gap:.6rem;min-height:48px;cursor:pointer" }, input, make("span", { textContent: label }));
+        input.addEventListener("change", () => {
+          try { localStorage.setItem(key, input.checked ? "1" : "0"); } catch {}
+          if (key === "aislemate-scan-sharing-v1") window.AisleHouseholdSync?.setScanSharingPref?.(input.checked);
+        });
+        body.append(row);
+        if (sub) body.append(make("p", { className: "am-pro-note", textContent: sub }));
+      };
+      function prefOnSafe(key) { try { return localStorage.getItem(key) !== "0"; } catch { return true; } }
+      addToggle("Scanner sounds", "aislemate-scanner-sounds-v1");
+      body.append(btn("Test beep", () => {
+        window._amPlayScanSound?.("success", true);
+        setTimeout(() => window._amPlayScanSound?.("new", true), 500);
+        setTimeout(() => window._amPlayScanSound?.("alert", true), 1200);
+      }, "list-btn"));
+      addToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1");
+      addToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.");
+      return makeSettingCard("amAppChoiceDetails", "App choices", "Sounds, screen, scan sharing", body);
+    })(),
     backupWrap,
     adFreeDetails,
   ].filter(Boolean);
@@ -10594,7 +11007,7 @@
     const baseServings = Number(meal.servings) || 4;
     let multiplier = 1;
     const onListSet = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
-    const stapleRegex = /\b(oil|salt|pepper|flour|sugar|butter|stock|garlic|vinegar|spice|herb|paprika|cumin|oregano|thyme|rosemary|soy sauce|chilli flakes|cinnamon|nutmeg|mustard|honey|mayonnaise|ketchup)\b/i;
+    const stapleRegex = /\b(oil|salt|pepper|flour|sugar|stock|vinegar|spice|herb|paprika|cumin|oregano|thyme|rosemary|soy sauce|chilli flakes|cinnamon|nutmeg|mustard|honey|mayonnaise|ketchup)\b/i;
 
     // Snapshot original ingredients for change detection and reset
     const initialIngredients = (meal.ingredients || []).map((ing) => {
@@ -10653,7 +11066,7 @@
       if (changes > 0) {
         changeBanner.style.display = "flex";
         changeBanner.replaceChildren(
-          make("span", {}, `Customized · `, make("strong", { textContent: `${changes} change${changes === 1 ? "" : "s"}` })),
+          make("span", {}, `Customised · `, make("strong", { textContent: `${changes} change${changes === 1 ? "" : "s"}` })),
           btn("Reset", () => {
             draft = JSON.parse(JSON.stringify(initialIngredients));
             multiplier = 1;
@@ -11155,135 +11568,10 @@
   // ---------- FIRST-LAUNCH HOW-TO GUIDE WALKTHROUGH ----------
   const ONBOARDING_SEEN_KEY = "aislemate-onboarding-seen-v1";
   const ONBOARDING_STEPS = [
-    {
-      title: "Welcome to AisleAgent",
-      lead: "Stop zig-zagging across the supermarket! We sort your shopping list into real aisle walking order.",
-      points: [
-        ["Pick your store", "Works for Tesco, Asda, Aldi, Lidl, Sainsbury’s, Morrisons, Waitrose, or any local shop."],
-        ["Plan & shop", "Pick 5-day dinners, check your cupboards, and check off items aisle by aisle."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--muted-bg, rgba(0,0,0,0.06))"/>
-        <circle cx="42" cy="32" r="5" fill="var(--mint)"/>
-        <text x="56" y="36" font-size="11" font-weight="bold" fill="currentColor">AisleAgent — Tesco</text>
-        <rect x="28" y="52" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="42" cy="65" r="4" fill="currentColor"/>
-        <text x="54" y="69" font-size="10" fill="currentColor">1. Fruit & veg (Entrance)</text>
-        <rect x="28" y="82" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="42" cy="95" r="4" fill="var(--mint)"/>
-        <text x="54" y="99" font-size="10" fill="currentColor">2. Meat & fish</text>
-        <rect x="28" y="112" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="42" cy="125" r="4" fill="currentColor"/>
-        <text x="54" y="129" font-size="10" fill="currentColor">3. Bakery & bread</text>
-      </svg>`,
-    },
-    {
-      title: "Create your shopping list",
-      lead: "Start a fresh list in seconds using templates, photo scan, barcode scan, or voice add.",
-      points: [
-        ["Type or tap", "Search any item to adjust quantities or pick pack sizes and units (e.g. g, kg, ml)."],
-        ["Templates", "Load your Weekly essentials or Sunday roast instantly."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="28" rx="8" fill="var(--card)" stroke="var(--mint)" stroke-width="2"/>
-        <circle cx="42" cy="34" r="5" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M46 38l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        <text x="56" y="38" font-size="10" fill="currentColor">Search potatoes, milk, eggs...</text>
-        <rect x="28" y="56" width="224" height="32" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="40" cy="72" r="6" fill="var(--mint)"/>
-        <path d="M37 72l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        <text x="54" y="76" font-size="10" font-weight="bold" fill="currentColor">Free-range eggs (1 box)</text>
-        <rect x="194" y="62" width="20" height="20" rx="4" fill="var(--muted-bg, rgba(0,0,0,0.06))"/>
-        <text x="202" y="76" font-size="12" font-weight="bold" fill="currentColor">-</text>
-        <text x="220" y="76" font-size="10" font-weight="bold" fill="currentColor">1</text>
-        <rect x="230" y="62" width="20" height="20" rx="4" fill="var(--mint)"/>
-        <text x="238" y="76" font-size="12" font-weight="bold" fill="currentColor">+</text>
-        <rect x="28" y="94" width="224" height="32" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="40" cy="110" r="6" stroke="currentColor" stroke-width="1.5"/>
-        <text x="54" y="114" font-size="10" fill="currentColor">Potato wedges (1 bag)</text>
-        <text x="205" y="114" font-size="9" fill="var(--mint)" font-weight="bold">Frozen</text>
-      </svg>`,
-    },
-    {
-      title: "Plan recipes & check cupboards",
-      lead: "Browse 1,277+ recipes, filter for diets or allergies, and send ingredients straight to your list.",
-      points: [
-        ["Cupboard check", "Untick staples you already have at home (like salt or oil) so you don't double-buy."],
-        ["Smart combining", "Duplicate ingredients automatically combine into one total quantity."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="36" rx="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="40" y="37" font-size="11" font-weight="bold" fill="currentColor">Creamy Chicken & Mushroom Pasta</text>
-        <text x="40" y="50" font-size="9" fill="currentColor">15 mins · 4 servings · 8 ingredients</text>
-        <rect x="28" y="62" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
-        <circle cx="40" cy="75" r="5" fill="var(--mint)"/>
-        <text x="52" y="79" font-size="10" fill="currentColor">Chicken breast (500g)</text>
-        <text x="200" y="79" font-size="9" fill="currentColor">List</text>
-        <rect x="28" y="92" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
-        <circle cx="40" cy="105" r="5" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="52" y="109" font-size="10" fill="currentColor">Olive oil (Cupboard)</text>
-        <text x="175" y="109" font-size="9" fill="var(--muted, #888)">Have at home</text>
-        <rect x="28" y="122" width="224" height="22" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
-        <text x="40" y="137" font-size="9" font-weight="bold" fill="currentColor">+ Add all 7 items to active list</text>
-      </svg>`,
-    },
-    {
-      title: "Shop aisle by aisle",
-      lead: "Follow your list in real walking order so frozen items stay last and nothing thaws.",
-      points: [
-        ["Map & find", "Search any item to instantly jump to the right aisle."],
-        ["Custom reorder", "Hold and drag aisles on the map to match your exact local store layout."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="40" cy="32" r="5" fill="var(--mint)"/>
-        <text x="52" y="36" font-size="10" font-weight="bold" fill="currentColor">Store Walking Route (Active)</text>
-        <path d="M48 64h184" stroke="var(--mint)" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-        <circle cx="48" cy="64" r="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="45" y="67" font-size="9" font-weight="bold" fill="currentColor">1</text>
-        <text x="36" y="80" font-size="8" fill="currentColor">Fruit</text>
-        <circle cx="112" cy="64" r="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="109" y="67" font-size="9" font-weight="bold" fill="currentColor">2</text>
-        <text x="96" y="80" font-size="8" fill="currentColor">Bakery</text>
-        <circle cx="176" cy="64" r="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="173" y="67" font-size="9" font-weight="bold" fill="currentColor">3</text>
-        <text x="160" y="80" font-size="8" fill="currentColor">Dairy</text>
-        <circle cx="240" cy="64" r="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="237" y="67" font-size="9" font-weight="bold" fill="currentColor">4</text>
-        <text x="225" y="80" font-size="8" fill="currentColor">Frozen</text>
-        <rect x="28" y="96" width="224" height="38" rx="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="40" y="112" font-size="10" font-weight="bold" fill="currentColor">Next: Bakery & bread (2 items)</text>
-        <text x="40" y="126" font-size="9" fill="currentColor">Sourdough loaf · Croissants</text>
-      </svg>`,
-    },
-    {
-      title: "Customise & More",
-      lead: "You're all set! Switch shops, log prices, or replay this guide anytime under the More tab.",
-      points: [
-        ["Pin aisles", "Press and hold any item to save its aisle permanently."],
-        ["Need help?", "Tap How to use AisleAgent anytime to open this guide again."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="40" y="36" font-size="10" font-weight="bold" fill="currentColor">Customise Tesco Aisles (17)</text>
-        <rect x="28" y="48" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="38" y="64" font-size="10" fill="currentColor">⠿ 1  Fruit & veg</text>
-        <rect x="216" y="53" width="26" height="16" rx="4" fill="var(--mint)"/>
-        <rect x="28" y="78" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="38" y="94" font-size="10" fill="currentColor">⠿ 2  Jam, sugar & baking (Eggs)</text>
-        <rect x="36" y="110" width="208" height="32" rx="6" fill="var(--card)" stroke="var(--mint)" stroke-width="2"/>
-        <text x="44" y="123" font-size="9" font-weight="bold" fill="currentColor">Save new Tesco aisle order?</text>
-        <rect x="180" y="118" width="56" height="18" rx="4" fill="var(--mint)"/>
-        <text x="194" y="130" font-size="9" font-weight="bold" fill="currentColor">Confirm</text>
-      </svg>`,
-    },
+    { id: "welcome", title: "Welcome to AisleAgent" },
+    { id: "food", title: "Food preferences" },
+    { id: "app", title: "App choices" },
   ];
-
   const onboardingDialog = make("dialog", {
     id: "amOnboardingDialog",
     className: "am-dialog am-guide-dialog",
@@ -11291,9 +11579,54 @@
   });
   document.body.append(onboardingDialog);
 
-  function markOnboardingSeen() {
+  function markOnboardingSeen(kind) {
     try { localStorage.setItem(ONBOARDING_SEEN_KEY, "1"); } catch {}
-    window.AisleAnalytics?.track?.("onboarding_finished");
+    if (kind === "skip") window.AisleAnalytics?.track?.("onboarding_skipped");
+    else window.AisleAnalytics?.track?.("onboarding_finished");
+  }
+
+  function prefOn(key, fallbackOn = true) {
+    try {
+      const v = localStorage.getItem(key);
+      if (v === "0") return false;
+      if (v === "1") return true;
+    } catch {}
+    return fallbackOn;
+  }
+  function setPrefFlag(key, on) {
+    try { localStorage.setItem(key, on ? "1" : "0"); } catch {}
+  }
+  function makePrefChip(label, selected, onToggle) {
+    const chip = make("button", {
+      type: "button",
+      className: `am-onb-chip${selected ? " on" : ""}`,
+      textContent: selected ? `✓ ${label}` : label,
+    });
+    chip.setAttribute("aria-pressed", String(selected));
+    chip.setAttribute("aria-label", `${label}, ${selected ? "selected" : "not selected"}`);
+    chip.onclick = onToggle;
+    return chip;
+  }
+  function makePrefToggle(label, key, subtext) {
+    const on = prefOn(key, true);
+    const row = make("button", { type: "button", className: "am-onb-toggle" });
+    row.setAttribute("role", "switch");
+    row.setAttribute("aria-checked", String(on));
+    row.setAttribute("aria-label", `${label}, ${on ? "on" : "off"}`);
+    const sw = make("span", { className: `am-onb-switch${on ? " on" : ""}` }, make("i"));
+    row.append(make("span", { textContent: label }), sw);
+    row.onclick = () => {
+      const next = row.getAttribute("aria-checked") !== "true";
+      setPrefFlag(key, next);
+      if (key === "aislemate-scan-sharing-v1") {
+        if (window.AisleHouseholdSync?.setScanSharingPref) window.AisleHouseholdSync.setScanSharingPref(next);
+        else window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { on: next, enabled: next } }));
+      }
+      renderOnboardingStep();
+    };
+    const wrap = make("div", {}, row);
+    if (subtext) wrap.append(make("p", { className: "am-onb-sub", textContent: subtext }));
+    return wrap;
   }
 
   let onboardingStep = 0;
@@ -11303,88 +11636,146 @@
     const data = ONBOARDING_STEPS[onboardingStep];
     const isFirst = onboardingStep === 0;
     const isLast = onboardingStep === total - 1;
+    if (isFirst) window.AisleAnalytics?.track?.("onboarding_started");
 
-    const artEl = make("div", { className: "am-guide-art" });
-    artEl.innerHTML = data.svg;
-
-    const dots = make("div", { className: "am-guide-dots", role: "tablist", ariaLabel: "Guide steps" },
-      ...ONBOARDING_STEPS.map((s, idx) => make("button", {
-        type: "button",
-        className: `am-guide-dot${idx === onboardingStep ? " active" : ""}`,
-        ariaLabel: `Go to step ${idx + 1}: ${s.title}`,
-        ariaSelected: idx === onboardingStep ? "true" : "false",
-        onclick: () => {
-          onboardingStep = idx;
-          renderOnboardingStep();
-        },
-      }))
+    const kickers = ["WELCOME TO AISLEAGENT", "FOOD PREFERENCES", "APP CHOICES"];
+    const headlines = ["Recipes. List. Route.", "What do you eat?", "Make it yours."];
+    const body = make("div", { className: "am-onb-body" });
+    body.append(
+      make("div", { className: "am-onb-kicker", textContent: kickers[onboardingStep] }),
+      make("h3", { id: "amGuideTitle", className: "am-onb-headline", textContent: headlines[onboardingStep], tabIndex: -1 })
     );
 
-    const closeGuide = () => {
-      markOnboardingSeen();
+    if (onboardingStep === 0) {
+      body.append(
+        make("p", { className: "am-onb-lead", textContent: "Recipes. List. Route." }),
+        make("p", { className: "am-onb-lead", textContent: "Pick meals, build your list, walk the shop once." }),
+        make("p", { className: "am-onb-lead", textContent: "Set your preferences now, or skip and do it later in Settings." }),
+        make("div", { className: "am-onb-stats" },
+          make("div", { className: "am-onb-stat", textContent: "🍝 1,277 recipes" }),
+          make("div", { className: "am-onb-stat", textContent: "🛒 One list — batched up" }),
+          make("div", { className: "am-onb-stat", textContent: "🧭 One walk — aisle by aisle" })
+        )
+      );
+    } else if (onboardingStep === 1) {
+      const dietWrap = make("div", { className: "am-onb-chips" });
+      const reqs = ShoppingCore.DIETARY_REQUIREMENTS || {};
+      Object.keys(reqs).forEach((id) => {
+        const selected = (store.dietaryRequirements || []).includes(id);
+        dietWrap.append(makePrefChip(reqs[id].label || id, selected, () => {
+          store.dietaryRequirements = store.dietaryRequirements || [];
+          const i = store.dietaryRequirements.indexOf(id);
+          if (i >= 0) store.dietaryRequirements.splice(i, 1);
+          else store.dietaryRequirements.push(id);
+          saveStore();
+          if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Dietary requirements" }), dietWrap);
+      const allergyIds = ["nut-free", "gluten-free", "dairy-free", "egg-free", "lactose-free"];
+      const allergyWrap = make("div", { className: "am-onb-chips" });
+      allergyIds.forEach((id) => {
+        if (!reqs[id]) return;
+        const selected = (store.dietaryRequirements || []).includes(id);
+        allergyWrap.append(makePrefChip(reqs[id].label || id, selected, () => {
+          store.dietaryRequirements = store.dietaryRequirements || [];
+          const i = store.dietaryRequirements.indexOf(id);
+          if (i >= 0) store.dietaryRequirements.splice(i, 1);
+          else store.dietaryRequirements.push(id);
+          saveStore();
+          if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Allergies to avoid" }), allergyWrap);
+      const dislikeWrap = make("div", { className: "am-onb-chips" });
+      const catalog = typeof ShoppingCore.flattenCatalog === "function" ? ShoppingCore.flattenCatalog() : [];
+      const dislikeItems = catalog.filter((item) => item.parent !== "Cuisines" && item.parent !== "Cooking methods").slice(0, 12);
+      dislikeItems.forEach((item) => {
+        const id = typeof item === "string" ? item : (item.id || item.name);
+        const label = typeof item === "string" ? item : (item.name || item.label || id);
+        if (!id) return;
+        store.preferences = store.preferences || {};
+        store.preferences.ingredients = store.preferences.ingredients || {};
+        const selected = store.preferences.ingredients[id] === "DISLIKE";
+        dislikeWrap.append(makePrefChip(label, selected, () => {
+          store.preferences.ingredients[id] = selected ? "NEUTRAL" : "DISLIKE";
+          saveStore();
+          renderOnboardingStep();
+        }));
+      });
+      if (dislikeWrap.childNodes.length) {
+        body.append(make("p", { className: "am-onb-label", textContent: "Dislikes" }), dislikeWrap);
+      }
+      let hh = "4";
+      try { hh = localStorage.getItem("aislemate-household-size-v1") || "4"; } catch {}
+      const hhWrap = make("div", { className: "am-onb-chips" });
+      [["2", "2"], ["3", "3"], ["4", "4"], ["5", "5+"]].forEach(([val, lab]) => {
+        hhWrap.append(makePrefChip(lab, hh === val, () => {
+          try { localStorage.setItem("aislemate-household-size-v1", val); } catch {}
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Household size" }), hhWrap);
+      const storeSel = make("select", { className: "am-onb-store", ariaLabel: "Usual supermarket" });
+      const src = $("#supermarketSelect");
+      if (src) [...src.options].forEach((opt) => storeSel.add(new Option(opt.textContent, opt.value)));
+      storeSel.value = src?.value || storeSel.value;
+      storeSel.onchange = () => {
+        if (src) { src.value = storeSel.value; src.dispatchEvent(new Event("change")); }
+        try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", storeSel.value); } catch {}
+      };
+      body.append(make("p", { className: "am-onb-label", textContent: "Usual supermarket" }), storeSel);
+    } else {
+      body.append(
+        makePrefToggle("Scanner sounds", "aislemate-scanner-sounds-v1"),
+        makePrefToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1"),
+        makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.")
+      );
+      const signInBtn = btn("Sync and share lists", () => {
+        window.AisleHouseholdSync?.signInWithGoogle?.() || window.AisleHouseholdSync?.openSignInGate?.();
+        finishGuide();
+      }, "add-btn am-onb-signin");
+      const guestBtn = btn("Continue without account", () => {
+        window.AisleHouseholdSync?.enterGuestMode?.();
+        finishGuide();
+      }, "list-btn am-onb-guest");
+      body.append(make("div", { className: "am-onb-auth" }, signInBtn, guestBtn));
+    }
+
+    const dots = make("div", { className: "am-guide-dots", ariaHidden: "true" },
+      ...ONBOARDING_STEPS.map((_, idx) => make("span", {
+        className: `am-guide-dot${idx === onboardingStep ? " active" : ""}`,
+      }))
+    );
+    const skipGuide = () => {
+      markOnboardingSeen("skip");
       if (onboardingDialog.open) onboardingDialog.close();
     };
-
+    const finishGuide = () => {
+      markOnboardingSeen("finish");
+      if (onboardingDialog.open) onboardingDialog.close();
+    };
     const nextBtn = btn(
-      isLast ? "Get started" : "Next",
+      isFirst ? "Get started" : (isLast ? "Finish" : "Next"),
       () => {
-        if (isLast) {
-          closeGuide();
-        } else {
-          onboardingStep++;
-          renderOnboardingStep();
-        }
+        if (isLast) finishGuide();
+        else { onboardingStep++; renderOnboardingStep(); }
       },
       "add-btn"
     );
-
     onboardingDialog.replaceChildren(
-      make("div", { className: "am-guide-head" },
-        make("span", { className: "am-guide-count", textContent: `Step ${onboardingStep + 1} of ${total}` }),
-        btn("Skip", closeGuide, "am-guide-skip")
-      ),
-      artEl,
-      make("div", { className: "am-guide-body" },
-        make("h3", { id: "amGuideTitle", className: "am-guide-title", textContent: data.title }),
-        make("p", { className: "am-guide-lead", textContent: data.lead }),
-        make("ul", { className: "am-guide-list" },
-          ...data.points.map(([label, desc], i) => make("li", {},
-            make("span", { className: "am-guide-step-badge", textContent: String(i + 1) }),
-            make("span", {},
-              make("strong", { textContent: `${label}: ` }),
-              document.createTextNode(desc)
-            )
-          ))
-        ),
-        ...(isFirst ? [
-          make("label", { className: "am-guide-consent", htmlFor: "amOnboardingScanSharing" },
-            make("input", {
-              type: "checkbox",
-              id: "amOnboardingScanSharing",
-              checked: isAnalyticsConsentGranted(),
-              onchange: (e) => {
-                const on = Boolean(e.target.checked);
-                if (window.AisleHouseholdSync?.setScanSharingPref) {
-                  window.AisleHouseholdSync.setScanSharingPref(on);
-                } else {
-                  try { localStorage.setItem("aislemate-scan-sharing-v1", on ? "1" : "0"); } catch {}
-                  window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { enabled: on } }));
-                }
-              },
-            }),
-            make("span", { className: "am-guide-consent-copy" },
-              make("strong", { textContent: "Share anonymous product scans" }),
-              make("span", { textContent: "Helps improve AisleAgent. No personal details shared — toggle off anytime." })
-            )
-          ),
-        ] : [])
-      ),
+      make("div", { className: "am-onb-sr", textContent: `Step ${onboardingStep + 1} of ${total}` }),
+      body,
       dots,
       make("div", { className: "am-guide-foot" },
+        btn("Skip", skipGuide, "am-guide-skip"),
         ...(isFirst ? [] : [btn("Back", () => { onboardingStep--; renderOnboardingStep(); }, "list-btn")]),
         nextBtn
       )
     );
+    onboardingDialog.querySelector(".am-onb-headline")?.focus();
   }
 
   function openOnboardingGuide(startAt = 0) {
@@ -11395,7 +11786,7 @@
   window._amOpenHowToGuide = openOnboardingGuide;
 
   onboardingDialog.addEventListener("cancel", () => {
-    markOnboardingSeen();
+    markOnboardingSeen("skip");
   });
   onboardingDialog.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") {

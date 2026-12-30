@@ -302,6 +302,7 @@
   function tickItemWithUndo(entry, code) {
     if (typeof window._amTickMatchedItemWithUndo === "function") {
       window._amTickMatchedItemWithUndo(entry, code, {
+        fromScan: true,
         onAfter: () => {
           setPipBadge("hit", entry.name, "Ticked off");
         },
@@ -336,6 +337,22 @@
       return;
     }
     run();
+  }
+
+  const _amLastLiveScan = { code: "", at: 0 };
+  function playLiveSound(kind) {
+    if (typeof window._amPlayScanSound === "function") window._amPlayScanSound(kind);
+  }
+  function enqueueLiveScan(code, prod, name) {
+    window.AisleScanLog?.enqueue({
+      barcode: code,
+      productName: name || prod?.name || "",
+      brand: prod?.brand || "",
+      category: prod?.categories?.[0] || "",
+    });
+  }
+  function liveToast(text, undo) {
+    if (typeof window._amShowToast === "function") window._amShowToast(text, undo);
   }
 
   async function lookupBarcodeProduct(rawCode) {
@@ -420,12 +437,6 @@
       store.barcodes = store.barcodes || {};
       store.barcodes[clean] = { code: clean, name, brand, quantity, categories, ...(aisleId ? { aisleId } : {}), source: store.barcodes[clean]?.source || "openfoodfacts" };
       if (typeof saveStore === "function") saveStore();
-      window.AisleHouseholdSync?.logAnonymousScan?.({
-        barcode: clean,
-        productName: name,
-        brand,
-        category: Array.isArray(categories) ? String(categories[0] || "") : String(aisleId || ""),
-      });
     }
 
     const record = { code: clean, name, brand, quantity, aisleId, price, categories };
@@ -441,12 +452,12 @@
     copy.className = "scan-match-copy";
     const nm = document.createElement("div");
     nm.className = "scan-match-name";
-    nm.textContent = prod.name || `Unknown barcode (${code})`;
+    nm.textContent = prod.name ? `Add ${prod.name} to your list?` : `Unknown barcode (${code})`;
     const reason = document.createElement("div");
     reason.className = "scan-match-reason";
     reason.textContent = prod.name
-      ? `${prod.quantity ? prod.quantity + " · " : ""}${typeof prod.price === "number" ? `£${prod.price.toFixed(2)} · ` : ""}Not on your current list. Add it?`
-      : "Not found offline or online. Type a name to add it:";
+      ? `${prod.quantity ? prod.quantity + " · " : ""}${typeof prod.price === "number" ? `£${prod.price.toFixed(2)} · ` : ""}Add ${prod.name} to your list?`
+      : "Tell us what this is";
     copy.append(nm, reason);
     desc.append(copy);
 
@@ -475,7 +486,7 @@
     const addBtn = document.createElement("button");
     addBtn.type = "button";
     addBtn.className = "add-btn";
-    addBtn.textContent = "Add to list";
+    addBtn.textContent = prod.name ? "Add & tick off" : "Save & add";
     addBtn.onclick = () => {
       const finalName = (prod.name || nameInput?.value || "").trim();
       if (!finalName) { nameInput?.focus(); return; }
@@ -503,14 +514,37 @@
         if (typeof refreshCurrent === "function") refreshCurrent();
         if (typeof renderFullList === "function") renderFullList();
       }
-      if (typeof window._amShowToast === "function") window._amShowToast(`Added ${finalName}`);
+      const list = typeof activeList === "function" ? activeList() : null;
+      const norm = window.ShoppingCore?.normalizeName?.(finalName);
+      let added = null, addedSec = null;
+      if (list && norm) {
+        for (const sec of list.sections || []) {
+          const hit = (sec.items || []).find((it) => window.ShoppingCore.normalizeName(it.name) === norm);
+          if (hit) { added = hit; addedSec = sec; break; }
+        }
+      }
+      if (added && addedSec && typeof doneSet === "function" && typeof itemKey === "function") {
+        doneSet().add(itemKey(addedSec.id, added.name));
+        if (typeof persistDone === "function") persistDone();
+        if (typeof refreshCurrent === "function") refreshCurrent();
+      }
+      playLiveSound("new");
+      enqueueLiveScan(code, prod, finalName);
+      liveToast(`✨ New one! Added & ticked — ${finalName}`, () => {
+        if (!added || !addedSec) return;
+        addedSec.items = (addedSec.items || []).filter((it) => it !== added);
+        doneSet().delete(itemKey(addedSec.id, added.name));
+        if (typeof persistDone === "function") persistDone();
+        if (typeof refreshCurrent === "function") refreshCurrent();
+      });
       clearPrompt();
     };
     btns.append(skipBtn, addBtn);
     nodes.push(btns);
 
-    setPipBadge("miss", prod.name || `Barcode ${code}`, "Not on list — add?");
-    showPrompt("Not on your list", nodes);
+    setPipBadge("miss", prod.name || `Barcode ${code}`, prod.name ? `Add ${prod.name} to your list?` : "Tell us what this is");
+    showPrompt(prod.name ? `Add ${prod.name} to your list?` : "Tell us what this is", nodes);
+    if (!prod.name) playLiveSound("alert");
     if (nameInput) setTimeout(() => nameInput.focus(), 20);
   }
 
@@ -571,6 +605,10 @@
   async function processScannedBarcode(rawCode, bbox = null) {
     const code = String(rawCode || "").replace(/\s+/g, "");
     if (!code || code.length < 6) return;
+    const now = Date.now();
+    if (code === _amLastLiveScan.code && now - _amLastLiveScan.at < 2000) return;
+    _amLastLiveScan.code = code;
+    _amLastLiveScan.at = now;
     if (!frameGate.shouldProcess(code)) return;
 
     lastBox = bbox;
@@ -603,20 +641,100 @@
     if (matchRes.status === "confident" && matchRes.match) {
       if (matchRes.alreadyDone) {
         setPipBadge("hit", matchRes.match.name, "Already ticked off");
-        if (typeof window._amShowToast === "function") {
-          window._amShowToast(`“${matchRes.match.name}” is already ticked off.`);
-        }
+        const it = matchRes.match.it;
+        const prevQty = it.qty || 1;
+        it.qty = prevQty + 1;
+        if (typeof persistDone === "function") persistDone();
+        if (typeof refreshCurrent === "function") refreshCurrent();
+        playLiveSound("alert");
+        enqueueLiveScan(code, prod, it.name);
+        liveToast(`⚠ That's ${it.qty} — ${it.name} ×${it.qty}. Got both?`, () => {
+          it.qty = prevQty;
+          if (typeof persistDone === "function") persistDone();
+          if (typeof refreshCurrent === "function") refreshCurrent();
+        });
         frameGate.release(code);
         frameGate.setBusy(false);
         return;
       }
       frameGate.release(code);
       frameGate.setBusy(false);
-      tickItemWithUndo(matchRes.match, code);
+      const tickName = matchRes.match.it?.name || matchRes.match.name;
+      const wasCode = matchRes.match.it?.productCode || "";
+      if (typeof window._amTickMatchedItemWithUndo === "function") {
+        window._amTickMatchedItemWithUndo(matchRes.match, code, { fromScan: true });
+      } else {
+        tickItemWithUndo(matchRes.match, code);
+      }
+      playLiveSound("success");
+      enqueueLiveScan(code, prod, tickName);
+      liveToast(`✓ In the trolley — ${tickName}`, () => {
+        const entry = matchRes.match;
+        if (!entry?.it || !entry?.sec) return;
+        doneSet().delete(itemKey(entry.sec.id, entry.it.name));
+        entry.it.productCode = wasCode;
+        if (typeof persistDone === "function") persistDone();
+        if (typeof refreshCurrent === "function") refreshCurrent();
+      });
       return;
     }
 
     if (matchRes.status === "ambiguous" && matchRes.candidates.length) {
+      const unticked = matchRes.candidates.filter((c) => !c.done);
+      const top = unticked[0];
+      const second = unticked[1];
+      const close = top ? unticked.filter((c) => (top.score - (c.score || 0)) < 0.10) : [];
+      const canSwap = prod?.name && top && top.score >= 0.62 && close.length === 1 && (!second || (top.score - second.score) >= 0.10);
+      if (canSwap && typeof window._amConfirm === "function") {
+        const listItem = top.it?.name || top.name;
+        const scannedItem = prod.name;
+        window._amConfirm(
+          `Swap ${listItem} for ${scannedItem}?`,
+          `Swap ${listItem} for ${scannedItem}?`,
+          "Swap",
+          () => {
+            window._amConfirm(
+              "Are you sure?",
+              `${listItem} will be replaced by ${scannedItem}.`,
+              "Yes, replace it",
+              () => {
+                const it = top.it;
+                const original = JSON.parse(JSON.stringify(it));
+                const oldKey = itemKey(top.sec.id, it.name);
+                it.name = scannedItem;
+                it.productCode = code;
+                if (typeof prod.price === "number") it.price = prod.price;
+                else delete it.price;
+                const subNote = `Substituted for ${listItem}`;
+                it.note = original.note && !String(original.note).includes(subNote) ? `${subNote} · ${original.note}` : subNote;
+                doneSet().delete(oldKey);
+                doneSet().add(itemKey(top.sec.id, it.name));
+                rememberLink(code, scannedItem);
+                if (typeof persistDone === "function") persistDone();
+                if (typeof refreshCurrent === "function") refreshCurrent();
+                playLiveSound("new");
+                enqueueLiveScan(code, prod, scannedItem);
+                liveToast(`🔁 Swapped — ${scannedItem} (was ${listItem})`, () => {
+                  Object.keys(it).forEach((k) => { if (!(k in original)) delete it[k]; });
+                  Object.assign(it, original);
+                  doneSet().delete(itemKey(top.sec.id, scannedItem));
+                  if (typeof persistDone === "function") persistDone();
+                  if (typeof refreshCurrent === "function") refreshCurrent();
+                });
+              },
+              false,
+              "Cancel",
+              () => showAddNewPrompt(prod)
+            );
+          },
+          false,
+          "No thanks",
+          () => showAddNewPrompt(prod)
+        );
+        frameGate.release(code);
+        frameGate.setBusy(false);
+        return;
+      }
       showChoicePrompt(prod, matchRes.candidates);
       return;
     }

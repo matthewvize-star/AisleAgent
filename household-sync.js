@@ -3083,6 +3083,11 @@ onAuthStateChanged(auth, (user) => {
   const prevUid = currentUser ? currentUser.uid : null;
   currentUser = user || null;
   const nextUid = user ? user.uid : null;
+  if (!user) {
+    scanQueue = [];
+    seenThisShop.clear();
+    if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+  }
 
   if (prevUid !== nextUid) {
     stopAllListeners();
@@ -3158,7 +3163,7 @@ function setScanSharingPref(on) {
     localStorage.setItem(SCAN_SHARING_PREF_KEY, on ? '1' : '0');
   } catch {}
   try {
-    window.dispatchEvent(new CustomEvent('aislemate-scan-sharing-changed', { detail: { enabled: Boolean(on) } }));
+    window.dispatchEvent(new CustomEvent('aislemate-scan-sharing-changed', { detail: { on: Boolean(on), enabled: Boolean(on) } }));
   } catch {}
 }
 
@@ -3171,28 +3176,92 @@ function canWriteAnonymousCommunityData() {
   );
 }
 
+const SCAN_Q_MAX=100, SCAN_FLUSH_N=10, SCAN_FLUSH_MS=15000,
+      SCAN_RETRY_MS=30000;
+let scanQueue=[];
+let scanRetried=false;
+let scanTimer=null;
+const seenThisShop=new Set();
+
+function scanLogGate(){
+  const user=auth.currentUser;
+  const signedIn=Boolean(user && !user.isAnonymous);
+  let consentOn=true;
+  try{consentOn=localStorage.getItem("aislemate-scan-sharing-v1")!=="0";}catch{consentOn=true;}
+  return signedIn && consentOn;
+}
+
+function sanitiseScanField(v, max){
+  return String(v||"").trim().replace(/\s+/g," ").slice(0, max);
+}
+
+function enqueueScanLog(input){
+  if(!scanLogGate())return;
+  const barcode=sanitiseScanField(input&&input.barcode, 64);
+  const productName=sanitiseScanField(input&&input.productName, 120);
+  const brand=sanitiseScanField(input&&input.brand, 80);
+  const category=sanitiseScanField(input&&input.category, 80);
+  if(!barcode||!productName)return;
+  if(seenThisShop.has(barcode))return;
+  seenThisShop.add(barcode);
+  if(scanQueue.length>=SCAN_Q_MAX)scanQueue.shift();
+  scanQueue.push({barcode, productName, brand, category});
+  if(scanQueue.length>=SCAN_FLUSH_N)flushScanLog();
+  else if(!scanTimer)scanTimer=setTimeout(flushScanLog, SCAN_FLUSH_MS);
+}
+
+function flushScanLog(){
+  if(scanTimer){clearTimeout(scanTimer);scanTimer=null;}
+  if(!scanQueue.length)return;
+  if(!scanLogGate()){scanQueue=[];return;}
+  const docs=scanQueue.splice(0,scanQueue.length);
+  const batch=writeBatch(db);
+  docs.forEach(d=>batch.set(doc(collection(db,"scans")),{
+    barcode:d.barcode,
+    productName:d.productName,
+    brand:d.brand,
+    category:d.category,
+    scannedAt:serverTimestamp()
+  }));
+  batch.commit().then(()=>{scanRetried=false;}).catch(err=>{
+    console.warn("scan-log", err?.code==="permission-denied"
+      ?"permission-denied":err?.code==="unavailable"
+      ?"unavailable":"other");
+    if(!scanRetried){
+      scanRetried=true;
+      setTimeout(()=>{if(scanLogGate()){scanQueue.unshift(...docs);flushScanLog();}}, SCAN_RETRY_MS);
+    }
+  });
+}
+
+function clearScanLogQueue(){
+  scanQueue=[];
+  if(scanTimer){clearTimeout(scanTimer);scanTimer=null;}
+}
+
+if(typeof window!=="undefined"){
+  window.AisleScanLog={
+    enqueue:enqueueScanLog,
+    flush:flushScanLog,
+    _test:{
+      queue:()=>scanQueue.slice(),
+      clear:()=>{scanQueue=[];},
+      gate:()=>scanLogGate()
+    }
+  };
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushScanLog();});
+  window.addEventListener("pagehide",()=>{flushScanLog();});
+  window.addEventListener("aislemate-shop-completed",()=>{flushScanLog();seenThisShop.clear();});
+  window.addEventListener("aislemate-scan-sharing-changed",(ev)=>{
+    const d=ev&&ev.detail||{};
+    if(d.on===false||d.enabled===false){clearScanLogQueue();}
+  });
+}
+
 // Fire-and-forget anonymous barcode scan log. Strictly no uid/email/device/household IDs.
 async function logAnonymousScan(input) {
-  try {
-    if (!canWriteAnonymousCommunityData()) return false;
-    const rawCode = String((input && input.barcode) || '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 32);
-    if (rawCode.length < 4) return false;
-    const productName = clampText(input && input.productName, 160, '');
-    const brand = clampText(input && input.brand, 100, '');
-    const category = clampText(input && input.category, 100, '');
-    if (!productName) return false;
-    await addDoc(collection(db, 'scans'), {
-      barcode: rawCode,
-      productName,
-      brand,
-      category,
-      scannedAt: serverTimestamp(),
-    });
-    return true;
-  } catch {
-    // Silent failure: scanning and offline flows must never show an error or prompt sign-in.
-    return false;
-  }
+  enqueueScanLog(input);
+  return true;
 }
 
 // Fire-and-forget anonymous basket total comparison log. Strictly no uid/email/device/household IDs.
