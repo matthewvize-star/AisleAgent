@@ -129,7 +129,7 @@ const VOICE_URI_KEY = 'aislemate-voice-uri';
 const HIDE_AISLES_KEY = 'aislemate-hide-aisles';
 const CFG_KEY = 'aisleagent_household_v2';
 const PENDING_INVITE_KEY = 'aislemate-pending-invite-v1';
-const PENDING_INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+const PENDING_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // aligned with INVITE_TTL_MS
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_DOC_BYTES = 900000;
 const NOTIFY_PREF_KEY = 'aislemate-hh-notify-v1';
@@ -226,39 +226,35 @@ function setPendingInviteCode(code) {
 function captureInviteFromUrl() {
   try {
     const url = new URL(window.location.href);
-    const param = url.searchParams.get('invite');
+    const param = url.searchParams.get('invite') || url.searchParams.get('code');
     if (!param) return;
     const clean = normalizeInviteCode(param);
     if (/^[A-Z0-9]{10}$/.test(clean)) {
       setPendingInviteCode(clean);
     }
     url.searchParams.delete('invite');
+    url.searchParams.delete('code');
     const nextUrl = url.pathname + (url.search || '') + (url.hash || '');
     window.history.replaceState({}, document.title, nextUrl);
   } catch {}
 }
 captureInviteFromUrl();
 
-const PUBLIC_WEB_APP_URL = 'https://matthewvize-star.github.io/AisleAgent/';
+// Invite links must open the installed Android app (App Link on
+// www.aisleagent.co.uk/invite) or fall back to the website landing
+// page -> Play Store. Never share a github.io/web-app link again.
+const PUBLIC_INVITE_URL = 'https://www.aisleagent.co.uk/invite';
 
 function getInviteUrl(code) {
   const clean = normalizeInviteCode(code);
   if (!clean) return '';
-  try {
-    const host = window.location.hostname || '';
-    if (host === 'appassets.androidplatform.net' || window.location.protocol === 'file:') {
-      return PUBLIC_WEB_APP_URL + '?invite=' + encodeURIComponent(clean);
-    }
-    return window.location.origin + window.location.pathname + '?invite=' + encodeURIComponent(clean);
-  } catch {
-    return PUBLIC_WEB_APP_URL + '?invite=' + encodeURIComponent(clean);
-  }
+  return PUBLIC_INVITE_URL + '?code=' + encodeURIComponent(clean);
 }
 
 function getInviteMessage(code) {
   const link = getInviteUrl(code);
   const who = currentUser ? getDisplayName(currentUser) : 'me';
-  return 'Join my household shopping lists on AisleAgent with ' + who + '. Tap this link, sign in with Google, and we’ll both see and edit each other’s lists: ' + link;
+  return 'Join my household shopping lists on AisleAgent with ' + who + '. Tap this link, install the app if needed, sign in with Google, and we’ll both see and edit each other’s lists: ' + link;
 }
 
 function getOwnerDisplayName(ownerUid) {
@@ -300,6 +296,11 @@ let pushInFlight = false;
 let pushQueued = false;
 let cachedMembers = [];
 let membersListenerInitialized = false;
+let initialSyncRetryTimer = null;
+let initialSyncRetryAttempt = 0;
+const listenerRetryTimers = new Map(); // key -> timer
+const listenerRetryAttempts = new Map(); // key -> attempt count
+let lastSuccessfulSyncAt = 0; // verified push or pull this session
 let redeemingPendingInvite = false;
 
 const seenLists = new Map();     // localListId -> fingerprint JSON
@@ -1082,6 +1083,11 @@ function stopAllListeners() {
   cachedMembers = [];
   membersListenerInitialized = false;
   initializedListSpaces.clear();
+  listenerRetryTimers.forEach((t) => clearTimeout(t));
+  listenerRetryTimers.clear();
+  listenerRetryAttempts.clear();
+  if (initialSyncRetryTimer) { clearTimeout(initialSyncRetryTimer); initialSyncRetryTimer = null; }
+  lastSuccessfulSyncAt = 0;
 }
 
 function clearSyncTracking() {
@@ -1100,9 +1106,58 @@ function setStatus(status, errText) {
   syncHeaderBtn();
 }
 
+function listenersAttached() {
+  return Boolean(unsubOwnLists && unsubOwnMembers);
+}
+function scheduleListenerRetry(key, attachFn) {
+  if (listenerRetryTimers.has(key)) return;
+  const attempt = (listenerRetryAttempts.get(key) || 0) + 1;
+  listenerRetryAttempts.set(key, attempt);
+  const delays = [5000, 15000, 60000];
+  const delay = delays[Math.min(attempt - 1, delays.length - 1)];
+  const timer = setTimeout(() => {
+    listenerRetryTimers.delete(key);
+    if (isVerifiedGoogleUser(currentUser)) {
+      try { attachFn(); } catch {}
+    }
+  }, delay);
+  listenerRetryTimers.set(key, timer);
+}
+function clearListenerRetry(key) {
+  const t = listenerRetryTimers.get(key);
+  if (t) clearTimeout(t);
+  listenerRetryTimers.delete(key);
+  listenerRetryAttempts.delete(key);
+}
+function scheduleInitialSyncRetry(user) {
+  if (initialSyncRetryTimer) return;
+  const delays = [5000, 15000, 60000];
+  const delay = delays[Math.min(initialSyncRetryAttempt, delays.length - 1)];
+  initialSyncRetryAttempt += 1;
+  initialSyncRetryTimer = setTimeout(() => {
+    initialSyncRetryTimer = null;
+    if (isVerifiedGoogleUser(currentUser) && currentUser.uid === user.uid
+        && initialSyncDoneForUid !== user.uid) {
+      performInitialSync(currentUser).catch(() => {});
+    }
+  }, delay);
+}
+function attachAllListeners(uid) {
+  attachSpaceListsListener(uid);
+  attachOwnRecipesListener(uid);
+  attachOwnSettingsListener(uid);
+  attachOwnMembersListener(uid);
+  (cfg.joinedOwners || []).forEach((ownerUid) => {
+    if (ownerUid && ownerUid !== uid) attachSpaceListsListener(ownerUid);
+  });
+}
+
 function schedulePush(delayMs) {
   if (!isVerifiedGoogleUser(currentUser) || applyingRemote) return;
-  if (!initialLoadSucceeded || initialSyncDoneForUid !== currentUser.uid) return;
+  // Partial initial-sync failure must not permanently block pushes:
+  // if listeners attached, pushing is safe and desirable.
+  if (!initialLoadSucceeded && !listenersAttached()) return;
+  if (initialSyncDoneForUid && initialSyncDoneForUid !== currentUser.uid) return;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     pushChanges().catch(() => {});
@@ -1111,7 +1166,8 @@ function schedulePush(delayMs) {
 
 async function pushChanges() {
   if (!isVerifiedGoogleUser(currentUser) || applyingRemote) return;
-  if (!initialLoadSucceeded || initialSyncDoneForUid !== currentUser.uid) return;
+  if (!initialLoadSucceeded && !listenersAttached()) return;
+  if (initialSyncDoneForUid && initialSyncDoneForUid !== currentUser.uid) return;
   if (pushInFlight) {
     pushQueued = true;
     return;
@@ -1274,7 +1330,7 @@ async function pushChanges() {
       saveCfg();
     }
     if (oversizedError) setStatus('error', oversizedError);
-    else setStatus('synced', '');
+    else { lastSuccessfulSyncAt = Date.now(); setStatus('synced', ''); }
   } catch (err) {
     const isOffline = String(err && err.message).indexOf('offline') !== -1 || !navigator.onLine;
     setStatus(isOffline ? 'offline' : 'error', isOffline ? 'Offline — changes are saved on this device and will sync automatically.' : 'Sync couldn’t finish right now. Tap Retry sync or wait for the next save.');
@@ -1361,6 +1417,8 @@ function attachSpaceListsListener(ownerUid) {
         }
       });
       initializedListSpaces.add(ownerUid);
+      clearListenerRetry('lists:' + ownerUid);
+      lastSuccessfulSyncAt = Date.now();
       if (changed) {
         cfg.lastSyncAt = Date.now();
         saveCfg();
@@ -1384,11 +1442,17 @@ function attachSpaceListsListener(ownerUid) {
     initializedListSpaces.delete(ownerUid);
     if (isMine) {
       unsubOwnLists = null;
+      if (!isPermDenied) {
+        setStatus(navigator.onLine ? 'error' : 'offline', 'Sync paused — retrying automatically.');
+        scheduleListenerRetry('lists:' + ownerUid, () => attachSpaceListsListener(ownerUid));
+      }
       return;
     }
     if (!isPermDenied) {
-      // Transient error (e.g. offline/unavailable) — detach listener without revoking access
+      // Transient error — re-attach with backoff, do not revoke access
       joinedUnsubs.delete(ownerUid);
+      setStatus(navigator.onLine ? 'error' : 'offline', 'Sync paused — retrying automatically.');
+      scheduleListenerRetry('lists:' + ownerUid, () => attachSpaceListsListener(ownerUid));
       return;
     }
     // Access revoked by owner — detach cleanly, mark as removed so reloads don't re-subscribe, and clear their lists locally
@@ -1466,6 +1530,9 @@ function attachOwnRecipesListener(uid) {
   }, (error) => {
     handleFirestoreError(error, OperationType.LIST, path);
     unsubOwnRecipes = null;
+    if (!error || error.code !== 'permission-denied') {
+      scheduleListenerRetry('recipes', () => attachOwnRecipesListener(uid));
+    }
   });
 }
 
@@ -1497,6 +1564,9 @@ function attachOwnSettingsListener(uid) {
   }, (error) => {
     handleFirestoreError(error, OperationType.GET, path);
     unsubOwnSettings = null;
+    if (!error || error.code !== 'permission-denied') {
+      scheduleListenerRetry('settings', () => attachOwnSettingsListener(uid));
+    }
   });
 }
 
@@ -1571,6 +1641,11 @@ function attachOwnMembersListener(uid) {
   }, (error) => {
     handleFirestoreError(error, OperationType.LIST, path);
     unsubOwnMembers = null;
+    membersListenerInitialized = false;
+    if (!error || error.code !== 'permission-denied') {
+      setStatus(navigator.onLine ? 'error' : 'offline', 'Sync paused — retrying automatically.');
+      scheduleListenerRetry('members', () => attachOwnMembersListener(uid));
+    }
   });
 }
 
@@ -1595,20 +1670,24 @@ async function performInitialSync(user) {
   setStatus('syncing', '');
   applyingRemote = true;
   let loadedOk = false;
+  let partialFailure = false;
 
   try {
-    // Load cloud settings, lists, and custom recipes in parallel
-    const [settingsSnap, listsSnap, recipesSnap] = await Promise.all([
-      getDoc(doc(db, 'spaces', uid, 'profile', 'settings')).catch((err) => {
-        throw handleFirestoreError(err, OperationType.GET, 'spaces/' + uid + '/profile/settings');
-      }),
-      getDocs(query(collection(db, 'spaces', uid, 'lists'), limit(100))).catch((err) => {
-        throw handleFirestoreError(err, OperationType.LIST, 'spaces/' + uid + '/lists');
-      }),
-      getDocs(query(collection(db, 'spaces', uid, 'customRecipes'), limit(100))).catch((err) => {
-        throw handleFirestoreError(err, OperationType.LIST, 'spaces/' + uid + '/customRecipes');
-      }),
+    // Load in parallel, but ONE failed read must not kill all sync.
+    // allSettled: merge what succeeded, attach listeners regardless,
+    // retry the initial load with backoff for the failed slice(s).
+    const settled = await Promise.allSettled([
+      getDoc(doc(db, 'spaces', uid, 'profile', 'settings')),
+      getDocs(query(collection(db, 'spaces', uid, 'lists'), limit(100))),
+      getDocs(query(collection(db, 'spaces', uid, 'customRecipes'), limit(100))),
     ]);
+    const emptySnap = { exists: () => false, data: () => null, forEach: () => {} };
+    const [settingsSnap, listsSnap, recipesSnap] = settled.map((r) => {
+      if (r.status === 'fulfilled') return r.value;
+      partialFailure = true;
+      console.warn('Initial sync partial failure:', r.reason && r.reason.code);
+      return emptySnap;
+    });
 
     // Merge lists: cloud wins on ID match; purely-local lists are kept and uploaded next
     if (!Array.isArray(s.lists)) s.lists = [];
@@ -1660,11 +1739,26 @@ async function performInitialSync(user) {
 
     cfg.ownerUid = uid;
     saveCfg();
-    initialLoadSucceeded = true;
-    initialSyncFailedForUid = null;
-    initialSyncDoneForUid = uid;
-    loadedOk = true;
-    redrawApp();
+    if (partialFailure) {
+      // Degraded, not dead: listeners attach below, pushes allowed,
+      // status stays honest, initial load retries with backoff.
+      initialLoadSucceeded = false;
+      initialSyncFailedForUid = uid;
+      initialSyncDoneForUid = null;
+      loadedOk = true;
+      redrawApp();
+      setStatus(navigator.onLine ? 'error' : 'offline',
+        'Sync paused — some cloud data could not load. Retrying automatically.');
+      scheduleInitialSyncRetry(user);
+    } else {
+      initialLoadSucceeded = true;
+      initialSyncFailedForUid = null;
+      initialSyncDoneForUid = uid;
+      initialSyncRetryAttempt = 0;
+      lastSuccessfulSyncAt = Date.now();
+      loadedOk = true;
+      redrawApp();
+    }
   } catch (err) {
     console.warn('Initial cloud sync warning:', err);
     initialLoadSucceeded = false;
@@ -1675,22 +1769,18 @@ async function performInitialSync(user) {
       isOffline ? 'offline' : 'error',
       isOffline
         ? 'Offline — showing saved lists on this device. Will sync automatically when reconnected.'
-        : 'Couldn’t load your cloud backup yet. Local lists are safe — tap Retry sync.'
+        : 'Sync paused — could not load your cloud backup yet. Local lists are safe. Retrying automatically.'
     );
+    scheduleInitialSyncRetry(user);
+    loadedOk = true; // still attach listeners below; never leave sync dead
   } finally {
     applyingRemote = false;
   }
 
   if (!loadedOk) return;
 
-  // Attach real-time listeners
-  attachSpaceListsListener(uid);
-  attachOwnRecipesListener(uid);
-  attachOwnSettingsListener(uid);
-  attachOwnMembersListener(uid);
-  cfg.joinedOwners.forEach((ownerUid) => {
-    if (ownerUid && ownerUid !== uid) attachSpaceListsListener(ownerUid);
-  });
+  // Attach real-time listeners even after partial/total initial failure
+  attachAllListeners(uid);
 
   // Push any purely-local lists, custom recipes, or merged customisations up to cloud
   await pushChanges();
@@ -1705,6 +1795,22 @@ async function performInitialSync(user) {
 
   // Alerts default to on: request Android notification permission automatically once after sign-in
   maybeAutoPromptAlerts(false);
+}
+
+// Entry point for Android App Link (www.aisleagent.co.uk/invite?code=)
+// and any other deep link: store code, redeem now if signed in.
+function acceptInviteCode(rawCode) {
+  const code = normalizeInviteCode(rawCode);
+  if (!/^[A-Z0-9]{10}$/.test(code)) return false;
+  setPendingInviteCode(code);
+  if (isVerifiedGoogleUser(currentUser)) {
+    redeemPendingInviteIfReady().catch(() => {});
+  } else {
+    guestMode = false;
+    authGateError = 'Sign in with Google to join the household you were invited to.';
+    updateAuthGate();
+  }
+  return true;
 }
 
 async function redeemPendingInviteIfReady() {
@@ -2244,6 +2350,8 @@ function getState() {
     members: cachedMembers.slice(),
     lastInviteCode: cfg.lastInviteCode || '',
     lastSyncAt: cfg.lastSyncAt || 0,
+    lastSuccessfulSyncAt,
+    listenersAttached: listenersAttached(),
   };
 }
 
@@ -2254,15 +2362,24 @@ function syncHeaderBtn() {
   if (!hdrCode || !hdrBtn) return;
   const signedIn = isVerifiedGoogleUser(currentUser);
   const inGuest = Boolean(guestMode && !signedIn);
-  const isShared = signedIn && Boolean(cfg.joinedOwners.length || cachedMembers.length);
-  hdrBtn.classList.toggle('is-synced', signedIn && !isShared);
+  const hasHousehold = Boolean(cfg.joinedOwners.length || cachedMembers.length);
+  // Honest status: membership alone is NOT sync. "Shared"/"Synced"
+  // only when listeners are attached and a push/pull has verified.
+  const verified = listenersAttached() && lastSuccessfulSyncAt > 0
+    && syncStatus !== 'error' && syncStatus !== 'offline';
+  const isShared = signedIn && hasHousehold && verified;
+  hdrBtn.classList.toggle('is-synced', signedIn && verified && !isShared);
   hdrBtn.classList.toggle('is-shared', isShared);
   hdrBtn.classList.toggle('is-guest', inGuest);
   hdrBtn.style.background = '';
   hdrBtn.style.borderColor = '';
   hdrBtn.style.color = '';
   if (signedIn) {
-    hdrCode.textContent = syncStatus === 'syncing' ? 'Syncing…' : (isShared ? 'Shared' : 'Synced');
+    hdrCode.textContent = syncStatus === 'syncing' ? 'Syncing…'
+      : syncStatus === 'offline' ? 'Offline'
+      : syncStatus === 'error' ? 'Sync paused'
+      : !verified ? 'Sync paused'
+      : (isShared ? 'Shared' : 'Synced');
     hdrBtn.setAttribute('title', 'Signed in as ' + getDisplayName(currentUser) + ' — tap to manage sync & sharing');
     if (hdrIcon) {
       hdrIcon.innerHTML = isShared
@@ -3330,6 +3447,8 @@ window.AisleHouseholdSync = {
   getInviteUrl,
   getPendingInviteCode,
   joinHousehold,
+  acceptInviteCode,
+  getInviteUrl,
   removeMember,
   leaveHousehold,
   confirmRemoveMember,

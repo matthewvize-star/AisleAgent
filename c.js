@@ -440,6 +440,11 @@ function updateHeader(){
   progBar.style.width=pct+"%";
   if(progRowEl)progRowEl.hidden=total===0;
   syncHeaderShareBtn();
+  // Single source of truth: header, sticky bar and budget card all
+  // derive from totalItems()/doneCount()/basketTotal() on the same
+  // active list; refresh sticky on every header update so counts
+  // can never go stale relative to each other.
+  if(window._amUpdateStickyTotalBar)window._amUpdateStickyTotalBar();
 }
 
 function syncHeaderShareBtn() {

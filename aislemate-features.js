@@ -947,6 +947,12 @@
     }
     if (typeof syncChromeVars === "function") syncChromeVars();
   }
+  window._amUpdateStickyTotalBar = updateStickyTotalBar;
+  window._amListTotals = () => ({
+    total: typeof totalItems === "function" ? totalItems() : 0,
+    ticked: typeof doneCount === "function" ? doneCount() : 0,
+    est: basketTotal(),
+  });
   function rememberRecentItem(name) {
     const clean = String(name || "").trim();
     if (!clean) return;
@@ -4783,14 +4789,38 @@
   syncAddDrawer();
 
   let lastListRemoved = null;
-  const listUndoBanner = make("div", { className: "am-list-undo", hidden: true });
+  let listUndoTimer = null;
+  let listUndoFor = null;
+  const listUndoBanner = make("div", { className: "am-list-undo", hidden: true, role: "status" });
+  function clearListUndo() {
+    lastListRemoved = null;
+    listUndoFor = null;
+    if (listUndoTimer) { clearTimeout(listUndoTimer); listUndoTimer = null; }
+    listUndoBanner.hidden = true;
+    listUndoBanner.replaceChildren();
+  }
   function syncListUndo() {
     if (!lastListRemoved) {
+      if (listUndoTimer) { clearTimeout(listUndoTimer); listUndoTimer = null; }
+      listUndoFor = null;
       listUndoBanner.hidden = true;
       listUndoBanner.replaceChildren();
       return;
     }
+    // 8s auto-expire, once per removal; expiry clears state so
+    // renderFullList()/syncListUndo() cannot resurrect the banner.
+    if (listUndoFor !== lastListRemoved) {
+      listUndoFor = lastListRemoved;
+      if (listUndoTimer) clearTimeout(listUndoTimer);
+      const removal = lastListRemoved;
+      listUndoTimer = setTimeout(() => {
+        listUndoTimer = null;
+        if (lastListRemoved === removal) clearListUndo();
+      }, 8000);
+    }
     listUndoBanner.hidden = false;
+    const dismissBtn = btn("✕", () => clearListUndo(), "");
+    dismissBtn.setAttribute("aria-label", "Dismiss");
     listUndoBanner.replaceChildren(
       make("span", { textContent: `🗑 Removed — ${lastListRemoved.item.name}` }),
       btn("Undo", () => {
@@ -4811,9 +4841,9 @@
           saveStore();
           redrawAll();
         }
-        lastListRemoved = null;
-        syncListUndo();
-      }, "")
+        clearListUndo();
+      }, ""),
+      dismissBtn
     );
   }
   // Mount in clean, list-first order: summary card -> Add items panel -> filter bar -> undo -> list -> footer
