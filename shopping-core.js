@@ -76,6 +76,7 @@
     {id:"meat",pattern:/\b(?:honey\s+(?:roast\s+)?(?:ham|gammon|bacon|sausages?)|meatballs?)\b/i},
     {id:"dairy",pattern:/\b(?:baking\s+(?:camembert|brie|cheese)|cheese\s+spread|cream\s+cheese|garlic\s+butter|herb\s+butter)\b/i},
     {id:"breakfast",pattern:/\b(?:eggs?|egg\s+whites?|egg\s+yolks?|chocolate\s+chips?|lemon\s+curd|lime\s+curd|orange\s+curd|nutella|(?:chocolate|hazelnut)(?:\s+hazelnut)?\s+spread|cake\s+mix|brownie\s+mix|pancake\s+mix|muffin\s+mix|scone\s+mix|pastry\s+mix|baking\s+powder|baking\s+soda)\b/i},
+    {id:"cupboard",pattern:/\b(?:scoby|kombucha\s+scoby|pickles?|gherkins?)\b/i},
     {id:"fruit",pattern:/\b(?:baking\s+potato(?:es)?|sweet\s+potato(?:es)?|sweet\s+pototo(?:es)?|sweet\s+peppers?|sweet\s+onions?|sugar\s+snap\s+peas?|butternut\s+squash|acorn\s+squash|kabocha\s+squash|delicata\s+squash|summer\s+squash|spaghetti\s+squash|crisp\s+(?:iceberg\s+)?lettuce)\b/i}
   ];
   const AUTHORITATIVE_CATEGORIES=[
@@ -1404,6 +1405,13 @@
     "sweet chili sauce":["sugar"],
     "black tea":[],
     "tea":[],
+    "scoby":[],
+    "kombucha scoby":[],
+    "starter liquid":[],
+    "pickle":[],
+    "pickles":[],
+    "gherkin":[],
+    "gherkins":[],
     "popcorn kernel":["carb"],
     "shredded coconut":["high_fat"],
     "coconut":["high_fat"],

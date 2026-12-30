@@ -1090,7 +1090,7 @@ function renderMealResults(meals){
     const cookMins=(prepMins>0&&cookOnlyMins>0)?prepMins+cookOnlyMins:(Number(meal.totalTimeMins)||cookOnlyMins||prepMins||0);
     if(cookMins>0){
       const time=document.createElement("div");time.className="meal-card-time";
-      const label=cookMins>=60?(cookMins%60?`${Math.floor(cookMins/60)}h ${cookMins%60}m`:`${Math.floor(cookMins/60)}h`):`${cookMins} min`;
+      const label=cookMins>=2880?`${Math.round(cookMins/1440)} days`:cookMins>=60?(cookMins%60?`${Math.floor(cookMins/60)}h ${cookMins%60}m`:`${Math.floor(cookMins/60)}h`):`${cookMins} min`;
       time.innerHTML=`<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>${label}</span>`;
       time.setAttribute("aria-label",`Total time ${label}`);
       stats.append(time);
@@ -1573,9 +1573,14 @@ let openRecipeId=null;
 function showRecipe(meal, opts = {}){
   if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   $("#recipeTitle").textContent=meal.name;
+  const formatRecipeMins=mins=>{
+    const n=Number(mins)||0;
+    if(n>=2880){const days=Math.round(n/1440);return days===1?"1 day":`${days} days`}
+    return `${n}m`;
+  };
   const timeText=meal.prepTimeMins||meal.cookTimeMins
-    ?[meal.prepTimeMins?`Prep ${meal.prepTimeMins}m`:"",meal.cookTimeMins?`Cook ${meal.cookTimeMins}m`:""].filter(Boolean).join(" · ")
-    :(meal.totalTimeMins?`${meal.totalTimeMins}m total`:"");
+    ?[meal.prepTimeMins?`Prep ${formatRecipeMins(meal.prepTimeMins)}`:"",meal.cookTimeMins?`Cook ${formatRecipeMins(meal.cookTimeMins)}`:""].filter(Boolean).join(" · ")
+    :(meal.totalTimeMins?`${formatRecipeMins(meal.totalTimeMins)} total`:"");
   $("#recipeMeta").textContent=[meal.category||meal.cuisine||meal.method,`${meal.servings||4} servings`,timeText,`${meal.ingredients.length} ingredients`].filter(Boolean).join(" · ");
   const flagsEl=$("#recipeFlags");
   if(flagsEl){
