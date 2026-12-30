@@ -1851,6 +1851,15 @@
       .am-guide-foot .add-btn{flex:1;justify-content:center}
       .am-guide-foot .list-btn{flex:0 0 auto}
       @media(prefers-reduced-motion:reduce){.am-guide-dot{transition:none!important}}
+      .am-nudge-block{display:grid;gap:.55rem;padding:.15rem 0 .35rem}
+      .am-nudge-block + .am-nudge-block{border-top:1px solid var(--line);padding-top:.85rem;margin-top:.35rem}
+      .am-nudge-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+      .am-nudge-fields{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+      .am-nudge-fields label{display:grid;gap:.22rem;font-size:.74rem;font-weight:650;color:var(--muted)}
+      .am-nudge-fields select,.am-nudge-fields input[type=time]{min-height:44px;padding:.4rem .55rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:650 .88rem inherit}
+      .am-nudge-note{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4}
+      #amNotifyPromptDialog .am-nudge-actions{display:flex;flex-direction:column;gap:.5rem;margin-top:.85rem}
+      #amNotifyPromptDialog .am-nudge-actions button{width:100%;min-height:48px}
     `,
   });
   document.head.append(style);
@@ -6645,6 +6654,7 @@
     aisleIndex = -1;
     saveStore();
     window.AisleAnalytics?.track?.("shop_finished");
+    window._amOnFirstShopFinished?.();
     syncStoreSelects();
     syncAisleDropdowns();
     renderListsManager();
@@ -10490,6 +10500,248 @@
     if (guideCb && guideCb.checked !== on) guideCb.checked = on;
   });
 
+  // ---------- WEEKLY TEA REMINDERS (Android local notifications) ----------
+  const weeklyApi = window.WeeklyNudges;
+  const weeklyNative = weeklyApi?.nativeSchedulerAvailable?.(window.NativeNotify);
+  let weeklyPrefs = weeklyApi ? weeklyApi.readPrefs() : null;
+  const weeklyRemindersBody = make("div", { className: "am-voice-panel", id: "amWeeklyRemindersPanel" });
+  const weeklyRemindersDetails = makeSettingCard(
+    "amWeeklyRemindersDetails",
+    "Weekly reminders",
+    weeklyNative ? "Sunday plan · Wednesday cook" : "Android app only",
+    weeklyRemindersBody
+  );
+
+  function weeklyNotifyPermission() {
+    if (window.NativeNotify && typeof window.NativeNotify.getPermission === "function") {
+      try { return String(window.NativeNotify.getPermission() || "default"); } catch { return "default"; }
+    }
+    if (typeof Notification !== "undefined") return String(Notification.permission || "default");
+    return "unsupported";
+  }
+
+  function persistWeeklyPrefs(next) {
+    weeklyPrefs = weeklyApi.writePrefs(next);
+    return weeklyPrefs;
+  }
+
+  function syncWeeklyNativeSchedule() {
+    if (!weeklyApi || !weeklyNative) return;
+    const perm = weeklyNotifyPermission();
+    if (weeklyApi.shouldAutoEnable(perm)) {
+      persistWeeklyPrefs(weeklyApi.applyPermissionGrant(weeklyPrefs));
+    }
+    try {
+      window.NativeNotify.scheduleWeeklyNudges(JSON.stringify(weeklyApi.schedulePayload(weeklyPrefs)));
+    } catch {}
+  }
+
+  function weeklySummaryText() {
+    if (!weeklyNative) return "Android app only";
+    if (!weeklyPrefs) return "Sunday plan · Wednesday cook";
+    const bits = [];
+    if (weeklyPrefs.plan.enabled) bits.push(weeklyApi.formatNudgeWhen(weeklyPrefs.plan));
+    if (weeklyPrefs.cook.enabled) bits.push(weeklyApi.formatNudgeWhen(weeklyPrefs.cook));
+    return bits.length ? bits.join(" · ") : "Off";
+  }
+
+  function renderWeeklyRemindersPanel() {
+    if (!weeklyRemindersBody) return;
+    weeklyRemindersDetails._setSub?.(weeklySummaryText());
+    if (!weeklyApi) {
+      weeklyRemindersBody.replaceChildren(make("p", { className: "am-nudge-note", textContent: "Weekly reminders are unavailable." }));
+      return;
+    }
+    if (!weeklyNative) {
+      weeklyRemindersBody.replaceChildren(
+        make("p", {
+          className: "am-nudge-note",
+          textContent: "Weekly reminders run in the Android app, using this device’s clock. They stay off in the browser.",
+        })
+      );
+      return;
+    }
+    const perm = weeklyNotifyPermission();
+    const makeNudgeBlock = (kind, title, blurb) => {
+      const nudge = weeklyPrefs[kind];
+      const toggle = make("button", {
+        type: "button",
+        className: `am-voice-switch${nudge.enabled ? " on" : ""}`,
+        role: "switch",
+        ariaLabel: `Toggle ${title}`,
+        onclick: () => {
+          const nextOn = !weeklyPrefs[kind].enabled;
+          persistWeeklyPrefs(weeklyApi.setNudgeEnabled(weeklyPrefs, kind, nextOn));
+          if (nextOn && weeklyNotifyPermission() !== "granted") {
+            try { window.NativeNotify.requestPermission(); } catch {}
+          }
+          syncWeeklyNativeSchedule();
+          renderWeeklyRemindersPanel();
+        },
+      });
+      toggle.setAttribute("aria-checked", String(nudge.enabled));
+      const day = make("select", { ariaLabel: `${title} day` });
+      weeklyApi.WEEKDAY_LABELS.forEach((label, idx) => {
+        const opt = make("option", { value: String(idx), textContent: label });
+        if (idx === nudge.weekday) opt.selected = true;
+        day.append(opt);
+      });
+      const time = make("input", {
+        type: "time",
+        value: `${String(nudge.hour).padStart(2, "0")}:${String(nudge.minute).padStart(2, "0")}`,
+        ariaLabel: `${title} time`,
+      });
+      const applyWhen = () => {
+        const [hh, mm] = String(time.value || "10:00").split(":");
+        persistWeeklyPrefs(weeklyApi.setNudgeSchedule(weeklyPrefs, kind, {
+          weekday: Number(day.value),
+          hour: Number(hh),
+          minute: Number(mm),
+        }));
+        syncWeeklyNativeSchedule();
+        weeklyRemindersDetails._setSub?.(weeklySummaryText());
+      };
+      day.addEventListener("change", applyWhen);
+      time.addEventListener("change", applyWhen);
+      return make("div", { className: "am-nudge-block" },
+        make("div", { className: "am-nudge-row" },
+          make("div", { className: "am-voice-head-copy" },
+            make("strong", { textContent: title }),
+            make("small", { textContent: blurb })
+          ),
+          toggle
+        ),
+        make("div", { className: "am-nudge-fields" },
+          make("label", {}, "Day", day),
+          make("label", {}, "Time", time)
+        )
+      );
+    };
+    weeklyRemindersBody.replaceChildren(
+      makeNudgeBlock("plan", "Plan the weekly shop", "Asks what’s for dinner before the big shop."),
+      makeNudgeBlock("cook", "Skip the takeaway", "A midweek nudge to cook from the last shop."),
+      make("p", {
+        className: "am-nudge-note",
+        textContent: perm === "granted"
+          ? "Uses this phone’s local time, including clock changes. Mute Weekly reminders in Android settings if you only want household alerts."
+          : "Turn on notifications to receive these reminders. You can change the day and time here.",
+      })
+    );
+  }
+
+  const notifyPromptDialog = make("dialog", { id: "amNotifyPromptDialog", className: "am-dialog" });
+  notifyPromptDialog.setAttribute("aria-labelledby", "amNotifyPromptTitle");
+  document.body.append(notifyPromptDialog);
+
+  function closeNotifyPrompt(markPrompted) {
+    if (markPrompted && weeklyApi) persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+    if (notifyPromptDialog.open) notifyPromptDialog.close();
+  }
+
+  function maybeAskNotifyAfterFirstShop() {
+    if (!weeklyApi || !weeklyNative) return;
+    if ((store.history || []).length && !weeklyPrefs.firstShopDone) {
+      persistWeeklyPrefs(weeklyApi.markFirstShopDone(weeklyPrefs));
+    }
+    const perm = weeklyNotifyPermission();
+    if (weeklyApi.shouldAutoEnable(perm)) {
+      persistWeeklyPrefs(weeklyApi.applyPermissionGrant(weeklyPrefs));
+      persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+      syncWeeklyNativeSchedule();
+      renderWeeklyRemindersPanel();
+      return;
+    }
+    if (!weeklyApi.shouldAskPermissionPrompt({
+      nativeSupported: weeklyNative,
+      firstShopDone: weeklyPrefs.firstShopDone,
+      permission: perm,
+      permissionPrompted: weeklyPrefs.permissionPrompted,
+    })) return;
+    if (hasOpenBlockingDialog()) {
+      setTimeout(maybeAskNotifyAfterFirstShop, 600);
+      return;
+    }
+    notifyPromptDialog.replaceChildren(
+      make("h3", { id: "amNotifyPromptTitle", textContent: "Turn on notifications" }),
+      make("p", {
+        className: "catalog-note",
+        textContent: "AisleAgent can send weekly dinner reminders and household list updates. You can change or turn these off in Settings.",
+      }),
+      make("div", { className: "am-nudge-actions" },
+        btn("Turn on notifications", () => {
+          persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+          try { window.NativeNotify.requestPermission(); } catch {}
+          notifyPromptDialog.close();
+        }, "add-btn primary"),
+        btn("Not now", () => closeNotifyPrompt(true), "list-btn")
+      )
+    );
+    notifyPromptDialog.showModal();
+  }
+
+  window._amOnFirstShopFinished = () => {
+    if (!weeklyApi) return;
+    persistWeeklyPrefs(weeklyApi.markFirstShopDone(weeklyPrefs));
+    setTimeout(maybeAskNotifyAfterFirstShop, 280);
+  };
+
+  function openRecipeSubtab(tab) {
+    if (typeof window._amSwitchRecipeSubtab === "function") {
+      window._amSwitchRecipeSubtab(tab);
+      return;
+    }
+    document.querySelector(`.am-recipe-subtabs [data-sub="${tab}"]`)?.click();
+  }
+
+  function runWeeklyNudge(action) {
+    const clean = String(action || "").trim().toLowerCase();
+    if (clean === "plan") {
+      if (typeof showView === "function") showView("recipes");
+      setTimeout(() => openRecipeSubtab("planner"), 80);
+      return;
+    }
+    if (clean === "cook") {
+      if (typeof showView === "function") showView("recipes");
+      setTimeout(() => {
+        openRecipeSubtab("browse");
+        const hint = weeklyApi?.lastShopSearchHint?.(store.history, window.ShoppingCore?.normalizeName);
+        const input = document.getElementById("mealSearch");
+        if (hint && input) {
+          input.value = hint;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }, 80);
+    }
+  }
+
+  renderWeeklyRemindersPanel();
+  weeklyRemindersDetails.addEventListener("toggle", () => {
+    if (weeklyRemindersDetails.open) renderWeeklyRemindersPanel();
+  });
+  if (weeklyNative) syncWeeklyNativeSchedule();
+  setTimeout(maybeAskNotifyAfterFirstShop, 420);
+
+  window.addEventListener("aislemate-notify-permission", () => {
+    if (!weeklyApi) return;
+    const perm = weeklyNotifyPermission();
+    if (weeklyApi.shouldAutoEnable(perm)) {
+      persistWeeklyPrefs(weeklyApi.applyPermissionGrant(weeklyPrefs));
+      persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+      syncWeeklyNativeSchedule();
+    } else if (weeklyPrefs.firstShopDone) {
+      persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+    }
+    renderWeeklyRemindersPanel();
+  });
+  window.addEventListener("aislemate-nudge", (e) => {
+    runWeeklyNudge(e?.detail?.action);
+  });
+  if (window.__amPendingNudge) {
+    const pendingNudge = window.__amPendingNudge;
+    window.__amPendingNudge = "";
+    setTimeout(() => runWeeklyNudge(pendingNudge), 260);
+  }
+
   // Assemble More tab in the requested order: Your lists first, List templates next, Ad-free at the bottom!
   const orderedMore = [
     listsDetails,
@@ -10500,6 +10752,7 @@
     dietDetailsEl,
     celebrationsDetails,
     accessibilityDetails,
+    weeklyRemindersDetails,
     guideDetails,
     scanSharingDetails,
     (() => {
@@ -12085,3 +12338,4 @@
     setTimeout(() => runAppShortcut(pending), 220);
   }
 })();
+

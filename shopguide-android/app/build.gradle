@@ -4,7 +4,7 @@ plugins {
 
 def webAssets = tasks.register('copyWebAssets', Copy) {
     from(rootProject.projectDir.parentFile) {
-        include 'index.html', 'household-sync.js', 'c.js', 'live-scan.js', 'aislemate-features.js', 'shopping-core.js', 'offline-data.js', 'product-catalog.js', 'recipe-catalog.js', 'prices.js', 'photo-ocr.js', 'paddle-ocr.js', 'cloud-ocr.js', 'monetization-config.js', 'logo.svg', 'branding/favicon.svg', 'assets/**', 'ocr/**', 'manifest.json', 'sw.js', 'privacy-policy.html', 'terms-of-service.html'
+        include 'index.html', 'household-sync.js', 'c.js', 'live-scan.js', 'aislemate-features.js', 'weekly-nudges.js', 'shopping-core.js', 'offline-data.js', 'product-catalog.js', 'recipe-catalog.js', 'prices.js', 'photo-ocr.js', 'paddle-ocr.js', 'cloud-ocr.js', 'monetization-config.js', 'logo.svg', 'branding/favicon.svg', 'assets/**', 'ocr/**', 'manifest.json', 'sw.js', 'privacy-policy.html', 'terms-of-service.html'
         exclude 'assets/meals/**', 'assets/splash-icon.png'
     }
     into layout.buildDirectory.dir('generated/webAssets')
