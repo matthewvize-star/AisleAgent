@@ -432,6 +432,28 @@
         navigator.vibrate?.([60,40,60]);}
     }catch{}}
   window._amPlayScanSound=playScanSound;
+  let _amWakeLock=null;
+  async function setKeepAwake(on){try{
+    if(on&&navigator.wakeLock&&!_amWakeLock){
+      _amWakeLock=await navigator.wakeLock.request("screen");
+      _amWakeLock.addEventListener("release",
+        ()=>{_amWakeLock=null;});}
+    else if(!on&&_amWakeLock){await _amWakeLock.release();
+      _amWakeLock=null;}}catch{}}
+  function keepAwakeWanted(){
+    try{if(localStorage.getItem("aislemate-keep-awake-v1")==="0")return false;}catch{}
+    if(document.hidden)return false;
+    const shopping=(!viewTour?.hidden)||(!viewList?.hidden)||barcodeDialog?.open;
+    return Boolean(shopping);
+  }
+  function syncKeepAwake(){
+    const on=keepAwakeWanted();
+    try{window.NativeTts?.keepAwake?.(on && (!viewTour?.hidden || barcodeDialog?.open));}catch{}
+    setKeepAwake(on);
+  }
+  window._amSetKeepAwake=setKeepAwake;
+  window._amSyncKeepAwake=syncKeepAwake;
+  document.addEventListener("visibilitychange",()=>syncKeepAwake());
   const _amLastScan={code:"",at:0};
   function enqueueScanOutcome(cleanCode, found, productName){
     window.AisleScanLog?.enqueue({
@@ -693,6 +715,7 @@
     });
     mergeIntoList(list, prepared);
     persistDone();
+    prepared.forEach((e) => rememberRecentItem(e.name));
     redrawAll();
     return true;
   }
@@ -786,9 +809,20 @@
     }
     if (!toAdd.length) {
       const firstDup = duplicates[0];
-      const msg = firstDup
-        ? `“${firstDup.item.name}” is already in ${firstDup.sec.title}.`
-        : `“${typed}” is already on your list.`;
+      if (firstDup) {
+        showConfirm(
+          "Already on list — add another?",
+          `“${firstDup.item.name}” is already on your list.`,
+          "Add another",
+          () => {
+            firstDup.item.qty = (Number(firstDup.item.qty) || 1) + 1;
+            persistDone();
+            redrawAll();
+          }
+        );
+        return false;
+      }
+      const msg = `“${typed}” is already on your list.`;
       if (opts.statusEl) opts.statusEl.textContent = msg;
       toast(msg);
       return false;
@@ -841,6 +875,48 @@
     return true;
   }
   window._amRenameListItem = renameListItem;
+  function updateStickyTotalBar() {
+    let bar = document.getElementById("amStickyTotal");
+    if (!bar) {
+      bar = make("div", { id: "amStickyTotal" });
+      bar.style.cssText = "position:sticky;bottom:0;z-index:20;padding:.55rem .85rem;background:var(--card);border-top:1px solid var(--line);color:var(--ink);font-weight:750;text-align:center";
+      document.body.append(bar);
+    }
+    const onShop = (!viewTour?.hidden) || (!viewList?.hidden);
+    const totalN = typeof totalItems === "function" ? totalItems() : 0;
+    if (!onShop || totalN === 0) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const ticked = typeof doneCount === "function" ? doneCount() : 0;
+    const est = typeof basketTotal === "function" ? basketTotal() : 0;
+    bar.textContent = `${ticked}/${totalN} ticked · Est. £${est.toFixed(2)}`;
+  }
+  function rememberRecentItem(name) {
+    const clean = String(name || "").trim();
+    if (!clean) return;
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem("aislemate-recent-items-v1") || "[]"); } catch { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    const norm = ShoppingCore.normalizeName(clean);
+    arr = [clean, ...arr.filter((n) => ShoppingCore.normalizeName(n) !== norm)].slice(0, 10);
+    try { localStorage.setItem("aislemate-recent-items-v1", JSON.stringify(arr)); } catch {}
+    renderRecentItemsRow();
+  }
+  function renderRecentItemsRow() {
+    let host = document.getElementById("amRecentItems");
+    const mount = document.getElementById("amAddHub") || document.querySelector("[data-am-add-product]");
+    if (!host) {
+      host = make("div", { id: "amRecentItems" });
+      if (mount?.parentElement) mount.parentElement.insertBefore(host, mount);
+    }
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem("aislemate-recent-items-v1") || "[]"); } catch { arr = []; }
+    if (!Array.isArray(arr) || !arr.length) { host.hidden = true; host.replaceChildren(); return; }
+    host.hidden = false;
+    host.replaceChildren(
+      make("span", { textContent: "Recent" }),
+      ...arr.map((name) => btn(name, () => addCustomOrParsedToList(name), "list-btn"))
+    );
+  }
   function redrawAll() {
     saveStore();
     updateHeader();
@@ -2035,6 +2111,7 @@
     stopBarcodeStream();
     barcodeRecoveryAttempts = 0;
     if (barcodeDialog.open) barcodeDialog.close();
+    syncKeepAwake();
   }
   barcodeDialog.addEventListener("close", stopBarcodeStream);
   document.addEventListener("visibilitychange", () => {
@@ -2601,6 +2678,7 @@
     barcodeManualInput.value = "";
     barcodeRecoveryAttempts = 0;
     barcodeDialog.showModal();
+    syncKeepAwake();
     await restartBarcodeCamera(true);
   }
   window._amOpenBarcodeScanner = () => openBarcodeScanner();
@@ -4495,7 +4573,7 @@
   function syncListFooterActions() {
     const totalN = totalItems();
     const doneN = doneCount();
-    listShareBtn.hidden = totalN === 0 || !canSaveAndShare();
+    listShareBtn.hidden = totalN === 0;
     clearTickedBtn.hidden = doneN === 0;
     if (doneN > 0) clearTickedBtn.textContent = `Clear ticked (${doneN})`;
     safeResetBtn.hidden = totalN === 0;
@@ -4557,7 +4635,7 @@
     }
     listUndoBanner.hidden = false;
     listUndoBanner.replaceChildren(
-      make("span", { textContent: `Removed “${lastListRemoved.item.name}”` }),
+      make("span", { textContent: `🗑 Removed — ${lastListRemoved.item.name}` }),
       btn("Undo", () => {
         if (!lastListRemoved) return;
         const curList = activeList();
@@ -5380,8 +5458,18 @@
         if (!cb.checked) {
           clearAutoSkip();
           playTrolleyTone("untick");
+          toast(`↩ Back on the list — ${it.name}`, () => {
+            doneSet().add(itemKey(sec.id, it.name));
+            persistDone();
+            redrawAll();
+          });
           return;
         }
+        toast(`✓ In the trolley — ${it.name}`, () => {
+          doneSet().delete(itemKey(sec.id, it.name));
+          persistDone();
+          redrawAll();
+        });
 
         // Ticked!
         playTrolleyTone("ding");
@@ -5611,8 +5699,18 @@
       syncListFooterActions();
       if (!cb.checked) {
         playTrolleyTone("untick");
+        toast(`↩ Back on the list — ${it.name}`, () => {
+          doneSet().add(key);
+          persistDone();
+          redrawAll();
+        });
         return;
       }
+      toast(`✓ In the trolley — ${it.name}`, () => {
+        doneSet().delete(key);
+        persistDone();
+        redrawAll();
+      });
       playTrolleyTone("ding");
       hapticTick("tick");
       row.classList.add("am-item-popped");
@@ -9057,10 +9155,6 @@
   }
 
   function openShareListDialog() {
-    if (!canSaveAndShare()) {
-      requireSignInForFeature("Sign in to share lists", "Sharing shopping lists is turned off when you’re not signed in.");
-      return;
-    }
     const list = activeList();
     if (!list || list._isPlaceholder) {
       toast("Select or create a list first.");
@@ -9134,7 +9228,57 @@
         }
       };
 
+      const shareExactText = () => {
+        const lines = [`${list.name}`];
+        for (const sec of list.sections || []) {
+          for (const it of sec.items || []) {
+            const ticked = doneSet().has(itemKey(sec.id, it.name));
+            const qty = Number(it.qty) || 1;
+            const qtyBit = qty === 1 ? "" : ` ×${qty}`;
+            lines.push(`${ticked ? "✓" : "☐"} ${it.name}${qtyBit}`);
+          }
+        }
+        return lines.join("\n");
+      };
       const mainGrid = make("div", { className: "am-share-grid" },
+        makeOption("🔗", "Invite someone", "They can view and edit this list", {
+          onClick: async () => {
+            if (!canSaveAndShare()) {
+              requireSignInForFeature("Sign in to invite someone", "Inviting someone needs an account.");
+              return;
+            }
+            const tryInvite = async () => window.AisleHouseholdSync?.createInvite?.();
+            try {
+              let code = await tryInvite();
+              if (!code) {
+                await new Promise((r) => setTimeout(r, 800));
+                code = await tryInvite();
+              }
+              if (!code) throw new Error("Could not create invite link.");
+              toast("Invite link ready — valid for 7 days.");
+              shareDialog.close();
+            } catch (err) {
+              toast(err instanceof Error ? err.message : "Could not create invite link.");
+            }
+          },
+        }),
+        makeOption("📝", "Share as text", "Copy or send the list", {
+          onClick: async () => {
+            const text = shareExactText();
+            if (navigator.share) {
+              try { await navigator.share({ title: list.name, text }); shareDialog.close(); return; } catch (err) { if (err?.name === "AbortError") return; }
+            }
+            try {
+              if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+                toast("List copied — paste it anywhere");
+                shareDialog.close();
+                return;
+              }
+            } catch {}
+            toast("List copied — paste it anywhere");
+          },
+        }),
         makeOption("💬", "WhatsApp", "Send to a chat", { href: waHref, className: "whatsapp" }),
         makeOption("📤", "Share…", "Other apps", {
           className: "primary",

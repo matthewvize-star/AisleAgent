@@ -297,9 +297,7 @@
         customBtn.textContent = "";
         return false;
       }
-      const label = typeof ProductCatalog !== "undefined" && typeof ProductCatalog.buildCustomAddLabel === "function"
-        ? ProductCatalog.buildCustomAddLabel(trimmed, targetLabel)
-        : `+ Add “${trimmed}” to ${targetLabel}`;
+      const label = `Add '${trimmed}' anyway`;
       customBtn.textContent = label;
       customBtn.setAttribute("aria-label", label);
       customBtn.hidden = false;
@@ -331,9 +329,14 @@
       const typed = String(rawTyped != null ? rawTyped : inputEl.value || "").trim();
       if (!typed) return false;
       if (checkIsDuplicate(typed)) {
-        const msg = `“${typed}” is already in this ${targetLabel}.`;
-        statusEl.textContent = msg;
-        if (typeof env.toast === "function") env.toast(msg);
+        const bump = () => {
+          if (typeof cfg.onAddCustom === "function") cfg.onAddCustom(typed, { clearSearch, statusEl, addAnother: true });
+        };
+        if (typeof window._amConfirm === "function") {
+          window._amConfirm("Already on list — add another?", `“${typed}” is already on your list.`, "Add another", bump);
+        } else if (confirm(`Already on list — add another?\n“${typed}” is already on your list.`)) {
+          bump();
+        }
         return false;
       }
       let result = true;

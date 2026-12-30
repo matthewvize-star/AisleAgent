@@ -745,7 +745,14 @@ function renderItemRow(sec,it,opts={}){
   cb.addEventListener("change",()=>{
     if(cb.checked)done.add(key);else done.delete(key);
     persistDone();updateHeader();refreshCurrent();
-    if(opts.onChange)opts.onChange()
+    if(opts.onChange)opts.onChange();
+    if(typeof toast==="function"){
+      toast(cb.checked?`✓ In the trolley — ${it.name}`:`↩ Back on the list — ${it.name}`,()=>{
+        if(cb.checked)done.delete(key);else done.add(key);
+        persistDone();updateHeader();refreshCurrent();
+        if(opts.onChange)opts.onChange();
+      });
+    }
   });
   const body=document.createElement("div");body.className="item-body";
   const nameEl=document.createElement("div");nameEl.className="item-name";nameEl.append(document.createTextNode(it.name));
@@ -1583,9 +1590,15 @@ $("#manualForm").addEventListener("submit",event=>{
   if(list._isPlaceholder){status.textContent="Create or select a list first.";toast("Create or select a list first.");return}
   const dup=findDuplicateInList(list,name);
   if(dup){
-    const msg=`“${dup.item.name}” is already in ${dup.sec.title}.`;
-    status.textContent=msg;
-    toast(msg);
+    const go=()=>{
+      dup.item.qty=(Number(dup.item.qty)||1)+1;
+      persistDone();updateHeader();renderFullList();
+    };
+    if(typeof window._amConfirm==="function"){
+      window._amConfirm("Already on list — add another?",`“${dup.item.name}” is already on your list.`,"Add another",go);
+    }else if(confirm(`Already on list — add another?\n“${dup.item.name}” is already on your list.`)){
+      go();
+    }
     return;
   }
   const sid=list.storeId||selectedSupermarket||"tesco";
@@ -3619,7 +3632,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }
     if(which==="list")renderUsuals();
     for(const b of nav.children)b.classList.toggle("on",b.dataset.view===which);
-    native.keepAwake?.(which==="tour");window.scrollTo(0,0)
+    native.keepAwake?.(which==="tour" && localStorage.getItem("aislemate-keep-awake-v1")!=="0");window.scrollTo(0,0)
   };
   for(const [id,label] of [["tour","Shop"],["list","List"],["recipes","Recipes"],["lists","More"]]){
     const b=document.createElement("button");b.type="button";b.textContent=label;b.dataset.view=id;
