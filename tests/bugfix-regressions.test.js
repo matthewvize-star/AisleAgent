@@ -196,9 +196,43 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v121", () => {
+test("Service worker cache bumped to aislemate-v122", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v121";/);
+  assert.match(sw, /const CACHE = "aislemate-v122";/);
+});
+
+test("Recipe card footer stacks full price and time above 44px View and Add buttons", () => {
+  const html = read("index.html");
+  const features = read("aislemate-features.js");
+  assert.match(html, /\.meal-card-footer\{[^}]*flex-direction:\s*column/);
+  assert.match(features, /#app \.meal-card-footer\{[^}]*flex-direction:column/);
+  assert.match(html, /\.meal-card-stats\{[^}]*width:\s*100%/);
+  assert.match(features, /#app \.meal-card-stats\{[^}]*width:100%/);
+  assert.match(html, /\.meal-card-price\{[^}]*white-space:\s*normal/);
+  assert.match(features, /#app \.meal-card-price\{[^}]*white-space:normal/);
+  assert.equal(/\.meal-card-price\{[^}]*white-space:\s*nowrap/.test(html), false);
+  assert.equal(/#app \.meal-card-price\{[^}]*white-space:nowrap/.test(features), false);
+  assert.match(html, /\.meal-card-actions\{[^}]*width:\s*100%/);
+  assert.match(features, /#app \.meal-card-actions\{[^}]*width:100%/);
+  assert.match(html, /\.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:\s*44px/);
+  assert.match(features, /#app \.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:44px/);
+});
+
+test("Recipe cards and detail hide Not test-cooked while keeping Check label", () => {
+  const cjs = read("c.js");
+  assert.equal(cjs.includes("Not test-cooked"), false);
+  assert.ok(cjs.includes('if(activeReqs.length)metaParts.push("Check label")'));
+  assert.ok(cjs.includes("untested:Boolean(meal.untested)"));
+});
+
+test("Recipe card price omits minutes and the clock row uses prep plus cook", () => {
+  const html = read("index.html");
+  const cjs = read("c.js");
+  assert.equal(html.includes("timeBit"), false);
+  assert.equal(html.includes("priceText+timeBit"), false);
+  assert.ok(html.includes('priceEl.textContent=priceText'));
+  assert.ok(cjs.includes("const cookMins=(prepMins>0&&cookOnlyMins>0)?prepMins+cookOnlyMins:(Number(meal.totalTimeMins)||cookOnlyMins||prepMins||0);"));
+  assert.equal(cjs.includes("Number(meal.cookTimeMins)||Number(meal.totalTimeMins)||Number(meal.prepTimeMins)"), false);
 });
 
 test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {
