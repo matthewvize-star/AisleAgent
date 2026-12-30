@@ -125,6 +125,7 @@ test("List tab uses one unified Add bar, capped search results, swipe usuals, an
   assert.ok(features.includes("overflow-x:auto"));
   assert.ok(features.includes("flex-wrap:nowrap"));
   assert.ok(features.includes("am-filter-search-btn"));
+  assert.ok(features.includes("@media(max-width:380px){#app .am-filter-seg>button.am-seg-btn{padding:0 .42rem!important;font-size:.76rem!important}#app button.am-aisles-btn{padding:0 .5rem!important;font-size:.74rem!important}}"));
   assert.ok(features.includes("searchWrap.hidden = true"));
   assert.ok(widget.includes("resultsBox.append(listEl, showAllBtn)"));
   assert.ok(widget.includes("listEl.append(customBtn)"));
