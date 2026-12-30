@@ -124,9 +124,9 @@ test("UK eggs go in ambient baking (breakfast) while compound items stay accurat
   assert.equal(ShoppingCore.assignAisle("Mystery product", ["en:sandwiches"]), "chilled");
 });
 
-test("AISLE_VERSION bumped to 5, template puts Eggs in baking, and titles match UK layout", () => {
+test("AISLE_VERSION bumped to 6, template puts Eggs in baking, and titles match UK layout", () => {
   const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
-  assert.match(cjs, /const AISLE_VERSION=5;/);
+  assert.match(cjs, /const AISLE_VERSION=6;/);
   assert.ok(cjs.includes('title:"Jam, sugar, baking & eggs"'));
   assert.ok(cjs.includes('title:"Cheese, milk & dairy"'));
   assert.ok(cjs.includes('breakfast:[{name:"Eggs",qty:6}]'));
