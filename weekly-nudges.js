@@ -10,23 +10,23 @@
   const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   const PLAN_COPY = [
-    "What's for tea this week? Worth a look before the big shop.",
-    "Sunday morning. A quiet moment to plan the week's teas.",
+    "What's for dinner this week? Worth a look before the big shop.",
+    "Sunday morning. A quiet moment to plan the week's dinners.",
     "The weekly shop is easier with a few dinners in mind.",
-    "If you've a minute, jot down what's for tea this week.",
-    "Plan the week before the trolley fills up.",
-    "A short list of teas now saves a wander round the shop later.",
+    "If you've a minute, jot down the week's dinners.",
+    "Plan dinner for the week before the trolley fills up.",
+    "A short dinner list now saves a wander round the shop later.",
     "Sunday. Time to think about the week's dinners, if you fancy it.",
   ];
 
   const COOK_COPY = [
-    "There's still food in from the shop. Worth cooking tonight.",
-    "Wednesday. Something from the last shop might do for tea.",
+    "There's still food in from the shop. Worth making dinner tonight.",
+    "Wednesday. Something from the last shop might do for dinner.",
     "If takeaway can wait, there's probably a dinner in the cupboard.",
-    "Midweek. Cook something you already bought, if it suits.",
-    "The fridge still has last shop's ingredients. A home tea is an option.",
-    "Skip the takeaway if you've already got the makings of a meal.",
-    "Wednesday evening. See what last shop can still make.",
+    "Midweek. Last shop's ingredients may still cover dinner.",
+    "The fridge still has last shop's ingredients. A home-cooked dinner is an option.",
+    "Skip the takeaway if you've already got the makings of dinner.",
+    "Wednesday evening. See what last shop can still make for dinner.",
   ];
 
   const COPY = { plan: PLAN_COPY, cook: COOK_COPY };

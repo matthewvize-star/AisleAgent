@@ -10618,7 +10618,7 @@
       );
     };
     weeklyRemindersBody.replaceChildren(
-      makeNudgeBlock("plan", "Plan the weekly shop", "Asks what’s for tea before the big shop."),
+      makeNudgeBlock("plan", "Plan the weekly shop", "Asks what’s for dinner before the big shop."),
       makeNudgeBlock("cook", "Skip the takeaway", "A midweek nudge to cook from the last shop."),
       make("p", {
         className: "am-nudge-note",
@@ -10665,7 +10665,7 @@
       make("h3", { id: "amNotifyPromptTitle", textContent: "Turn on notifications" }),
       make("p", {
         className: "catalog-note",
-        textContent: "AisleAgent can send weekly tea reminders and household list updates. You can change or turn these off in Settings.",
+        textContent: "AisleAgent can send weekly dinner reminders and household list updates. You can change or turn these off in Settings.",
       }),
       make("div", { className: "am-nudge-actions" },
         btn("Turn on notifications", () => {

@@ -31,23 +31,23 @@ final class WeeklyNudgeScheduler {
     private static final int NOTIFY_COOK = 7202;
 
     static final String[] PLAN_COPY = {
-        "What's for tea this week? Worth a look before the big shop.",
-        "Sunday morning. A quiet moment to plan the week's teas.",
+        "What's for dinner this week? Worth a look before the big shop.",
+        "Sunday morning. A quiet moment to plan the week's dinners.",
         "The weekly shop is easier with a few dinners in mind.",
-        "If you've a minute, jot down what's for tea this week.",
-        "Plan the week before the trolley fills up.",
-        "A short list of teas now saves a wander round the shop later.",
+        "If you've a minute, jot down the week's dinners.",
+        "Plan dinner for the week before the trolley fills up.",
+        "A short dinner list now saves a wander round the shop later.",
         "Sunday. Time to think about the week's dinners, if you fancy it.",
     };
 
     static final String[] COOK_COPY = {
-        "There's still food in from the shop. Worth cooking tonight.",
-        "Wednesday. Something from the last shop might do for tea.",
+        "There's still food in from the shop. Worth making dinner tonight.",
+        "Wednesday. Something from the last shop might do for dinner.",
         "If takeaway can wait, there's probably a dinner in the cupboard.",
-        "Midweek. Cook something you already bought, if it suits.",
-        "The fridge still has last shop's ingredients. A home tea is an option.",
-        "Skip the takeaway if you've already got the makings of a meal.",
-        "Wednesday evening. See what last shop can still make.",
+        "Midweek. Last shop's ingredients may still cover dinner.",
+        "The fridge still has last shop's ingredients. A home-cooked dinner is an option.",
+        "Skip the takeaway if you've already got the makings of dinner.",
+        "Wednesday evening. See what last shop can still make for dinner.",
     };
 
     private WeeklyNudgeScheduler() {}
@@ -66,7 +66,7 @@ final class WeeklyNudgeScheduler {
             "Weekly reminders",
             NotificationManager.IMPORTANCE_DEFAULT
         );
-        channel.setDescription("Optional Sunday tea-planning and Wednesday cook-at-home reminders.");
+        channel.setDescription("Optional Sunday dinner-planning and Wednesday cook-at-home reminders.");
         nm.createNotificationChannel(channel);
     }
 
@@ -206,7 +206,7 @@ final class WeeklyNudgeScheduler {
         if (nm == null) return;
         ensureChannel(context);
         String body = pickLine(context, kind);
-        String title = ACTION_COOK.equals(kind) ? "Tea tonight" : "This week's teas";
+        String title = ACTION_COOK.equals(kind) ? "Dinner tonight" : "This week's dinners";
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         open.putExtra(EXTRA_NUDGE_ACTION, kind);
