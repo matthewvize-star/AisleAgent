@@ -5970,68 +5970,91 @@
       : null;
 
     let reviewTriggerNode = null;
-    if (runStats && runStats.percent === 100 && !store.reviewPromptAnswered) {
+    let reviewed = false;
+    try { reviewed = localStorage.getItem("aislemate-reviewed-v1") === "1"; } catch {}
+    if (!reviewed) {
       const card = make("div", {
         className: "am-review-trigger-card",
         style: "margin:0;padding:1rem;border-radius:16px;background:var(--paper);border:1px solid var(--line);text-align:left;",
       });
-      card.innerHTML = `
-        <div style="font-weight:750;font-size:.92rem;color:var(--ink);margin-bottom:.3rem">Did AisleAgent save you time today?</div>
-        <p class="catalog-note" style="margin:0 0 .65rem">Your feedback helps us keep the app free and optimize supermarket walking layouts.</p>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-          <button type="button" class="list-btn" id="amReviewNoBtn" style="min-height:44px;padding:.45rem .95rem;font-size:.84rem">Not really</button>
-          <button type="button" class="add-btn" id="amReviewYesBtn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem">⭐ Yes, loved it!</button>
-        </div>
-      `;
-      card.querySelector("#amReviewYesBtn").onclick = () => {
-        store.reviewPromptAnswered = true;
-        persistDone();
-        card.innerHTML = `
-          <div style="font-weight:750;font-size:.92rem;color:var(--primary);margin-bottom:.3rem">🎉 Thank you so much!</div>
-          <p class="catalog-note" style="margin:0 0 .65rem">A quick 5-star rating on Google Play / App Store helps other shoppers find AisleAgent.</p>
-          <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-            <a href="https://play.google.com/store/apps/details?id=app.aisleagent.shopping" target="_blank" rel="noopener" class="add-btn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">⭐ Rate 5 Stars</a>
-            <button type="button" class="list-btn" id="amReviewDismissBtn" style="min-height:44px;padding:.45rem .9rem;font-size:.84rem">Done</button>
-          </div>
-        `;
-        card.querySelector("#amReviewDismissBtn")?.addEventListener("click", () => card.remove());
-      };
-      card.querySelector("#amReviewNoBtn").onclick = () => {
-        store.reviewPromptAnswered = true;
-        persistDone();
-        card.innerHTML = `
-          <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem">How can we make your next shop faster?</div>
-          <form style="display:flex;gap:.45rem;margin-top:.4rem" id="amFeedbackForm">
-            <input type="text" placeholder="e.g. aisle order in my local Lidl..." style="flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" id="amFeedbackText">
-            <button type="submit" class="add-btn" style="min-height:44px;padding:.45rem .95rem;font-size:.84rem">Send</button>
-          </form>
-        `;
-        card.querySelector("#amFeedbackForm").onsubmit = async (e) => {
-          e.preventDefault();
-          const textInput = card.querySelector("#amFeedbackText");
-          const msg = String(textInput?.value || "").trim();
-          if (!msg) { textInput?.focus(); return; }
-          const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({
-            message: msg,
-            context: "end_of_shop",
-          });
-          if (sentToCloud) {
-            toast("Thank you! Your feedback has been sent.");
-            card.remove();
-            return;
-          }
-          const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
-          card.innerHTML = `
-            <div style="font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem">Send your feedback</div>
-            <p class="catalog-note" style="margin:0 0 .55rem">You’re offline or browsing as a guest, so tap below to email this note directly.</p>
-            <div style="display:flex;gap:.45rem;flex-wrap:wrap">
-              <a href="${mailHref}" class="add-btn" style="min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center">Open email app</a>
-              <button type="button" class="list-btn" id="amFeedbackDoneBtn" style="min-height:44px;padding:.45rem .9rem;font-size:.84rem">Close</button>
-            </div>
-          `;
-          card.querySelector("#amFeedbackDoneBtn")?.addEventListener("click", () => card.remove());
-        };
-      };
+      const reviewLink = make("a", {
+        href: "https://play.google.com/store/apps/details?id=app.aisleagent.shopping",
+        target: "_blank",
+        rel: "noopener",
+        className: "add-btn",
+        textContent: "⭐ Leave a review",
+        style: "min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem",
+      });
+      reviewLink.addEventListener("click", () => {
+        try { localStorage.setItem("aislemate-reviewed-v1", "1"); } catch {}
+      });
+      const feedbackBtn = btn("Send feedback", () => {
+        card.replaceChildren(
+          make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "How can we make your next shop faster?" }),
+          (() => {
+            const form = make("form", { id: "amFeedbackForm", style: "display:flex;gap:.45rem;margin-top:.4rem" });
+            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
+            const sendBtn = make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:44px;padding:.45rem .95rem;font-size:.84rem" });
+            form.append(textInput, sendBtn);
+            form.onsubmit = async (e) => {
+              e.preventDefault();
+              const msg = String(textInput?.value || "").trim();
+              if (!msg) { textInput?.focus(); return; }
+              const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({
+                message: msg,
+                context: "end_of_shop",
+              });
+              if (sentToCloud) {
+                toast("Thank you! Your feedback has been sent.");
+                card.remove();
+                return;
+              }
+              const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+              card.replaceChildren(
+                make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "Send your feedback" }),
+                make("p", { className: "catalog-note", style: "margin:0 0 .55rem", textContent: "You’re offline or browsing as a guest, so tap below to email this note directly." }),
+                make("div", { style: "display:flex;gap:.45rem;flex-wrap:wrap" },
+                  make("a", { href: mailHref, className: "add-btn", textContent: "Open email app", style: "min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center" }),
+                  btn("Close", () => card.remove(), "list-btn")
+                )
+              );
+            };
+            return form;
+          })()
+        );
+      }, "list-btn");
+      card.append(
+        make("div", { style: "display:flex;gap:.5rem;flex-wrap:wrap" }, reviewLink, feedbackBtn)
+      );
+      reviewTriggerNode = card;
+    } else {
+      const card = make("div", {
+        className: "am-review-trigger-card",
+        style: "margin:0;padding:1rem;border-radius:16px;background:var(--paper);border:1px solid var(--line);text-align:left;",
+      });
+      card.append(btn("Send feedback", () => {
+        card.replaceChildren(
+          make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "How can we make your next shop faster?" }),
+          (() => {
+            const form = make("form", { id: "amFeedbackForm", style: "display:flex;gap:.45rem;margin-top:.4rem" });
+            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
+            form.append(textInput, make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:44px;padding:.45rem .95rem;font-size:.84rem" }));
+            form.onsubmit = async (e) => {
+              e.preventDefault();
+              const msg = String(textInput?.value || "").trim();
+              if (!msg) { textInput?.focus(); return; }
+              const sentToCloud = await window.AisleHouseholdSync?.logAnonymousFeedback?.({ message: msg, context: "end_of_shop" });
+              if (sentToCloud) { toast("Thank you! Your feedback has been sent."); card.remove(); return; }
+              const mailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+              card.replaceChildren(
+                make("p", { className: "catalog-note", textContent: "You’re offline or browsing as a guest, so tap below to email this note directly." }),
+                make("a", { href: mailHref, className: "add-btn", textContent: "Open email app" })
+              );
+            };
+            return form;
+          })()
+        );
+      }, "list-btn"));
       reviewTriggerNode = card;
     }
 
@@ -6233,9 +6256,6 @@
 
     const summary = make("div", { className: "am-summary" },
       ...(trophyNode ? [trophyNode] : []),
-      ...(loyaltyNode ? [loyaltyNode] : []),
-      ...(reviewTriggerNode ? [reviewTriggerNode] : []),
-      make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
       make("div", { className: "am-summary-stats" },
         make("div", { className: "am-summary-stat" },
           make("small", { textContent: "In the trolley" }),
@@ -6246,9 +6266,12 @@
           make("small", { textContent: spendSub })
         )
       ),
-      tillCard,
+      make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
       ...leftoverNodes,
-      actions
+      tillCard,
+      actions,
+      ...(reviewTriggerNode ? [reviewTriggerNode] : []),
+      ...(loyaltyNode ? [loyaltyNode] : [])
     );
     secItems.replaceChildren(summary);
 
