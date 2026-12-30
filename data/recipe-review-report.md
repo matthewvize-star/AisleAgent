@@ -1,92 +1,91 @@
 # Recipe catalogue review
 
-Reviewed every recipe in the AisleAgent catalogue and regenerated the derived files from the CSV sources plus the Based Cooking entries in `recipe-catalog.json`.
+This is the second pass. The first pass converted units and often tacked a safety sentence onto the end of a method. That was not a real rewrite. This pass rewrites the community methods properly and puts safety cues in the step where the food is cooked.
 
 ## Source of truth
 
-- AisleAgent recipes (`am-r-*`, 894): `data/aislemate_recipes_one_row_each.csv` and `data/aislemate_instructions.csv`, built by `scripts/build-recipe-db.mjs`.
-- Based Cooking recipes (`bc-*`, 383): kept from `recipe-catalog.json` by the same generator.
-- Runtime catalogue: `recipe-catalog.js`.
-- Recipe ids were left unchanged. No recipes were deleted.
+- AisleAgent recipes (`am-r-*`, 894): `data/aislemate_recipes_one_row_each.csv` and `data/aislemate_instructions.csv`, rebuilt with `scripts/build-recipe-db.mjs`.
+- Based Cooking recipes (`bc-*`, 383): rewritten in `data/bc-rewrites/` and applied to `recipe-catalog.json` before the same rebuild.
+- Recipe ids are unchanged. No recipes were deleted.
+- Service worker cache remains `aislemate-v123`.
 
-## Totals
+## Honest totals
 
 | Measure | Count |
 | --- | ---: |
 | Recipes reviewed | 1,277 |
-| Methods rewritten | 611 |
-| Ingredient lists fixed | 555 |
+| Community methods genuinely rewritten | 383 |
+| AisleAgent methods unchanged | 573 |
+| AisleAgent methods with mechanical cleanup only | 227 |
+| AisleAgent methods with a further edit | 94 |
+| Ingredient lists changed versus main | 596 |
 | Diet tags changed | 0 |
-| Safety cues added | 106 |
-| Catalogue lint errors after review | 0 |
-| Catalogue lint warnings after review | 720 |
+| Catalogue lint errors | 0 |
+| Catalogue lint warnings | 284 |
 
-Warnings are mostly unused-ingredient matching, missing gas marks on some oven methods, and a few long community methods. They are counted, not treated as failures.
+Mechanical cleanup means oven temperatures gained fan and gas marks, US spellings were corrected, or a trailing safety sentence was removed because the cooking step already had a cue. It does not mean the method was rewritten.
 
-`recipe-catalog.js` grew from 3,275,574 bytes to 3,301,883 bytes.
+The 94 further AisleAgent edits are mostly inline doneness wording, a missing preheat, or a short method that needed clearer steps. They are not counted as community rewrites.
 
-## What changed
+`recipe-catalog.js` is 3,321,575 bytes.
 
-- Methods were checked for order, missing steps, duplicates, placeholders and beginner clarity.
-- Ingredient parsing junk such as `bone -in` was fixed in `ShoppingCore.parseIngredient` and in the catalogue builder.
-- US units and names were converted to UK supermarket language: °C with fan and gas where ovens are used, grams/ml, courgette, coriander, plain flour, double cream.
-- Chicken, pork and mince methods now carry a safe cooking cue where one was missing.
-- Built-in house meals that point at catalogue recipes were synced to the reviewed methods. The six unmatched house meals (fish and chips, macaroni cheese, pizza night, burgers, tuna pasta bake, beef tacos) were given clearer steps.
+## What this pass fixed
 
-Diet tags were left alone unless ingredients clearly contradicted them. No allergen claims were invented.
+- Safety cues now sit in the cooking step. Trailing lines such as “Cook the poultry until no pink remains…” were removed.
+- Where a method already had a cue or an FSA paragraph, a second cue was not added.
+- Conversion leftovers were cleared: duplicate centimetre notes, aluminum foil, saute, color, flavor, yogurt, and leftover cups, inches and °F.
+- All 383 `bc-*` methods were rewritten into beginner steps with heat, time and doneness, keeping the original dish.
+- Lint now fails a safety line after the final step, a `(~` unit artefact, and US spellings or terms.
 
-## Ten worst before/after examples
+## Ten random community rewrites
 
-### 1. Ragu Napoletano (`bc-ragu-napoletano`)
-Before: jumped to “step 5”, referred to a missing meatball section, and used pounds and cups.
-After: a 7-step UK method with meatballs, browned meats, a long simmer, and a piping-hot check.
+These 10 ids were drawn at random from the 383 `bc-*` recipes with a fixed seed. They were not chosen as the best examples.
 
-### 2. Sardine Cakes (`bc-sardine-cakes`)
-Before: US spoon measures, no grill heat, and vague “use something to scoop” shaping.
-After: drain, mix, chill, grill on each side until piping hot, and serve with a yoghurt sauce.
+### 1. French mustard sauce porkchops (`bc-french-mustard-sauce-porkchops`)
+Before: sear, then “cook them through”, with no times, and “saute potatoes”.
+After: sear for 2–3 minutes a side, finish for 4–6 minutes until cooked through (70°C), then make the mustard sauce and return the chops until piping hot.
 
-### 3. Easy Chicken and Rice Casserole (`bc-easy-chicken-and-rice-casserole`)
-Before: 350°F, cup measures, and no leftover-rice safety.
-After: 180°C (160°C fan / gas 4), metric quantities, and a cool-and-reheat-once rice note.
+### 2. Sunday Morning Milkshake (`bc-sunday-milkshake`)
+Before: four short lines ending “Pour it and enjoy!”
+After: chop, blend for 30–45 seconds, taste, and serve cold.
 
-### 4. Collard Greens with Smoked Duck and Parsnips (`bc-collard-greens-with-smoked-duck-and-parnips`)
-Before: two long steps and no note that the duck is already smoked.
-After: prep, render the duck, soften onion and parsnip, then wilt the greens until piping hot.
+### 3. Greek Yogurt (`bc-greek-yogurt`)
+Before: Fahrenheit, “wisk”, and a thermos left in the oven for 12 hours with little explanation.
+After: warm milk to 45°C, culture, drain through muslin, and chill.
 
-### 5. Tiroler Gröstl (`bc-tiroler-groestl`)
-Before: mixed boil/fry/bake instructions and no pork doneness cue.
-After: boil potatoes, fry them, cook pork and bacon until no pink remains, then serve with fried eggs.
+### 4. Za'atar Chicken Bulghur Bowls (`bc-zaatar-chicken-bulgur-bowls`)
+Before: 450°F, cups and inches, chicken “cooked through” with no temperature.
+After: 230°C (210°C fan / gas 8), metric water, and chicken baked until the juices run clear (75°C).
 
-### 6. Yibin Burning Noodles (`bc-yibin-burning-noodles`)
-Before: duplicated “stir thoroughly”, cup measures, and a missing hot-oil warning.
-After: a safer chilli-oil method with °C oil temperatures and a clear noodle finish.
+### 5. French Crêpes (`bc-french-crepes`)
+Before: four brief lines and no pan heat or cooking time.
+After: batter order, a 1 hour rest, and 1 minute then 30–45 seconds on the second side.
 
-### 7. Croque-monsieur bites (`bc-croque-monsieur`)
-Before: “th. 6/180°”, 1 litre of milk for a small batch, and no oven preheat in UK terms.
-After: béchamel, assembly, 200°C (180°C fan / gas 6) bake, and a short rest.
+### 6. Cheddar-Crusted Chicken (`bc-cheddar-crusted-chicken`)
+Before: 425°F and ½ inch, bake 18–20 minutes.
+After: 220°C (200°C fan / gas 7), butterfly the chicken, and bake until 75°C with clear juices.
 
-### 8. Meatloaf (`bc-meatloaf`)
-Before: no oven temperature, US brand names, and a vague “confirm the beef is cooked”.
-After: 180°C (160°C fan / gas 4), a 75°C centre check, glaze, and a 10-minute rest.
+### 7. Lenten Chili (`bc-lenten-chili`)
+Before: cups, “adjust flavoring”, and rice added with no leftover-rice note.
+After: fry the onion, simmer 20–30 minutes until piping hot, and cool leftover rice quickly.
 
-### 9. Mexican Meat Loaf (`bc-mexican-meat-loaf`)
-Before: cups, inches, and no doneness cue.
-After: metric salsa and beans, 190°C (170°C fan / gas 5), and a 75°C centre check.
+### 8. Fumé sauce (`bc-fume-sauce`)
+Before: “low fire”, cream and tomato, 10 minutes.
+After: cook onion and pancetta until the pancetta is cooked through, then simmer the sauce until it coats pasta.
 
-### 10. Red Sauce (`bc-red-sauce`)
-Before: salt pork and chuck simmered with little timing, and US can sizes.
-After: brown the meats, soften the vegetables, simmer until tender, and check the beef is piping hot.
+### 9. Baked Trout (`bc-baked-trout`)
+Before: 350°F / 175°C, foil parcels, skin test.
+After: 180°C (160°C fan / gas 4), bacon cooked through, trout opaque and flaking.
 
-## Left unchanged on purpose
+### 10. Croutons (`bc-croutons`)
+Before: 350°F, informal spice advice, bake and flip.
+After: 180°C (160°C fan / gas 4), 2cm squares, bake, turn, and cool.
 
-- Some community methods still sound informal. They were converted to UK units and given safety cues, but not rewritten from scratch unless the method was unsafe or incomplete.
-- Unused-ingredient warnings remain where the method uses a shorter name than the shopping line, for example “oil” versus “1 tbsp olive oil”.
-- A few oven methods still lack a gas mark. Those are warnings only.
-- Diet tags were not flipped on borderline cases such as coconut milk or peanut butter.
-- `ShoppingCore.rankRecipes` weights were not changed.
+## Left as warnings
+
+Unused-ingredient warnings remain where the method uses a shorter name than the shopping line. Some oven methods still lack a gas mark. Those are counted, not treated as failures.
 
 ## Checks
 
 - `node scripts/lint-recipes.mjs` reports 0 errors.
 - `tests/recipe-lint.test.js` runs that lint over all 1,277 recipes.
-- Service worker cache is `aislemate-v123`.
