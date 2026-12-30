@@ -34,6 +34,8 @@
   const ANALYTICS_ONCE_KEY = "aislemate_analytics_once_v1";
   const ANALYTICS_LOG_KEY = "aislemate_analytics_events_v1";
   const ANALYTICS_ALLOWED_EVENTS = new Set([
+    "onboarding_started",
+    "onboarding_skipped",
     "onboarding_finished",
     "first_list_created",
     "first_barcode_scan",
@@ -1692,7 +1694,30 @@
       .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
       .am-pro-errors:empty{display:none}
       .am-no-list-guide-btn{margin-top:.35rem;min-height:44px!important;padding:.35rem .85rem!important;border:0!important;background:transparent!important;color:var(--primary)!important;font-size:.84rem!important;font-weight:750!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-      .am-guide-dialog{padding:1rem 1rem 1.1rem!important;max-width:28rem!important;overflow:hidden}
+      .am-guide-dialog{padding:1rem 1rem 1.1rem!important;max-width:28rem!important;overflow:auto}
+      .am-onb-body{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:.55rem}
+      .am-onb-kicker{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--primary)}
+      .am-onb-headline{margin:0;font-size:34px;font-weight:800;line-height:1.05;color:var(--ink)}
+      .am-onb-lead,.am-onb-label,.am-onb-sub{margin:0;font-size:13px;line-height:1.4;color:var(--ink)}
+      .am-onb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+      .am-onb-stat{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:.55rem;text-align:center;color:var(--ink);font-size:13px}
+      .am-onb-chips{display:flex;flex-wrap:wrap;gap:.4rem}
+      .am-onb-chip{min-height:48px;border-radius:999px;padding:9px 13px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+      .am-onb-chip.on{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:var(--primary-btn)}
+      .am-onb-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--ink);text-align:left}
+      .am-onb-switch{width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none}
+      .am-onb-switch.on{background:var(--primary-btn)}
+      .am-onb-switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--card)}
+      .am-onb-switch.on i{left:25px}
+      .am-onb-auth{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+      .am-onb-signin,.am-onb-guest{min-height:48px}
+      .am-onb-guest{background:var(--paper);border:1px solid var(--line);color:var(--ink)}
+      .am-onb-store{min-height:48px;width:100%}
+      .am-onb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+      .am-guide-dot{width:8px;height:8px;border-radius:4px;background:var(--line);display:inline-block}
+      .am-guide-dot.active{width:22px;background:var(--primary)}
+      .am-guide-dialog :focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+      @media (prefers-reduced-motion:reduce){.am-guide-dialog *{transition:none!important;animation:none!important}}
       .am-guide-dialog[open]{display:grid;gap:.65rem}
       .am-guide-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
       .am-guide-count{font-size:.78rem;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -10116,6 +10141,31 @@
     accessibilityDetails,
     guideDetails,
     scanSharingDetails,
+    (() => {
+      const soundsOn = prefOnSafe("aislemate-scanner-sounds-v1");
+      const awakeOn = prefOnSafe("aislemate-keep-awake-v1");
+      const body = make("div", { className: "am-pro-panel" });
+      const addToggle = (label, key, sub) => {
+        const input = make("input", { type: "checkbox", checked: prefOnSafe(key) });
+        const row = make("label", { style: "display:flex;align-items:center;gap:.6rem;min-height:48px;cursor:pointer" }, input, make("span", { textContent: label }));
+        input.addEventListener("change", () => {
+          try { localStorage.setItem(key, input.checked ? "1" : "0"); } catch {}
+          if (key === "aislemate-scan-sharing-v1") window.AisleHouseholdSync?.setScanSharingPref?.(input.checked);
+        });
+        body.append(row);
+        if (sub) body.append(make("p", { className: "am-pro-note", textContent: sub }));
+      };
+      function prefOnSafe(key) { try { return localStorage.getItem(key) !== "0"; } catch { return true; } }
+      addToggle("Scanner sounds", "aislemate-scanner-sounds-v1");
+      body.append(btn("Test beep", () => {
+        window._amPlayScanSound?.("success", true);
+        setTimeout(() => window._amPlayScanSound?.("new", true), 500);
+        setTimeout(() => window._amPlayScanSound?.("alert", true), 1200);
+      }, "list-btn"));
+      addToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1");
+      addToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.");
+      return makeSettingCard("amAppChoiceDetails", "App choices", "Sounds, screen, scan sharing", body);
+    })(),
     backupWrap,
     adFreeDetails,
   ].filter(Boolean);
@@ -11347,135 +11397,10 @@
   // ---------- FIRST-LAUNCH HOW-TO GUIDE WALKTHROUGH ----------
   const ONBOARDING_SEEN_KEY = "aislemate-onboarding-seen-v1";
   const ONBOARDING_STEPS = [
-    {
-      title: "Welcome to AisleAgent",
-      lead: "Stop zig-zagging across the supermarket! We sort your shopping list into real aisle walking order.",
-      points: [
-        ["Pick your store", "Works for Tesco, Asda, Aldi, Lidl, Sainsbury’s, Morrisons, Waitrose, or any local shop."],
-        ["Plan & shop", "Pick 5-day dinners, check your cupboards, and check off items aisle by aisle."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--muted-bg, rgba(0,0,0,0.06))"/>
-        <circle cx="42" cy="32" r="5" fill="var(--mint)"/>
-        <text x="56" y="36" font-size="11" font-weight="bold" fill="currentColor">AisleAgent — Tesco</text>
-        <rect x="28" y="52" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="42" cy="65" r="4" fill="currentColor"/>
-        <text x="54" y="69" font-size="10" fill="currentColor">1. Fruit & veg (Entrance)</text>
-        <rect x="28" y="82" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="42" cy="95" r="4" fill="var(--mint)"/>
-        <text x="54" y="99" font-size="10" fill="currentColor">2. Meat & fish</text>
-        <rect x="28" y="112" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="42" cy="125" r="4" fill="currentColor"/>
-        <text x="54" y="129" font-size="10" fill="currentColor">3. Bakery & bread</text>
-      </svg>`,
-    },
-    {
-      title: "Create your shopping list",
-      lead: "Start a fresh list in seconds using templates, photo scan, barcode scan, or voice add.",
-      points: [
-        ["Type or tap", "Search any item to adjust quantities or pick pack sizes and units (e.g. g, kg, ml)."],
-        ["Templates", "Load your Weekly essentials or Sunday roast instantly."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="28" rx="8" fill="var(--card)" stroke="var(--mint)" stroke-width="2"/>
-        <circle cx="42" cy="34" r="5" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M46 38l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        <text x="56" y="38" font-size="10" fill="currentColor">Search potatoes, milk, eggs...</text>
-        <rect x="28" y="56" width="224" height="32" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="40" cy="72" r="6" fill="var(--mint)"/>
-        <path d="M37 72l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        <text x="54" y="76" font-size="10" font-weight="bold" fill="currentColor">Free-range eggs (1 box)</text>
-        <rect x="194" y="62" width="20" height="20" rx="4" fill="var(--muted-bg, rgba(0,0,0,0.06))"/>
-        <text x="202" y="76" font-size="12" font-weight="bold" fill="currentColor">-</text>
-        <text x="220" y="76" font-size="10" font-weight="bold" fill="currentColor">1</text>
-        <rect x="230" y="62" width="20" height="20" rx="4" fill="var(--mint)"/>
-        <text x="238" y="76" font-size="12" font-weight="bold" fill="currentColor">+</text>
-        <rect x="28" y="94" width="224" height="32" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="40" cy="110" r="6" stroke="currentColor" stroke-width="1.5"/>
-        <text x="54" y="114" font-size="10" fill="currentColor">Potato wedges (1 bag)</text>
-        <text x="205" y="114" font-size="9" fill="var(--mint)" font-weight="bold">Frozen</text>
-      </svg>`,
-    },
-    {
-      title: "Plan recipes & check cupboards",
-      lead: "Browse 1,277+ recipes, filter for diets or allergies, and send ingredients straight to your list.",
-      points: [
-        ["Cupboard check", "Untick staples you already have at home (like salt or oil) so you don't double-buy."],
-        ["Smart combining", "Duplicate ingredients automatically combine into one total quantity."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="36" rx="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="40" y="37" font-size="11" font-weight="bold" fill="currentColor">Creamy Chicken & Mushroom Pasta</text>
-        <text x="40" y="50" font-size="9" fill="currentColor">15 mins · 4 servings · 8 ingredients</text>
-        <rect x="28" y="62" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
-        <circle cx="40" cy="75" r="5" fill="var(--mint)"/>
-        <text x="52" y="79" font-size="10" fill="currentColor">Chicken breast (500g)</text>
-        <text x="200" y="79" font-size="9" fill="currentColor">List</text>
-        <rect x="28" y="92" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
-        <circle cx="40" cy="105" r="5" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="52" y="109" font-size="10" fill="currentColor">Olive oil (Cupboard)</text>
-        <text x="175" y="109" font-size="9" fill="var(--muted, #888)">Have at home</text>
-        <rect x="28" y="122" width="224" height="22" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>
-        <text x="40" y="137" font-size="9" font-weight="bold" fill="currentColor">+ Add all 7 items to active list</text>
-      </svg>`,
-    },
-    {
-      title: "Shop aisle by aisle",
-      lead: "Follow your list in real walking order so frozen items stay last and nothing thaws.",
-      points: [
-        ["Map & find", "Search any item to instantly jump to the right aisle."],
-        ["Custom reorder", "Hold and drag aisles on the map to match your exact local store layout."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="40" cy="32" r="5" fill="var(--mint)"/>
-        <text x="52" y="36" font-size="10" font-weight="bold" fill="currentColor">Store Walking Route (Active)</text>
-        <path d="M48 64h184" stroke="var(--mint)" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-        <circle cx="48" cy="64" r="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="45" y="67" font-size="9" font-weight="bold" fill="currentColor">1</text>
-        <text x="36" y="80" font-size="8" fill="currentColor">Fruit</text>
-        <circle cx="112" cy="64" r="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="109" y="67" font-size="9" font-weight="bold" fill="currentColor">2</text>
-        <text x="96" y="80" font-size="8" fill="currentColor">Bakery</text>
-        <circle cx="176" cy="64" r="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="173" y="67" font-size="9" font-weight="bold" fill="currentColor">3</text>
-        <text x="160" y="80" font-size="8" fill="currentColor">Dairy</text>
-        <circle cx="240" cy="64" r="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="237" y="67" font-size="9" font-weight="bold" fill="currentColor">4</text>
-        <text x="225" y="80" font-size="8" fill="currentColor">Frozen</text>
-        <rect x="28" y="96" width="224" height="38" rx="8" fill="var(--mint)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="40" y="112" font-size="10" font-weight="bold" fill="currentColor">Next: Bakery & bread (2 items)</text>
-        <text x="40" y="126" font-size="9" fill="currentColor">Sourdough loaf · Croissants</text>
-      </svg>`,
-    },
-    {
-      title: "Customise & More",
-      lead: "You're all set! Switch shops, log prices, or replay this guide anytime under the More tab.",
-      points: [
-        ["Pin aisles", "Press and hold any item to save its aisle permanently."],
-        ["Need help?", "Tap How to use AisleAgent anytime to open this guide again."],
-      ],
-      svg: `<svg viewBox="0 0 280 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="16" y="8" width="248" height="144" rx="16" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/>
-        <rect x="28" y="20" width="224" height="24" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="40" y="36" font-size="10" font-weight="bold" fill="currentColor">Customise Tesco Aisles (17)</text>
-        <rect x="28" y="48" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="38" y="64" font-size="10" fill="currentColor">⠿ 1  Fruit & veg</text>
-        <rect x="216" y="53" width="26" height="16" rx="4" fill="var(--mint)"/>
-        <rect x="28" y="78" width="224" height="26" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-        <text x="38" y="94" font-size="10" fill="currentColor">⠿ 2  Jam, sugar & baking (Eggs)</text>
-        <rect x="36" y="110" width="208" height="32" rx="6" fill="var(--card)" stroke="var(--mint)" stroke-width="2"/>
-        <text x="44" y="123" font-size="9" font-weight="bold" fill="currentColor">Save new Tesco aisle order?</text>
-        <rect x="180" y="118" width="56" height="18" rx="4" fill="var(--mint)"/>
-        <text x="194" y="130" font-size="9" font-weight="bold" fill="currentColor">Confirm</text>
-      </svg>`,
-    },
+    { id: "welcome", title: "Welcome to AisleAgent" },
+    { id: "food", title: "Food preferences" },
+    { id: "app", title: "App choices" },
   ];
-
   const onboardingDialog = make("dialog", {
     id: "amOnboardingDialog",
     className: "am-dialog am-guide-dialog",
@@ -11483,9 +11408,54 @@
   });
   document.body.append(onboardingDialog);
 
-  function markOnboardingSeen() {
+  function markOnboardingSeen(kind) {
     try { localStorage.setItem(ONBOARDING_SEEN_KEY, "1"); } catch {}
-    window.AisleAnalytics?.track?.("onboarding_finished");
+    if (kind === "skip") window.AisleAnalytics?.track?.("onboarding_skipped");
+    else window.AisleAnalytics?.track?.("onboarding_finished");
+  }
+
+  function prefOn(key, fallbackOn = true) {
+    try {
+      const v = localStorage.getItem(key);
+      if (v === "0") return false;
+      if (v === "1") return true;
+    } catch {}
+    return fallbackOn;
+  }
+  function setPrefFlag(key, on) {
+    try { localStorage.setItem(key, on ? "1" : "0"); } catch {}
+  }
+  function makePrefChip(label, selected, onToggle) {
+    const chip = make("button", {
+      type: "button",
+      className: `am-onb-chip${selected ? " on" : ""}`,
+      textContent: selected ? `✓ ${label}` : label,
+    });
+    chip.setAttribute("aria-pressed", String(selected));
+    chip.setAttribute("aria-label", `${label}, ${selected ? "selected" : "not selected"}`);
+    chip.onclick = onToggle;
+    return chip;
+  }
+  function makePrefToggle(label, key, subtext) {
+    const on = prefOn(key, true);
+    const row = make("button", { type: "button", className: "am-onb-toggle" });
+    row.setAttribute("role", "switch");
+    row.setAttribute("aria-checked", String(on));
+    row.setAttribute("aria-label", `${label}, ${on ? "on" : "off"}`);
+    const sw = make("span", { className: `am-onb-switch${on ? " on" : ""}` }, make("i"));
+    row.append(make("span", { textContent: label }), sw);
+    row.onclick = () => {
+      const next = row.getAttribute("aria-checked") !== "true";
+      setPrefFlag(key, next);
+      if (key === "aislemate-scan-sharing-v1") {
+        if (window.AisleHouseholdSync?.setScanSharingPref) window.AisleHouseholdSync.setScanSharingPref(next);
+        else window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { on: next, enabled: next } }));
+      }
+      renderOnboardingStep();
+    };
+    const wrap = make("div", {}, row);
+    if (subtext) wrap.append(make("p", { className: "am-onb-sub", textContent: subtext }));
+    return wrap;
   }
 
   let onboardingStep = 0;
@@ -11495,88 +11465,146 @@
     const data = ONBOARDING_STEPS[onboardingStep];
     const isFirst = onboardingStep === 0;
     const isLast = onboardingStep === total - 1;
+    if (isFirst) window.AisleAnalytics?.track?.("onboarding_started");
 
-    const artEl = make("div", { className: "am-guide-art" });
-    artEl.innerHTML = data.svg;
-
-    const dots = make("div", { className: "am-guide-dots", role: "tablist", ariaLabel: "Guide steps" },
-      ...ONBOARDING_STEPS.map((s, idx) => make("button", {
-        type: "button",
-        className: `am-guide-dot${idx === onboardingStep ? " active" : ""}`,
-        ariaLabel: `Go to step ${idx + 1}: ${s.title}`,
-        ariaSelected: idx === onboardingStep ? "true" : "false",
-        onclick: () => {
-          onboardingStep = idx;
-          renderOnboardingStep();
-        },
-      }))
+    const kickers = ["WELCOME TO AISLEAGENT", "FOOD PREFERENCES", "APP CHOICES"];
+    const headlines = ["Recipes. List. Route.", "What do you eat?", "Make it yours."];
+    const body = make("div", { className: "am-onb-body" });
+    body.append(
+      make("div", { className: "am-onb-kicker", textContent: kickers[onboardingStep] }),
+      make("h3", { id: "amGuideTitle", className: "am-onb-headline", textContent: headlines[onboardingStep], tabIndex: -1 })
     );
 
-    const closeGuide = () => {
-      markOnboardingSeen();
+    if (onboardingStep === 0) {
+      body.append(
+        make("p", { className: "am-onb-lead", textContent: "Recipes. List. Route." }),
+        make("p", { className: "am-onb-lead", textContent: "Pick meals, build your list, walk the shop once." }),
+        make("p", { className: "am-onb-lead", textContent: "Set your preferences now, or skip and do it later in Settings." }),
+        make("div", { className: "am-onb-stats" },
+          make("div", { className: "am-onb-stat", textContent: "🍝 1,277 recipes" }),
+          make("div", { className: "am-onb-stat", textContent: "🛒 One list — batched up" }),
+          make("div", { className: "am-onb-stat", textContent: "🧭 One walk — aisle by aisle" })
+        )
+      );
+    } else if (onboardingStep === 1) {
+      const dietWrap = make("div", { className: "am-onb-chips" });
+      const reqs = ShoppingCore.DIETARY_REQUIREMENTS || {};
+      Object.keys(reqs).forEach((id) => {
+        const selected = (store.dietaryRequirements || []).includes(id);
+        dietWrap.append(makePrefChip(reqs[id].label || id, selected, () => {
+          store.dietaryRequirements = store.dietaryRequirements || [];
+          const i = store.dietaryRequirements.indexOf(id);
+          if (i >= 0) store.dietaryRequirements.splice(i, 1);
+          else store.dietaryRequirements.push(id);
+          saveStore();
+          if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Dietary requirements" }), dietWrap);
+      const allergyIds = ["nut-free", "gluten-free", "dairy-free", "egg-free", "lactose-free"];
+      const allergyWrap = make("div", { className: "am-onb-chips" });
+      allergyIds.forEach((id) => {
+        if (!reqs[id]) return;
+        const selected = (store.dietaryRequirements || []).includes(id);
+        allergyWrap.append(makePrefChip(reqs[id].label || id, selected, () => {
+          store.dietaryRequirements = store.dietaryRequirements || [];
+          const i = store.dietaryRequirements.indexOf(id);
+          if (i >= 0) store.dietaryRequirements.splice(i, 1);
+          else store.dietaryRequirements.push(id);
+          saveStore();
+          if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Allergies to avoid" }), allergyWrap);
+      const dislikeWrap = make("div", { className: "am-onb-chips" });
+      const catalog = typeof ShoppingCore.flattenCatalog === "function" ? ShoppingCore.flattenCatalog() : [];
+      const dislikeItems = catalog.filter((item) => item.parent !== "Cuisines" && item.parent !== "Cooking methods").slice(0, 12);
+      dislikeItems.forEach((item) => {
+        const id = typeof item === "string" ? item : (item.id || item.name);
+        const label = typeof item === "string" ? item : (item.name || item.label || id);
+        if (!id) return;
+        store.preferences = store.preferences || {};
+        store.preferences.ingredients = store.preferences.ingredients || {};
+        const selected = store.preferences.ingredients[id] === "DISLIKE";
+        dislikeWrap.append(makePrefChip(label, selected, () => {
+          store.preferences.ingredients[id] = selected ? "NEUTRAL" : "DISLIKE";
+          saveStore();
+          renderOnboardingStep();
+        }));
+      });
+      if (dislikeWrap.childNodes.length) {
+        body.append(make("p", { className: "am-onb-label", textContent: "Dislikes" }), dislikeWrap);
+      }
+      let hh = "4";
+      try { hh = localStorage.getItem("aislemate-household-size-v1") || "4"; } catch {}
+      const hhWrap = make("div", { className: "am-onb-chips" });
+      [["2", "2"], ["3", "3"], ["4", "4"], ["5", "5+"]].forEach(([val, lab]) => {
+        hhWrap.append(makePrefChip(lab, hh === val, () => {
+          try { localStorage.setItem("aislemate-household-size-v1", val); } catch {}
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Household size" }), hhWrap);
+      const storeSel = make("select", { className: "am-onb-store", ariaLabel: "Usual supermarket" });
+      const src = $("#supermarketSelect");
+      if (src) [...src.options].forEach((opt) => storeSel.add(new Option(opt.textContent, opt.value)));
+      storeSel.value = src?.value || storeSel.value;
+      storeSel.onchange = () => {
+        if (src) { src.value = storeSel.value; src.dispatchEvent(new Event("change")); }
+        try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", storeSel.value); } catch {}
+      };
+      body.append(make("p", { className: "am-onb-label", textContent: "Usual supermarket" }), storeSel);
+    } else {
+      body.append(
+        makePrefToggle("Scanner sounds", "aislemate-scanner-sounds-v1"),
+        makePrefToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1"),
+        makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.")
+      );
+      const signInBtn = btn("Sync and share lists", () => {
+        window.AisleHouseholdSync?.signInWithGoogle?.() || window.AisleHouseholdSync?.openSignInGate?.();
+        finishGuide();
+      }, "add-btn am-onb-signin");
+      const guestBtn = btn("Continue without account", () => {
+        window.AisleHouseholdSync?.enterGuestMode?.();
+        finishGuide();
+      }, "list-btn am-onb-guest");
+      body.append(make("div", { className: "am-onb-auth" }, signInBtn, guestBtn));
+    }
+
+    const dots = make("div", { className: "am-guide-dots", ariaHidden: "true" },
+      ...ONBOARDING_STEPS.map((_, idx) => make("span", {
+        className: `am-guide-dot${idx === onboardingStep ? " active" : ""}`,
+      }))
+    );
+    const skipGuide = () => {
+      markOnboardingSeen("skip");
       if (onboardingDialog.open) onboardingDialog.close();
     };
-
+    const finishGuide = () => {
+      markOnboardingSeen("finish");
+      if (onboardingDialog.open) onboardingDialog.close();
+    };
     const nextBtn = btn(
-      isLast ? "Get started" : "Next",
+      isFirst ? "Get started" : (isLast ? "Finish" : "Next"),
       () => {
-        if (isLast) {
-          closeGuide();
-        } else {
-          onboardingStep++;
-          renderOnboardingStep();
-        }
+        if (isLast) finishGuide();
+        else { onboardingStep++; renderOnboardingStep(); }
       },
       "add-btn"
     );
-
     onboardingDialog.replaceChildren(
-      make("div", { className: "am-guide-head" },
-        make("span", { className: "am-guide-count", textContent: `Step ${onboardingStep + 1} of ${total}` }),
-        btn("Skip", closeGuide, "am-guide-skip")
-      ),
-      artEl,
-      make("div", { className: "am-guide-body" },
-        make("h3", { id: "amGuideTitle", className: "am-guide-title", textContent: data.title }),
-        make("p", { className: "am-guide-lead", textContent: data.lead }),
-        make("ul", { className: "am-guide-list" },
-          ...data.points.map(([label, desc], i) => make("li", {},
-            make("span", { className: "am-guide-step-badge", textContent: String(i + 1) }),
-            make("span", {},
-              make("strong", { textContent: `${label}: ` }),
-              document.createTextNode(desc)
-            )
-          ))
-        ),
-        ...(isFirst ? [
-          make("label", { className: "am-guide-consent", htmlFor: "amOnboardingScanSharing" },
-            make("input", {
-              type: "checkbox",
-              id: "amOnboardingScanSharing",
-              checked: isAnalyticsConsentGranted(),
-              onchange: (e) => {
-                const on = Boolean(e.target.checked);
-                if (window.AisleHouseholdSync?.setScanSharingPref) {
-                  window.AisleHouseholdSync.setScanSharingPref(on);
-                } else {
-                  try { localStorage.setItem("aislemate-scan-sharing-v1", on ? "1" : "0"); } catch {}
-                  window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { on, enabled: on } }));
-                }
-              },
-            }),
-            make("span", { className: "am-guide-consent-copy" },
-              make("strong", { textContent: "Share anonymous product scans" }),
-              make("span", { textContent: "Helps improve AisleAgent. No personal details shared — toggle off anytime." })
-            )
-          ),
-        ] : [])
-      ),
+      make("div", { className: "am-onb-sr", textContent: `Step ${onboardingStep + 1} of ${total}` }),
+      body,
       dots,
       make("div", { className: "am-guide-foot" },
+        btn("Skip", skipGuide, "am-guide-skip"),
         ...(isFirst ? [] : [btn("Back", () => { onboardingStep--; renderOnboardingStep(); }, "list-btn")]),
         nextBtn
       )
     );
+    onboardingDialog.querySelector(".am-onb-headline")?.focus();
   }
 
   function openOnboardingGuide(startAt = 0) {
@@ -11587,7 +11615,7 @@
   window._amOpenHowToGuide = openOnboardingGuide;
 
   onboardingDialog.addEventListener("cancel", () => {
-    markOnboardingSeen();
+    markOnboardingSeen("skip");
   });
   onboardingDialog.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") {
