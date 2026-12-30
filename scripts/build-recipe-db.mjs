@@ -186,6 +186,7 @@ function parseIngredientsList(rawPipe) {
       const p = ShoppingCore.parseIngredient(display);
       const name = String(p.name || display)
         .replace(/\b(bone|skin|fat|sugar|gluten|dairy)\s+-(in|on|off|free)\b/gi, "$1-$2")
+        .replace(/\s+,/g, ",")
         .trim();
       return {
         name: name || display,
@@ -344,15 +345,13 @@ function main() {
       continue;
     }
     seenBcNorm.add(kn);
-    const ingredients = (r.ingredients || []).map((it) => ({
-      name: it.name,
-      qty: it.qty || 1,
-      unit: it.unit || "each",
-      display: it.display || it.name,
-    }));
+    const ingredients = parseIngredientsList(
+      (r.ingredients || []).map((it) => it.display || it.name).join("|")
+    );
     const dietary = deriveBasedCookingDietary({ ...r, ingredients });
     keptBasedCooking.push({
       ...r,
+      ingredients,
       thumbnail: "",
       imageAttribution: null,
       emoji: deriveEmoji(r.method || "", "", r.name),

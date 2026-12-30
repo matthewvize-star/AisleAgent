@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T05:03:09.352Z",
+  "generatedAt": "2026-12-30T08:52:50.231Z",
   "recipeCount": 1277,
   "recipes": [
     {
@@ -305,7 +305,7 @@
           "display": "50g plain flour"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -323,7 +323,7 @@
           "display": "1 tsp sweet paprika"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -407,7 +407,7 @@
           "display": "1 tbsp neutral cooking oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -1204,7 +1204,7 @@
           "display": "1.2 litres water, for the stock"
         },
         {
-          "name": "onion , roughly chopped",
+          "name": "onion, roughly chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, roughly chopped"
@@ -1216,7 +1216,7 @@
           "display": "2 garlic cloves, sliced"
         },
         {
-          "name": "tomatoes , chopped",
+          "name": "tomatoes, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, chopped"
@@ -1258,7 +1258,7 @@
           "display": "A few mint leaves (optional)"
         },
         {
-          "name": "lemon , cut into wedges (optional)",
+          "name": "lemon, cut into wedges (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges (optional)"
@@ -1325,7 +1325,7 @@
           "display": "1 pig's ear, blanched and sliced thin"
         },
         {
-          "name": "chouri ço negro or firm blood sausage",
+          "name": "chouriço negro or firm blood sausage",
           "qty": 1,
           "unit": "each",
           "display": "1 chouriço negro or firm blood sausage"
@@ -1349,7 +1349,7 @@
           "display": "400g potatoes, peeled and cubed"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -1611,7 +1611,7 @@
           "display": "6 thin rashers streaky bacon, halved crosswise"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -1761,7 +1761,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "apple , sliced",
+          "name": "apple, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 apple, sliced"
@@ -1773,7 +1773,7 @@
           "display": "60g mild cheddar, cubed"
         },
         {
-          "name": "grapes , halved lengthways",
+          "name": "grapes, halved lengthways",
           "qty": 4,
           "unit": "each",
           "display": "4 grapes, halved lengthways"
@@ -1915,7 +1915,7 @@
           "display": "400g chicken breasts"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -1927,7 +1927,7 @@
           "display": "1 tsp ground nutmeg"
         },
         {
-          "name": "apples , cored",
+          "name": "apples, cored",
           "qty": 2,
           "unit": "each",
           "display": "2 apples, cored"
@@ -2014,7 +2014,7 @@
           "display": "400ml milk"
         },
         {
-          "name": "apple , grated",
+          "name": "apple, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 apple, grated"
@@ -2270,7 +2270,7 @@
           "display": "280g apricot jam"
         },
         {
-          "name": "apples , peeled, cored and thinly sliced",
+          "name": "apples, peeled, cored and thinly sliced",
           "qty": 3,
           "unit": "each",
           "display": "3 apples, peeled, cored and thinly sliced"
@@ -2439,7 +2439,7 @@
           "display": "480g beef mince"
         },
         {
-          "name": "onions , finely chopped",
+          "name": "onions, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely chopped"
@@ -2626,7 +2626,7 @@
           "display": "400g chicken thighs or breasts, diced"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -2791,7 +2791,7 @@
           "display": "1/4 white cabbage, shredded"
         },
         {
-          "name": "carrots , julienned",
+          "name": "carrots, julienned",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, julienned"
@@ -2879,7 +2879,7 @@
           "display": "400g chicken breasts, cut into bite-sized pieces"
         },
         {
-          "name": "egg , beaten",
+          "name": "egg, beaten",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten"
@@ -3067,7 +3067,7 @@
           "display": "8 thin sausages"
         },
         {
-          "name": "onions , sliced into rings",
+          "name": "onions, sliced into rings",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, sliced into rings"
@@ -3152,13 +3152,13 @@
           "display": "1 medium squash, such as butternut, peeled and chopped"
         },
         {
-          "name": "potatoes , peeled and chopped",
+          "name": "potatoes, peeled and chopped",
           "qty": 3,
           "unit": "each",
           "display": "3 potatoes, peeled and chopped"
         },
         {
-          "name": "carrots , peeled and chopped",
+          "name": "carrots, peeled and chopped",
           "qty": 4,
           "unit": "each",
           "display": "4 carrots, peeled and chopped"
@@ -3400,7 +3400,7 @@
           "display": "3 garlic cloves, finely chopped"
         },
         {
-          "name": "–20 Kalamata olives, cut into thirds",
+          "name": "kalamata olives, cut into thirds",
           "qty": 15,
           "unit": "each",
           "display": "15–20 Kalamata olives, cut into thirds"
@@ -3412,7 +3412,7 @@
           "display": "1 small courgette, diced"
         },
         {
-          "name": "mushrooms , sliced",
+          "name": "mushrooms, sliced",
           "qty": 6,
           "unit": "each",
           "display": "6 mushrooms, sliced"
@@ -3424,7 +3424,7 @@
           "display": "½ head broccoli, cut into small florets"
         },
         {
-          "name": "–10 cherry tomatoes, sliced",
+          "name": "cherry tomatoes, sliced",
           "qty": 8,
           "unit": "each",
           "display": "8–10 cherry tomatoes, sliced"
@@ -3818,7 +3818,7 @@
           "display": "100g cream cheese"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
@@ -3914,7 +3914,7 @@
           "display": "1 tsp salt"
         },
         {
-          "name": "egg , beaten, for glazing",
+          "name": "egg, beaten, for glazing",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten, for glazing"
@@ -5564,9 +5564,9 @@
           "display": "600g boneless white fish fillets, cut into 4 portions"
         },
         {
-          "name": "–2 tbsp mild curry powder",
-          "qty": 1,
-          "unit": "each",
+          "name": "mild curry powder",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp mild curry powder"
         },
         {
@@ -5612,13 +5612,13 @@
           "display": "1 tsp ground turmeric"
         },
         {
-          "name": "tomato , chopped",
+          "name": "tomato, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, chopped"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lime, juiced"
@@ -5702,7 +5702,7 @@
           "display": "1 medium carrot, julienned"
         },
         {
-          "name": "cucumber , thinly sliced",
+          "name": "cucumber, thinly sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, thinly sliced"
@@ -5886,7 +5886,7 @@
           "display": "85ml milk"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 0.5,
           "unit": "each",
           "display": "½ onion, finely diced"
@@ -6766,7 +6766,7 @@
           "display": "4 garlic cloves, minced"
         },
         {
-          "name": "shallots , minced",
+          "name": "shallots, minced",
           "qty": 4,
           "unit": "each",
           "display": "4 shallots, minced"
@@ -6943,7 +6943,7 @@
           "display": "100g pearl barley, rinsed"
         },
         {
-          "name": "carrots , diced",
+          "name": "carrots, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, diced"
@@ -7705,7 +7705,7 @@
           "display": "1kg beef chuck, cut into 5cm chunks"
         },
         {
-          "name": "–3 chipotle chillies in adobo, finely chopped",
+          "name": "chipotle chillies in adobo, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2–3 chipotle chillies in adobo, finely chopped"
@@ -7735,7 +7735,7 @@
           "display": "1 tsp dried oregano"
         },
         {
-          "name": "limes , juiced",
+          "name": "limes, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, juiced"
@@ -7849,7 +7849,7 @@
           "display": "2 tbsp plain flour"
         },
         {
-          "name": "carrots , cut into chunks",
+          "name": "carrots, cut into chunks",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, cut into chunks"
@@ -8011,7 +8011,7 @@
           "display": "1 medium onion, thinly sliced"
         },
         {
-          "name": "carrot , cut into fine matchsticks",
+          "name": "carrot, cut into fine matchsticks",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, cut into fine matchsticks"
@@ -8107,7 +8107,7 @@
           "display": "300ml low-salt beef stock"
         },
         {
-          "name": "shallots , finely diced",
+          "name": "shallots, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 shallots, finely diced"
@@ -8183,7 +8183,7 @@
           "display": "350g potatoes, peeled and diced"
         },
         {
-          "name": "carrot , sliced",
+          "name": "carrot, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, sliced"
@@ -8413,13 +8413,13 @@
           "display": "60g butter"
         },
         {
-          "name": "onions , sliced",
+          "name": "onions, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, sliced"
         },
         {
-          "name": "shallots , sliced",
+          "name": "shallots, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 shallots, sliced"
@@ -8506,7 +8506,7 @@
           "display": "500g lean beef mince"
         },
         {
-          "name": "peppers , sliced",
+          "name": "peppers, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 peppers, sliced"
@@ -8824,7 +8824,7 @@
           "display": "1 tbsp neutral oil"
         },
         {
-          "name": "carrots , diced",
+          "name": "carrots, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, diced"
@@ -8896,13 +8896,13 @@
           "display": "600g beef sirloin, cubed"
         },
         {
-          "name": "peppers , cubed",
+          "name": "peppers, cubed",
           "qty": 2,
           "unit": "each",
           "display": "2 peppers, cubed"
         },
         {
-          "name": "onion , cubed",
+          "name": "onion, cubed",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, cubed"
@@ -9401,7 +9401,7 @@
           "display": "2 tbsp Dijon mustard"
         },
         {
-          "name": "egg , beaten, for pastry wash",
+          "name": "egg, beaten, for pastry wash",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten, for pastry wash"
@@ -9694,13 +9694,13 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "pears , washed and cut into chunks",
+          "name": "pears, washed and cut into chunks",
           "qty": 7,
           "unit": "each",
           "display": "7 pears, washed and cut into chunks"
         },
         {
-          "name": "apples , washed and cut into chunks",
+          "name": "apples, washed and cut into chunks",
           "qty": 3,
           "unit": "each",
           "display": "3 apples, washed and cut into chunks"
@@ -10111,7 +10111,7 @@
           "display": "200g spinach, washed"
         },
         {
-          "name": "carrots , julienned",
+          "name": "carrots, julienned",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, julienned"
@@ -10219,7 +10219,7 @@
           "display": "3 tbsp extra-virgin olive oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -10709,8 +10709,8 @@
       "dietary": {
         "vegetarian": false,
         "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -11032,7 +11032,7 @@
           "display": "1 tbsp extra virgin olive oil"
         },
         {
-          "name": "carrots , finely diced",
+          "name": "carrots, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, finely diced"
@@ -11173,13 +11173,13 @@
           "display": "1 red cabbage, shredded"
         },
         {
-          "name": "apples , sliced",
+          "name": "apples, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 apples, sliced"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -11287,7 +11287,7 @@
           "display": "750ml reduced-salt chicken or pork stock"
         },
         {
-          "name": "orange , cut into wedges for serving",
+          "name": "orange, cut into wedges for serving",
           "qty": 1,
           "unit": "each",
           "display": "1 orange, cut into wedges for serving"
@@ -12222,7 +12222,7 @@
           "display": "1 medium floury potato (about 180g), diced"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -12389,7 +12389,7 @@
           "display": "1 whole trevally, scaled and gutted"
         },
         {
-          "name": "aubergine , diced",
+          "name": "aubergine, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 aubergine, diced"
@@ -12401,13 +12401,13 @@
           "display": "1 squash or courgette, diced"
         },
         {
-          "name": "carrots , diced",
+          "name": "carrots, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, diced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -12425,7 +12425,7 @@
           "display": "1 tsp grated ginger"
         },
         {
-          "name": "tomatoes , diced",
+          "name": "tomatoes, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, diced"
@@ -12609,13 +12609,13 @@
           "display": "4 eggs"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, sliced"
@@ -12770,7 +12770,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -12989,7 +12989,7 @@
           "display": "1 tbsp neutral oil"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -13349,7 +13349,7 @@
           "display": "2 medium potatoes (about 350g), diced"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely diced"
@@ -13469,7 +13469,7 @@
           "display": "50g cheddar"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -13655,7 +13655,7 @@
           "display": "1 litre reduced-salt fish or vegetable stock"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -13787,7 +13787,7 @@
           "display": "0.5 tsp smoked paprika"
         },
         {
-          "name": "lime , juice only",
+          "name": "lime, juice only",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juice only"
@@ -13918,7 +13918,7 @@
           "display": "1 tsp vanilla extract"
         },
         {
-          "name": "eggs , separated",
+          "name": "eggs, separated",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, separated"
@@ -14858,7 +14858,7 @@
           "display": "2 garlic cloves, finely chopped"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 0.5,
           "unit": "each",
           "display": "½ onion, finely chopped"
@@ -14969,7 +14969,7 @@
           "display": "100g mozzarella"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
@@ -15300,7 +15300,7 @@
           "display": "1kg boneless pork shoulder, cut into large chunks"
         },
         {
-          "name": "oranges , juiced",
+          "name": "oranges, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 oranges, juiced"
@@ -15348,7 +15348,7 @@
           "display": "1 small handful coriander leaves, chopped"
         },
         {
-          "name": "limes , cut into wedges",
+          "name": "limes, cut into wedges",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, cut into wedges"
@@ -15498,7 +15498,7 @@
           "display": "3cm piece fresh ginger, peeled and grated"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -15516,7 +15516,7 @@
           "display": "1 tbsp neutral oil"
         },
         {
-          "name": "orange , zest and juice",
+          "name": "orange, zest and juice",
           "qty": 1,
           "unit": "each",
           "display": "1 orange, zest and juice"
@@ -16010,7 +16010,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "cauliflower , florets",
+          "name": "cauliflower, florets",
           "qty": 1,
           "unit": "each",
           "display": "1 cauliflower, florets"
@@ -17345,13 +17345,13 @@
           "display": "100g cheddar"
         },
         {
-          "name": "-2 tbsp mustard, thinly spread",
-          "qty": 1,
-          "unit": "each",
+          "name": "mustard, thinly spread",
+          "qty": 15,
+          "unit": "ml",
           "display": "1-2 tbsp mustard, thinly spread"
         },
         {
-          "name": "egg , beaten, for glazing",
+          "name": "egg, beaten, for glazing",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten, for glazing"
@@ -17417,7 +17417,7 @@
           "display": "100g cheddar, grated"
         },
         {
-          "name": "egg , beaten",
+          "name": "egg, beaten",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten"
@@ -17561,7 +17561,7 @@
           "display": "100g mature vegetarian Cheddar, grated"
         },
         {
-          "name": "egg , beaten (for glazing)",
+          "name": "egg, beaten (for glazing)",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten (for glazing)"
@@ -17903,9 +17903,9 @@
           "display": "60g cheddar"
         },
         {
-          "name": "-20g softened butter, for outside",
+          "name": "softened butter, for outside",
           "qty": 10,
-          "unit": "each",
+          "unit": "g",
           "display": "10-20g softened butter, for outside"
         },
         {
@@ -18291,7 +18291,7 @@
           "display": "300g smoked ham, cut into strips"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -18372,7 +18372,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "leeks , sliced",
+          "name": "leeks, sliced",
           "qty": 4,
           "unit": "each",
           "display": "4 leeks, sliced"
@@ -18460,7 +18460,7 @@
           "display": "400g beef mince"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 0.25,
           "unit": "each",
           "display": "¼ onion, finely chopped"
@@ -18484,7 +18484,7 @@
           "display": "2 garlic cloves, crushed"
         },
         {
-          "name": "egg , beaten",
+          "name": "egg, beaten",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten"
@@ -19300,7 +19300,7 @@
           "display": "600g boneless chicken thigh, cubed"
         },
         {
-          "name": "leeks , sliced",
+          "name": "leeks, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 leeks, sliced"
@@ -19414,7 +19414,7 @@
           "display": "1 tbsp vegetable oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, cut into wedges"
@@ -19654,13 +19654,13 @@
           "display": "100g dry long-grain rice"
         },
         {
-          "name": "carrots , diced",
+          "name": "carrots, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, diced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -19810,7 +19810,7 @@
           "display": "2 tbsp olive oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -19876,7 +19876,7 @@
           "display": "100g spinach"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -21041,13 +21041,13 @@
           "display": "1 medium onion, thinly sliced"
         },
         {
-          "name": "carrots , cut into chunks",
+          "name": "carrots, cut into chunks",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, cut into chunks"
         },
         {
-          "name": "courgettes , cut into chunks",
+          "name": "courgettes, cut into chunks",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, cut into chunks"
@@ -21419,13 +21419,13 @@
           "display": "600g raw skinless chicken breast strips"
         },
         {
-          "name": "peppers , sliced",
+          "name": "peppers, sliced",
           "qty": 3,
           "unit": "each",
           "display": "3 peppers, sliced"
         },
         {
-          "name": "onions , sliced",
+          "name": "onions, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, sliced"
@@ -21591,7 +21591,7 @@
           "display": "1 whole chicken, cut into 10 pieces"
         },
         {
-          "name": "shallots , finely chopped",
+          "name": "shallots, finely chopped",
           "qty": 4,
           "unit": "each",
           "display": "4 shallots, finely chopped"
@@ -21786,7 +21786,7 @@
           "display": "100g plain flour plus 1 tbsp for sauce"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -21798,13 +21798,13 @@
           "display": "150g panko breadcrumbs"
         },
         {
-          "name": "onion , thinly sliced",
+          "name": "onion, thinly sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, thinly sliced"
         },
         {
-          "name": "carrots , thinly sliced",
+          "name": "carrots, thinly sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, thinly sliced"
@@ -21948,7 +21948,7 @@
           "display": "0.5 tsp fine salt"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -22098,7 +22098,7 @@
           "display": "3 tbsp olive oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -22272,7 +22272,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -22338,7 +22338,7 @@
           "display": "700ml chicken stock"
         },
         {
-          "name": "courgette , diced",
+          "name": "courgette, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 courgette, diced"
@@ -22547,7 +22547,7 @@
           "display": "80g dried breadcrumbs"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -23055,7 +23055,7 @@
           "display": "100ml dry white wine"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -23666,13 +23666,13 @@
           "display": "2 chicken breasts"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
         },
         {
-          "name": "carrots , sliced",
+          "name": "carrots, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, sliced"
@@ -23759,7 +23759,7 @@
           "display": "2 tbsp olive oil"
         },
         {
-          "name": "lemons , juiced",
+          "name": "lemons, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, juiced"
@@ -23925,7 +23925,7 @@
           "display": "1 whole chicken, about 1.5kg, or 1.5kg chicken thighs and drumsticks"
         },
         {
-          "name": "onions , quartered",
+          "name": "onions, quartered",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, quartered"
@@ -23937,7 +23937,7 @@
           "display": "2 celery sticks, cut into chunks"
         },
         {
-          "name": "carrots , cut into chunks",
+          "name": "carrots, cut into chunks",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, cut into chunks"
@@ -24036,7 +24036,7 @@
           "display": "200g chestnut mushrooms, sliced"
         },
         {
-          "name": "shallots , finely chopped",
+          "name": "shallots, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 shallots, finely chopped"
@@ -24124,7 +24124,7 @@
           "display": "50g plain flour"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -24435,7 +24435,7 @@
           "display": "50g baby spinach, washed"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice"
@@ -24687,7 +24687,7 @@
           "display": "1/2 tsp ground cumin"
         },
         {
-          "name": "cucumber , finely diced",
+          "name": "cucumber, finely diced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, finely diced"
@@ -24771,7 +24771,7 @@
           "display": "200g low-moisture mozzarella, cut into strips"
         },
         {
-          "name": "eggs , separated",
+          "name": "eggs, separated",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, separated"
@@ -25245,9 +25245,9 @@
           "display": "650ml hot beef or vegetable stock"
         },
         {
-          "name": "-2 tsp mild chilli powder",
-          "qty": 1,
-          "unit": "each",
+          "name": "mild chilli powder",
+          "qty": 5,
+          "unit": "ml",
           "display": "1-2 tsp mild chilli powder"
         },
         {
@@ -25329,7 +25329,7 @@
           "display": "100g bell pepper, finely diced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -25423,7 +25423,7 @@
           "display": "400g beef mince"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -25435,7 +25435,7 @@
           "display": "400g tin chopped tomatoes"
         },
         {
-          "name": "pepper , diced",
+          "name": "pepper, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 pepper, diced"
@@ -25453,7 +25453,7 @@
           "display": "4 tbsp Greek yoghurt or soured cream"
         },
         {
-          "name": "courgette , diced (optional)",
+          "name": "courgette, diced (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 courgette, diced (optional)"
@@ -25676,7 +25676,7 @@
         "vegetarian": false,
         "vegan": false,
         "glutenFree": false,
-        "dairyFree": false
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -25829,7 +25829,7 @@
           "display": "1 tbsp sugar"
         },
         {
-          "name": "banana , sliced",
+          "name": "banana, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 banana, sliced"
@@ -26007,7 +26007,7 @@
           "display": "100ml strong coffee"
         },
         {
-          "name": "eggs , separated",
+          "name": "eggs, separated",
           "qty": 6,
           "unit": "each",
           "display": "6 eggs, separated"
@@ -28101,13 +28101,13 @@
           "display": "500g lean beef mince"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
         },
         {
-          "name": "carrot , finely diced",
+          "name": "carrot, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, finely diced"
@@ -28137,7 +28137,7 @@
           "display": "2 tbsp tomato purée"
         },
         {
-          "name": "–15 dried lasagne sheets (no-preboil type)",
+          "name": "dried lasagne sheets (no-preboil type)",
           "qty": 12,
           "unit": "each",
           "display": "12–15 dried lasagne sheets (no-preboil type)"
@@ -28483,7 +28483,7 @@
           "display": "126g lard, melted"
         },
         {
-          "name": "radishes , finely chopped",
+          "name": "radishes, finely chopped",
           "qty": 8,
           "unit": "each",
           "display": "8 radishes, finely chopped"
@@ -28817,7 +28817,7 @@
           "display": "400ml low-salt vegetable stock"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely diced"
@@ -28841,7 +28841,7 @@
           "display": "100g baby spinach"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juiced"
@@ -29350,7 +29350,7 @@
           "display": "300g cabbage, shredded"
         },
         {
-          "name": "leeks , chopped",
+          "name": "leeks, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 leeks, chopped"
@@ -29425,7 +29425,7 @@
           "display": "1/4 white cabbage, shredded"
         },
         {
-          "name": "carrots , grated",
+          "name": "carrots, grated",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, grated"
@@ -29489,13 +29489,13 @@
           "display": "200g smoked duck breast, sliced"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
         },
         {
-          "name": "parsnip , cut into thin sticks",
+          "name": "parsnip, cut into thin sticks",
           "qty": 1,
           "unit": "each",
           "display": "1 parsnip, cut into thin sticks"
@@ -30068,7 +30068,7 @@
           "display": "½ red onion, finely chopped"
         },
         {
-          "name": "radishes , finely chopped",
+          "name": "radishes, finely chopped",
           "qty": 4,
           "unit": "each",
           "display": "4 radishes, finely chopped"
@@ -30080,7 +30080,7 @@
           "display": "1 tbsp fresh coriander, chopped"
         },
         {
-          "name": "jalape ño, finely chopped (optional)",
+          "name": "jalapeño, finely chopped (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 jalapeño, finely chopped (optional)"
@@ -30113,10 +30113,10 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
-        "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "vegetarian": true,
+        "vegan": true,
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -30155,7 +30155,7 @@
           "display": "1 tin baked beans"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -30239,7 +30239,7 @@
           "display": "1 tbsp rapeseed oil"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -30599,7 +30599,7 @@
           "display": "250g finely chopped mushrooms & grated carrot"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -30693,7 +30693,7 @@
           "display": "2 eggs"
         },
         {
-          "name": "potatoes , diced",
+          "name": "potatoes, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 potatoes, diced"
@@ -30717,7 +30717,7 @@
           "display": "6 bacon rashers, chopped"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 0.5,
           "unit": "each",
           "display": "½ onion, chopped"
@@ -30741,7 +30741,7 @@
           "display": "4 chestnut mushrooms, sliced"
         },
         {
-          "name": "pepper , sliced",
+          "name": "pepper, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "½ pepper, sliced"
@@ -31009,7 +31009,7 @@
           "display": "2 tbsp extra-virgin olive oil"
         },
         {
-          "name": "lemon , finely zested and juiced",
+          "name": "lemon, finely zested and juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, finely zested and juiced"
@@ -31079,19 +31079,19 @@
           "display": "325g tin sweetcorn, drained"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
         },
         {
-          "name": "carrot , diced",
+          "name": "carrot, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, diced"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -31166,7 +31166,7 @@
           "display": "Black pepper to taste"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice"
@@ -31515,7 +31515,7 @@
           "display": "2 spring onions, finely sliced"
         },
         {
-          "name": "lime , juice only",
+          "name": "lime, juice only",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juice only"
@@ -31803,7 +31803,7 @@
           "display": "1 small onion, diced"
         },
         {
-          "name": "lemon , zest and wedges",
+          "name": "lemon, zest and wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zest and wedges"
@@ -32284,7 +32284,7 @@
           "display": "1 handful bagged shredded lettuce"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, sliced"
@@ -32452,7 +32452,7 @@
           "display": "1 pack pancakes"
         },
         {
-          "name": "cucumber , shredded",
+          "name": "cucumber, shredded",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, shredded"
@@ -33562,7 +33562,7 @@
       "emoji": "🍗",
       "ingredients": [
         {
-          "name": "boneless , skinless chicken breasts, about 168g each",
+          "name": "boneless, skinless chicken breasts, about 168g each",
           "qty": 5,
           "unit": "each",
           "display": "5 boneless, skinless chicken breasts, about 168g each"
@@ -33649,7 +33649,7 @@
           "display": "800g beef flank or brisket, in one piece"
         },
         {
-          "name": "onions , thinly sliced",
+          "name": "onions, thinly sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, thinly sliced"
@@ -33974,7 +33974,7 @@
           "display": "1 cucumber"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juiced"
@@ -34248,7 +34248,7 @@
           "display": "25g butter"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -35003,7 +35003,7 @@
           "display": "400g spaghetti"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -35180,7 +35180,7 @@
           "display": "1/2 small red cabbage, finely shredded"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
@@ -35413,7 +35413,7 @@
           "display": "3 garlic cloves, finely chopped"
         },
         {
-          "name": "tomatoes , chopped",
+          "name": "tomatoes, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, chopped"
@@ -35745,7 +35745,7 @@
       "emoji": "🍲",
       "ingredients": [
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -36004,7 +36004,7 @@
       "emoji": "🍕",
       "ingredients": [
         {
-          "name": "onions , finely chopped",
+          "name": "onions, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely chopped"
@@ -36699,7 +36699,7 @@
           "display": "100g unsalted butter"
         },
         {
-          "name": "lemon , juice only",
+          "name": "lemon, juice only",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juice only"
@@ -36789,7 +36789,7 @@
           "display": "100g unsalted butter"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -37078,7 +37078,7 @@
           "display": "60g cotija or feta cheese, crumbled"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -37250,7 +37250,7 @@
           "display": "1 pork chop"
         },
         {
-          "name": "vegetable , pork or chicken stock cube",
+          "name": "vegetable, pork or chicken stock cube",
           "qty": 1,
           "unit": "each",
           "display": "1 vegetable, pork or chicken stock cube"
@@ -37262,7 +37262,7 @@
           "display": "2 celery sticks, chopped"
         },
         {
-          "name": "carrots , peeled and sliced",
+          "name": "carrots, peeled and sliced",
           "qty": 3,
           "unit": "each",
           "display": "3 carrots, peeled and sliced"
@@ -37397,7 +37397,7 @@
           "display": "250ml reduced-salt chicken stock"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -37457,9 +37457,9 @@
           "display": "2 medium onions, finely chopped"
         },
         {
-          "name": "–2 tbsp berbere spice mix, to taste",
-          "qty": 1,
-          "unit": "each",
+          "name": "berbere spice mix, to taste",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp berbere spice mix, to taste"
         },
         {
@@ -37635,7 +37635,7 @@
           "display": "2 tsp garlic, finely chopped"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -38018,13 +38018,13 @@
           "display": "200g hummus (check sesame allergen)"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
         },
         {
-          "name": "tomatoes , diced",
+          "name": "tomatoes, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, diced"
@@ -38252,13 +38252,13 @@
           "display": "4 tbsp hummus"
         },
         {
-          "name": "tomato , diced",
+          "name": "tomato, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, diced"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 cucumber, diced"
@@ -38334,7 +38334,7 @@
           "display": "15g butter"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -38595,7 +38595,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -38761,7 +38761,7 @@
           "display": "300g beef mince"
         },
         {
-          "name": "onions , finely chopped",
+          "name": "onions, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely chopped"
@@ -38848,7 +38848,7 @@
           "display": "1 medium onion, finely diced"
         },
         {
-          "name": "carrots , cut into thin half-moons",
+          "name": "carrots, cut into thin half-moons",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, cut into thin half-moons"
@@ -38966,9 +38966,9 @@
           "display": "10 garlic cloves, finely chopped"
         },
         {
-          "name": "–1 tsp chilli flakes",
-          "qty": 0.5,
-          "unit": "each",
+          "name": "chilli flakes",
+          "qty": 2.5,
+          "unit": "ml",
           "display": "½–1 tsp chilli flakes"
         },
         {
@@ -39159,7 +39159,7 @@
           "display": "1 litre water or fish stock"
         },
         {
-          "name": "leek , sliced",
+          "name": "leek, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 leek, sliced"
@@ -39171,13 +39171,13 @@
           "display": "56g butter"
         },
         {
-          "name": "potatoes , peeled and diced",
+          "name": "potatoes, peeled and diced",
           "qty": 6,
           "unit": "each",
           "display": "6 potatoes, peeled and diced"
         },
         {
-          "name": "carrots , peeled and diced",
+          "name": "carrots, peeled and diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, peeled and diced"
@@ -39244,7 +39244,7 @@
           "display": "3 tbsp vegetable oil"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -39286,7 +39286,7 @@
           "display": "250g green beans, trimmed"
         },
         {
-          "name": "tomatoes , chopped",
+          "name": "tomatoes, chopped",
           "qty": 4,
           "unit": "each",
           "display": "4 tomatoes, chopped"
@@ -39900,9 +39900,9 @@
           "display": "1 tsp lemon juice"
         },
         {
-          "name": "–2 tbsp cornflour",
-          "qty": 1,
-          "unit": "each",
+          "name": "cornflour",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp cornflour"
         },
         {
@@ -40021,7 +40021,7 @@
           "display": "15g salted butter"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -40102,7 +40102,7 @@
           "display": "1 sheet puff pastry"
         },
         {
-          "name": "apples , sliced",
+          "name": "apples, sliced",
           "qty": 4,
           "unit": "each",
           "display": "4 apples, sliced"
@@ -40235,7 +40235,7 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
+        "vegetarian": true,
         "vegan": false,
         "glutenFree": false,
         "dairyFree": false
@@ -40263,13 +40263,13 @@
           "display": "4 pork chops"
         },
         {
-          "name": "shallots , finely chopped",
+          "name": "shallots, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 shallots, finely chopped"
         },
         {
-          "name": "gherkins , cut into strips",
+          "name": "gherkins, cut into strips",
           "qty": 12,
           "unit": "each",
           "display": "12 gherkins, cut into strips"
@@ -40663,13 +40663,13 @@
           "display": "100g dried thin rice vermicelli"
         },
         {
-          "name": "carrot , cut into fine matchsticks",
+          "name": "carrot, cut into fine matchsticks",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, cut into fine matchsticks"
         },
         {
-          "name": "cucumber , deseeded and cut into fine matchsticks",
+          "name": "cucumber, deseeded and cut into fine matchsticks",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, deseeded and cut into fine matchsticks"
@@ -40699,7 +40699,7 @@
           "display": "2 tbsp smooth peanut butter"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juiced"
@@ -40847,7 +40847,7 @@
       "emoji": "🐟",
       "ingredients": [
         {
-          "name": "anglerfish , about 1.5kg, or 600g anglerfish fillets",
+          "name": "anglerfish, about 1.5kg, or 600g anglerfish fillets",
           "qty": 1,
           "unit": "each",
           "display": "1 anglerfish, about 1.5kg, or 600g anglerfish fillets"
@@ -40964,7 +40964,7 @@
           "display": "2 large lettuce leaves"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
@@ -41040,7 +41040,7 @@
           "display": "1 tbsp vegetable oil or crème fraîche"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -41113,7 +41113,7 @@
           "display": "4 sprigs fresh epazote, or 15 sprigs fresh coriander, tied with kitchen string"
         },
         {
-          "name": "–10 radishes, cut into thin strips",
+          "name": "radishes, cut into thin strips",
           "qty": 8,
           "unit": "each",
           "display": "8–10 radishes, cut into thin strips"
@@ -41125,13 +41125,13 @@
           "display": "A large handful of fresh coriander, chopped"
         },
         {
-          "name": "avocado , halved, stoned and diced",
+          "name": "avocado, halved, stoned and diced",
           "qty": 1,
           "unit": "each",
           "display": "1 avocado, halved, stoned and diced"
         },
         {
-          "name": "limes , quartered",
+          "name": "limes, quartered",
           "qty": 4,
           "unit": "each",
           "display": "4 limes, quartered"
@@ -41265,13 +41265,13 @@
           "display": "6 eggs"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 0.5,
           "unit": "each",
           "display": "½ onion, diced"
         },
         {
-          "name": "pepper , diced",
+          "name": "pepper, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 pepper, diced"
@@ -41772,7 +41772,7 @@
           "display": "1 × 300g tin mushy peas"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, cut into wedges"
@@ -41934,7 +41934,7 @@
           "display": "1 tsp olive oil"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, diced"
@@ -42084,7 +42084,7 @@
           "display": "2 tbsp tartare sauce or lime mayonnaise"
         },
         {
-          "name": "lime , juice",
+          "name": "lime, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lime, juice"
@@ -42642,7 +42642,7 @@
           "display": "80g shredded lettuce"
         },
         {
-          "name": "tomato , diced",
+          "name": "tomato, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, diced"
@@ -43818,7 +43818,7 @@
           "display": "4 mushrooms"
         },
         {
-          "name": "tomatoes , halved",
+          "name": "tomatoes, halved",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, halved"
@@ -43978,7 +43978,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -44187,10 +44187,10 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
-        "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "vegetarian": true,
+        "vegan": true,
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -44217,13 +44217,13 @@
           "display": "200g cottage cheese"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, sliced"
@@ -44737,7 +44737,7 @@
           "display": "100ml dry white wine"
         },
         {
-          "name": "lemon , juiced (optional)",
+          "name": "lemon, juiced (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced (optional)"
@@ -44836,7 +44836,7 @@
           "display": "2 tbsp extra-virgin olive oil"
         },
         {
-          "name": "lemon , zested and juiced",
+          "name": "lemon, zested and juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zested and juiced"
@@ -45339,7 +45339,7 @@
           "display": "2 x 400ml tins coconut milk"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -45610,7 +45610,7 @@
           "display": "25g raisins"
         },
         {
-          "name": "orange , sliced",
+          "name": "orange, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 orange, sliced"
@@ -46260,9 +46260,9 @@
           "display": "70g cold butter, for the pastry"
         },
         {
-          "name": "–3 tbsp cold water",
-          "qty": 2,
-          "unit": "each",
+          "name": "cold water",
+          "qty": 30,
+          "unit": "ml",
           "display": "2–3 tbsp cold water"
         }
       ],
@@ -46341,7 +46341,7 @@
           "display": "2 tbsp olive oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -46859,7 +46859,7 @@
           "display": "4 tbsp olive oil"
         },
         {
-          "name": "lemons , juiced",
+          "name": "lemons, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, juiced"
@@ -46931,7 +46931,7 @@
           "display": "250g orzo"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
@@ -47328,7 +47328,7 @@
           "display": "200g spinach"
         },
         {
-          "name": "courgette , grated",
+          "name": "courgette, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 courgette, grated"
@@ -47490,13 +47490,13 @@
           "display": "250g halloumi, cubed"
         },
         {
-          "name": "courgettes , sliced",
+          "name": "courgettes, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, sliced"
         },
         {
-          "name": "peppers , cubed",
+          "name": "peppers, cubed",
           "qty": 2,
           "unit": "each",
           "display": "2 peppers, cubed"
@@ -47656,7 +47656,7 @@
           "display": "2 tbsp miso paste"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "½ onion, sliced"
@@ -47755,7 +47755,7 @@
           "display": "2 tbsp red wine vinegar"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -47827,7 +47827,7 @@
       "emoji": "🥗",
       "ingredients": [
         {
-          "name": "peaches , halved",
+          "name": "peaches, halved",
           "qty": 4,
           "unit": "each",
           "display": "4 peaches, halved"
@@ -48096,7 +48096,7 @@
           "display": "250g potato starch or cornflour"
         },
         {
-          "name": "carrot , cut into thin matchsticks",
+          "name": "carrot, cut into thin matchsticks",
           "qty": 0.5,
           "unit": "each",
           "display": "½ carrot, cut into thin matchsticks"
@@ -48283,7 +48283,7 @@
           "display": "3 tbsp olive oil"
         },
         {
-          "name": "onions , chopped",
+          "name": "onions, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, chopped"
@@ -48307,7 +48307,7 @@
           "display": "2 celery sticks, chopped"
         },
         {
-          "name": "tomatoes , chopped",
+          "name": "tomatoes, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, chopped"
@@ -48659,7 +48659,7 @@
           "display": "100g chilled unsalted butter, diced"
         },
         {
-          "name": "lemon , 1 tbsp juice plus wedges to serve",
+          "name": "lemon, 1 tbsp juice plus wedges to serve",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, 1 tbsp juice plus wedges to serve"
@@ -48749,7 +48749,7 @@
           "display": "300ml boiling low-salt vegetable stock"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
@@ -48761,7 +48761,7 @@
           "display": "200g cherry tomatoes, halved"
         },
         {
-          "name": "lemon , zested and juiced",
+          "name": "lemon, zested and juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zested and juiced"
@@ -48832,7 +48832,7 @@
           "display": "250g halloumi, cut into 8 thick slices"
         },
         {
-          "name": "courgettes , cut into 2cm chunks",
+          "name": "courgettes, cut into 2cm chunks",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, cut into 2cm chunks"
@@ -49042,7 +49042,7 @@
           "display": "1 tbsp mild chilli sauce"
         },
         {
-          "name": "cucumber , cut into sticks",
+          "name": "cucumber, cut into sticks",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 cucumber, cut into sticks"
@@ -49054,7 +49054,7 @@
           "display": "1 tsp olive oil"
         },
         {
-          "name": "lemon , juice only",
+          "name": "lemon, juice only",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lemon, juice only"
@@ -49538,7 +49538,7 @@
           "display": "225g cooked ham, diced"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -50060,7 +50060,7 @@
           "display": "1 small handful parsley, chopped"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -50336,7 +50336,7 @@
           "display": "1 tsp caster sugar"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 cucumber, diced"
@@ -50424,7 +50424,7 @@
           "display": "40g dried cranberries"
         },
         {
-          "name": "bananas , mashed",
+          "name": "bananas, mashed",
           "qty": 2,
           "unit": "each",
           "display": "2 bananas, mashed"
@@ -50491,7 +50491,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "steaks , about 225g each",
+          "name": "steaks, about 225g each",
           "qty": 4,
           "unit": "each",
           "display": "4 steaks, about 225g each"
@@ -50939,7 +50939,7 @@
           "display": "100g carrots, grated"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -51065,7 +51065,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "lemon , juice and zest",
+          "name": "lemon, juice and zest",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lemon, juice and zest"
@@ -51879,13 +51879,13 @@
           "display": "8 bone-in chicken thighs"
         },
         {
-          "name": "carrots , chunked",
+          "name": "carrots, chunked",
           "qty": 3,
           "unit": "each",
           "display": "3 carrots, chunked"
         },
         {
-          "name": "parsnips , chunked",
+          "name": "parsnips, chunked",
           "qty": 3,
           "unit": "each",
           "display": "3 parsnips, chunked"
@@ -51969,7 +51969,7 @@
           "display": "500g potatoes, cubed"
         },
         {
-          "name": "apples , wedged",
+          "name": "apples, wedged",
           "qty": 2,
           "unit": "each",
           "display": "2 apples, wedged"
@@ -52480,7 +52480,7 @@
           "display": "1/2 tsp cinnamon"
         },
         {
-          "name": "-6 small marshmallows, optional",
+          "name": "small marshmallows, optional",
           "qty": 4,
           "unit": "each",
           "display": "4-6 small marshmallows, optional"
@@ -52853,7 +52853,7 @@
           "display": "4 wholemeal pitta breads"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -52913,13 +52913,13 @@
           "display": "4 tbsp hummus"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, sliced"
@@ -53087,7 +53087,7 @@
           "display": "1 tbsp maple syrup"
         },
         {
-          "name": "-10 ice cubes",
+          "name": "ice cubes",
           "qty": 8,
           "unit": "each",
           "display": "8-10 ice cubes"
@@ -53183,7 +53183,7 @@
           "display": "1 small handful flat-leaf parsley, chopped"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -53273,7 +53273,7 @@
           "display": "2 garlic cloves, finely grated"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -53430,7 +53430,7 @@
           "display": "4 thin slices prosciutto"
         },
         {
-          "name": "egg , beaten",
+          "name": "egg, beaten",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten"
@@ -53532,9 +53532,9 @@
           "display": "1 medium onion, finely sliced"
         },
         {
-          "name": "–1 tsp sambal or chilli paste, to taste",
-          "qty": 0.5,
-          "unit": "each",
+          "name": "sambal or chilli paste, to taste",
+          "qty": 2.5,
+          "unit": "ml",
           "display": "0.5–1 tsp sambal or chilli paste, to taste"
         },
         {
@@ -53614,7 +53614,7 @@
           "display": "400ml tin coconut milk"
         },
         {
-          "name": "mushrooms , sliced",
+          "name": "mushrooms, sliced",
           "qty": 8,
           "unit": "each",
           "display": "8 mushrooms, sliced"
@@ -53632,7 +53632,7 @@
           "display": "A handful of salad leaves or shredded greens"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -53760,7 +53760,7 @@
           "display": "113g butter, melted"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -54131,13 +54131,13 @@
           "display": "2 x 400g tins cannellini beans, drained and rinsed"
         },
         {
-          "name": "carrots , finely diced",
+          "name": "carrots, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, finely diced"
         },
         {
-          "name": "courgette , diced",
+          "name": "courgette, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 courgette, diced"
@@ -54821,7 +54821,7 @@
           "display": "1 tbsp neutral oil"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juiced"
@@ -54905,7 +54905,7 @@
           "display": "1 tbsp soft brown sugar"
         },
         {
-          "name": "limes , juiced",
+          "name": "limes, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, juiced"
@@ -55164,13 +55164,13 @@
           "display": "1 tbsp toasted sesame oil"
         },
         {
-          "name": "carrot , julienned",
+          "name": "carrot, julienned",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, julienned"
         },
         {
-          "name": "onion , thinly sliced",
+          "name": "onion, thinly sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, thinly sliced"
@@ -55462,7 +55462,7 @@
           "display": "30g caster sugar, plus extra to serve"
         },
         {
-          "name": "eggs , separated",
+          "name": "eggs, separated",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, separated"
@@ -55535,19 +55535,19 @@
           "display": "450g chicken thighs, cut into pieces"
         },
         {
-          "name": "potatoes , peeled and chopped",
+          "name": "potatoes, peeled and chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 potatoes, peeled and chopped"
         },
         {
-          "name": "carrots , peeled and chopped",
+          "name": "carrots, peeled and chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, peeled and chopped"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -55559,7 +55559,7 @@
           "display": "2 garlic cloves, chopped"
         },
         {
-          "name": "tomato , chopped (optional)",
+          "name": "tomato, chopped (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, chopped (optional)"
@@ -56030,7 +56030,7 @@
           "display": "1/2 tsp ground cumin (optional)"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juiced"
@@ -56100,7 +56100,7 @@
           "display": "250ml vinegar"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -57237,7 +57237,7 @@
           "display": "2 tbsp peanut oil"
         },
         {
-          "name": "–6 dried red chillies, to taste",
+          "name": "dried red chillies, to taste",
           "qty": 3,
           "unit": "each",
           "display": "3–6 dried red chillies, to taste"
@@ -57361,7 +57361,7 @@
           "display": "A handful of coffee beans (optional)"
         },
         {
-          "name": "apple , sliced (optional)",
+          "name": "apple, sliced (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 apple, sliced (optional)"
@@ -57460,7 +57460,7 @@
           "display": "1 handful mint"
         },
         {
-          "name": "lemon , juice (optional)",
+          "name": "lemon, juice (optional)",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lemon, juice (optional)"
@@ -57548,7 +57548,7 @@
           "display": "2 red onions, thinly sliced"
         },
         {
-          "name": "tomatoes , finely chopped",
+          "name": "tomatoes, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, finely chopped"
@@ -57995,7 +57995,7 @@
           "display": "1/2 tsp ground cinnamon"
         },
         {
-          "name": "lemon , zest and juice to finish",
+          "name": "lemon, zest and juice to finish",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zest and juice to finish"
@@ -58585,7 +58585,7 @@
           "display": "2 ripe tomatoes, cut into wedges"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
@@ -58609,13 +58609,13 @@
           "display": "3 tbsp extra-virgin olive oil"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
         },
         {
-          "name": "radishes , thinly sliced",
+          "name": "radishes, thinly sliced",
           "qty": 4,
           "unit": "each",
           "display": "4 radishes, thinly sliced"
@@ -58946,7 +58946,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "-2 lemons, juiced to taste",
+          "name": "lemons, juiced to taste",
           "qty": 1,
           "unit": "each",
           "display": "1-2 lemons, juiced to taste"
@@ -59106,7 +59106,7 @@
           "display": "100g bacon lardons"
         },
         {
-          "name": "shallots , quartered",
+          "name": "shallots, quartered",
           "qty": 8,
           "unit": "each",
           "display": "8 shallots, quartered"
@@ -59124,7 +59124,7 @@
           "display": "2 tbsp olive oil"
         },
         {
-          "name": "lemons , cut into wedges",
+          "name": "lemons, cut into wedges",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, cut into wedges"
@@ -59361,7 +59361,7 @@
           "display": "300g orzo"
         },
         {
-          "name": "courgettes , grated",
+          "name": "courgettes, grated",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, grated"
@@ -59529,7 +59529,7 @@
           "display": "1 whole chicken (1.5kg)"
         },
         {
-          "name": "lemon , halved",
+          "name": "lemon, halved",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, halved"
@@ -59624,7 +59624,7 @@
           "display": "2 red onions, cut into wedges"
         },
         {
-          "name": "lemons , one sliced and one juiced",
+          "name": "lemons, one sliced and one juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, one sliced and one juiced"
@@ -59763,7 +59763,7 @@
           "display": "1 ready-baked 23cm sweet pastry case (check allergens)"
         },
         {
-          "name": "lemons , finely zested and juiced (about 150ml juice)",
+          "name": "lemons, finely zested and juiced (about 150ml juice)",
           "qty": 4,
           "unit": "each",
           "display": "4 lemons, finely zested and juiced (about 150ml juice)"
@@ -59865,7 +59865,7 @@
           "display": "75g caster sugar"
         },
         {
-          "name": "lemons , finely zested and juiced (use 45ml juice)",
+          "name": "lemons, finely zested and juiced (use 45ml juice)",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, finely zested and juiced (use 45ml juice)"
@@ -59965,9 +59965,9 @@
           "display": "140g plain flour"
         },
         {
-          "name": "–3 tbsp cold water",
-          "qty": 2,
-          "unit": "each",
+          "name": "cold water",
+          "qty": 30,
+          "unit": "ml",
           "display": "2–3 tbsp cold water"
         }
       ],
@@ -60124,13 +60124,13 @@
           "display": "250g dried rice vermicelli"
         },
         {
-          "name": "cucumber , thinly sliced",
+          "name": "cucumber, thinly sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, thinly sliced"
         },
         {
-          "name": "carrot , cut into fine matchsticks",
+          "name": "carrot, cut into fine matchsticks",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, cut into fine matchsticks"
@@ -60142,7 +60142,7 @@
           "display": "1 small handful fresh mint"
         },
         {
-          "name": "limes , cut into wedges",
+          "name": "limes, cut into wedges",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, cut into wedges"
@@ -60654,13 +60654,13 @@
           "display": "2 x 400g tins green lentils, drained and rinsed"
         },
         {
-          "name": "carrots , finely diced",
+          "name": "carrots, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, finely diced"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely diced"
@@ -60810,13 +60810,13 @@
           "display": "150g red lentils"
         },
         {
-          "name": "carrot , diced",
+          "name": "carrot, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, diced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -61032,7 +61032,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "beetroot , fresh or pickled",
+          "name": "beetroot, fresh or pickled",
           "qty": 3,
           "unit": "each",
           "display": "3 beetroot, fresh or pickled"
@@ -61232,13 +61232,13 @@
           "display": "500g chicken livers, or beef or other poultry liver"
         },
         {
-          "name": "carrots , about 200g",
+          "name": "carrots, about 200g",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, about 200g"
         },
         {
-          "name": "onions , about 200g",
+          "name": "onions, about 200g",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, about 200g"
@@ -61419,7 +61419,7 @@
           "display": "125g beef mince (optional)"
         },
         {
-          "name": "onion , diced (optional)",
+          "name": "onion, diced (optional)",
           "qty": 0.25,
           "unit": "each",
           "display": "1/4 onion, diced (optional)"
@@ -61758,13 +61758,13 @@
           "display": "100g cooked lobster meat (reserved from lobsters), to garnish"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely diced"
         },
         {
-          "name": "carrot , finely diced",
+          "name": "carrot, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, finely diced"
@@ -62311,7 +62311,7 @@
           "display": "Black pepper to taste"
         },
         {
-          "name": "lemon , juice (optional)",
+          "name": "lemon, juice (optional)",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice (optional)"
@@ -62365,9 +62365,9 @@
           "display": "300g dry rice noodles"
         },
         {
-          "name": "–3 tbsp prepared laksa paste (check concentration)",
-          "qty": 2,
-          "unit": "each",
+          "name": "prepared laksa paste (check concentration)",
+          "qty": 30,
+          "unit": "ml",
           "display": "2–3 tbsp prepared laksa paste (check concentration)"
         },
         {
@@ -62395,7 +62395,7 @@
           "display": "100g beansprouts"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -62555,7 +62555,7 @@
           "display": "30ml sweet vermouth"
         },
         {
-          "name": "–3 dashes aromatic bitters",
+          "name": "dashes aromatic bitters",
           "qty": 2,
           "unit": "each",
           "display": "2–3 dashes aromatic bitters"
@@ -62730,7 +62730,7 @@
           "display": "3 tbsp vegetable oil or lard"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -62748,7 +62748,7 @@
           "display": "8 corn on the cob"
         },
         {
-          "name": "tomatoes , chopped",
+          "name": "tomatoes, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, chopped"
@@ -63194,7 +63194,7 @@
           "display": "115g light brown sugar"
         },
         {
-          "name": "egg , about 55g",
+          "name": "egg, about 55g",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, about 55g"
@@ -63291,9 +63291,9 @@
           "display": "250ml vegetable oil or other neutral oil"
         },
         {
-          "name": "–2 tbsp vinegar or lemon juice",
-          "qty": 1,
-          "unit": "each",
+          "name": "vinegar or lemon juice",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp vinegar or lemon juice"
         },
         {
@@ -63303,7 +63303,7 @@
           "display": "1 tbsp pickle juice (optional)"
         },
         {
-          "name": "–4 garlic cloves, for aioli only",
+          "name": "garlic cloves, for aioli only",
           "qty": 2,
           "unit": "each",
           "display": "2–4 garlic cloves, for aioli only"
@@ -63629,7 +63629,7 @@
           "display": "700g beef mince"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -64163,7 +64163,7 @@
           "display": "0.5 tsp salt, adjusted to taste"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -64379,7 +64379,7 @@
           "display": "40g crispy fried onions"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -64773,9 +64773,9 @@
           "display": "2 tsp caster sugar per bottle, for carbonation"
         },
         {
-          "name": "–5.5 litres water",
-          "qty": 4.5,
-          "unit": "each",
+          "name": "water",
+          "qty": 4500,
+          "unit": "ml",
           "display": "4.5–5.5 litres water"
         }
       ],
@@ -65194,7 +65194,7 @@
           "display": "100g pickled daikon, sliced"
         },
         {
-          "name": "courgette , or 200g bok choy",
+          "name": "courgette, or 200g bok choy",
           "qty": 1,
           "unit": "each",
           "display": "1 courgette, or 200g bok choy"
@@ -65757,7 +65757,7 @@
           "display": "2 tbsp extra-virgin olive oil"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -66404,7 +66404,7 @@
           "display": "1/2 tsp ground allspice"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -66758,7 +66758,7 @@
           "display": "300g chestnut mushrooms, sliced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -67173,7 +67173,7 @@
           "display": "A few lettuce leaves"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
@@ -67324,7 +67324,7 @@
           "display": "4 rashers smoked bacon"
         },
         {
-          "name": "onions , sliced",
+          "name": "onions, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, sliced"
@@ -67336,13 +67336,13 @@
           "display": "1 tsp dried summer savoury"
         },
         {
-          "name": "potatoes , peeled and cubed",
+          "name": "potatoes, peeled and cubed",
           "qty": 6,
           "unit": "each",
           "display": "6 potatoes, peeled and cubed"
         },
         {
-          "name": "carrots , sliced",
+          "name": "carrots, sliced",
           "qty": 3,
           "unit": "each",
           "display": "3 carrots, sliced"
@@ -67453,9 +67453,9 @@
           "display": "700ml reduced-salt beef stock (plus water if needed)"
         },
         {
-          "name": "–1 tsp ground chilli, to taste",
-          "qty": 0.5,
-          "unit": "each",
+          "name": "ground chilli, to taste",
+          "qty": 2.5,
+          "unit": "ml",
           "display": "0.5–1 tsp ground chilli, to taste"
         },
         {
@@ -68187,7 +68187,7 @@
           "display": "A pinch of salt"
         },
         {
-          "name": "bananas , chopped",
+          "name": "bananas, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 bananas, chopped"
@@ -68262,7 +68262,7 @@
           "display": "450ml milk (or unsweetened fortified oat milk)"
         },
         {
-          "name": "banana , sliced",
+          "name": "banana, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 banana, sliced"
@@ -68645,7 +68645,7 @@
           "display": "15g butter, plus extra for the pan"
         },
         {
-          "name": "eggs , separated",
+          "name": "eggs, separated",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, separated"
@@ -69764,7 +69764,7 @@
           "display": "1 medium onion, chopped"
         },
         {
-          "name": "carrots , diced",
+          "name": "carrots, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, diced"
@@ -69884,7 +69884,7 @@
           "display": "100g yoghurt"
         },
         {
-          "name": "apple , grated",
+          "name": "apple, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 apple, grated"
@@ -70064,7 +70064,7 @@
           "display": "1 garlic clove, finely grated"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -70124,7 +70124,7 @@
           "display": "4 garlic cloves, finely minced"
         },
         {
-          "name": "–3 bird’s-eye chillies, finely chopped to taste",
+          "name": "bird ’s-eye chillies, finely chopped to taste",
           "qty": 1,
           "unit": "each",
           "display": "1–3 bird’s-eye chillies, finely chopped to taste"
@@ -70274,7 +70274,7 @@
           "display": "50g unsalted roasted peanuts, crushed"
         },
         {
-          "name": "lime , quartered",
+          "name": "lime, quartered",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, quartered"
@@ -70430,7 +70430,7 @@
           "display": "100g pearl barley, rinsed"
         },
         {
-          "name": "onions , thinly sliced",
+          "name": "onions, thinly sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, thinly sliced"
@@ -70472,7 +70472,7 @@
           "display": "1 tsp salt, to taste"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -70725,7 +70725,7 @@
           "display": "30g unsalted butter"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -70882,7 +70882,7 @@
           "display": "1 tbsp neutral high-heat oil"
         },
         {
-          "name": "lemon , halved",
+          "name": "lemon, halved",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, halved"
@@ -70988,7 +70988,7 @@
           "display": "1 red pepper"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 onion, chopped"
@@ -71317,13 +71317,13 @@
           "display": "200g stale sourdough, torn"
         },
         {
-          "name": "tomatoes , chopped",
+          "name": "tomatoes, chopped",
           "qty": 4,
           "unit": "each",
           "display": "4 tomatoes, chopped"
         },
         {
-          "name": "cucumber , chopped",
+          "name": "cucumber, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, chopped"
@@ -71789,7 +71789,7 @@
           "display": "100g cheddar"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -72034,7 +72034,7 @@
           "display": "400g tin San Marzano tomatoes"
         },
         {
-          "name": "onion , or 2 garlic cloves",
+          "name": "onion, or 2 garlic cloves",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, or 2 garlic cloves"
@@ -72127,7 +72127,7 @@
           "display": "1 handful parsley"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lemon, juice"
@@ -72456,7 +72456,7 @@
           "display": "450g beef mince"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -72706,9 +72706,9 @@
           "display": "1 onion"
         },
         {
-          "name": "-2 tbsp mild curry powder, to taste",
-          "qty": 1,
-          "unit": "each",
+          "name": "mild curry powder, to taste",
+          "qty": 15,
+          "unit": "ml",
           "display": "1-2 tbsp mild curry powder, to taste"
         },
         {
@@ -72880,7 +72880,7 @@
           "display": "1 tbsp cornflour"
         },
         {
-          "name": "egg , beaten, for glazing",
+          "name": "egg, beaten, for glazing",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten, for glazing"
@@ -73048,7 +73048,7 @@
           "display": "1 lime"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -73557,7 +73557,7 @@
           "display": "1 tbsp creamed horseradish"
         },
         {
-          "name": "radishes , thinly sliced",
+          "name": "radishes, thinly sliced",
           "qty": 4,
           "unit": "each",
           "display": "4 radishes, thinly sliced"
@@ -74527,7 +74527,7 @@
           "display": "1kg beef marrow or meaty soup bones"
         },
         {
-          "name": "onions , halved",
+          "name": "onions, halved",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, halved"
@@ -74581,7 +74581,7 @@
           "display": "Small handful fresh Thai basil"
         },
         {
-          "name": "limes , quartered",
+          "name": "limes, quartered",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, quartered"
@@ -74942,7 +74942,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -75051,7 +75051,7 @@
           "display": "250ml pineapple juice"
         },
         {
-          "name": "carrots , chopped",
+          "name": "carrots, chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, chopped"
@@ -75063,7 +75063,7 @@
           "display": "1 red pepper, sliced"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -75138,7 +75138,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "courgettes , cut into 2cm cubes",
+          "name": "courgettes, cut into 2cm cubes",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, cut into 2cm cubes"
@@ -75156,7 +75156,7 @@
           "display": "1 medium aubergine, cut into 2cm cubes"
         },
         {
-          "name": "onion , thinly sliced",
+          "name": "onion, thinly sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, thinly sliced"
@@ -76510,7 +76510,7 @@
           "display": "8 pork & apple sausages"
         },
         {
-          "name": "apples , wedged",
+          "name": "apples, wedged",
           "qty": 2,
           "unit": "each",
           "display": "2 apples, wedged"
@@ -76588,7 +76588,7 @@
           "display": "4 pork chops (about 175g each)"
         },
         {
-          "name": "apples , wedged",
+          "name": "apples, wedged",
           "qty": 2,
           "unit": "each",
           "display": "2 apples, wedged"
@@ -77252,7 +77252,7 @@
           "display": "400ml whole or semi-skimmed milk"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 onion, sliced"
@@ -77445,7 +77445,7 @@
           "display": "3 tbsp olive oil"
         },
         {
-          "name": "onions , finely sliced",
+          "name": "onions, finely sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely sliced"
@@ -77493,7 +77493,7 @@
           "display": "150g basmati rice"
         },
         {
-          "name": "carrots , sliced",
+          "name": "carrots, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, sliced"
@@ -78008,13 +78008,13 @@
           "display": "100g butter, softened"
         },
         {
-          "name": "egg , for the mixture",
+          "name": "egg, for the mixture",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, for the mixture"
         },
         {
-          "name": "eggs , beaten, for coating",
+          "name": "eggs, beaten, for coating",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten, for coating"
@@ -78038,7 +78038,7 @@
           "display": "1/2 tsp black pepper"
         },
         {
-          "name": "onion , finely grated (optional)",
+          "name": "onion, finely grated (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely grated (optional)"
@@ -78113,7 +78113,7 @@
           "display": "2 dried ancho chillies, deseeded"
         },
         {
-          "name": "onion , halved",
+          "name": "onion, halved",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, halved"
@@ -78143,7 +78143,7 @@
           "display": "300g white cabbage, very finely shredded"
         },
         {
-          "name": "limes , cut into wedges",
+          "name": "limes, cut into wedges",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, cut into wedges"
@@ -78395,7 +78395,7 @@
           "display": "1 small crisp iceberg lettuce, shredded"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -78647,7 +78647,7 @@
           "display": "200g raw peeled prawns, defrosted if frozen"
         },
         {
-          "name": "eggs , lightly beaten",
+          "name": "eggs, lightly beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, lightly beaten"
@@ -78701,7 +78701,7 @@
           "display": "1 tbsp vegetable oil"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -78773,7 +78773,7 @@
           "display": "2 tbsp sweet chilli sauce"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, sliced"
@@ -79271,7 +79271,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "rabbits , jointed",
+          "name": "rabbits, jointed",
           "qty": 2,
           "unit": "each",
           "display": "2 rabbits, jointed"
@@ -79368,7 +79368,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "octopus , 1.7–2kg, cleaned",
+          "name": "octopus, 1.7–2kg, cleaned",
           "qty": 1,
           "unit": "each",
           "display": "1 octopus, 1.7–2kg, cleaned"
@@ -80189,7 +80189,7 @@
           "display": "200g ham, sliced"
         },
         {
-          "name": "eggs , separated",
+          "name": "eggs, separated",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, separated"
@@ -80487,7 +80487,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "peppers , halved",
+          "name": "peppers, halved",
           "qty": 4,
           "unit": "each",
           "display": "4 peppers, halved"
@@ -80577,7 +80577,7 @@
           "display": "150g quinoa"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
@@ -80751,7 +80751,7 @@
           "display": "400ml low-salt chicken stock"
         },
         {
-          "name": "carrots , cut into small dice",
+          "name": "carrots, cut into small dice",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, cut into small dice"
@@ -80839,7 +80839,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "rabbits , jointed",
+          "name": "rabbits, jointed",
           "qty": 2,
           "unit": "each",
           "display": "2 rabbits, jointed"
@@ -80936,13 +80936,13 @@
           "display": "450g Italian sausages, skins removed"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
         },
         {
-          "name": "carrot , finely chopped",
+          "name": "carrot, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, finely chopped"
@@ -81063,7 +81063,7 @@
           "display": "4 garlic cloves, sliced"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -81216,7 +81216,7 @@
           "display": "100g cream cheese"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -81228,7 +81228,7 @@
           "display": "1 red pepper, sliced"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, sliced"
@@ -81534,7 +81534,7 @@
           "display": "1 medium aubergine, cut into 2cm cubes"
         },
         {
-          "name": "courgettes , cut into thick half-moons",
+          "name": "courgettes, cut into thick half-moons",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, cut into thick half-moons"
@@ -81630,13 +81630,13 @@
           "display": "1 medium aubergine, cut into 2cm cubes"
         },
         {
-          "name": "courgettes , cut into thick half-moons",
+          "name": "courgettes, cut into thick half-moons",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, cut into thick half-moons"
         },
         {
-          "name": "peppers , cut into 2cm pieces",
+          "name": "peppers, cut into 2cm pieces",
           "qty": 2,
           "unit": "each",
           "display": "2 peppers, cut into 2cm pieces"
@@ -81730,7 +81730,7 @@
           "display": "400g 00 flour, plus extra for dusting"
         },
         {
-          "name": "eggs , for the pasta",
+          "name": "eggs, for the pasta",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, for the pasta"
@@ -81760,7 +81760,7 @@
           "display": "250g ricotta"
         },
         {
-          "name": "egg , for the filling",
+          "name": "egg, for the filling",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, for the filling"
@@ -81961,7 +81961,7 @@
           "display": "100g frozen peas and sweetcorn"
         },
         {
-          "name": "egg , beaten",
+          "name": "egg, beaten",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten"
@@ -82098,7 +82098,7 @@
           "display": "3 tbsp olive oil"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -82317,9 +82317,9 @@
           "display": "1 large onion, cut into wedges"
         },
         {
-          "name": "–2 tbsp harissa paste, to taste",
-          "qty": 1,
-          "unit": "each",
+          "name": "harissa paste, to taste",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp harissa paste, to taste"
         },
         {
@@ -82335,7 +82335,7 @@
           "display": "2 tbsp olive oil"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -82423,13 +82423,13 @@
           "display": "1/2 tsp chilli flakes"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
         },
         {
-          "name": "carrot , chopped",
+          "name": "carrot, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, chopped"
@@ -82540,9 +82540,9 @@
           "display": "200ml buttermilk"
         },
         {
-          "name": "-2 tsp red gel food colouring (optional)",
-          "qty": 1,
-          "unit": "each",
+          "name": "red gel food colouring (optional)",
+          "qty": 5,
+          "unit": "ml",
           "display": "1-2 tsp red gel food colouring (optional)"
         },
         {
@@ -82610,7 +82610,7 @@
           "display": "400g tin beans, such as pinto or kidney beans"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 0.25,
           "unit": "each",
           "display": "1/4 onion, chopped"
@@ -82847,7 +82847,7 @@
           "display": "200g chestnut mushrooms, halved"
         },
         {
-          "name": "carrots , sliced thickly",
+          "name": "carrots, sliced thickly",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, sliced thickly"
@@ -83208,7 +83208,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lemon, juice"
@@ -83382,7 +83382,7 @@
           "display": "500ml low-salt vegetable stock"
         },
         {
-          "name": "carrot , finely grated",
+          "name": "carrot, finely grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, finely grated"
@@ -83985,13 +83985,13 @@
           "display": "250g halloumi, sliced into 1cm pieces"
         },
         {
-          "name": "courgettes , cut into thick half-moons",
+          "name": "courgettes, cut into thick half-moons",
           "qty": 2,
           "unit": "each",
           "display": "2 courgettes, cut into thick half-moons"
         },
         {
-          "name": "peppers , cut into wide strips",
+          "name": "peppers, cut into wide strips",
           "qty": 2,
           "unit": "each",
           "display": "2 peppers, cut into wide strips"
@@ -84834,7 +84834,7 @@
           "display": "4 tbsp cream cheese"
         },
         {
-          "name": "cucumber , sliced, and black pepper",
+          "name": "cucumber, sliced, and black pepper",
           "qty": 0.25,
           "unit": "each",
           "display": "1/4 cucumber, sliced, and black pepper"
@@ -85074,7 +85074,7 @@
           "display": "100g full-fat cream cheese"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice"
@@ -85240,7 +85240,7 @@
           "display": "1 red onion"
         },
         {
-          "name": "jalape ño",
+          "name": "jalapeño",
           "qty": 1,
           "unit": "each",
           "display": "1 jalapeño"
@@ -85291,10 +85291,10 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
-        "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "vegetarian": true,
+        "vegan": true,
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -85325,7 +85325,7 @@
           "display": "1 garlic clove"
         },
         {
-          "name": "jalape ño or serrano chillies",
+          "name": "jalapeño or serrano chillies",
           "qty": 2,
           "unit": "each",
           "display": "2 jalapeño or serrano chillies"
@@ -85821,7 +85821,7 @@
           "display": "100g cherry tomatoes, halved"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice"
@@ -86074,9 +86074,9 @@
           "display": "2 garlic cloves, finely sliced"
         },
         {
-          "name": "–1/2 tsp chilli flakes",
-          "qty": 0.25,
-          "unit": "each",
+          "name": "chilli flakes",
+          "qty": 1.25,
+          "unit": "ml",
           "display": "1/4–1/2 tsp chilli flakes"
         },
         {
@@ -86086,7 +86086,7 @@
           "display": "1 tbsp extra-virgin olive oil"
         },
         {
-          "name": "lemon , zest and juice",
+          "name": "lemon, zest and juice",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zest and juice"
@@ -86314,7 +86314,7 @@
           "display": "400g passata"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely diced"
@@ -86824,7 +86824,7 @@
           "display": "600g cooked mashed potato"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -86896,7 +86896,7 @@
           "display": "8 pork sausages (gluten-free if needed; check pack allergens)"
         },
         {
-          "name": "peppers , sliced",
+          "name": "peppers, sliced",
           "qty": 3,
           "unit": "each",
           "display": "3 peppers, sliced"
@@ -86992,7 +86992,7 @@
           "display": "1 red pepper, sliced"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
@@ -87552,7 +87552,7 @@
           "display": "1 small onion, finely diced"
         },
         {
-          "name": "-1 litre hot low-salt fish or vegetable stock",
+          "name": "hot low-salt fish or vegetable stock",
           "qty": 900,
           "unit": "ml",
           "display": "900ml-1 litre hot low-salt fish or vegetable stock"
@@ -87576,7 +87576,7 @@
           "display": "100ml dry white wine (or additional stock)"
         },
         {
-          "name": "lemon , finely zested",
+          "name": "lemon, finely zested",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, finely zested"
@@ -87670,7 +87670,7 @@
           "display": "420g plain flour"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -88150,7 +88150,7 @@
           "display": "1 small red chilli, finely chopped (optional)"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -88210,7 +88210,7 @@
           "display": "2 tbsp extra-virgin olive oil, divided"
         },
         {
-          "name": "lemon , zest and 1 tbsp juice",
+          "name": "lemon, zest and 1 tbsp juice",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zest and 1 tbsp juice"
@@ -88348,7 +88348,7 @@
           "display": "1 tsp Dijon mustard"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice"
@@ -88408,7 +88408,7 @@
           "display": "400g dry broken or long-grain rice"
         },
         {
-          "name": "onions , finely chopped",
+          "name": "onions, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely chopped"
@@ -88822,7 +88822,7 @@
           "display": "2 tsp sweet paprika"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -89320,7 +89320,7 @@
           "display": "400g sausage meat, removed from the skins of about 6 pork sausages"
         },
         {
-          "name": "egg , beaten, for sealing and glazing",
+          "name": "egg, beaten, for sealing and glazing",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten, for sealing and glazing"
@@ -89589,13 +89589,13 @@
           "display": "75g andouille or chorizo, diced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
         },
         {
-          "name": "pepper , diced",
+          "name": "pepper, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 pepper, diced"
@@ -89607,7 +89607,7 @@
           "display": "2 celery sticks, diced"
         },
         {
-          "name": "tomatoes , diced",
+          "name": "tomatoes, diced",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, diced"
@@ -89813,7 +89813,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "–1.4kg raw peeled prawns",
+          "name": "raw peeled prawns",
           "qty": 900,
           "unit": "g",
           "display": "900g–1.4kg raw peeled prawns"
@@ -89897,7 +89897,7 @@
           "display": "1 tsp dried parsley"
         },
         {
-          "name": "–5 bay leaves",
+          "name": "bay leaves",
           "qty": 3,
           "unit": "each",
           "display": "3–5 bay leaves"
@@ -89915,7 +89915,7 @@
           "display": "300g white rice"
         },
         {
-          "name": "jalape ño, sliced (optional)",
+          "name": "jalapeño, sliced (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 jalapeño, sliced (optional)"
@@ -89945,7 +89945,7 @@
         "vegetarian": false,
         "vegan": false,
         "glutenFree": false,
-        "dairyFree": false
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -89984,7 +89984,7 @@
           "display": "1 tbsp prepared horseradish sauce"
         },
         {
-          "name": "lemon , half juiced and half cut into wedges",
+          "name": "lemon, half juiced and half cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, half juiced and half cut into wedges"
@@ -90060,7 +90060,7 @@
           "display": "2 green peppers, diced"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -90404,15 +90404,15 @@
           "display": "4 garlic cloves"
         },
         {
-          "name": "–750ml chicken stock",
+          "name": "chicken stock",
           "qty": 500,
-          "unit": "each",
+          "unit": "ml",
           "display": "500–750ml chicken stock"
         },
         {
-          "name": "–750g passata or crushed tomatoes",
+          "name": "passata or crushed tomatoes",
           "qty": 500,
-          "unit": "each",
+          "unit": "g",
           "display": "500–750g passata or crushed tomatoes"
         },
         {
@@ -90491,7 +90491,7 @@
           "display": "50g caster sugar"
         },
         {
-          "name": "-2 drops gel food colouring (optional)",
+          "name": "drops gel food colouring (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1-2 drops gel food colouring (optional)"
@@ -90696,7 +90696,7 @@
       "emoji": "🍲",
       "ingredients": [
         {
-          "name": "cleaned , prepared raw crabs (about 600–800g each), claws cracked",
+          "name": "cleaned, prepared raw crabs (about 600–800g each), claws cracked",
           "qty": 2,
           "unit": "each",
           "display": "2 cleaned, prepared raw crabs (about 600–800g each), claws cracked"
@@ -90930,7 +90930,7 @@
           "display": "1 tsp smoked paprika"
         },
         {
-          "name": "-1 litre hot vegetable stock, as needed",
+          "name": "hot vegetable stock, as needed",
           "qty": 600,
           "unit": "ml",
           "display": "600ml-1 litre hot vegetable stock, as needed"
@@ -90996,7 +90996,7 @@
           "display": "2 tbsp mild curry paste (check allergens)"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, diced"
@@ -91470,7 +91470,7 @@
           "display": "1 tsp cinnamon"
         },
         {
-          "name": "apple , grated",
+          "name": "apple, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 apple, grated"
@@ -91536,7 +91536,7 @@
           "display": "1 x 400g tin kidney beans, drained and rinsed"
         },
         {
-          "name": "onions , finely diced",
+          "name": "onions, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely diced"
@@ -91848,7 +91848,7 @@
           "display": "125g grated vegetarian mozzarella"
         },
         {
-          "name": "onion , finely diced",
+          "name": "onion, finely diced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely diced"
@@ -92172,7 +92172,7 @@
           "display": "188ml chicken stock"
         },
         {
-          "name": "–3 chipotle chillies in adobo sauce",
+          "name": "chipotle chillies in adobo sauce",
           "qty": 2,
           "unit": "each",
           "display": "2–3 chipotle chillies in adobo sauce"
@@ -92239,9 +92239,9 @@
           "display": "500g pack seasoned beef with peppers"
         },
         {
-          "name": "–450ml water",
+          "name": "water",
           "qty": 250,
-          "unit": "each",
+          "unit": "ml",
           "display": "250–450ml water"
         },
         {
@@ -92257,7 +92257,7 @@
           "display": "3 x 400g tins chicken noodle soup"
         },
         {
-          "name": "–4 jalapeños (optional)",
+          "name": "jalapeños (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1–4 jalapeños (optional)"
@@ -92287,7 +92287,7 @@
         "vegetarian": false,
         "vegan": false,
         "glutenFree": false,
-        "dairyFree": false
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -92590,7 +92590,7 @@
           "display": "100g rocket, washed"
         },
         {
-          "name": "lemon , juice",
+          "name": "lemon, juice",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 lemon, juice"
@@ -92937,7 +92937,7 @@
           "display": "Up to 83ml cold water"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
@@ -93106,15 +93106,15 @@
       "emoji": "🍗",
       "ingredients": [
         {
-          "name": "turkey , 2.3–6.8kg, fully thawed",
+          "name": "turkey, 2.3–6.8kg, fully thawed",
           "qty": 1,
           "unit": "each",
           "display": "1 turkey, 2.3–6.8kg, fully thawed"
         },
         {
-          "name": "–450g softened butter",
+          "name": "softened butter",
           "qty": 225,
-          "unit": "each",
+          "unit": "g",
           "display": "225–450g softened butter"
         },
         {
@@ -93124,9 +93124,9 @@
           "display": "500ml chicken stock"
         },
         {
-          "name": "–4 tbsp garlic powder (optional)",
-          "qty": 1,
-          "unit": "each",
+          "name": "garlic powder (optional)",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–4 tbsp garlic powder (optional)"
         },
         {
@@ -93175,7 +93175,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "aubergines , halved",
+          "name": "aubergines, halved",
           "qty": 2,
           "unit": "each",
           "display": "2 aubergines, halved"
@@ -93271,7 +93271,7 @@
           "display": "6 sausages"
         },
         {
-          "name": "peppers , sliced",
+          "name": "peppers, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 peppers, sliced"
@@ -93373,13 +93373,13 @@
           "display": "100g seedless grapes, halved lengthways"
         },
         {
-          "name": "cucumber , cut into sticks",
+          "name": "cucumber, cut into sticks",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, cut into sticks"
         },
         {
-          "name": "carrot , cut into sticks",
+          "name": "carrot, cut into sticks",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, cut into sticks"
@@ -93439,13 +93439,13 @@
           "display": "300g dried soba noodles (check wheat content)"
         },
         {
-          "name": "cucumber , julienned",
+          "name": "cucumber, julienned",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, julienned"
         },
         {
-          "name": "carrots , julienned",
+          "name": "carrots, julienned",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, julienned"
@@ -93559,9 +93559,9 @@
           "display": "2 tbsp bicarbonate of soda for a 2-litre boiling-water bath"
         },
         {
-          "name": "-2 tsp coarse salt for topping",
-          "qty": 1,
-          "unit": "each",
+          "name": "coarse salt for topping",
+          "qty": 5,
+          "unit": "ml",
           "display": "1-2 tsp coarse salt for topping"
         }
       ],
@@ -93625,7 +93625,7 @@
           "display": "50g unsalted butter"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -93938,7 +93938,7 @@
           "display": "2 tbsp fish sauce, plus extra to taste"
         },
         {
-          "name": "limes , juiced",
+          "name": "limes, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, juiced"
@@ -93950,7 +93950,7 @@
           "display": "1 tbsp palm sugar"
         },
         {
-          "name": "–2 bird’s-eye chillies, deseeded if preferred",
+          "name": "bird ’s-eye chillies, deseeded if preferred",
           "qty": 1,
           "unit": "each",
           "display": "1–2 bird’s-eye chillies, deseeded if preferred"
@@ -94002,7 +94002,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "carrot , chopped",
+          "name": "carrot, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, chopped"
@@ -94505,9 +94505,9 @@
           "display": "2 small unsliced crusty loaves (to make four bread bowls)"
         },
         {
-          "name": "–1 tsp chilli flakes, to taste",
-          "qty": 0.5,
-          "unit": "each",
+          "name": "chilli flakes, to taste",
+          "qty": 2.5,
+          "unit": "ml",
           "display": "0.5–1 tsp chilli flakes, to taste"
         },
         {
@@ -95010,7 +95010,7 @@
       "emoji": "🍝",
       "ingredients": [
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 onion, chopped"
@@ -95522,7 +95522,7 @@
           "display": "4 tsp olive oil"
         },
         {
-          "name": "lemons , thinly sliced and deseeded",
+          "name": "lemons, thinly sliced and deseeded",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, thinly sliced and deseeded"
@@ -95585,7 +95585,7 @@
           "display": "150g boneless chicken breast, finely diced"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -95705,7 +95705,7 @@
           "display": "75g frozen sweetcorn"
         },
         {
-          "name": "lime , wedges",
+          "name": "lime, wedges",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lime, wedges"
@@ -96418,7 +96418,7 @@
           "display": "1 tsp ground cumin"
         },
         {
-          "name": "lemon , juiced",
+          "name": "lemon, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, juiced"
@@ -96746,7 +96746,7 @@
           "display": "900g spinach, chopped"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -96764,7 +96764,7 @@
           "display": "3 tbsp butter"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 4,
           "unit": "each",
           "display": "4 eggs, beaten"
@@ -96893,7 +96893,7 @@
           "display": "150ml semi-skimmed milk, approximately"
         },
         {
-          "name": "lemon , zest only",
+          "name": "lemon, zest only",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, zest only"
@@ -96971,9 +96971,9 @@
           "display": "1 large onion, finely chopped"
         },
         {
-          "name": "–2 tbsp mild curry powder, to taste",
-          "qty": 1,
-          "unit": "each",
+          "name": "mild curry powder, to taste",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp mild curry powder, to taste"
         },
         {
@@ -96983,7 +96983,7 @@
           "display": "1 tsp ground turmeric"
         },
         {
-          "name": "–10 fresh or frozen curry leaves",
+          "name": "fresh or frozen curry leaves",
           "qty": 8,
           "unit": "each",
           "display": "8–10 fresh or frozen curry leaves"
@@ -97145,7 +97145,7 @@
           "display": "2 thick sirloin steaks (about 180g each)"
         },
         {
-          "name": "shallots , finely diced",
+          "name": "shallots, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 shallots, finely diced"
@@ -98380,9 +98380,9 @@
           "display": "1 long aubergine"
         },
         {
-          "name": "–150g fresh breadcrumbs",
+          "name": "fresh breadcrumbs",
           "qty": 100,
-          "unit": "each",
+          "unit": "g",
           "display": "100–150g fresh breadcrumbs"
         },
         {
@@ -98616,7 +98616,7 @@
       "emoji": "🍽️",
       "ingredients": [
         {
-          "name": "banana , or 2 small bananas",
+          "name": "banana, or 2 small bananas",
           "qty": 1,
           "unit": "each",
           "display": "1 banana, or 2 small bananas"
@@ -98640,9 +98640,9 @@
           "display": "1 tsp vanilla extract"
         },
         {
-          "name": "–2 tsp sugar",
-          "qty": 1,
-          "unit": "each",
+          "name": "sugar",
+          "qty": 5,
+          "unit": "ml",
           "display": "1–2 tsp sugar"
         }
       ],
@@ -98697,9 +98697,9 @@
           "display": "250g pork mince"
         },
         {
-          "name": "–2 tbsp gochugaru Korean chilli flakes (to taste)",
-          "qty": 1,
-          "unit": "each",
+          "name": "gochugaru Korean chilli flakes (to taste)",
+          "qty": 15,
+          "unit": "ml",
           "display": "1–2 tbsp gochugaru Korean chilli flakes (to taste)"
         },
         {
@@ -99313,9 +99313,9 @@
           "display": "400ml milk"
         },
         {
-          "name": "–8 tbsp butter",
-          "qty": 6,
-          "unit": "each",
+          "name": "butter",
+          "qty": 90,
+          "unit": "ml",
           "display": "6–8 tbsp butter"
         }
       ],
@@ -99370,7 +99370,7 @@
           "display": "80g cornflour"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -99580,7 +99580,7 @@
           "display": "3 tbsp sweet chilli sauce"
         },
         {
-          "name": "carrot , grated",
+          "name": "carrot, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, grated"
@@ -100060,13 +100060,13 @@
           "display": "150g bulgur wheat"
         },
         {
-          "name": "cucumber , diced",
+          "name": "cucumber, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, diced"
         },
         {
-          "name": "tomatoes , diced",
+          "name": "tomatoes, diced",
           "qty": 4,
           "unit": "each",
           "display": "4 tomatoes, diced"
@@ -100090,7 +100090,7 @@
           "display": "3 tbsp olive oil"
         },
         {
-          "name": "lemons , juiced",
+          "name": "lemons, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 lemons, juiced"
@@ -100148,7 +100148,7 @@
           "display": "500ml very hot water"
         },
         {
-          "name": "cucumber , chopped",
+          "name": "cucumber, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 cucumber, chopped"
@@ -100251,13 +100251,13 @@
           "display": "500g beef mince or turkey mince"
         },
         {
-          "name": "onion , finely chopped",
+          "name": "onion, finely chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, finely chopped"
         },
         {
-          "name": "tomato , chopped",
+          "name": "tomato, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, chopped"
@@ -100398,7 +100398,7 @@
           "display": "1 tbsp neutral vegetable oil"
         },
         {
-          "name": "lime , cut into wedges",
+          "name": "lime, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, cut into wedges"
@@ -100529,7 +100529,7 @@
           "display": "450g chicken breasts, diced"
         },
         {
-          "name": "onion , chopped",
+          "name": "onion, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, chopped"
@@ -100806,9 +100806,9 @@
           "display": "100ml milk"
         },
         {
-          "name": "–2 tsp sugar (optional)",
-          "qty": 1,
-          "unit": "each",
+          "name": "sugar (optional)",
+          "qty": 5,
+          "unit": "ml",
           "display": "1–2 tsp sugar (optional)"
         },
         {
@@ -101139,7 +101139,7 @@
           "display": "400g beef strips"
         },
         {
-          "name": "carrot , sliced (optional)",
+          "name": "carrot, sliced (optional)",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, sliced (optional)"
@@ -101502,7 +101502,7 @@
           "display": "150g frozen shelled edamame"
         },
         {
-          "name": "carrot , coarsely grated",
+          "name": "carrot, coarsely grated",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, coarsely grated"
@@ -101766,7 +101766,7 @@
           "display": "1 tbsp fish sauce, or to taste"
         },
         {
-          "name": "lime , zest and juice",
+          "name": "lime, zest and juice",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, zest and juice"
@@ -102130,7 +102130,7 @@
           "display": "400g tin red kidney beans"
         },
         {
-          "name": "carrot , thinly sliced",
+          "name": "carrot, thinly sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, thinly sliced"
@@ -102142,7 +102142,7 @@
           "display": "1 small onion, chopped"
         },
         {
-          "name": "pepper , chopped",
+          "name": "pepper, chopped",
           "qty": 1,
           "unit": "each",
           "display": "1 pepper, chopped"
@@ -102313,7 +102313,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juiced"
@@ -102481,13 +102481,13 @@
           "display": "1 litre reduced-salt chicken stock"
         },
         {
-          "name": "carrots , cut into matchsticks",
+          "name": "carrots, cut into matchsticks",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, cut into matchsticks"
         },
         {
-          "name": "onion , thinly sliced",
+          "name": "onion, thinly sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, thinly sliced"
@@ -103045,7 +103045,7 @@
           "display": "168g firm tofu, cubed"
         },
         {
-          "name": "carrot , cut into thin strips",
+          "name": "carrot, cut into thin strips",
           "qty": 1,
           "unit": "each",
           "display": "1 carrot, cut into thin strips"
@@ -103330,7 +103330,7 @@
           "display": "2 tbsp fish sauce, plus extra to taste"
         },
         {
-          "name": "limes , juiced",
+          "name": "limes, juiced",
           "qty": 2,
           "unit": "each",
           "display": "2 limes, juiced"
@@ -103959,13 +103959,13 @@
           "display": "400g tin tomato sauce"
         },
         {
-          "name": "onion , diced",
+          "name": "onion, diced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 onion, diced"
         },
         {
-          "name": "pepper , diced",
+          "name": "pepper, diced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 pepper, diced"
@@ -104571,7 +104571,7 @@
           "display": "100g fresh breadcrumbs (not dried packet crumbs)"
         },
         {
-          "name": "lemon , finely zested and juiced",
+          "name": "lemon, finely zested and juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, finely zested and juiced"
@@ -104949,9 +104949,9 @@
           "display": "200ml double cream"
         },
         {
-          "name": "-2 tsp truffle oil, added at the end",
-          "qty": 1,
-          "unit": "each",
+          "name": "truffle oil, added at the end",
+          "qty": 5,
+          "unit": "ml",
           "display": "1-2 tsp truffle oil, added at the end"
         },
         {
@@ -105067,13 +105067,13 @@
           "display": "2 large beetroots, chopped"
         },
         {
-          "name": "leek , diced",
+          "name": "leek, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 leek, diced"
         },
         {
-          "name": "–9 garlic cloves, minced",
+          "name": "garlic cloves, minced",
           "qty": 3,
           "unit": "each",
           "display": "3–9 garlic cloves, minced"
@@ -105736,7 +105736,7 @@
           "display": "100g canned or cooked sweetcorn, drained"
         },
         {
-          "name": "cucumber , sliced",
+          "name": "cucumber, sliced",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 cucumber, sliced"
@@ -105818,7 +105818,7 @@
           "display": "50g cheese, thinly sliced"
         },
         {
-          "name": "tomatoes , sliced",
+          "name": "tomatoes, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 tomatoes, sliced"
@@ -105903,7 +105903,7 @@
           "display": "500g couscous"
         },
         {
-          "name": "onions , finely chopped",
+          "name": "onions, finely chopped",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely chopped"
@@ -105945,13 +105945,13 @@
           "display": "1 tsp chilli powder"
         },
         {
-          "name": "turnips , halved",
+          "name": "turnips, halved",
           "qty": 4,
           "unit": "each",
           "display": "4 turnips, halved"
         },
         {
-          "name": "carrots , peeled",
+          "name": "carrots, peeled",
           "qty": 6,
           "unit": "each",
           "display": "6 carrots, peeled"
@@ -106423,7 +106423,7 @@
           "display": "50g lettuce"
         },
         {
-          "name": "tomato , sliced",
+          "name": "tomato, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 tomato, sliced"
@@ -106573,7 +106573,7 @@
           "display": "50g breadcrumbs"
         },
         {
-          "name": "onion , grated",
+          "name": "onion, grated",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, grated"
@@ -106843,7 +106843,7 @@
           "display": "1 medium onion, diced"
         },
         {
-          "name": "carrots , diced small",
+          "name": "carrots, diced small",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, diced small"
@@ -106879,7 +106879,7 @@
           "display": "2 tbsp olive oil"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -107317,9 +107317,9 @@
           "display": "1.2kg pork loin"
         },
         {
-          "name": "–3 tbsp fresh rosemary, chopped",
-          "qty": 2,
-          "unit": "each",
+          "name": "fresh rosemary, chopped",
+          "qty": 30,
+          "unit": "ml",
           "display": "2–3 tbsp fresh rosemary, chopped"
         },
         {
@@ -107717,7 +107717,7 @@
           "display": "56g butter"
         },
         {
-          "name": "onions , finely diced",
+          "name": "onions, finely diced",
           "qty": 2,
           "unit": "each",
           "display": "2 onions, finely diced"
@@ -107899,7 +107899,7 @@
           "display": "500g bomba rice"
         },
         {
-          "name": "chicken , jointed",
+          "name": "chicken, jointed",
           "qty": 1,
           "unit": "each",
           "display": "1 chicken, jointed"
@@ -107959,7 +107959,7 @@
           "display": "1.5 litres water"
         },
         {
-          "name": "artichokes , chopped (optional)",
+          "name": "artichokes, chopped (optional)",
           "qty": 6,
           "unit": "each",
           "display": "6 artichokes, chopped (optional)"
@@ -108184,7 +108184,7 @@
           "display": "30g cold unsalted butter, cubed"
         },
         {
-          "name": "lemon , cut into wedges",
+          "name": "lemon, cut into wedges",
           "qty": 1,
           "unit": "each",
           "display": "1 lemon, cut into wedges"
@@ -108772,7 +108772,7 @@
           "display": "200g peas, corn & diced carrots"
         },
         {
-          "name": "eggs , beaten",
+          "name": "eggs, beaten",
           "qty": 2,
           "unit": "each",
           "display": "2 eggs, beaten"
@@ -109145,7 +109145,7 @@
           "display": "400ml low-salt beef or game stock"
         },
         {
-          "name": "carrots , peeled and diced",
+          "name": "carrots, peeled and diced",
           "qty": 2,
           "unit": "each",
           "display": "2 carrots, peeled and diced"
@@ -109361,7 +109361,7 @@
           "display": "1 small handful Thai basil leaves"
         },
         {
-          "name": "lime , juiced",
+          "name": "lime, juiced",
           "qty": 1,
           "unit": "each",
           "display": "1 lime, juiced"
@@ -109505,7 +109505,7 @@
       "emoji": "🥗",
       "ingredients": [
         {
-          "name": "cucumbers , sliced",
+          "name": "cucumbers, sliced",
           "qty": 2,
           "unit": "each",
           "display": "2 cucumbers, sliced"
@@ -109631,7 +109631,7 @@
           "display": "25g plain flour"
         },
         {
-          "name": "egg , beaten for glazing",
+          "name": "egg, beaten for glazing",
           "qty": 1,
           "unit": "each",
           "display": "1 egg, beaten for glazing"
@@ -110075,7 +110075,7 @@
           "display": "1 tbsp olive oil"
         },
         {
-          "name": "lemon , zest and juice",
+          "name": "lemon, zest and juice",
           "qty": 0.5,
           "unit": "each",
           "display": "0.5 lemon, zest and juice"
@@ -110253,13 +110253,13 @@
           "display": "1 Italian sausage, cooked and sliced (optional)"
         },
         {
-          "name": "aubergine , sliced (optional)",
+          "name": "aubergine, sliced (optional)",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 aubergine, sliced (optional)"
         },
         {
-          "name": "courgette , sliced (optional)",
+          "name": "courgette, sliced (optional)",
           "qty": 0.5,
           "unit": "each",
           "display": "1/2 courgette, sliced (optional)"
@@ -110593,7 +110593,7 @@
           "display": "2 celery sticks, diced"
         },
         {
-          "name": "courgette , diced",
+          "name": "courgette, diced",
           "qty": 1,
           "unit": "each",
           "display": "1 courgette, diced"
@@ -110747,7 +110747,7 @@
           "display": "30g walnuts, chopped"
         },
         {
-          "name": "leek , sliced",
+          "name": "leek, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 leek, sliced"
@@ -111469,10 +111469,10 @@
       "category": "Community Classics",
       "mealType": "dinner",
       "dietary": {
-        "vegetarian": false,
-        "vegan": false,
-        "glutenFree": false,
-        "dairyFree": false
+        "vegetarian": true,
+        "vegan": true,
+        "glutenFree": true,
+        "dairyFree": true
       },
       "tips": "",
       "storage": "",
@@ -111739,7 +111739,7 @@
           "display": "250g mushrooms, finely sliced"
         },
         {
-          "name": "onion , sliced",
+          "name": "onion, sliced",
           "qty": 1,
           "unit": "each",
           "display": "1 onion, sliced"
