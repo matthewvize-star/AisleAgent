@@ -963,6 +963,16 @@ public class MainActivity extends Activity {
             android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
             android.view.Gravity.BOTTOM);
         stage.addView(adContainer, adParams);
+        adContainer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int newH = bottom - top;
+            int oldH = oldBottom - oldTop;
+            if (newH != oldH && webView != null && !isDestroyed()) {
+                webView.post(() -> webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('aislemate-monetization-updated'))",
+                    null
+                ));
+            }
+        });
         setContentView(root);
         // Keep the page and banner clear of the status bar, navigation bar and keyboard
         if (android.os.Build.VERSION.SDK_INT >= 30) {

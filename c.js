@@ -412,7 +412,6 @@ function getSharedOwnerInfo(listId) {
 function updateHeader(){
   const headerLabelEl = document.querySelector(".header-list-label");
   const progRowEl = document.getElementById("progRow");
-  const progPctEl = document.getElementById("progPct");
   if(store.noListSelected||!store.lists.length){
     listNameEl.textContent="No list selected";
     listNameEl.classList.remove("shared");
@@ -420,7 +419,6 @@ function updateHeader(){
     if(headerLabelEl){headerLabelEl.textContent="Current shopping list";headerLabelEl.classList.remove("shared")}
     countEl.textContent="Pick or create a list to get started";
     progBar.style.width="0%";
-    if(progPctEl)progPctEl.textContent="0%";
     if(progRowEl)progRowEl.hidden=true;
     syncHeaderShareBtn();
     return;
@@ -440,7 +438,6 @@ function updateHeader(){
   const pct=total?Math.round((n/total)*100):0;
   countEl.textContent=total===0?"Empty list":n===total?"All done · "+total:n+" of "+total+" in trolley";
   progBar.style.width=pct+"%";
-  if(progPctEl)progPctEl.textContent=pct+"%";
   if(progRowEl)progRowEl.hidden=total===0;
   syncHeaderShareBtn();
 }
@@ -1041,18 +1038,17 @@ function renderMealResults(meals){
     const card=document.createElement("article");card.className="meal-card";
     card.dataset.recipeId=meal.id;
     const media=document.createElement("div");media.className="meal-card-media";
-    media.addEventListener("click",()=>openRecipe(meal));
-    media.setAttribute("role","button");
-    media.tabIndex=0;
-    media.setAttribute("aria-label",`View recipe ${meal.name}`);
-    media.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openRecipe(meal)}});
+    const openBtn=document.createElement("button");openBtn.type="button";openBtn.className="meal-card-open";
+    openBtn.setAttribute("aria-label",`View recipe ${meal.name}`);
+    openBtn.addEventListener("click",()=>openRecipe(meal));
     if(isValidMealImage(meal.thumbnail)){
       const image=document.createElement("img");image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";image.referrerPolicy="no-referrer";
-      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";media.prepend(placeholder);image.remove()};
-      media.append(image)
+      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.prepend(placeholder);image.remove()};
+      openBtn.append(image)
     }else{
-      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";media.append(placeholder)
+      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.append(placeholder)
     }
+    media.append(openBtn);
     const starBtn=document.createElement("button");starBtn.type="button";
     const saved=isRecipeBookmarked(meal);
     starBtn.className="am-bookmark-btn meal-card-fav"+(saved?" on":"");
@@ -2234,6 +2230,7 @@ if(typeof window!=="undefined"&&window.AisleAddProduct&&typeof window.AisleAddPr
   });
 }
 supermarketSelect.addEventListener("change",()=>{
+  if(typeof window._amSwitchStoreFromSelect==="function"){window._amSwitchStoreFromSelect(supermarketSelect.value);return;}
   syncPricesForLabel();
   const next=supermarketSelect.value,previous=activeBrowseStoreId();
   if(next===previous)return;
@@ -2886,14 +2883,14 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   .chips{display:flex;flex-wrap:wrap;gap:.5rem}.chips button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.5rem .9rem;font-weight:700;color:var(--primary)}
   #restoreText{width:100%;min-height:5.5rem;margin:.6rem 0;padding:.65rem .85rem}label.item{min-height:3.8rem}
   .am-recipe-subtabs{display:flex;gap:.25rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .85rem}
-  .am-subtab-btn{flex:1 1 auto;min-width:0;min-height:2.75rem;padding:.35rem .35rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;transition:all .15s ease}
+  .am-subtab-btn{flex:1 1 auto;min-width:0;min-height:48px;padding:.35rem .35rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;transition:all .15s ease}
   @media(max-width:420px){.am-recipe-subtabs{gap:.2rem;padding:.25rem}.am-subtab-btn{font-size:.72rem;padding:.35rem .25rem;gap:.18rem;letter-spacing:-.01em}}
   @media(max-width:360px){.am-recipe-subtabs{flex-wrap:wrap}.am-subtab-btn{flex:1 1 auto}}
   .am-subtab-btn.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
-  .am-recipe-saved-flag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--mint,#d8f3dc);color:var(--on-mint,#1b4332);margin-left:6px;vertical-align:middle;box-shadow:0 1px 2px rgba(0,0,0,0.05)}
-  .am-bookmark-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:all .15s ease;padding:0}
+  .am-recipe-saved-flag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--mint);color:var(--on-mint);margin-left:6px;vertical-align:middle;box-shadow:0 1px 2px rgba(0,0,0,0.05)}
+  .am-bookmark-btn{width:48px;height:48px;min-width:48px;min-height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:all .15s ease;padding:0}
   .am-bookmark-btn:hover{color:var(--ink);border-color:var(--ink)}
-  .am-bookmark-btn.on{color:#e67e22;background:#fef5e7;border-color:#f8c471}`;
+  .am-bookmark-btn.on{color:var(--on-amber-soft);background:var(--amber-soft);border-color:var(--amber)}`;
   document.head.append(css);
   $(".brand-mark").textContent="A";
   const panel=(title,html="")=>{const el=document.createElement("div");el.className="add-panel";el.innerHTML=`<h3>${title}</h3>${html}`;return el};
@@ -3001,7 +2998,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       document.createRange().createContextualFragment(`
         <div class="am-dialog-head" style="position:sticky; top:0; z-index:25; background:var(--card); padding:.85rem 1.15rem .65rem; border-bottom:1px solid var(--line); margin:0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
           <h3 style="margin:0;font-size:1.15rem;font-weight:800">${editMeal ? "Edit Custom Recipe" : "Add Custom Recipe"}</h3>
-          <button type="button" class="am-dialog-close" id="crCloseTop" aria-label="Close dialog" style="font-size:1.15rem; width:36px; height:36px; display:flex; align-items:center; justify-content:center; border:none; background:transparent; cursor:pointer;">✕</button>
+          <button type="button" class="am-dialog-close" id="crCloseTop" aria-label="Close dialog" style="font-size:1.15rem; width:48px; height:48px; min-width:48px; min-height:48px; display:flex; align-items:center; justify-content:center; border:none; background:transparent; cursor:pointer;">✕</button>
         </div>
 
         <div class="am-custom-recipe-scroll" style="flex:1 1 auto; overflow-y:auto; padding:.85rem 1rem 1.75rem; display:grid; gap:.75rem; -webkit-overflow-scrolling:touch;">
@@ -3013,8 +3010,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
               <span style="font-size:.74rem; font-weight:500; color:var(--muted);">Paste recipe URL (e.g. recipetineats.com, bbcgoodfood.com, blogs)</span>
             </label>
             <div style="display:flex; gap:.4rem; flex-wrap:wrap; margin-top:.35rem;">
-              <input type="url" id="crLinkInput" placeholder="https://www.recipetineats.com/..." style="flex:1 1 12rem; min-height:42px; padding:.4rem .7rem; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font-size:.85rem;">
-              <button type="button" class="list-btn" id="crFetchBtn" style="min-height:42px; padding:.4rem .95rem; font-size:.82rem; font-weight:700;">Auto-fill</button>
+              <input type="url" id="crLinkInput" placeholder="https://www.recipetineats.com/..." style="flex:1 1 12rem; min-height:48px; padding:.45rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font-size:.88rem;">
+              <button type="button" class="list-btn" id="crFetchBtn" style="min-height:48px; padding:.45rem 1rem; font-size:.84rem; font-weight:700;">Auto-fill</button>
             </div>
             <p id="crFetchStatus" style="font-size:.78rem; color:var(--muted); margin:.3rem 0 0;"></p>
           </div>
@@ -3022,11 +3019,11 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           <form id="customRecipeForm" style="display:grid; gap:.7rem;">
             <label style="display:grid; gap:.25rem; font-size:.82rem; font-weight:700; color:var(--muted);">
               Recipe Name
-              <input type="text" id="crName" required placeholder="e.g. My Go-to Chicken Breast" value="${editMeal?.name ? String(editMeal.name).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:44px; padding:.45rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
+              <input type="text" id="crName" required placeholder="e.g. My Go-to Chicken Breast" value="${editMeal?.name ? String(editMeal.name).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:48px; padding:.5rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
             </label>
             <label style="display:grid; gap:.25rem; font-size:.82rem; font-weight:700; color:var(--muted);">
               Cuisine / Style
-              <input type="text" id="crCuisine" placeholder="e.g. Western / Italian / British" value="${editMeal?.cuisine ? String(editMeal.cuisine).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:44px; padding:.45rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
+              <input type="text" id="crCuisine" placeholder="e.g. Western / Italian / British" value="${editMeal?.cuisine ? String(editMeal.cuisine).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:48px; padding:.5rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
             </label>
 
             <div id="crGallerySection" style="display:grid; gap:.5rem;"></div>
@@ -3037,11 +3034,11 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
             </label>
             <label style="display:grid; gap:.25rem; font-size:.82rem; font-weight:700; color:var(--muted);">
               Image URL (optional)
-              <input type="url" id="crThumbnail" placeholder="https://images.pexels.com/..." value="${editMeal?.thumbnail ? String(editMeal.thumbnail).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:44px; padding:.45rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
+              <input type="url" id="crThumbnail" placeholder="https://images.pexels.com/..." value="${editMeal?.thumbnail ? String(editMeal.thumbnail).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:48px; padding:.5rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
             </label>
             <div class="photo-actions" style="display:flex; gap:.55rem; justify-content:flex-end; margin-top:.4rem;">
-              <button type="button" class="list-btn" id="crCancel">Cancel</button>
-              <button type="submit" class="add-btn">Save recipe</button>
+              <button type="button" class="list-btn" id="crCancel" style="min-height:48px">Cancel</button>
+              <button type="submit" class="add-btn" style="min-height:48px">Save recipe</button>
             </div>
           </form>
         </div>
@@ -3062,7 +3059,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       headRow.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap;";
       const headTitle = document.createElement("span");
       headTitle.style.cssText = "font-size:.84rem; font-weight:750; color:var(--ink);";
-      headTitle.textContent = "Recipe Ingredients (customizable)";
+      headTitle.textContent = "Recipe Ingredients (customisable)";
       const countBadge = document.createElement("span");
       countBadge.style.cssText = "font-size:.8rem; font-weight:700; color:var(--muted);";
       countBadge.textContent = `${includedCount} of ${recipeIngredients.length} included`;
@@ -3075,7 +3072,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const stapleBtn = document.createElement("button");
       stapleBtn.type = "button";
       stapleBtn.className = "am-cupboard-helper-btn";
-      stapleBtn.style.cssText = "display:inline-flex; align-items:center; min-height:36px; padding:.3rem .8rem; border-radius:999px; border:1px solid var(--line); background:var(--paper); font-size:.78rem; font-weight:700; color:var(--primary); cursor:pointer;";
+      stapleBtn.style.cssText = "display:inline-flex; align-items:center; min-height:48px; padding:.35rem .9rem; border-radius:999px; border:1px solid var(--line); background:var(--paper); font-size:.8rem; font-weight:700; color:var(--primary); cursor:pointer;";
       stapleBtn.textContent = "Mark oil, salt, pepper… as already have.";
       stapleBtn.onclick = () => {
         const stapleRegex = /oil|salt|pepper|flour|sugar|stock|vinegar|spice|herb|paprika|cumin|oregano/i;
@@ -3093,7 +3090,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const toggleAllBtn = document.createElement("button");
       toggleAllBtn.type = "button";
       toggleAllBtn.className = "list-btn";
-      toggleAllBtn.style.cssText = "min-height:36px; padding:.3rem .7rem; font-size:.78rem; border-radius:999px;";
+      toggleAllBtn.style.cssText = "min-height:48px; padding:.35rem .9rem; font-size:.8rem; border-radius:999px;";
       toggleAllBtn.textContent = allIncluded ? "Deselect all" : "Select all";
       toggleAllBtn.onclick = () => {
         const targetState = !allIncluded;
@@ -3123,24 +3120,24 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
             qtyIn.type = "text";
             qtyIn.value = ing.qty || "1";
             qtyIn.placeholder = "Qty";
-            qtyIn.style.cssText = "width:4rem; min-height:38px; padding:.3rem .5rem; border:1px solid var(--line); border-radius:8px; font-size:.85rem;";
+            qtyIn.style.cssText = "width:4.2rem; min-height:48px; padding:.35rem .55rem; border:1px solid var(--line); border-radius:10px; font-size:.86rem;";
 
             const unitIn = document.createElement("input");
             unitIn.type = "text";
             unitIn.value = ing.unit || "";
             unitIn.placeholder = "unit";
-            unitIn.style.cssText = "width:5.2rem; min-height:38px; padding:.3rem .5rem; border:1px solid var(--line); border-radius:8px; font-size:.85rem;";
+            unitIn.style.cssText = "width:5.4rem; min-height:48px; padding:.35rem .55rem; border:1px solid var(--line); border-radius:10px; font-size:.86rem;";
 
             const nameIn = document.createElement("input");
             nameIn.type = "text";
             nameIn.value = ing.name || "";
             nameIn.placeholder = "ingredient name";
-            nameIn.style.cssText = "flex:1 1 7.5rem; min-width:0; min-height:38px; padding:.3rem .6rem; border:1px solid var(--line); border-radius:8px; font-size:.85rem;";
+            nameIn.style.cssText = "flex:1 1 7.5rem; min-width:0; min-height:48px; padding:.35rem .65rem; border:1px solid var(--line); border-radius:10px; font-size:.86rem;";
 
             const saveBtn = document.createElement("button");
             saveBtn.type = "button";
             saveBtn.className = "add-btn";
-            saveBtn.style.cssText = "min-height:36px; padding:.25rem .7rem; font-size:.8rem;";
+            saveBtn.style.cssText = "min-height:48px; padding:.35rem .9rem; font-size:.84rem;";
             saveBtn.textContent = "✓ Save";
             saveBtn.onclick = () => {
               const newName = nameIn.value.trim();
@@ -3157,7 +3154,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
             const cancelBtn = document.createElement("button");
             cancelBtn.type = "button";
             cancelBtn.className = "list-btn";
-            cancelBtn.style.cssText = "min-height:36px; min-width:36px; padding:.25rem .5rem; font-size:.8rem;";
+            cancelBtn.style.cssText = "min-height:48px; min-width:48px; padding:.35rem .7rem; font-size:.84rem;";
+            cancelBtn.setAttribute("aria-label", "Cancel editing ingredient");
             cancelBtn.textContent = "✕";
             cancelBtn.onclick = () => {
               ing._editing = false;
@@ -3170,10 +3168,10 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           }
 
           const card = document.createElement("div");
-          card.style.cssText = `display:flex; align-items:center; gap:.65rem; min-height:48px; padding:.55rem .85rem; border-radius:14px; background:var(--paper); border:1px solid ${ing.include ? "color-mix(in srgb,var(--primary) 40%,var(--line))" : "var(--line)"}; cursor:pointer; transition:all .15s ease;`;
+          card.style.cssText = `display:flex; align-items:center; gap:.55rem; min-height:48px; padding:.5rem .75rem; border-radius:14px; background:var(--paper); border:1px solid ${ing.include ? "color-mix(in srgb,var(--primary) 40%,var(--line))" : "var(--line)"}; cursor:pointer; transition:all .15s ease;`;
 
           const checkIcon = document.createElement("span");
-          checkIcon.style.cssText = `width:1.5rem; height:1.5rem; border-radius:50%; display:flex; align-items:center; justify-content:center; background:${ing.include ? "var(--primary)" : "var(--card)"}; color:${ing.include ? "var(--primary-ink, #ffffff)" : "var(--muted)"}; border:1px solid ${ing.include ? "var(--primary)" : "var(--line)"}; font-size:.82rem; font-weight:800; transition:all .15s ease; flex-shrink:0;`;
+          checkIcon.style.cssText = `width:1.5rem; height:1.5rem; border-radius:50%; display:flex; align-items:center; justify-content:center; background:${ing.include ? "var(--primary)" : "var(--card)"}; color:${ing.include ? "var(--primary-ink)" : "var(--muted)"}; border:1px solid ${ing.include ? "var(--primary)" : "var(--line)"}; font-size:.82rem; font-weight:800; transition:all .15s ease; flex-shrink:0;`;
           checkIcon.textContent = ing.include ? "✓" : "";
 
           const labelSpan = document.createElement("span");
@@ -3183,7 +3181,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           const editBtn = document.createElement("button");
           editBtn.type = "button";
           editBtn.className = "list-btn";
-          editBtn.style.cssText = "min-height:34px; padding:.2rem .55rem; font-size:.76rem; flex-shrink:0;";
+          editBtn.style.cssText = "min-height:48px; min-width:48px; padding:.25rem .6rem; font-size:.82rem; flex-shrink:0;";
+          editBtn.setAttribute("aria-label", `Edit ${ing.name}`);
           editBtn.title = `Edit ${ing.name}`;
           editBtn.textContent = "✏️";
           editBtn.onclick = (e) => {
@@ -3195,7 +3194,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "list-btn danger";
-          delBtn.style.cssText = "min-height:34px; min-width:34px; padding:.2rem .45rem; font-size:.76rem; flex-shrink:0;";
+          delBtn.style.cssText = "min-height:48px; min-width:48px; padding:.25rem .6rem; font-size:.84rem; flex-shrink:0;";
+          delBtn.setAttribute("aria-label", `Remove ${ing.name}`);
           delBtn.title = `Remove ${ing.name}`;
           delBtn.textContent = "✕";
           delBtn.onclick = (e) => {
@@ -3229,13 +3229,13 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       qtyInput.type = "text";
       qtyInput.value = "1";
       qtyInput.placeholder = "Qty";
-      qtyInput.style.cssText = "width:4.2rem; min-height:42px; padding:.4rem .6rem; border:1px solid var(--line); border-radius:10px; font-size:.86rem; background:var(--paper); color:var(--ink);";
+      qtyInput.style.cssText = "width:4.4rem; min-height:48px; padding:.45rem .65rem; border:1px solid var(--line); border-radius:12px; font-size:.88rem; background:var(--paper); color:var(--ink);";
       qtyInput.setAttribute("aria-label", "Quantity");
 
       const unitInput = document.createElement("input");
       unitInput.type = "text";
       unitInput.placeholder = "unit (e.g. g, tbsp, pack)";
-      unitInput.style.cssText = "flex:1 1 7rem; min-height:42px; padding:.4rem .65rem; border:1px solid var(--line); border-radius:10px; font-size:.86rem; background:var(--paper); color:var(--ink);";
+      unitInput.style.cssText = "flex:1 1 7rem; min-height:48px; padding:.45rem .7rem; border:1px solid var(--line); border-radius:12px; font-size:.88rem; background:var(--paper); color:var(--ink);";
       unitInput.setAttribute("aria-label", "Measurement unit");
 
       rowTop.append(qtyInput, unitInput);
@@ -3307,7 +3307,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "list-btn";
-        chip.style.cssText = "min-height:34px; padding:.25rem .7rem; border-radius:999px; font-size:.78rem; background:var(--card); font-weight:650;";
+        chip.style.cssText = "min-height:48px; padding:.35rem .85rem; border-radius:999px; font-size:.8rem; background:var(--card); font-weight:650;";
         chip.textContent = `+ ${extra}`;
         chip.onclick = () => {
           if (recipeIngredients.some(i => i.name.toLowerCase() === extra.toLowerCase())) {
@@ -3426,7 +3426,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   const customRecipeBtn = document.createElement("button");
   customRecipeBtn.type = "button";
   customRecipeBtn.className = "list-btn";
-  customRecipeBtn.style.cssText = "min-height:40px;padding:.35rem .85rem;font-size:.82rem";
+  customRecipeBtn.style.cssText = "min-height:48px;padding:.4rem .95rem;font-size:.84rem";
   customRecipeBtn.textContent = canSaveAndShare() ? "+ Add custom recipe" : "🔒 Add custom recipe (Sign in)";
   customRecipeBtn.onclick = () => {
     if (!canSaveAndShare()) {
@@ -3474,7 +3474,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           <div style="font-size:2.2rem;margin-bottom:.35rem">🗓️</div>
           <p style="margin:0 0 .3rem;font-weight:750;color:var(--ink);font-size:1rem">No dinners on ${listLabel} yet</p>
           <p class="catalog-note" style="margin:0 0 .9rem">Only dinners with ingredients on your current shopping list appear here. Tap "Plan 5 dinners for me" or add one from Browse.</p>
-          <button type="button" class="list-btn primary" id="amPlannerBrowseCta" style="min-height:44px;padding:.5rem 1.1rem;border-radius:12px;font-weight:750">Browse recipes</button>
+          <button type="button" class="list-btn primary" id="amPlannerBrowseCta" style="min-height:48px;padding:.5rem 1.15rem;border-radius:12px;font-weight:750">Browse recipes</button>
         </div>
       `;
       section.querySelector("#amPlannerBrowseCta").onclick = () => {
@@ -3617,7 +3617,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const listCta = document.createElement("button");
       listCta.type = "button";
       listCta.className = "list-btn primary";
-      listCta.style.cssText = "min-height:44px;padding:.5rem 1rem;border-radius:12px;font-weight:750";
+      listCta.style.cssText = "min-height:48px;padding:.5rem 1rem;border-radius:12px;font-weight:750";
       listCta.textContent = "🛒 View ingredients on Shopping List";
       listCta.onclick = () => {
         if(typeof showView === "function") showView("list");
@@ -3626,7 +3626,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const clearCta = document.createElement("button");
       clearCta.type = "button";
       clearCta.className = "list-btn danger";
-      clearCta.style.cssText = "min-height:44px;padding:.5rem 1rem;border-radius:12px";
+      clearCta.style.cssText = "min-height:48px;padding:.5rem 1rem;border-radius:12px";
       clearCta.textContent = "Clear week";
       const clearAllPlanned = () => {
         const curList = activeList();
@@ -3704,7 +3704,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         <div class="am-guest-lock-card" style="margin-bottom:1.15rem">
           <strong>Saving recipes is turned off</strong>
           <p>Sign in with Google to bookmark recipes to My Recipes or create your own custom recipes.</p>
-          <button type="button" class="add-btn primary" id="amMyRecipesSignInBtn" style="min-height:44px;justify-self:start">Sign in with Google</button>
+          <button type="button" class="add-btn primary" id="amMyRecipesSignInBtn" style="min-height:48px;justify-self:start">Sign in with Google</button>
         </div>
       `}
 
@@ -3888,8 +3888,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     function updateSearchLinks(q){
       const term = q.trim() || "dinner recipes";
       linkBtns.innerHTML = `
-        <a href="https://www.google.com/search?q=${encodeURIComponent(term + ' recipe')}" target="_blank" rel="noopener" class="list-btn" style="min-height:44px;padding:.4rem .85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🌐 Google Recipes</a>
-        <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(term + ' recipe how to cook')}" target="_blank" rel="noopener" class="list-btn" style="min-height:44px;padding:.4rem .85rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">📺 YouTube Cooking</a>
+        <a href="https://www.google.com/search?q=${encodeURIComponent(term + ' recipe')}" target="_blank" rel="noopener" class="list-btn" style="min-height:48px;padding:.45rem .95rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">🌐 Google Recipes</a>
+        <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(term + ' recipe how to cook')}" target="_blank" rel="noopener" class="list-btn" style="min-height:48px;padding:.45rem .95rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">📺 YouTube Cooking</a>
       `;
     }
     updateSearchLinks("");
@@ -3901,7 +3901,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "list-btn";
-      chip.style.cssText = "min-height:40px;padding:.35rem .85rem;font-size:.8rem;border-radius:999px";
+      chip.style.cssText = "min-height:48px;padding:.35rem .9rem;font-size:.82rem;border-radius:999px";
       chip.textContent = idea;
       chip.onclick = () => {
         webQuery.value = idea;

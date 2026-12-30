@@ -3,12 +3,12 @@
 Everything inside this repo is ready to build, sign, and submit for **Google Play** (`app.aisleagent.shopping`).
 
 ## Already done in this repo
-- **Package ID / target SDK:** `app.aisleagent.shopping`, `minSdk 24`, `targetSdk 36`, `versionCode 11`, `versionName 1.4` (`shopguide-android/app/build.gradle`)
+- **Package ID / target SDK:** `app.aisleagent.shopping`, `minSdk 24`, `targetSdk 36`, `versionCode 11`, `versionName 1.5` (`shopguide-android/app/build.gradle`)
 - **Signed APK + AAB builds:** `build-apk.sh` (`.github/workflows/build-apk.yml`) for device QA APKs, and `build-aab.sh` (`.github/workflows/build-aab.yml`) for the Google Play Console `.aab` bundle.
 - **Privacy Policy & Terms:** `privacy-policy.html` and `terms-of-service.html` (ready for GitHub Pages and also bundled offline inside the app)
 - **AdMob authorized sellers:** `app-ads.txt` (`pub-7997044317239968`)
 - **AdMob + UMP consent + Play Billing 9.2.1:** Configured in `monetization-config.js` and `shopguide-android/app/build.gradle` (`ad_free_monthly` / base plan `monthly`, £1.49/month auto-renewing)
-- **Tests, lint, build:** Service worker cache bumped (`aislemate-v127`)
+- **Tests, lint, build:** Service worker cache bumped (`aislemate-v128`)
 
 ---
 

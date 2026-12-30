@@ -155,14 +155,15 @@ test("List toolbar uses always-compact mode and unambiguous All/Remaining segmen
   assert.match(features, /filterRemBtn\.classList\.toggle\("active",\s*showOnlyRemaining\)/);
 });
 
-test("List view uses inline review rows with stepper, remove+undo, and quick-add (no Review overlay)", () => {
+test("List view uses inline review rows with stepper, remove+undo, and single always-open Add items entry (no Review overlay)", () => {
   const features = read("aislemate-features.js");
   assert.ok(!features.includes("amReviewDialog"));
   assert.ok(!features.includes('"am-review-trigger"'));
   assert.ok(!features.includes("openReviewListDialog"));
+  assert.ok(!features.includes('"am-list-quick-add"'));
+  assert.match(features, /function isAddDrawerVisible\(\)\s*\{\s*return !store\.noListSelected && store\.lists\.length > 0;/);
   assert.match(features, /function renderReviewListRow\(sec, it\)/);
   assert.match(features, /className:\s*"am-list-undo"/);
-  assert.match(features, /className:\s*"am-list-quick-add"/);
 });
 
 test("Weekly essentials lists Toilet roll as 1 pack rather than 9 loose rolls", () => {
@@ -196,9 +197,9 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v127", () => {
+test("Service worker cache bumped to aislemate-v128", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v127";/);
+  assert.match(sw, /const CACHE = "aislemate-v128";/);
 });
 
 test("Recipe card footer stacks full price and time above 44px View and Add buttons", () => {
@@ -214,8 +215,8 @@ test("Recipe card footer stacks full price and time above 44px View and Add butt
   assert.equal(/#app \.meal-card-price\{[^}]*white-space:nowrap/.test(features), false);
   assert.match(html, /\.meal-card-actions\{[^}]*width:\s*100%/);
   assert.match(features, /#app \.meal-card-actions\{[^}]*width:100%/);
-  assert.match(html, /\.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:\s*44px/);
-  assert.match(features, /#app \.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:44px/);
+  assert.match(html, /\.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:\s*48px/);
+  assert.match(features, /#app \.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:48px/);
 });
 
 test("Recipe cards and detail hide Not test-cooked while keeping Check label", () => {

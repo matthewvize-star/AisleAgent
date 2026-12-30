@@ -84,7 +84,8 @@ body{background:var(--bg);color:var(--ink);font:500 1rem/1.45 Inter,-apple-syste
 #pip .pip-bar{position:absolute;top:0;left:0;right:0;height:28px;background:linear-gradient(to bottom,rgba(0,0,0,.65),transparent);display:flex;align-items:center;justify-content:space-between;padding:0 6px;color:#fff;font-size:.7rem;font-weight:800;pointer-events:none}
 #pip .pip-close{pointer-events:auto;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:grid;place-content:center}
 #pip .pip-resize{position:absolute;right:2px;bottom:2px;width:18px;height:18px;background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.5) 50%);border-radius:0 0 10px 0;pointer-events:auto;touch-action:none}
-header{position:sticky;top:0;z-index:20;background:var(--head);color:#fff;text-align:center;padding:.55rem 1rem .5rem;border-bottom:3px solid rgba(255,255,255,.15)}
+html{scroll-padding-top:calc(var(--am-header-h,132px) + .65rem)}
+header{position:sticky;top:0;z-index:26;background:var(--head);color:#fff;text-align:center;padding:.55rem 1rem .5rem;border-bottom:3px solid rgba(255,255,255,.15)}
 h1{margin:0;font:800 1.35rem/1.2 Nunito,system-ui,sans-serif}
 #listName{margin:.15rem 0 0;font-weight:700;font-size:.9rem;opacity:.9}
 #count{margin:.1rem 0 0;font-weight:800;font-size:.92rem}
@@ -112,7 +113,7 @@ label.item{display:flex;align-items:center;gap:.6rem;min-height:3.2rem;border-to
 input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:48px;height:48px;min-width:48px;min-height:48px;margin:-4px 0 -4px -10px;border:0;background:transparent;display:grid;place-content:center;cursor:pointer}
 input[type=checkbox]::before{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);background:transparent;box-sizing:border-box}
 input[type=checkbox]:checked::before{border-color:var(--red);background:radial-gradient(circle at 35% 30%,#ff8a9a,#b3122e 55%)}
-input[type=checkbox]:checked::after{content:"✓";position:absolute;inset:0;display:grid;place-content:center;color:#fff;font-weight:800;font-size:.9rem;line-height:1}
+input[type=checkbox]:checked::after{content:"✓" / "";position:absolute;inset:0;display:grid;place-content:center;color:#fff;font-weight:800;font-size:.9rem;line-height:1}
 input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .item-body{flex:1;min-width:0}
 .item-name{font-weight:700}
@@ -152,7 +153,8 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 @media(min-width:600px){#mealResults{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}}
 .meal-card{display:flex;flex-direction:column;overflow:hidden;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}
 .meal-placeholder{display:grid;place-items:center;font-size:2.6rem;background:var(--paper);color:var(--muted)}
-.meal-card-media{position:relative;width:100%;height:auto;aspect-ratio:3/2;overflow:hidden;background:var(--paper);cursor:pointer;flex:none;display:block}
+.meal-card-media{position:relative;width:100%;height:auto;aspect-ratio:3/2;overflow:hidden;background:var(--paper);flex:none;display:block}
+.meal-card-open{display:block;width:100%;height:100%;padding:0;margin:0;border:0;background:transparent;cursor:pointer;text-align:inherit}
 .meal-card-media img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0}
 .meal-card-media .meal-placeholder{width:100%;height:100%;display:grid;place-items:center;font-size:2.6rem;border-radius:0}
 .meal-card-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:.75rem;padding:.95rem 1.05rem 1rem}
@@ -166,7 +168,7 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .meal-card-price small{font-size:.72rem;font-weight:600;color:var(--muted);margin-left:.22rem}
 .meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted);white-space:normal;line-height:1.2;max-width:100%}
 .meal-card-actions{display:flex;align-items:stretch;justify-content:stretch;flex-wrap:wrap;gap:.45rem;width:100%}
-.meal-card-actions :is(.add-btn,.list-btn){min-height:44px;min-width:44px;flex:1 1 7.5rem;padding:.4rem .95rem;border-radius:12px}
+.meal-card-actions :is(.add-btn,.list-btn){min-height:48px;min-width:48px;flex:1 1 7.5rem;padding:.4rem .95rem;border-radius:12px}
 #plannedMeals{margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--line)}
 #plannedMeals h4{margin:0 0 .25rem;font-size:.95rem;font-weight:750}
 .am-planner-note{margin:0 0 .55rem;font-size:.82rem;color:var(--muted)}
@@ -229,7 +231,7 @@ header{display:block;padding:.65rem 1rem .7rem;background:var(--bg);color:var(--
 .header-brand{display:flex;align-items:center;gap:.55rem;min-width:0;flex:0 1 auto}
 .brand-mark{flex:none;width:32px;height:32px;border-radius:10px;background:var(--mint);display:grid;place-content:center;color:var(--on-mint);font-size:1.1rem;font-weight:850}
 .brand-mark svg{display:block;width:100%;height:100%}
-.header-cloud-btn{flex:none;min-height:44px;padding:.35rem .8rem;border-radius:999px;font:700 .8rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);border:1px solid var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:.38rem;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.header-cloud-btn{flex:none;min-height:48px;padding:.35rem .8rem;border-radius:999px;font:700 .8rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);border:1px solid var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:.38rem;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
 .header-cloud-btn svg{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .header-cloud-btn.is-synced{background:var(--paper);border-color:var(--line);color:var(--primary)}
 .header-cloud-btn.is-shared{background:var(--mint);border-color:color-mix(in srgb,var(--primary) 30%,transparent);color:var(--on-mint)}
@@ -240,7 +242,7 @@ header{display:block;padding:.65rem 1rem .7rem;background:var(--bg);color:var(--
 .header-list-label{flex:none;color:var(--muted);font-size:.76rem;font-weight:650;letter-spacing:-.005em;white-space:nowrap;cursor:pointer}
 h1{margin:0;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:800 1.22rem/1.15 inherit;letter-spacing:-.025em}
 #listName{margin:0;color:var(--ink);font-size:.94rem;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;opacity:1}
-.list-switch{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-width:0;min-height:46px;margin-top:0;padding:.45rem .9rem;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:700 .94rem/1.25 inherit;box-shadow:0 1px 3px rgba(17,30,23,.04);cursor:pointer;text-align:left;transition:border-color .15s ease,background-color .15s ease}
+.list-switch{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-width:0;min-height:48px;margin-top:0;padding:.45rem .9rem;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:700 .94rem/1.25 inherit;box-shadow:0 1px 3px rgba(17,30,23,.04);cursor:pointer;text-align:left;transition:border-color .15s ease,background-color .15s ease}
 .list-switch:after{content:"";display:block;flex:none;width:.95rem;height:.95rem;background:var(--primary);opacity:.85;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
 .list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line));background:color-mix(in srgb,var(--mint) 38%,var(--card));color:var(--ink);outline:none}
 #listChoices{display:flex;flex-direction:column;gap:.5rem;margin:.8rem 0}
@@ -249,7 +251,7 @@ h1{margin:0;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-ov
 #listChoices .list-choice{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-height:52px;padding:.7rem .9rem;border:0;border-radius:0;background:transparent;text-align:left;font:650 .92rem Inter,system-ui,sans-serif;color:inherit;cursor:pointer}
 #listChoices .list-choice small{display:block;margin-top:.15rem;color:var(--muted);font-weight:500}
 #listChoices .am-chooser-row-actions{display:flex;align-items:center;gap:.2rem;padding-right:.4rem}
-#listChoices .am-chooser-act{min-width:44px;min-height:44px;padding:.35rem .6rem;border:0;border-radius:10px;background:transparent;color:var(--muted);font:700 .78rem Inter,system-ui,sans-serif;cursor:pointer}
+#listChoices .am-chooser-act{min-width:48px;min-height:48px;padding:.35rem .65rem;border:0;border-radius:10px;background:transparent;color:var(--muted);font:700 .78rem Inter,system-ui,sans-serif;cursor:pointer}
 #listChoices .am-chooser-act:hover{background:rgba(0,0,0,.06);color:var(--ink)}
 #listChoices .am-chooser-act.danger{color:var(--red)}
 #listChooser .chooser-new{display:flex;flex-direction:column;gap:.55rem;margin-top:.95rem;padding-top:.9rem;border-top:1px solid var(--line)}
@@ -272,7 +274,6 @@ h1{margin:0;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-ov
 .progress-row[hidden]{display:none}
 .progress{flex:1 1 auto;height:6px;margin-top:0;background:var(--paper);border:1px solid var(--line);border-radius:999px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06);overflow:hidden}
 .progress>i{background:var(--primary);border-radius:999px}
-.prog-pct{flex:none;font-size:.72rem;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1;min-width:2.2rem;text-align:right}
 #app{max-width:44rem;padding:1rem 1rem 8rem}
 .mode-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:.25rem;padding:.28rem;margin:0 0 .65rem;background:var(--paper);border:1px solid var(--line);border-radius:16px}
 .mode-bar button{min-height:48px;padding:.5rem .7rem;border-radius:12px;background:transparent;color:var(--muted);box-shadow:none;font:700 .9rem/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -367,11 +368,11 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 #recipeDialog::backdrop,#pairingDialog::backdrop,#listChooser::backdrop{background:rgba(10,18,14,.58)}
 .am-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.35rem}
 .am-dialog-head h3{margin:0;flex:1;min-width:0}
-.am-dialog-close{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:1rem;font-weight:700;line-height:1;display:grid;place-content:center;flex:none;cursor:pointer}
+.am-dialog-close{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:1rem;font-weight:700;line-height:1;display:grid;place-content:center;flex:none;cursor:pointer}
 .am-recipe-head{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:.45rem;margin-bottom:.35rem}
 .am-recipe-head h3{margin:0;flex:1;min-width:0;line-height:1.2}
-#recipeBookmarkToggle{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:999px;flex:none}
-#recipeClose{min-height:44px;padding:.4rem .85rem;font-size:.82rem;border-radius:999px;white-space:nowrap;flex:none}
+#recipeBookmarkToggle{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:999px;flex:none}
+#recipeClose{min-height:48px;padding:.4rem .95rem;font-size:.82rem;border-radius:999px;white-space:nowrap;flex:none}
 #recipeImage{display:block;width:100%;max-height:14rem;object-fit:cover;border-radius:14px;margin:.6rem 0 .25rem}
 #recipeImage[hidden]{display:none}
 .am-recipe-flags{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0 .45rem}
@@ -405,13 +406,13 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 .am-auth-desc{margin:0 0 1.15rem;font-size:.92rem;line-height:1.5;color:var(--muted)}
 .am-auth-points{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:.8rem 1rem;margin:0 0 1.25rem;text-align:left;list-style:none}
 .am-auth-points li{display:flex;align-items:flex-start;gap:.55rem;font-size:.86rem;font-weight:600;color:var(--ink);line-height:1.4;padding:.24rem 0}
-.am-auth-points li::before{content:"✓";color:var(--primary);font-weight:900;flex:none}
+.am-auth-points li::before{content:"✓" / "";color:var(--primary);font-weight:900;flex:none}
 .am-auth-google-btn{width:100%;min-height:52px;padding:.7rem 1rem;border:1.5px solid #DADCE0;border-radius:14px;background:#FFFFFF;color:#1F1F1F;font:750 .98rem/1.2 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.65rem;box-shadow:0 2px 6px rgba(0,0,0,.06);transition:transform .12s,box-shadow .12s,background .12s}
 .am-auth-google-btn:hover:not(:disabled){background:#F8FAFC;box-shadow:0 4px 12px rgba(0,0,0,.1)}
 .am-auth-google-btn:active:not(:disabled){transform:scale(.985)}
 .am-auth-google-btn:disabled{opacity:.65;cursor:wait}
-.am-auth-secondary-btn{margin-top:.65rem;width:100%;min-height:44px;padding:.55rem 1rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:700 .88rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
-.am-auth-guest-btn{margin-top:.65rem;width:100%;min-height:46px;padding:.55rem 1rem;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font:650 .88rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;transition:background .12s,border-color .12s}
+.am-auth-secondary-btn{margin-top:.65rem;width:100%;min-height:48px;padding:.55rem 1rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:700 .88rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
+.am-auth-guest-btn{margin-top:.65rem;width:100%;min-height:48px;padding:.55rem 1rem;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font:650 .88rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;transition:background .12s,border-color .12s}
 .am-auth-guest-btn:hover:not(:disabled){background:var(--paper);border-color:var(--muted)}
 .am-auth-guest-btn:disabled{opacity:.55;cursor:wait}
 .am-auth-guest-note{margin:.55rem 0 0;font-size:.77rem;line-height:1.4;color:var(--muted)}
@@ -432,7 +433,7 @@ header .header-list-label.shared{color:var(--on-amber-soft)!important;background
 .am-chooser-title-line .am-shared-badge,.list-item .name-row .am-shared-badge{margin-left:0}
 .list-item.shared{border-left:3px solid var(--amber);padding-left:.55rem}
 .list-item .name-row{display:flex;align-items:center;flex-wrap:wrap;gap:.2rem .35rem}
-.am-wa-btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:46px;padding:.55rem 1rem;border-radius:12px;background:#1F8E4E;color:#FFFFFF;font:800 .9rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-decoration:none;border:0;cursor:pointer;flex:1;min-width:160px;box-sizing:border-box}
+.am-wa-btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:48px;padding:.55rem 1rem;border-radius:12px;background:var(--primary-btn);color:var(--primary-btn-fg);font:800 .9rem Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-decoration:none;border:0;cursor:pointer;flex:1;min-width:160px;box-sizing:border-box}
 .am-wa-btn:hover{filter:brightness(1.06)}
 .am-auth-legal{margin:.75rem 0 0;font-size:.74rem;line-height:1.45;color:var(--muted)}
 .am-auth-legal a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
@@ -471,7 +472,7 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 .am-sync-row-sub{font-size:.76rem;color:var(--muted);line-height:1.38;margin-top:.15rem}
 .am-sync-footnote{font-size:.72rem;color:var(--muted);margin-top:.48rem;line-height:1.38}
 .am-sync-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.65rem}
-.am-sync-actions>.add-btn,.am-sync-actions>.list-btn{min-height:46px;padding:.45rem .95rem;font-weight:750}
+.am-sync-actions>.add-btn,.am-sync-actions>.list-btn{min-height:48px;padding:.45rem .95rem;font-weight:750}
 .am-sync-actions>.am-sync-primary{flex:1 1 180px}
 .am-sync-invite-box{margin-top:.75rem;padding:.85rem;background:var(--card);border:1.5px solid color-mix(in srgb,var(--primary) 55%,var(--line));border-radius:14px}
 .am-sync-invite-code{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-top:.65rem;padding-top:.6rem;border-top:1px solid var(--line)}
@@ -484,7 +485,7 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 .am-sync-member-name{font-size:.88rem;font-weight:750;color:var(--ink)}
 .am-sync-member-sub{font-size:.74rem;color:var(--muted);margin-top:.08rem}
 .am-sync-disclosure{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:.2rem .95rem;margin-bottom:.75rem}
-.am-sync-disclosure>summary{display:flex;align-items:center;justify-content:space-between;min-height:46px;font-size:.86rem;font-weight:750;color:var(--ink);cursor:pointer;list-style:none}
+.am-sync-disclosure>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:.86rem;font-weight:750;color:var(--ink);cursor:pointer;list-style:none}
 .am-sync-disclosure>summary::-webkit-details-marker{display:none}
 .am-sync-disclosure>summary::after{content:"";width:.9rem;height:.9rem;flex:none;background:var(--muted);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;transition:transform .16s ease}
 .am-sync-disclosure[open]>summary::after{transform:rotate(180deg)}
@@ -492,13 +493,13 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 .am-sync-footer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding-top:.75rem;margin-top:.25rem;border-top:1px solid var(--line);font-size:.76rem;color:var(--muted)}
 .am-sync-footer-links{display:flex;gap:.85rem;flex-wrap:wrap}
 .am-sync-footer a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
-.am-sync-link-danger{background:none;border:0;padding:.4rem .2rem;min-height:44px;color:var(--red);font:700 .78rem inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.am-sync-btn-sm{min-height:44px!important;padding:.35rem .85rem!important;font-size:.82rem!important;font-weight:750!important}
+.am-sync-link-danger{background:none;border:0;padding:.4rem .2rem;min-height:48px;color:var(--red);font:700 .78rem inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.am-sync-btn-sm{min-height:48px!important;padding:.35rem .85rem!important;font-size:.82rem!important;font-weight:750!important}
 @keyframes amAuthSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.am-auth-spinner{animation:none;border-top-color:var(--primary)}.am-sync-disclosure>summary::after{transition:none}}
 #amReadyToCookStrip{display:flex;align-items:center;gap:.55rem;max-width:34rem;margin:.55rem auto 0;padding:.45rem .7rem;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 #amReadyToCookStrip[hidden]{display:none}
-.am-ready-strip-btn{border:none;border-radius:999px;padding:.45rem .85rem;background:var(--primary);color:#fff;font:800 .86rem Nunito,system-ui,sans-serif;cursor:pointer}
+.am-ready-strip-btn{border:none;border-radius:999px;min-height:48px;padding:.45rem .95rem;background:var(--primary-btn);color:var(--primary-btn-fg);font:800 .86rem Nunito,system-ui,sans-serif;cursor:pointer}
 .am-ready-strip-hint{font-size:.82rem;color:var(--muted);font-weight:700}
 #amCookOverlay{position:fixed;inset:0;z-index:80;background:var(--bg);color:var(--ink);padding:1.1rem 1rem 5.5rem;overflow:auto}
 #amCookOverlay[hidden]{display:none}
@@ -552,7 +553,6 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
       <button type="button" id="listName" class="list-switch" aria-haspopup="dialog" aria-controls="listChooser" title="Switch or create a shopping list"></button>
       <div class="progress-row" id="progRow" aria-hidden="true" hidden>
         <div class="progress"><i id="progBar"></i></div>
-        <span id="progPct" class="prog-pct">0%</span>
       </div>
     </div>
   </div>
@@ -623,26 +623,31 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
       <h3>Add your own item</h3>
       <form class="add-row" id="manualForm">
         <input type="text" id="manualName" placeholder="Item name, e.g. cat food" maxlength="80" autocomplete="off" aria-label="Item name">
-        <input type="number" id="manualQty" min="0.1" step="any" value="1" inputmode="decimal" aria-label="Quantity">
-        <select id="manualUnit" aria-label="Unit">
-          <option value="each">each</option><option value="pack">pack</option><option value="tin">tin</option>
-          <option value="bottle">bottle</option><option value="bag">bag</option><option value="box">box</option>
-          <option value="jar">jar</option><option value="carton">carton</option><option value="pint">pint</option>
-          <option value="loaf">loaf</option><option value="bunch">bunch</option><option value="roll">roll</option>
-          <option value="tub">tub</option><option value="tray">tray</option><option value="punnet">punnet</option>
-          <option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">litres</option>
-        </select>
-        <select id="manualAisle" aria-label="Aisle"><option value="">Aisle: automatic</option></select>
-        <input type="text" id="manualNote" placeholder="Note (optional)" maxlength="80" autocomplete="off" aria-label="Note">
-        <button type="submit" class="add-btn">Add item</button>
+        <details style="grid-column:1/-1;margin:.25rem 0;font-size:.82rem;font-weight:650;color:var(--muted);">
+          <summary style="cursor:pointer;padding:.2rem 0;user-select:none;">More options (quantity, unit, aisle, note)</summary>
+          <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.55rem;margin-top:.5rem;">
+            <input type="number" id="manualQty" min="0.1" step="any" value="1" inputmode="decimal" aria-label="Quantity" style="grid-column:span 2">
+            <select id="manualUnit" aria-label="Unit" style="grid-column:span 4">
+              <option value="each">each</option><option value="pack">pack</option><option value="tin">tin</option>
+              <option value="bottle">bottle</option><option value="bag">bag</option><option value="box">box</option>
+              <option value="jar">jar</option><option value="carton">carton</option><option value="pint">pint</option>
+              <option value="loaf">loaf</option><option value="bunch">bunch</option><option value="roll">roll</option>
+              <option value="tub">tub</option><option value="tray">tray</option><option value="punnet">punnet</option>
+              <option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">litres</option>
+            </select>
+            <select id="manualAisle" aria-label="Aisle" style="grid-column:span 3"><option value="">Aisle: automatic</option></select>
+            <input type="text" id="manualNote" placeholder="Note (optional)" maxlength="80" autocomplete="off" aria-label="Note" style="grid-column:span 3">
+          </div>
+        </details>
+        <button type="submit" class="add-btn" style="grid-column:1/-1">Add item</button>
       </form>
       <p class="catalog-status" id="manualStatus" aria-live="polite"></p>
     </div>
     <div class="add-panel">
       <h3>Browse products</h3>
       <div class="catalog-controls">
-        <label class="sr-only" for="supermarketSelect">Supermarket</label>
-        <select id="supermarketSelect">
+        <label class="sr-only" for="supermarketSelect">Supermarket for prices and aisles</label>
+        <select id="supermarketSelect" aria-label="Supermarket for prices and aisles">
           <option value="tesco">Tesco</option>
           <option value="sainsburys">Sainsbury’s</option>
           <option value="asda">Asda</option>
@@ -739,12 +744,12 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
     <button type="button" class="list-btn" id="recipeClose">Close</button>
   </div>
   <p class="catalog-status" id="recipeMeta"></p>
+  <img id="recipeImage" alt="">
+  <p class="catalog-note am-recipe-img-credit" id="recipeImageCredit" hidden></p>
   <div id="recipeFlags" class="am-recipe-flags" hidden></div>
   <p class="catalog-status am-recipe-allergen" id="recipeAllergenNotes" hidden></p>
   <p class="catalog-status" id="recipeDietaryWarning" hidden style="padding:.6rem .8rem;border-radius:12px;background:var(--danger-bg);color:var(--red);font-weight:700"></p>
   <p class="catalog-note" id="recipeLabelNote">Always check the label — product ingredients and allergens may vary.</p>
-  <img id="recipeImage" alt="">
-  <p class="catalog-note am-recipe-img-credit" id="recipeImageCredit" hidden></p>
   <h4>Ingredients</h4>
   <ul id="recipeIngredients"></ul>
   <h4>Method</h4>
@@ -865,9 +870,9 @@ refreshCurrent()
 #week{width:calc(100% - 1.75rem);max-width:34rem;max-height:calc(100dvh - 3.5rem);margin:auto;overflow-y:auto;border:1px solid var(--line);border-radius:22px;padding:1.25rem;background:var(--card);color:var(--ink)}
 #week h3{margin:0;font-size:1.28rem;font-weight:800;letter-spacing:-.02em}
 .am-week-subtabs{display:flex;gap:.35rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:.8rem 0 .9rem}
-.am-week-subtab{flex:1;min-height:2.6rem;padding:.35rem .5rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .82rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:all .15s ease}
+.am-week-subtab{flex:1;min-height:48px;padding:.4rem .55rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .82rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:all .15s ease}
 .am-week-subtab.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
-.am-week-custom-banner{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-radius:12px;background:var(--mint,#d8f3dc);color:var(--on-mint,#1b4332);font-size:.82rem;font-weight:700;margin-bottom:.85rem}
+.am-week-custom-banner{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-radius:12px;background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:700;margin-bottom:.85rem}
 .am-dinner-card{display:flex;gap:.75rem;padding:.8rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.65rem;align-items:flex-start;max-width:100%;box-sizing:border-box;overflow:hidden}
 .am-dinner-media{width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none;background:var(--card);display:flex;align-items:center;justify-content:center}
 .am-dinner-media img{width:100%;height:100%;object-fit:cover;display:block}
@@ -878,15 +883,15 @@ refreshCurrent()
 .am-dinner-title{font-weight:750;font-size:.96rem;line-height:1.25;color:var(--ink);word-break:break-word}
 .am-dinner-meta{font-size:.78rem;color:var(--muted);margin-top:.2rem}
 .am-dinner-actions{display:flex;flex-wrap:wrap;gap:.35rem;flex:none;align-items:center}
-.am-dinner-actions button{min-height:36px;padding:.3rem .65rem;font-size:.78rem;display:inline-flex;align-items:center;justify-content:center}
+.am-dinner-actions button{min-height:48px;padding:.35rem .8rem;font-size:.8rem;display:inline-flex;align-items:center;justify-content:center}
 .am-planner-meal-card{align-items:flex-start}
-.am-planner-card-controls{display:flex;align-items:center;gap:.35rem;margin-top:.4rem;flex-wrap:wrap;width:100%}
-.am-planner-day-select{min-height:36px;padding:.2rem .4rem;font-size:.76rem;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:650;flex:1 1 90px}
-.am-planner-card-controls .list-btn{min-height:36px;padding:.3rem .6rem;font-size:.76rem;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
-.am-planner-card-controls .list-btn.danger{background:var(--card);color:var(--red,#d90429);border-color:var(--line)}
+.am-planner-card-controls{display:flex;align-items:center;gap:.35rem;margin-top:.45rem;flex-wrap:wrap;width:100%}
+.am-planner-day-select{min-height:48px;padding:.3rem .55rem;font-size:.8rem;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:650;flex:1 1 90px}
+.am-planner-card-controls .list-btn{min-height:48px;padding:.35rem .8rem;font-size:.8rem;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.am-planner-card-controls .list-btn.danger{background:var(--card);color:var(--red);border-color:var(--line)}
 .am-cupboard-box{padding:.9rem 1rem;border:1px solid var(--line);border-radius:16px;background:var(--paper);margin-bottom:.85rem}
 .am-cupboard-box h4{margin:0 0 .35rem;font-size:.95rem;font-weight:750}
-.am-cupboard-helper-btn{display:inline-flex;align-items:center;gap:.35rem;min-height:40px;padding:.4rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font:700 .78rem inherit;cursor:pointer;margin:.45rem 0 .75rem}
+.am-cupboard-helper-btn{display:inline-flex;align-items:center;gap:.35rem;min-height:48px;padding:.45rem .95rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font:700 .8rem inherit;cursor:pointer;margin:.45rem 0 .75rem}
 .am-cupboard-item{display:flex;align-items:center;justify-content:space-between;gap:.55rem;min-height:48px;padding:.2rem 0;border-bottom:1px solid var(--line);font-size:.88rem}
 .am-cupboard-item:last-child{border-bottom:0}
 .am-cupboard-item label{display:flex;align-items:center;gap:.45rem;cursor:pointer;flex:1;min-width:0}
@@ -894,14 +899,13 @@ refreshCurrent()
 .am-cupboard-meals{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
 .am-week-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem;flex-wrap:wrap}
 .am-week-actions button{min-height:48px;padding:.5rem 1rem;display:inline-flex;align-items:center;justify-content:center;text-align:center}
-.am-browse-head{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.65rem;flex-wrap:wrap}
-.am-browse-head h3{margin:0}
-.am-meal-filters{display:flex;gap:.4rem;overflow-x:auto;padding:.55rem 0 .25rem;margin:0;scrollbar-width:none}
-.am-meal-filters::-webkit-scrollbar{display:none}
-.am-meal-filter-btn{flex:none;min-height:2.75rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:700 .8rem/1.15 inherit;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.am-browse-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.75rem;flex-wrap:wrap}
+.am-browse-head h3{margin:0!important;line-height:1.2;font-size:1.15rem;font-weight:800;flex:1 1 auto}
+.am-meal-filters{display:flex;flex-wrap:wrap;gap:.45rem;overflow:visible;padding:.55rem 0 .35rem;margin:0}
+.am-meal-filter-btn{flex:0 1 auto;min-height:48px;padding:.45rem .9rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:700 .82rem/1.15 inherit;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
 .am-meal-filter-btn.active{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:var(--primary-btn)}
-#planWeek{width:100%;min-height:3.1rem;padding:.65rem 1rem;border-radius:14px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font:750 .9rem/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;text-align:center}
-#whatsForTea{flex:none;min-height:2.75rem;padding:.45rem .9rem;border-radius:12px;border:1.5px solid var(--primary);background:var(--card);color:var(--primary);font:750 .82rem/1.15 inherit;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.38rem;text-align:center}
+#planWeek{width:100%;min-height:48px;padding:.65rem 1rem;border-radius:14px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font:750 .9rem/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;text-align:center}
+#whatsForTea{flex:0 0 auto;min-height:48px;padding:.45rem 1rem;border-radius:999px;border:1.5px solid var(--primary);background:var(--card);color:var(--primary);font:750 .82rem/1.15 inherit;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.38rem;text-align:center}
 #planWeek svg,#whatsForTea svg{width:1.02rem;height:1.02rem;flex:none}
 #teaDialog{width:calc(100% - 1.75rem);max-width:30rem;max-height:calc(100dvh - 3.5rem);margin:auto;overflow-y:auto;border:1px solid var(--line);border-radius:22px;padding:1.25rem;background:var(--card);color:var(--ink)}
 #teaDialog h3{margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-.02em}
@@ -1472,7 +1476,7 @@ function draw(){
     if(m.isCustomized){
       const custBadge=document.createElement("span");
       custBadge.className="am-recipe-saved-flag";
-      custBadge.style.cssText="background:#fef7e0;color:#b06000;";
+      custBadge.style.cssText="background:var(--amber-soft);color:var(--on-amber-soft);";
       custBadge.textContent="✏️ Customised";
       head.append(custBadge);
     }

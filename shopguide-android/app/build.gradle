@@ -41,7 +41,7 @@ def googleWebClientId = (System.getenv('SHOPGUIDE_GOOGLE_WEB_CLIENT_ID') ?: find
 
 def rawVersionCode = (System.getenv('SHOPGUIDE_VERSION_CODE') ?: findProperty('appVersionCode') ?: '11').toString().trim()
 def appVersionCode = rawVersionCode.isInteger() ? rawVersionCode.toInteger() : 11
-def appVersionName = ((System.getenv('SHOPGUIDE_VERSION_NAME') ?: findProperty('appVersionName') ?: '1.4').toString().trim()) ?: '1.4'
+def appVersionName = ((System.getenv('SHOPGUIDE_VERSION_NAME') ?: findProperty('appVersionName') ?: '1.5').toString().trim()) ?: '1.5'
 
 def isTestAds = useTestAdsFlag ||
     admobAppId.startsWith('ca-app-pub-3940256099942544~') ||

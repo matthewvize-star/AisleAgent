@@ -112,10 +112,9 @@ test("Shared Add Product widget is bundled, mounted across every add-item surfac
   assert.ok(cjs.includes('targetLabel: "recipe"'));
 
   const featureMounts = features.match(/window\.AisleAddProduct\?\.mount\?\./g) || [];
-  assert.ok(featureMounts.length >= 5, `Expected at least 5 AisleAddProduct.mount calls in aislemate-features.js, found ${featureMounts.length}`);
+  assert.ok(featureMounts.length >= 4, `Expected at least 4 AisleAddProduct.mount calls in aislemate-features.js, found ${featureMounts.length}`);
   assert.ok(features.includes('targetLabel: "template"'));
   assert.ok(features.includes('targetLabel: "recipe"'));
-  assert.ok(features.includes('variantClass: "am-ap--bottom"'));
   assert.ok(features.includes("inputEl: manualNameIn"));
 
   // Android WebView safety checks

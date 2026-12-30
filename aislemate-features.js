@@ -327,9 +327,11 @@
     for (const sel of [supermarketSelect, $("#newListStore"), $("#chooserNewListStore")]) {
       if (!sel) continue;
       const prev = sel.value;
-      sel.replaceChildren(
-        ...stores.map((s) => new Option(storePickerLabel(s) + (s.builtIn ? "" : " (custom)"), s.id))
-      );
+      const opts = stores.map((s) => new Option(storePickerLabel(s) + (s.builtIn ? "" : " (custom)"), s.id));
+      if (sel === supermarketSelect) {
+        opts.push(new Option("Manage shops & aisles…", "__manage__"));
+      }
+      sel.replaceChildren(...opts);
       if (sel === supermarketSelect) {
         if (stores.some((s) => s.id === current)) sel.value = current;
       } else if (prev && stores.some((s) => s.id === prev)) {
@@ -359,6 +361,7 @@
     const list = activeList();
     list.storeId = nextId;
     selectedSupermarket = nextId;
+    if (typeof syncPricesForLabel === "function") syncPricesForLabel();
     if (canSaveAndShare()) {
       try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", nextId); } catch {}
     }
@@ -371,6 +374,18 @@
     if (productSearch?.value?.trim()) window._amBrowseAddWidget?.search(true);
     if (!silent) toast(`Switched to ${activeStoreName(nextId)}`);
   }
+
+  window._amSwitchStoreFromSelect = (nextId) => {
+    if (nextId === "__manage__") {
+      syncStoreSelects();
+      showView("lists");
+      const sd = $("#amStoreDetails");
+      if (sd) sd.open = true;
+      setTimeout(() => (sd || $("#amStorePanel"))?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      return;
+    }
+    switchActiveStore(nextId);
+  };
 
   // Ensure initial active list uses its saved store's customised aisles
   {
@@ -699,7 +714,7 @@
       .map((x) => x.it);
   }
   function isAddDrawerVisible() {
-    return addPanelOpen || totalItems() === 0;
+    return !store.noListSelected && store.lists.length > 0;
   }
   function syncAddDrawer() {
     if (!addDrawer) return;
@@ -890,20 +905,47 @@
     return true;
   }
   window._amRenameListItem = renameListItem;
+  function ensureBottomDock() {
+    let dock = document.getElementById("amBottomDock");
+    if (!dock) {
+      dock = make("div", { id: "amBottomDock" });
+      const appEl = document.getElementById("app");
+      if (appEl && appEl.parentElement) appEl.after(dock);
+      else document.body.append(dock);
+    }
+    const desired = [
+      document.getElementById("amStickyTotal"),
+      document.getElementById("amAdSlot"),
+      document.getElementById("tabs"),
+    ].filter(Boolean);
+    const sameOrder =
+      dock.children.length === desired.length &&
+      desired.every((el, i) => dock.children[i] === el);
+    if (!sameOrder) {
+      for (const el of desired) dock.append(el);
+    }
+    return dock;
+  }
   function updateStickyTotalBar() {
     let bar = document.getElementById("amStickyTotal");
+    const dock = ensureBottomDock();
     if (!bar) {
       bar = make("div", { id: "amStickyTotal" });
-      bar.style.cssText = "position:sticky;bottom:0;z-index:20;padding:.55rem .85rem;background:var(--card);border-top:1px solid var(--line);color:var(--ink);font-weight:750;text-align:center";
-      document.body.append(bar);
+      bar.style.cssText = "padding:.5rem .9rem;background:var(--card);border-top:1px solid var(--line);color:var(--ink);font-size:.86rem;font-weight:750;text-align:center;box-shadow:0 -4px 14px rgba(17,30,23,.06);font-variant-numeric:tabular-nums";
+      dock.prepend(bar);
     }
-    const onShop = (!viewTour?.hidden) || (!viewList?.hidden);
+    ensureBottomDock();
+    const onShop = !viewTour?.hidden && !document.body.classList.contains("in-end-of-shop");
     const totalN = typeof totalItems === "function" ? totalItems() : 0;
-    if (!onShop || totalN === 0) { bar.hidden = true; return; }
-    bar.hidden = false;
-    const ticked = typeof doneCount === "function" ? doneCount() : 0;
-    const est = typeof basketTotal === "function" ? basketTotal() : 0;
-    bar.textContent = `${ticked}/${totalN} ticked · Est. £${est.toFixed(2)}`;
+    const show = Boolean(onShop && totalN > 0);
+    bar.hidden = !show;
+    document.body.classList.toggle("am-has-sticky-total", show);
+    if (show) {
+      const ticked = typeof doneCount === "function" ? doneCount() : 0;
+      const est = typeof basketTotal === "function" ? basketTotal() : 0;
+      bar.textContent = `${ticked}/${totalN} ticked · Est. £${est.toFixed(2)}`;
+    }
+    if (typeof syncChromeVars === "function") syncChromeVars();
   }
   function rememberRecentItem(name) {
     const clean = String(name || "").trim();
@@ -920,7 +962,7 @@
     let host = document.getElementById("amRecentItems");
     const mount = document.getElementById("amAddHub") || document.querySelector("[data-am-add-product]");
     if (!host) {
-      host = make("div", { id: "amRecentItems" });
+      host = make("div", { id: "amRecentItems", role: "region", ariaLabel: "Recently added items" });
       if (mount?.parentElement) mount.parentElement.insertBefore(host, mount);
     }
     let arr = [];
@@ -976,8 +1018,12 @@
       }
 
       [hidden]{display:none!important}
-      html body{background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
-      header{background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
+      html{height:auto!important;min-height:100%!important;overflow-x:clip!important;scroll-padding-top:calc(var(--am-header-h,132px) + .65rem);scroll-padding-bottom:calc(var(--am-dock-h,4.45rem) + 1.25rem)}
+      html body{height:auto!important;min-height:100dvh!important;display:flex!important;flex-direction:column!important;overflow-x:clip!important;padding-bottom:0!important;background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
+      #app{flex:1 0 auto!important;width:100%!important;padding-bottom:1.5rem!important}
+      #amBottomDock{position:sticky;bottom:0;left:0;right:0;width:100%;margin-top:auto;flex:none;display:flex;flex-direction:column;z-index:30;background:transparent}
+      #amBottomDock>:is(#amStickyTotal,.am-ad-slot,#tabs){position:static!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;z-index:auto!important}
+      header{position:sticky!important;top:0!important;z-index:26!important;background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
       header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.5rem .75rem}
       header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:wrap!important}
       header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:1 1 auto!important}
@@ -994,7 +1040,6 @@
       header .progress-row[hidden]{display:none!important}
       header .progress{flex:1 1 auto!important;height:6px!important;margin:0!important;background:var(--paper)!important;border:1px solid var(--line)!important;border-radius:999px!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)!important;overflow:hidden!important}
       header .progress>*{background:var(--primary)!important;border-radius:999px!important}
-      header .prog-pct{flex:none!important;font-size:.72rem!important;font-weight:750!important;color:var(--muted)!important;font-variant-numeric:tabular-nums!important;line-height:1!important;min-width:2.2rem!important;text-align:right!important}
 
       #app :is(.add-panel,.section-card,.lists-panel){background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important}
       #app :is(input:not([type=checkbox]),select,textarea){background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
@@ -1019,15 +1064,16 @@
       @media(min-width:600px){#mealResults{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem}}
       #app .meal-card{display:flex;flex-direction:column;overflow:hidden;padding:0;border-radius:18px;background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:0 3px 14px rgba(0,0,0,.055);transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
       @media(hover:hover){#app .meal-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.1);border-color:color-mix(in srgb,var(--primary) 38%,var(--line))!important}}
-      #app .meal-card-media{position:relative;width:100%!important;height:auto!important;aspect-ratio:3/2;overflow:hidden;background:var(--paper);cursor:pointer;flex:none;display:block;border-radius:0!important}
-      #app .meal-card-media::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.26) 0%,rgba(0,0,0,0) 42%);pointer-events:none}
-      #app .meal-card-media img{width:100%!important;height:100%!important;object-fit:cover;display:block;border-radius:0!important;transition:transform .35s ease}
+      #app .meal-card-media{position:relative;width:100%!important;height:auto!important;aspect-ratio:16/10;overflow:hidden;background:var(--paper);flex:none;display:block;border-radius:18px 18px 0 0!important}
+      #app .meal-card-media::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28) 0%,rgba(0,0,0,0) 45%);pointer-events:none}
+      #app .meal-card-open{display:block;width:100%;height:100%;padding:0;margin:0;border:0;background:transparent;cursor:pointer;border-radius:18px 18px 0 0}
+      #app .meal-card-open:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+      #app .meal-card-media img{width:100%!important;height:100%!important;object-fit:cover;display:block;border-radius:18px 18px 0 0!important;transition:transform .35s ease}
       @media(hover:hover){#app .meal-card:hover .meal-card-media img{transform:scale(1.03)}}
       #app .meal-card-media .meal-placeholder{width:100%!important;height:100%!important;display:grid;place-items:center;font-size:2.6rem;background:var(--paper)!important;color:var(--muted)!important;border-radius:0!important}
-      #app .meal-card-media:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
-      #app .meal-card-media .meal-card-fav{position:absolute;top:.65rem;right:.65rem;z-index:2;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,.38);background:rgba(15,23,18,.56);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.22)}
+      #app .meal-card-media .meal-card-fav{position:absolute;top:.65rem;right:.65rem;z-index:2;width:48px;height:48px;min-width:48px;min-height:48px;border-radius:999px;border:1px solid rgba(255,255,255,.38);background:rgba(15,23,18,.56);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.22)}
       #app .meal-card-media .meal-card-fav:hover{background:rgba(15,23,18,.76);color:#fff;border-color:rgba(255,255,255,.65)}
-      #app .meal-card-media .meal-card-fav.on{background:#f59e0b;color:#fff;border-color:rgba(255,255,255,.65)}
+      #app .meal-card-media .meal-card-fav.on{background:var(--amber);color:var(--primary-ink);border-color:rgba(255,255,255,.65)}
       #app .meal-card-media .meal-selection{position:absolute;top:.65rem;left:.65rem;z-index:2;display:inline-flex;align-items:center;justify-content:center;min-width:1.8rem;height:1.8rem;padding:0 .55rem;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-size:.76rem;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.24)}
       #app .meal-card-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:.8rem;padding:.95rem 1.05rem 1rem}
       #app .meal-card-copy{min-width:0}
@@ -1042,7 +1088,7 @@
       #app .meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted)!important;white-space:normal;line-height:1.2;max-width:100%}
       #app .meal-card-time svg{flex:none;opacity:.85}
       #app .meal-card-actions{display:flex;align-items:stretch;justify-content:stretch;flex-wrap:wrap;gap:.45rem;width:100%}
-      #app .meal-card-actions :is(.add-btn,.list-btn){min-height:44px!important;min-width:44px!important;flex:1 1 7.5rem;padding:.45rem 1rem!important;font-size:.86rem!important;font-weight:750!important;border-radius:12px!important;white-space:nowrap;margin-left:0!important}
+      #app .meal-card-actions :is(.add-btn,.list-btn){min-height:48px!important;min-width:48px!important;flex:1 1 7.5rem;padding:.45rem 1rem!important;font-size:.86rem!important;font-weight:750!important;border-radius:12px!important;white-space:nowrap;margin-left:0!important}
       @media(prefers-reduced-motion:reduce){#app .meal-card,#app .meal-card-media img{transition:none!important}}
       .catalog-result{display:grid;grid-template-columns:3.25rem minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:.38rem .72rem;padding:.75rem;border-radius:14px}
       .catalog-result>img,.catalog-result>.catalog-image-placeholder{grid-column:1;grid-row:1/3;align-self:center;width:3.25rem;height:3.25rem;border-radius:10px;object-fit:contain}
@@ -1082,8 +1128,8 @@
       .list-item{min-height:3.5rem;padding:.65rem 0;gap:.45rem .55rem;flex-wrap:wrap;align-items:center}
       .list-item .name{flex:1 1 9rem;min-width:0;font-size:.94rem;line-height:1.25}
       .list-item .meta{display:block;margin-top:.12rem;font-size:.76rem;color:var(--muted)}
-      #toast{bottom:calc(5.2rem + env(safe-area-inset-bottom,0px))!important;max-width:38rem;margin:0 auto}
-      body.am-has-ad-banner #toast{bottom:calc(5.2rem + var(--am-ad-banner-h,54px) + env(safe-area-inset-bottom,0px))!important}
+      #toast{bottom:calc(var(--am-dock-h,4.45rem) + .75rem)!important;max-width:38rem;margin:0 auto}
+      #scanPanel{bottom:calc(var(--am-dock-h,4.45rem) + .6rem)!important}
 
       #tabs{background:var(--card)!important;border-top:1px solid var(--line)!important}
       #tabs button{color:var(--muted)!important}
@@ -1093,36 +1139,36 @@
       dialog,#recipeDialog,#pairingDialog,.photo-dialog,#listChooser,#amEditDialog,.am-dialog{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:22px!important;width:calc(100% - 1.75rem);max-width:32rem;max-height:calc(100dvh - 3.5rem);margin:auto;padding:1.25rem;box-sizing:border-box}
       #recipeDialog,#week,#teaDialog{max-width:34rem}
       div.photo-dialog{top:50%;left:50%;transform:translate(-50%,-50%);inset:auto;margin:0;overflow-y:auto}
-      #recipeDialog :is(input:not([type=checkbox]),select,textarea){background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:12px!important;min-height:46px!important;padding:.45rem .8rem!important;font:600 .92rem Figtree,system-ui,sans-serif!important;box-sizing:border-box;outline:none!important;appearance:auto}
+      #recipeDialog :is(input:not([type=checkbox]),select,textarea){background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:12px!important;min-height:48px!important;padding:.45rem .8rem!important;font:600 .92rem Figtree,system-ui,sans-serif!important;box-sizing:border-box;outline:none!important;appearance:auto}
       #recipeDialog :is(input:not([type=checkbox]),select,textarea):focus{border-color:var(--primary)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--mint) 65%,transparent)!important}
       #recipeDialog select{width:auto;min-width:8.75rem;margin:0}
-      #recipeDialog .am-recipe-head-fav.on{background:#f59e0b;color:#fff;border-color:#f59e0b}
-      #recipeDialog #amRecipeControls{padding:.95rem!important;border-radius:16px!important;background:var(--paper)!important;box-shadow:none!important;display:grid;gap:.7rem}
+      #recipeDialog .am-recipe-head-fav.on{background:var(--amber);color:var(--primary-ink);border-color:var(--amber)}
+      #recipeDialog #amRecipeControls{padding:.95rem!important;border-radius:16px!important;background:var(--paper)!important;box-shadow:none!important;display:grid;gap:.75rem}
       #recipeDialog .am-recipe-top-bar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
       #recipeDialog .am-recipe-top-bar h4{margin:0;font-size:1rem;font-weight:800}
       #recipeDialog .am-recipe-helper{margin:0;font-size:.82rem;color:var(--muted);line-height:1.35}
       #recipeDialog .am-recipe-subbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding-bottom:.45rem;border-bottom:1px solid var(--line)}
       #recipeDialog .am-recipe-count{font-size:.8rem;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}
-      #recipeDialog .am-recipe-staples-btn{min-height:36px!important;padding:.25rem .75rem!important;border-radius:999px!important;font-size:.78rem!important;font-weight:700!important;background:var(--card)!important;color:var(--primary)!important;border:1px solid var(--line)!important;cursor:pointer}
+      #recipeDialog .am-recipe-staples-btn{min-height:48px!important;padding:.35rem .9rem!important;border-radius:999px!important;font-size:.8rem!important;font-weight:700!important;background:var(--card)!important;color:var(--primary)!important;border:1px solid var(--line)!important;cursor:pointer}
       #recipeDialog .am-recipe-staples-btn:hover{border-color:var(--primary)!important}
       #recipeDialog #amRecipeControls .am-review-list{margin:0;gap:0}
-      #recipeDialog .am-checkline{display:flex;align-items:center;gap:.35rem;min-height:48px;padding:.22rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 80%,transparent);font-weight:600;font-size:.9rem;cursor:pointer}
+      #recipeDialog .am-checkline{display:flex;align-items:center;gap:.42rem;min-height:48px;padding:.24rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 80%,transparent);font-weight:600;font-size:.9rem;cursor:pointer}
       #recipeDialog .am-checkline:last-child{border-bottom:0}
       #recipeDialog .am-checkline.is-have .am-checkline-text{color:var(--muted);text-decoration:line-through;opacity:.78}
       #recipeDialog .am-checkline-text{flex:1;min-width:0;line-height:1.3;overflow-wrap:anywhere}
-      #recipeDialog .am-ing-icon-btn{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;padding:0!important;border-radius:10px!important;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:.88rem}
+      #recipeDialog .am-ing-icon-btn{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;padding:0!important;border-radius:12px!important;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem}
       #recipeDialog .am-recipe-add-box{padding:.85rem;border:1px solid var(--line);border-radius:14px;background:var(--card);display:grid;gap:.55rem}
       #recipeDialog .am-recipe-add-title{font-size:.84rem;font-weight:750;color:var(--ink)}
       #recipeDialog .am-recipe-add-grid{display:grid;gap:.5rem}
       #recipeDialog .am-recipe-add-row{display:flex;gap:.5rem;align-items:center}
       #recipeDialog .am-add-qty{width:4.5rem!important;flex:none;text-align:center}
       #recipeDialog .am-add-unit{flex:1 1 0!important;width:auto!important;min-width:0!important}
-      #recipeDialog .am-recipe-extras{display:grid;gap:.4rem}
+      #recipeDialog .am-recipe-extras{display:grid;gap:.45rem}
       #recipeDialog .am-recipe-extras-label{font-size:.76rem;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
-      #recipeDialog .am-recipe-extras-chips{display:flex;flex-wrap:wrap;gap:.4rem}
-      #recipeDialog .am-extra-chip{min-height:36px!important;padding:.25rem .75rem!important;border-radius:999px!important;font-size:.8rem!important;font-weight:650!important;background:var(--card)!important}
+      #recipeDialog .am-recipe-extras-chips{display:flex;flex-wrap:wrap;gap:.45rem}
+      #recipeDialog .am-extra-chip{min-height:48px!important;padding:.35rem .9rem!important;border-radius:999px!important;font-size:.82rem!important;font-weight:650!important;background:var(--card)!important}
       #recipeDialog .am-extra-chip.added{background:var(--mint)!important;color:var(--on-mint)!important;border-color:color-mix(in srgb,var(--primary) 30%,transparent)!important}
-      #recipeDialog .am-recipe-sticky-footer{position:sticky;bottom:-1.25rem;margin:.75rem -1.25rem -1.25rem;padding:.75rem 1.25rem 1rem;background:var(--card);border-top:1px solid var(--line);z-index:4}
+      #recipeDialog .am-recipe-sticky-footer{position:sticky;bottom:-1.25rem;margin:.75rem -1.25rem -1.25rem;padding:.75rem 1.25rem 1rem;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgba(17,30,23,.08);z-index:4}
       #recipeDialog #recipeAdd{width:100%!important;margin:0!important;min-height:50px!important}
       #recipeDialog .list-btn:focus-visible,#recipeDialog .add-btn:focus-visible,#recipeDialog .am-bookmark-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
       dialog::backdrop{background:rgba(10,18,14,.58)!important}
@@ -1214,9 +1260,6 @@
       .am-info-btn{width:48px;height:48px;min-height:48px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--primary);font-weight:800;font-size:.9rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none}
       .am-info-btn.sm{width:48px;height:48px;min-height:48px;font-size:.82rem;margin:-10px 0 -10px .15rem}
       .am-hero-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
-      .am-store-pill{display:inline-flex;align-items:center;gap:.3rem;min-height:48px;padding:.35rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.84rem;font-weight:750;cursor:pointer;white-space:nowrap}
-      .am-add-toggle{display:inline-flex;align-items:center;gap:.25rem;min-height:48px;padding:.35rem .95rem;border-radius:999px;border:1.5px solid transparent;background:var(--primary-btn);color:var(--primary-btn-fg);font-size:.84rem;font-weight:800;cursor:pointer;white-space:nowrap}
-      .am-add-toggle.open{background:var(--card);color:var(--primary);border-color:var(--line)}
       .am-budget-bar{height:6px;border-radius:999px;background:var(--paper);overflow:hidden}
       .am-budget-bar>i{display:block;height:100%;background:var(--primary);transition:width .25s}
       .am-budget-bar.over>i{background:var(--amber)}
@@ -1229,7 +1272,10 @@
 
       .am-add-drawer{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;margin-bottom:.8rem;min-width:0;max-width:100%}
       .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important;min-width:0;max-width:100%}
-      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.05rem 1.1rem;margin-bottom:.8rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;box-shadow:var(--shadow);scroll-margin-top:4.75rem;min-width:0;max-width:100%}
+      .am-fav-empty{padding:.1rem .25rem;margin:0;text-align:center}
+      .am-fav-empty .catalog-note{margin:0;font-size:.76rem;color:var(--muted)}
+      .am-add-hub,.section-card,.am-search-row,#amBrowseWrap,.am-filter-row{scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
+      .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.05rem 1.1rem;margin-bottom:.8rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;box-shadow:var(--shadow);min-width:0;max-width:100%}
       .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .65rem;min-width:0}
       .am-add-hub-head h3{margin:0!important;font-size:1.02rem!important;font-weight:800;color:var(--ink)}
       .am-details-toggle{display:inline-flex;align-items:center;gap:.3rem;min-height:48px;padding:.25rem .55rem;margin:-.35rem -.45rem -.35rem 0;border:0;border-radius:10px;background:transparent;color:var(--primary);font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap;flex:none;transition:background-color .16s ease,color .16s ease}
@@ -1254,11 +1300,11 @@
       .am-toolbar button{min-height:48px;padding:.45rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.84rem;cursor:pointer;white-space:nowrap}
       .am-toolbar button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
       .am-toolbar button.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
-      #app .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;align-items:center;margin-bottom:.3rem}
+      #app .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;align-items:center;margin-bottom:.3rem}
       #app #productSearch{grid-column:1/-1;width:100%;min-height:48px!important;padding:.55rem .85rem;font-size:.94rem}
-      #app #supermarketSelect{grid-column:1;width:100%;min-height:48px!important;padding:.45rem .75rem;font-size:.86rem}
+      #app #supermarketSelect{grid-column:1/-1;width:100%;min-height:48px!important;padding:.45rem .75rem;font-size:.86rem}
       #app .am-unified-add .am-capture-bar{grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
-      #app .am-unified-add .am-capture-btn{min-height:2.6rem;flex-direction:row;padding:.35rem .45rem;border-radius:999px;font-size:.74rem}
+      #app .am-unified-add .am-capture-btn{min-height:48px;flex-direction:row;padding:.35rem .45rem;border-radius:999px;font-size:.74rem}
       #app .am-unified-add>.add-panel,#app .am-unified-add-panel{margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
       #app .am-unified-add,#app .am-unified-add>#amBrowseWrap,#app .am-unified-add-panel,#app .am-unified-add #productResults,#app .am-unified-add .am-ap-results,#app .am-unified-add .am-ap-list,#app .am-unified-add .am-ap-copy{min-width:0!important;max-width:100%!important}
       #app .am-unified-add #productResults,#app .am-unified-add .am-ap-results,#app .am-unified-add .am-ap-list,#app .am-unified-add .am-ap-results>*{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;max-height:none;overflow:visible}
@@ -1266,7 +1312,7 @@
       #app .am-unified-add .am-ap-cat{white-space:normal;overflow:visible;text-overflow:unset}
       #app .am-unified-add .am-ap-row,#app .am-unified-add .catalog-result{max-width:100%;min-width:0;display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-template-rows:auto;align-items:center;gap:.75rem;padding:.75rem 2px;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
       #app .am-unified-add .am-ap-thumb{width:52px;height:52px;border-radius:12px}
-      #app .am-unified-add .am-ap-plus-btn{width:44px;height:44px;min-width:44px;min-height:44px}
+      #app .am-unified-add .am-ap-plus-btn{width:48px;height:48px;min-width:48px;min-height:48px}
       #app .am-unified-add .catalog-note{text-align:center;margin:.65rem 0 .75rem}
       #app .am-unified-add .am-ap-copy .price{grid-column:auto;justify-self:start}
       #tabs{max-width:100%;overflow:hidden}
@@ -1307,6 +1353,10 @@
       .am-usual-chip.due{border-color:color-mix(in srgb,var(--amber) 55%,var(--line));background:var(--amber-soft);color:var(--on-amber-soft)}
       .am-usual-low{font-size:.68rem;font-weight:800;color:var(--amber);text-transform:uppercase;letter-spacing:.04em}
       .am-usual-chip.due .am-usual-low{color:var(--on-amber-soft);opacity:.88}
+      #amRecentItems{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:.55rem .85rem;margin-bottom:.8rem;display:flex;align-items:center;gap:.45rem;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;box-shadow:var(--shadow);min-width:0;max-width:100%;scrollbar-width:thin}
+      #amRecentItems[hidden]{display:none!important}
+      #amRecentItems>span{flex:none;font-size:.8rem;font-weight:800;color:var(--muted);padding-right:.15rem}
+      #amRecentItems>button.list-btn{flex:0 0 auto;min-height:48px!important;padding:.35rem .9rem!important;border-radius:999px!important;font-size:.82rem!important;font-weight:700!important;white-space:nowrap}
 
       .am-order-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.15rem 0 .45rem;font-size:.78rem;color:var(--muted)}
       .am-order-bar button{background:none;border:0;color:var(--primary);font-weight:750;font-size:.8rem;min-height:48px;padding:.2rem 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
@@ -1333,18 +1383,19 @@
       .am-search-row{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin-bottom:.8rem;min-width:0;max-width:100%}
       .am-search-wrap{position:relative;width:100%;min-width:0;display:flex;align-items:center}
       .am-search-wrap[hidden]{display:none!important}
-      .am-filter-search-btn{flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:inline-grid;place-content:center;cursor:pointer}
+      .am-filter-search-btn{flex:0 0 auto;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:inline-grid;place-content:center;cursor:pointer}
       .am-filter-search-btn.active{background:var(--mint);color:var(--on-mint);border-color:color-mix(in srgb,var(--primary) 35%,transparent)}
       .am-search-wrap input{width:100%;min-width:0;min-height:48px;padding:.5rem 3.1rem .5rem .9rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
       .am-search-clear{position:absolute;right:0;width:48px;height:48px;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.15rem;line-height:1;display:grid;place-content:center;cursor:pointer;padding:0!important}
       .am-filter-row{display:flex;align-items:center;justify-content:flex-start;gap:.35rem;width:100%;min-width:0;flex-wrap:wrap}
       .am-filter-seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--line) 42%,var(--paper));border:1px solid var(--line);flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box}
-      #app .am-filter-seg>button.am-seg-btn{appearance:none;border:1px solid transparent!important;background:transparent!important;color:var(--muted)!important;min-height:38px!important;height:38px;padding:0 .55rem!important;border-radius:999px!important;font-weight:700!important;font-size:.81rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.28rem;transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease;box-shadow:none!important}
+      #app .am-filter-seg>button.am-seg-btn{position:relative;appearance:none;border:1px solid transparent!important;background:transparent!important;color:var(--muted)!important;min-height:44px!important;height:44px;padding:0 .55rem!important;border-radius:999px!important;font-weight:700!important;font-size:.81rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.28rem;transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease;box-shadow:none!important}
+      #app .am-filter-seg>button.am-seg-btn::after{content:"";position:absolute;inset:-4px -2px}
       #app .am-filter-seg>button.am-seg-btn:hover:not(.active){color:var(--ink)!important}
       #app .am-filter-seg>button.am-seg-btn.active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:color-mix(in srgb,var(--primary) 35%,transparent)!important;box-shadow:0 1px 2px rgba(9,54,34,.08)!important}
       .am-seg-count{font-variant-numeric:tabular-nums;font-size:.72rem;font-weight:750;opacity:.75;padding:.1rem .36rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent);line-height:1.1}
       #app .am-filter-seg>button.am-seg-btn.active .am-seg-count{opacity:.95;background:color-mix(in srgb,var(--on-mint) 12%,transparent)}
-      #app button.am-aisles-btn{flex:0 0 auto;margin-left:0;min-height:44px!important;height:44px;padding:0 .62rem!important;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-weight:700!important;font-size:.79rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.32rem;box-shadow:none!important}
+      #app button.am-aisles-btn{flex:0 0 auto;margin-left:0;min-height:48px!important;height:48px;padding:0 .65rem!important;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-weight:700!important;font-size:.79rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.32rem;box-shadow:none!important}
       #app button.am-aisles-btn.active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:color-mix(in srgb,var(--primary) 35%,transparent)!important}
       #app button.am-aisles-btn[hidden]{display:none!important}
       #app button.am-aisles-btn:hover:not(.active){border-color:var(--primary)!important;color:var(--primary)!important}
@@ -1354,7 +1405,7 @@
       .am-list-undo{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.55rem .85rem;margin-bottom:.65rem;border-radius:14px;background:var(--mint);color:var(--on-mint);font-size:.84rem;font-weight:650}
       .am-list-undo[hidden]{display:none!important}
       .am-list-undo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .am-list-undo button{flex:none;border:0;border-radius:999px;padding:.34rem .8rem;background:var(--card);color:var(--primary);font-weight:750;font-size:.8rem;cursor:pointer;min-height:34px}
+      .am-list-undo button{flex:none;border:0;border-radius:999px;padding:.45rem .9rem;background:var(--card);color:var(--primary);font-weight:750;font-size:.82rem;cursor:pointer;min-height:48px}
       .am-lr-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.3rem .4rem;align-items:center;padding:.38rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 75%,transparent);min-width:0;max-width:100%}
       .am-lr-row:last-child{border-bottom:0}
       #app .am-lr-row input.am-lr-check{margin:-4px -6px -4px -12px!important;cursor:pointer;flex:none}
@@ -1371,14 +1422,14 @@
       #app button.am-lr-recipe:hover,#app button.am-lr-recipe:active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:color-mix(in srgb,var(--primary) 38%,transparent)!important}
       .am-lr-row.is-done button.am-lr-recipe{opacity:.65}
       .am-lr-stepper{display:inline-flex;align-items:center;gap:.16rem;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:2px;flex:none}
-      #app .am-lr-stepper button{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--ink)!important;font-size:1rem!important;font-weight:700!important;line-height:1!important;display:grid!important;place-content:center!important;cursor:pointer;padding:0!important;box-shadow:none!important}
+      #app .am-lr-stepper button{position:relative;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--ink)!important;font-size:1rem!important;font-weight:700!important;line-height:1!important;display:grid!important;place-content:center!important;cursor:pointer;padding:0!important;box-shadow:none!important}
+      #app .am-lr-stepper button::after{content:"";position:absolute;inset:-6px}
       #app .am-lr-stepper button:hover{background:var(--card)!important;color:var(--primary)!important}
       .am-lr-stepper b{min-width:1.55rem;text-align:center;font-size:.78rem;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums;padding:0 .12rem;white-space:nowrap}
-      #app button.am-lr-remove{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--muted)!important;display:grid!important;place-content:center!important;cursor:pointer;padding:0!important;flex:none;box-shadow:none!important}
+      #app button.am-lr-remove{position:relative;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--muted)!important;display:grid!important;place-content:center!important;cursor:pointer;padding:0!important;flex:none;box-shadow:none!important}
+      #app button.am-lr-remove::after{content:"";position:absolute;inset:-7px}
       #app button.am-lr-remove:hover{background:color-mix(in srgb,var(--red) 12%,transparent)!important;color:var(--red)!important}
       #app button.am-lr-remove svg{width:1rem;height:1rem}
-      .am-list-quick-add{display:block;margin:.7rem 0 .25rem;min-width:0}
-      .am-list-quick-add[hidden]{display:none!important}
       .am-lr-row :is(input,button):focus-visible,.am-list-undo button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
       @media(max-width:360px){.am-lr-row{gap:.28rem}#app .am-lr-stepper button{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important}.am-lr-stepper b{min-width:1.2rem;font-size:.74rem}#app button.am-lr-remove{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important}}
       .am-list-footer .ghost-btn{flex:1;min-width:9rem;margin:0}
@@ -1398,8 +1449,6 @@
       .am-aisle-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.18rem 0 .28rem;color:var(--ink)}
       .am-aisle-head h2{margin:0;font-size:1.04rem;font-weight:750}
       .am-aisle-head-meta{display:inline-flex;align-items:center;gap:.38rem;flex:none;font-size:.76rem;color:var(--muted);font-weight:700;white-space:nowrap}
-      .am-store-pill{display:inline-flex!important;align-items:center;gap:.3rem}
-      .am-store-pill svg{width:.92rem;height:.92rem;flex:none}
       .chips:has(#shareList){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
       .chips:has(#shareList) button{width:100%;padding:.55rem .5rem!important;font-size:.84rem;white-space:nowrap;text-align:center;display:inline-flex;align-items:center;justify-content:center}
       .dietary-grid label{gap:.45rem;align-items:center;line-height:1.25}
@@ -1410,7 +1459,7 @@
       body.am-compact .section-card{padding:.65rem .9rem!important;margin-bottom:.6rem!important}
 
       #app details.am-collapse,#app details.lists-panel{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important;margin-bottom:.7rem!important;padding:0!important;overflow:hidden}
-      #app details.am-setting-card{scroll-margin-top:4.75rem}
+      #app details.am-setting-card{scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
       #app details.am-collapse>summary,#app details.lists-panel>summary{padding:.95rem 1.1rem!important;min-height:3.65rem;font-size:.98rem!important;font-weight:750!important;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.75rem;cursor:pointer;transition:background-color .14s ease}
       #app details.am-collapse>summary:active,#app details.lists-panel>summary:active{background:var(--paper)}
       #app details.am-setting-card[open]>summary{border-bottom:1px solid var(--line)}
@@ -1505,31 +1554,28 @@
       .am-voice-dialog[open]{display:grid;gap:.75rem}
       .am-voice-dialog h3{margin:0}
       .am-voice-stage{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:1.2rem 1rem 1rem;border-radius:18px;border:1.5px solid var(--line);background:var(--paper);text-align:center;transition:border-color .2s ease,background-color .2s ease}
-      .am-voice-stage.recording{border-color:#c62828;background:color-mix(in srgb,#d93025 8%,var(--paper))}
-      @media(prefers-color-scheme:dark){.am-voice-stage.recording{border-color:var(--red)}}
+      .am-voice-stage.recording{border-color:var(--red);background:var(--danger-bg)}
       .am-voice-state-row{display:inline-flex;align-items:center;gap:.45rem;font-size:.9rem;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums;min-height:1.3rem}
-      .am-voice-stage.recording .am-voice-state-row{color:#b31b12}
-      @media(prefers-color-scheme:dark){.am-voice-stage.recording .am-voice-state-row{color:#ff8a80}}
+      .am-voice-stage.recording .am-voice-state-row{color:var(--red)}
       .am-rec-dot{width:.58rem;height:.58rem;border-radius:50%;flex:none;background:var(--muted);opacity:.4;transition:background-color .2s ease,opacity .2s ease}
-      .am-voice-stage.recording .am-rec-dot{background:#d93025;opacity:1;animation:amDotBlink 1.15s ease-in-out infinite}
+      .am-voice-stage.recording .am-rec-dot{background:var(--red);opacity:1;animation:amDotBlink 1.15s ease-in-out infinite}
       @keyframes amDotBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
       .am-voice-orb-wrap{position:relative;width:7.2rem;height:7.2rem;display:grid;place-content:center;flex:none}
-      .am-voice-ring{position:absolute;inset:0;border-radius:50%;border:2px solid #d93025;opacity:0;pointer-events:none;transform:scale(.76)}
+      .am-voice-ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--red);opacity:0;pointer-events:none;transform:scale(.76)}
       .am-voice-stage.recording .am-voice-ring.r1{animation:amSonar 1.9s cubic-bezier(.16,1,.3,1) infinite}
       .am-voice-stage.recording .am-voice-ring.r2{animation:amSonar 1.9s cubic-bezier(.16,1,.3,1) .95s infinite}
       @keyframes amSonar{0%{transform:scale(.74);opacity:.55}100%{transform:scale(1.18);opacity:0}}
       .am-voice-orb{position:relative;z-index:1;width:5.25rem;height:5.25rem;border-radius:50%;border:0;background:var(--primary-btn);color:var(--primary-btn-fg);display:grid;place-content:center;cursor:pointer;box-shadow:0 8px 22px rgba(16,80,52,.22);transition:transform .16s cubic-bezier(.16,1,.3,1),background-color .18s ease,box-shadow .18s ease}
       .am-voice-orb:active{transform:scale(.93)}
       .am-voice-orb:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 50%,transparent);outline-offset:4px}
-      .am-voice-orb.recording{background:#c62828;color:#fff;box-shadow:0 8px 24px rgba(198,40,40,.34)}
-      .am-voice-orb.recording:focus-visible{outline-color:rgba(217,48,37,.45)}
+      .am-voice-orb.recording{background:var(--red);color:var(--bg);box-shadow:0 8px 24px color-mix(in srgb,var(--red) 34%,transparent)}
+      .am-voice-orb.recording:focus-visible{outline-color:color-mix(in srgb,var(--red) 45%,transparent)}
       .am-voice-orb svg{width:2rem;height:2rem;transition:transform .16s cubic-bezier(.16,1,.3,1)}
       .am-voice-orb-label{font-size:.82rem;font-weight:750;color:var(--primary);margin-top:-.25rem}
-      .am-voice-stage.recording .am-voice-orb-label{color:#b31b12}
-      @media(prefers-color-scheme:dark){.am-voice-stage.recording .am-voice-orb-label{color:#ff8a80}}
+      .am-voice-stage.recording .am-voice-orb-label{color:var(--red)}
       .am-voice-waves{display:flex;align-items:center;justify-content:center;gap:4px;height:24px;width:100%}
       .am-voice-waves i{display:block;width:4px;height:20px;border-radius:999px;background:var(--muted);opacity:.28;transform:scaleY(.22);transform-origin:center;transition:transform .11s ease,background-color .2s ease,opacity .2s ease}
-      .am-voice-stage.recording .am-voice-waves i{background:#d93025;opacity:.92}
+      .am-voice-stage.recording .am-voice-waves i{background:var(--red);opacity:.92}
       .am-voice-stage.recording .am-voice-waves.fallback i{animation:amWaveScale .9s ease-in-out infinite}
       .am-voice-stage.recording .am-voice-waves.fallback i:nth-child(2n){animation-duration:.72s;animation-delay:.12s}
       .am-voice-stage.recording .am-voice-waves.fallback i:nth-child(3n){animation-duration:1.02s;animation-delay:.24s}
@@ -1762,20 +1808,25 @@
       .am-spot-chip{display:inline-block;margin-left:.38rem;padding:.05rem .42rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.68rem;font-weight:700;vertical-align:middle}
       body.am-compact .am-spot-chip{display:none}
       /* Discreet compact 50dp banner right above the bottom nav bar (List, Recipes, More only; never on Shop/tour) */
-      .am-ad-slot{position:fixed;left:0;right:0;bottom:var(--am-tabs-h,calc(4.45rem + env(safe-area-inset-bottom,0px)));z-index:25;min-height:54px;display:flex;align-items:center;justify-content:center;padding:4px 10px;background:var(--card);border-top:1px solid var(--line);box-sizing:border-box}
-      .am-ad-slot[hidden]{display:none!important}
+      .am-ad-slot{position:static;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;padding:0;background:transparent;border:0;box-sizing:border-box;flex:none}
+      .am-ad-slot[hidden],.am-ad-slot[data-slot-state="collapsed"]{display:none!important;height:0!important;min-height:0!important;padding:0!important;border:0!important}
+      .am-ad-slot[data-slot-state="loading"]{height:var(--am-ad-banner-h,54px)!important;min-height:var(--am-ad-banner-h,54px)!important;padding:0!important;border:0!important;background:transparent!important;pointer-events:none!important}
+      .am-ad-slot[data-slot-state="native-loaded"]{height:var(--am-ad-banner-h,54px)!important;min-height:var(--am-ad-banner-h,54px)!important;padding:0!important;border-top:1px solid var(--line);background:var(--card);pointer-events:none!important}
+      .am-ad-slot[data-slot-state="loaded"]{min-height:54px;padding:4px 10px;background:var(--card);border-top:1px solid var(--line)}
       .am-ad-slot .adsbygoogle{display:block;width:100%;max-width:728px;height:50px;overflow:hidden}
       .am-ad-preview{width:100%;max-width:34rem;height:44px;padding:0 .65rem 0 .8rem;border-radius:11px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.6rem;color:var(--muted);font-size:.76rem;box-sizing:border-box}
       .am-ad-preview-copy{display:flex;align-items:center;gap:.45rem;min-width:0;overflow:hidden;white-space:nowrap}
       .am-ad-preview-copy>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .am-ad-preview-tag{flex:none;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.14rem .42rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
-      .am-ad-preview-link{flex:none;min-height:1.85rem;padding:0 .65rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font-size:.72rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      .am-ad-preview-link{position:relative;flex:none;min-height:40px;padding:0 .65rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font-size:.72rem;font-weight:750;cursor:pointer;white-space:nowrap}
+      .am-ad-preview-link::after{content:"";position:absolute;inset:-4px 0}
       .am-ad-preview-link:hover,.am-ad-preview-link:focus-visible{background:var(--mint);color:var(--on-mint);border-color:transparent;outline:none}
       @media(max-width:380px){.am-ad-preview{padding:0 .5rem;gap:.4rem}.am-ad-preview-copy>span:last-child{display:none}.am-ad-preview-link{padding:0 .55rem;font-size:.7rem}}
-      body.am-has-ad-banner #app{padding-bottom:calc(6.5rem + var(--am-ad-banner-h,54px) + env(safe-area-inset-bottom,0px))!important}
-      body.am-keyboard-open #tabs,body.am-keyboard-open .am-ad-slot{display:none!important}
+      body.am-has-sticky-total #viewTour{padding-bottom:.5rem!important}
+      body.am-keyboard-open #amBottomDock,body.am-keyboard-open #tabs,body.am-keyboard-open .am-ad-slot,body.am-keyboard-open #amStickyTotal{display:none!important}
       body.am-keyboard-open #app{padding-bottom:1.25rem!important}
       body.am-keyboard-open #toast{bottom:1rem!important}
+      body.am-keyboard-open #scanPanel{bottom:.6rem!important}
       body.am-keyboard-open .am-dialog,body.am-keyboard-open dialog[open]{max-height:calc(100dvh - 1rem)!important;margin-top:.5rem!important;margin-bottom:.5rem!important}
       .am-pro-panel{display:grid;gap:.7rem}
       .am-pro-note{margin:0;font-size:.86rem;line-height:1.45;color:var(--muted)}
@@ -1785,11 +1836,11 @@
       .am-pro-actions{display:flex;flex-wrap:wrap;gap:.6rem}
       .am-pro-actions .add-btn,.am-pro-actions .list-btn{min-height:48px!important;padding:.5rem 1rem!important;font-size:.85rem!important;white-space:normal;min-width:0;flex:1 1 11rem;text-align:center}
       .am-pro-actions .add-btn:disabled{opacity:.55;cursor:not-allowed}
-      .am-pro-privacy{display:inline-flex;align-items:center;min-height:40px;padding:.2rem 0;border:0;background:none;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+      .am-pro-privacy{display:inline-flex;align-items:center;min-height:48px;padding:.2rem 0;border:0;background:none;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-pro-privacy[hidden]{display:none!important}
       .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
       .am-interstitial-card{position:relative;width:100%;max-width:28rem;background:var(--card);border:2px solid var(--primary);border-radius:26px;padding:3rem 1.5rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1.05rem;text-align:center}
-      .am-popup-close{position:absolute;top:.85rem;right:.95rem;width:2rem;height:2rem;border-radius:50%;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:1.05rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
+      .am-popup-close{position:absolute;top:.65rem;right:.75rem;width:3rem;height:3rem;min-width:48px;min-height:48px;border-radius:50%;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:1.05rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
       .am-interstitial-badge{justify-self:center;max-width:calc(100% - 3rem);font-size:.7rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:.22rem .7rem;border-radius:999px;background:var(--primary);color:var(--primary-ink);line-height:1.25}
       .am-popup-ad-body{display:grid;gap:.5rem;padding:.85rem;border-radius:18px;background:var(--paper);border:1px dashed var(--line)}
       .am-popup-ad-pill{justify-self:center;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.12rem .48rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
@@ -1800,11 +1851,11 @@
       .am-interstitial-subscribe{min-height:3rem;border-radius:14px;background:var(--card);color:var(--primary);border:2px solid var(--primary);font-weight:850;font-size:.95rem;cursor:pointer;padding:.45rem .9rem}
       .am-interstitial-disclosure{margin:.1rem 0 0;font-size:.73rem;line-height:1.38;color:var(--muted)}
       .am-interstitial-disclosure a,.am-interstitial-disclosure button{color:var(--primary);text-decoration:underline;text-underline-offset:2px;background:none;border:0;padding:0;font:inherit;cursor:pointer}
-      .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.84rem;font-weight:700;cursor:pointer;padding:.4rem}
+      .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.84rem;font-weight:700;cursor:pointer;min-height:48px;padding:.4rem .8rem}
       .am-reward-countdown{justify-self:center;font-size:.82rem;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;padding:.24rem .7rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
       .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
       .am-pro-errors:empty{display:none}
-      .am-no-list-guide-btn{margin-top:.35rem;min-height:44px!important;padding:.35rem .85rem!important;border:0!important;background:transparent!important;color:var(--primary)!important;font-size:.84rem!important;font-weight:750!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+      .am-no-list-guide-btn{margin-top:.35rem;min-height:48px!important;padding:.35rem .85rem!important;border:0!important;background:transparent!important;color:var(--primary)!important;font-size:.84rem!important;font-weight:750!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
       .am-guide-dialog{padding:1rem 1rem 1.1rem!important;max-width:28rem!important;overflow:auto}
       .am-onb-body{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:.55rem}
       .am-onb-kicker{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--primary)}
@@ -1832,7 +1883,7 @@
       .am-guide-dialog[open]{display:grid;gap:.65rem}
       .am-guide-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
       .am-guide-count{font-size:.78rem;font-weight:750;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.01em}
-      .am-guide-skip{min-height:40px;padding:.2rem .65rem;margin:-.2rem -.35rem -.2rem 0;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:.84rem;font-weight:750;cursor:pointer}
+      .am-guide-skip{min-height:48px;padding:.2rem .75rem;margin:-.2rem -.35rem -.2rem 0;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:.84rem;font-weight:750;cursor:pointer}
       .am-guide-skip:hover,.am-guide-skip:focus-visible{color:var(--ink);background:var(--paper);outline:none}
       .am-guide-art{height:6.5rem;border-radius:14px;background:var(--paper);border:1px solid var(--line);display:grid;place-items:center;padding:.5rem;color:var(--primary)}
       .am-guide-art svg{width:100%;max-width:11rem;height:100%;display:block}
@@ -1847,7 +1898,7 @@
       .am-guide-dot::after{content:"";position:absolute;inset:-18px -10px}
       .am-guide-dot.active{width:24px;background:var(--primary)}
       .am-guide-foot{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:0}
-      .am-guide-foot button{min-height:44px!important;padding:.5rem 1.1rem!important;font-size:.9rem!important}
+      .am-guide-foot button{min-height:48px!important;padding:.5rem 1.1rem!important;font-size:.9rem!important}
       .am-guide-foot .add-btn{flex:1;justify-content:center}
       .am-guide-foot .list-btn{flex:0 0 auto}
       @media(prefers-reduced-motion:reduce){.am-guide-dot{transition:none!important}}
@@ -1856,13 +1907,38 @@
       .am-nudge-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
       .am-nudge-fields{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
       .am-nudge-fields label{display:grid;gap:.22rem;font-size:.74rem;font-weight:650;color:var(--muted)}
-      .am-nudge-fields select,.am-nudge-fields input[type=time]{min-height:44px;padding:.4rem .55rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:650 .88rem inherit}
+      .am-nudge-fields select,.am-nudge-fields input[type=time]{min-height:48px;padding:.4rem .55rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:650 .88rem inherit}
       .am-nudge-note{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4}
       #amNotifyPromptDialog .am-nudge-actions{display:flex;flex-direction:column;gap:.5rem;margin-top:.85rem}
       #amNotifyPromptDialog .am-nudge-actions button{width:100%;min-height:48px}
     `,
   });
   document.head.append(style);
+  function syncChromeVars() {
+    const hdr = document.querySelector("header");
+    const tabs = document.getElementById("tabs");
+    const dock = document.getElementById("amBottomDock");
+    if (hdr) document.documentElement.style.setProperty("--am-header-h", `${Math.ceil(hdr.getBoundingClientRect().height)}px`);
+    if (tabs) document.documentElement.style.setProperty("--am-tabs-h", `${Math.ceil(tabs.getBoundingClientRect().height)}px`);
+    const dockH = dock && !dock.hidden && !document.body.classList.contains("am-keyboard-open")
+      ? Math.ceil(dock.getBoundingClientRect().height)
+      : 0;
+    document.documentElement.style.setProperty("--am-dock-h", `${dockH}px`);
+  }
+  {
+    ensureBottomDock();
+    syncChromeVars();
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(syncChromeVars);
+      const hdr = document.querySelector("header");
+      const tabs = document.getElementById("tabs");
+      const dock = document.getElementById("amBottomDock");
+      if (hdr) ro.observe(hdr);
+      if (tabs) ro.observe(tabs);
+      if (dock) ro.observe(dock);
+    }
+    window.addEventListener("resize", syncChromeVars, { passive: true });
+  }
   document.body.classList.add("am-compact");
 
   // ---------- LIVE UK PRICE LOOKUP HELPERS (OPEN PRICES, OFFLINE-SAFE) ----------
@@ -3925,42 +4001,13 @@
     }
     budgetBox.hidden = false;
     const list = activeList();
-    const sid = activeStoreId();
     const total = basketTotal();
     const count = totalItems();
     const customCount = sections().flatMap((s) => s.items).filter((it) => typeof it.price === "number").length;
     const budget = Number(store.budgets?.[list.id]) || 0;
     const pct = budget > 0 ? Math.min(100, Math.round((total / budget) * 100)) : 0;
     const over = budget > 0 && total > budget;
-    const drawerVisible = isAddDrawerVisible();
-    const subtitle = count === 0
-      ? "List is empty"
-      : (customCount ? `${count} item${count === 1 ? "" : "s"} · ${customCount} custom` : `${count} item${count === 1 ? "" : "s"}`);
-
-    const storePillBtn = make("button", {
-      type: "button",
-      className: "am-store-pill",
-      ariaLabel: "Change shop",
-      onclick: openShopSwitcher,
-    });
-    storePillBtn.innerHTML = `<span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-    storePillBtn.firstElementChild.textContent = storeRegionNote(sid)
-      ? `${activeStoreName(sid)} · ${storeRegionNote(sid)}`
-      : activeStoreName(sid);
-    const actions = [storePillBtn];
-    if (count > 0) {
-      actions.push(
-        btn(drawerVisible ? "Done adding" : "+ Add items", () => {
-          addPanelOpen = !drawerVisible;
-          syncAddDrawer();
-          renderBudgetBar();
-          if (addPanelOpen) {
-            if (browseWrap && "open" in browseWrap) browseWrap.open = true;
-            setTimeout(() => (productSearch || quickAddWidget?.input)?.focus(), 30);
-          }
-        }, `am-add-toggle${drawerVisible ? " open" : ""}`, { "aria-expanded": String(drawerVisible) })
-      );
-    }
+    const subtitle = customCount > 0 ? `${customCount} custom price${customCount === 1 ? "" : "s"}` : "";
 
     const parts = [
       make("div", { className: "am-hero-top" },
@@ -3976,9 +4023,8 @@
               onclick: openPriceInfo,
             })
           ),
-          make("small", { textContent: subtitle })
-        ),
-        make("div", { className: "am-hero-actions" }, ...actions)
+          ...(subtitle ? [make("small", { textContent: subtitle })] : [])
+        )
       ),
     ];
     if (budget > 0) {
@@ -4261,15 +4307,17 @@
     renderFullList();
   });
 
-  const favBox = make("div", { className: "add-panel", id: "amFavBox", hidden: true });
+  const favBox = make("div", { className: "am-fav-empty", id: "amFavBox", hidden: true });
   function renderFavouritesBar() {
     const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
     const favs = (store.favourites || []).filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
     favBox.hidden = false;
     if (!favs.length) {
+      favBox.className = "am-fav-empty";
       favBox.replaceChildren(make("p", { className: "catalog-note", textContent: "Star an item to pin it here" }));
       return;
     }
+    favBox.className = "add-panel";
     favBox.replaceChildren(
       make("h3", { textContent: "Favourites" }),
       make("div", { className: "chips" },
@@ -4702,18 +4750,9 @@
     if (controls && productSearch && supermarketSelect) {
       const qtyBox = controls.querySelector(".catalog-quantity");
       if (qtyBox) qtyBox.remove();
-      const browseInfoBtn = make("button", {
-        type: "button",
-        className: "am-info-btn",
-        textContent: "i",
-        ariaLabel: "How product search and live UK prices work",
-        title: "Prices & search info",
-        onclick: openPriceInfo,
-      });
       controls.replaceChildren(
         productSearch,
-        supermarketSelect,
-        browseInfoBtn
+        supermarketSelect
       );
     }
     const addHead = make("div", { className: "am-add-hub-head" },
@@ -4724,7 +4763,7 @@
     const catalogNoteEl = browsePanel.querySelector(".catalog-note");
     const resultsHost = browsePanel.querySelector(".am-ap-results") || productResults;
     if (catalogNoteEl && resultsHost) resultsHost.after(catalogNoteEl);
-    if (catalogNoteEl) catalogNoteEl.textContent = "Open Food Facts · store matches first";
+    if (catalogNoteEl) catalogNoteEl.textContent = "Open Food Facts · shop matches first";
     browsePanel.append(quickToolbar);
     if (hubDetails) browsePanel.append(hubDetails);
     productSearch?.addEventListener("input", () => {
@@ -4777,46 +4816,13 @@
       }, "")
     );
   }
-  const listQuickAddForm = make("div", { className: "am-list-quick-add" });
-  const listQuickAddWidget = window.AisleAddProduct?.mount?.({
-    container: listQuickAddForm,
-    variantClass: "am-ap--bottom",
-    compact: true,
-    openOnFocus: true,
-    targetLabel: "list",
-    placeholder: "Forgot something? Search or add product…",
-    ariaLabel: "Add forgotten item",
-    getExistingItems: () => (activeList().sections || []).flatMap((s) => s.items || []),
-    onAddProduct: (product, name) => {
-      const ok = addCatalogProductToList(product, name);
-      if (ok) {
-        lastListRemoved = null;
-        syncListUndo();
-        listQuickAddWidget?.input?.focus();
-      }
-      return ok;
-    },
-    onAddCustom: (typed, helpers) => {
-      const res = addCustomOrParsedToList(typed, {
-        statusEl: helpers?.statusEl,
-        source: { type: "manual", label: "Quick add" },
-      });
-      if (!res) return false;
-      lastListRemoved = null;
-      syncListUndo();
-      listQuickAddWidget?.input?.focus();
-      return true;
-    },
-  }) || null;
-
-  // Mount in clean, list-first order: summary card -> collapsible Add drawer -> filter bar -> undo -> review list -> quick add -> footer
+  // Mount in clean, list-first order: summary card -> Add items panel -> filter bar -> undo -> list -> footer
   viewList.append(
     budgetBox,
     addDrawer,
     searchBar,
     listUndoBanner,
     fullList,
-    listQuickAddForm,
     listFooterActions
   );
 
@@ -5094,6 +5100,10 @@
         if (!prod) return;
         const pName = String(prod.product_name || prod.product_name_en || "").trim();
         const priceHost = card.querySelector(".am-ap-copy") || card.querySelector(".am-ap-meta-row") || card;
+        const existingPrices = card.querySelectorAll(".price");
+        if (existingPrices.length > 1) {
+          for (let i = 1; i < existingPrices.length; i++) existingPrices[i].remove();
+        }
         let pr = card.querySelector(".price");
         if (!pr) {
           const est = estimatePrice({ name: pName, aisleId: prod.aisleId || productAisleId(prod) });
@@ -5959,20 +5969,19 @@
       addDrawer.hidden = true;
       searchBar.hidden = true;
       listUndoBanner.hidden = true;
-      listQuickAddForm.hidden = true;
       listFooterActions.hidden = true;
       target.append(makeNoListCard());
       return;
     }
     budgetBox.hidden = false;
     addDrawer.hidden = false;
-    listQuickAddForm.hidden = false;
     syncListUndo();
     const list = activeList();
     const sid = activeStoreId();
     const done = doneSet();
     let shownCount = 0;
     const flatCard = hideAisles ? make("div", { className: "section-card am-flat-list" }) : null;
+    const visibleSections = [];
     for (const sec of list.sections) {
       const baseItems = orderedAisleItems(sec, sid);
       const items = baseItems.filter((i) => {
@@ -5980,7 +5989,10 @@
         if (listFilterQuery && !`${i.name} ${i.note || ""} ${sec.title}`.toLowerCase().includes(listFilterQuery)) return false;
         return true;
       });
-      if (!items.length) continue;
+      if (items.length) visibleSections.push({ sec, baseItems, items });
+    }
+    const showAisleMeta = visibleSections.length > 1;
+    for (const { sec, baseItems, items } of visibleSections) {
       shownCount += items.length;
       if (flatCard) {
         for (const it of items) flatCard.append(renderReviewListRow(sec, it));
@@ -5992,13 +6004,15 @@
       const card = make("div", { className: `section-card${isCleared ? " am-sec-cleared" : ""}` });
       const head = make("div", { className: "am-aisle-head" },
         make("h2", { textContent: sec.title }),
-        make("span", { className: `am-aisle-head-meta${isCleared ? " am-aisle-cleared-badge" : ""}` },
-          make("span", {
-            textContent: isCleared
-              ? `✓ Done (${aisleTotal})`
-              : `${remaining}/${aisleTotal} left`
-          })
-        )
+        ...((showAisleMeta || isCleared) ? [
+          make("span", { className: `am-aisle-head-meta${isCleared ? " am-aisle-cleared-badge" : ""}` },
+            make("span", {
+              textContent: isCleared
+                ? `✓ Done (${aisleTotal})`
+                : `${remaining}/${aisleTotal} left`
+            })
+          )
+        ] : [])
       );
       card.append(head);
       const orderBar = !listFilterQuery && !showOnlyRemaining ? makeOrderBar(sec) : null;
@@ -6326,7 +6340,7 @@
         rel: "noopener",
         className: "add-btn",
         textContent: "⭐ Leave a review",
-        style: "min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem",
+        style: "min-height:48px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem",
       });
       reviewLink.addEventListener("click", () => {
         try { localStorage.setItem("aislemate-reviewed-v1", "1"); } catch {}
@@ -6336,8 +6350,8 @@
           make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "How can we make your next shop faster?" }),
           (() => {
             const form = make("form", { id: "amFeedbackForm", style: "display:flex;gap:.45rem;margin-top:.4rem" });
-            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
-            const sendBtn = make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:44px;padding:.45rem .95rem;font-size:.84rem" });
+            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:48px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
+            const sendBtn = make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:48px;padding:.45rem .95rem;font-size:.84rem" });
             form.append(textInput, sendBtn);
             form.onsubmit = async (e) => {
               e.preventDefault();
@@ -6357,7 +6371,7 @@
                 make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "Send your feedback" }),
                 make("p", { className: "catalog-note", style: "margin:0 0 .55rem", textContent: "You’re offline or browsing as a guest, so tap below to email this note directly." }),
                 make("div", { style: "display:flex;gap:.45rem;flex-wrap:wrap" },
-                  make("a", { href: mailHref, className: "add-btn", textContent: "Open email app", style: "min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center" }),
+                  make("a", { href: mailHref, className: "add-btn", textContent: "Open email app", style: "min-height:48px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center" }),
                   btn("Close", () => card.remove(), "list-btn")
                 )
               );
@@ -6380,8 +6394,8 @@
           make("div", { style: "font-weight:750;font-size:.9rem;color:var(--ink);margin-bottom:.3rem", textContent: "How can we make your next shop faster?" }),
           (() => {
             const form = make("form", { id: "amFeedbackForm", style: "display:flex;gap:.45rem;margin-top:.4rem" });
-            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:44px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
-            form.append(textInput, make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:44px;padding:.45rem .95rem;font-size:.84rem" }));
+            const textInput = make("input", { type: "text", placeholder: "e.g. aisle order in my local Lidl...", id: "amFeedbackText", style: "flex:1;min-width:0;min-height:48px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);font-size:.86rem" });
+            form.append(textInput, make("button", { type: "submit", className: "add-btn", textContent: "Send", style: "min-height:48px;padding:.45rem .95rem;font-size:.84rem" }));
             form.onsubmit = async (e) => {
               e.preventDefault();
               const msg = String(textInput?.value || "").trim();
@@ -6493,7 +6507,7 @@
         const linkAttrs = {
           href: launchHref,
           className: "add-btn",
-          style: `min-height:44px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;flex:none;background:${loyalty.accent};color:#fff;`,
+          style: `min-height:48px;padding:.45rem 1rem;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;flex:none;background:${loyalty.accent};color:#fff;`,
           textContent: `Open ${loyalty.badge} →`,
           ariaLabel: `Open ${loyalty.name}`,
           onclick: (e) => {
@@ -6541,7 +6555,7 @@
       placeholder: "e.g. 42.50",
       ariaLabel: "Actual till total in pounds",
       value: list._actualTillTotal ? String(list._actualTillTotal) : "",
-      style: "flex:1;min-width:0;min-height:42px;padding:.4rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:.88rem;",
+      style: "flex:1;min-width:0;min-height:48px;padding:.4rem .65rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:.88rem;",
     });
     const tillFeedback = make("p", {
       className: "catalog-note",
@@ -6738,12 +6752,12 @@
       tplPanel.hidden = !opening;
       if (opening) setTimeout(() => tplInput.focus(), 20);
     }, "list-btn");
-    saveTemplateToggleBtn.style.cssText = "width:100%;min-height:44px;";
+    saveTemplateToggleBtn.style.cssText = "width:100%;min-height:48px;";
 
     // Danger delete button with explicit confirmation naming the list
     const deleteConfirmBox = make("div", {
       hidden: true,
-      style: "padding:.7rem;border-radius:12px;border:1px solid var(--danger,#c0392b);background:var(--paper);",
+      style: "padding:.7rem;border-radius:12px;border:1px solid var(--red);background:var(--paper);",
     },
       make("p", {
         style: "margin:0 0 .55rem;font-size:.84rem;color:var(--ink);",
@@ -6760,7 +6774,7 @@
       deleteBtn.hidden = true;
       deleteConfirmBox.hidden = false;
     }, "list-btn danger");
-    deleteBtn.style.cssText = "width:100%;min-height:44px;";
+    deleteBtn.style.cssText = "width:100%;min-height:48px;";
 
     const actionStack = make("div", {
       style: "display:flex;flex-direction:column;gap:.55rem;margin-top:.75rem;",
@@ -6803,6 +6817,7 @@
         route.replaceChildren(makeNoListCard());
       }
       setGuide("All done! Pick or create a list whenever you're ready for your next shop.", { gentle: true });
+      updateStickyTotalBar();
       return;
     }
     if (btnNext) btnNext.hidden = false;
@@ -6822,6 +6837,7 @@
         try { localStorage.setItem(window.AisleMateKeys?.AISLE_POS_KEY || "aislemate-aisle-pos", `${store.activeId}|${aisleIndex}`); } catch {}
       }
       try { window.dispatchEvent(new CustomEvent("aislemate-shop-completed")); } catch {}
+      updateStickyTotalBar();
       return;
     }
 
@@ -7217,6 +7233,7 @@
     }
     const tourCard = $("#viewTour .section-card");
     if (tourCard && aisleIndex < 0 && forgotBar) forgotBar.hidden = true;
+    updateStickyTotalBar();
   };
 
   // ---------- 6. ENHANCED EDIT ITEM DIALOG (NO PANTRY) ----------
@@ -9733,6 +9750,7 @@
           mobileAdsInitialized: Boolean(parsed.mobileAdsInitialized),
           isTestAds: Boolean(parsed.isTestAds),
           bannerLoaded: Boolean(parsed.bannerLoaded),
+          bannerLoading: Boolean(parsed.bannerLoading),
           bannerHeightDp: Math.max(0, Number(parsed.bannerHeightDp) || 0),
           bannerError: String(parsed.bannerError || ""),
           interstitialReady: Boolean(parsed.interstitialReady),
@@ -9763,6 +9781,7 @@
       mobileAdsInitialized: false,
       isTestAds: true,
       bannerLoaded: false,
+      bannerLoading: false,
       bannerHeightDp: 0,
       bannerError: "",
       interstitialReady: false,
@@ -9880,7 +9899,13 @@
     hidden: true,
     ariaLabel: "Advertisement",
   });
-  document.body.append(webAdSlot);
+  webAdSlot.dataset.slotState = "collapsed";
+  {
+    const dock = ensureBottomDock();
+    const tabsEl = document.getElementById("tabs");
+    if (tabsEl && tabsEl.parentElement === dock) dock.insertBefore(webAdSlot, tabsEl);
+    else dock.append(webAdSlot);
+  }
 
   function ensureWebAdContent() {
     if (webAdSlot.dataset.ready === "1") return;
@@ -9971,6 +9996,7 @@
   }
 
   function syncAdBanner() {
+    ensureBottomDock();
     const st = readMonState();
     const kbOpen = isKeyboardCramped();
     document.body.classList.toggle("am-keyboard-open", kbOpen);
@@ -9983,30 +10009,46 @@
       && !kbOpen
       && !hasOpenBlockingDialog();
     if (nativeMon && typeof nativeMon.setAdBannerVisible === "function") {
-      if (!webAdSlot.hidden) webAdSlot.hidden = true;
       if (!kbOpen && typeof nativeMon.setAdBannerBottomOffset === "function" && tabsH > 0) {
         try { nativeMon.setAdBannerBottomOffset(tabsH); } catch {}
       }
       try { nativeMon.setAdBannerVisible(Boolean(shouldShow)); } catch {}
       const nativeBannerShowing = Boolean(shouldShow && st.bannerLoaded);
-      document.documentElement.style.setProperty(
-        "--am-ad-banner-h",
-        `${nativeBannerShowing ? (st.bannerHeightDp || 54) : 0}px`
-      );
+      const nativeBannerLoading = Boolean(shouldShow && !st.bannerLoaded && st.bannerLoading && st.canRequestAds);
+      const slotH = nativeBannerShowing
+        ? Math.max(50, Math.ceil(st.bannerHeightDp || 54))
+        : (nativeBannerLoading ? 54 : 0);
+      webAdSlot.replaceChildren();
+      webAdSlot.dataset.ready = "";
+      if (nativeBannerShowing) {
+        webAdSlot.dataset.slotState = "native-loaded";
+        webAdSlot.hidden = false;
+      } else if (nativeBannerLoading) {
+        webAdSlot.dataset.slotState = "loading";
+        webAdSlot.hidden = false;
+      } else {
+        webAdSlot.dataset.slotState = "collapsed";
+        webAdSlot.hidden = true;
+      }
+      document.documentElement.style.setProperty("--am-ad-banner-h", `${slotH}px`);
       document.body.classList.toggle("am-has-ad-banner", nativeBannerShowing);
+      syncChromeVars();
       return;
     }
     const wantVisible = shouldShow && (hasLiveAdSenseConfig() || monetizationCfg.showWebPreviewBanner !== false);
     if (wantVisible) {
       ensureWebAdContent();
+      webAdSlot.dataset.slotState = "loaded";
       if (webAdSlot.hidden) webAdSlot.hidden = false;
       document.documentElement.style.setProperty("--am-ad-banner-h", "54px");
       document.body.classList.add("am-has-ad-banner");
     } else {
+      webAdSlot.dataset.slotState = "collapsed";
       if (!webAdSlot.hidden) webAdSlot.hidden = true;
       document.documentElement.style.setProperty("--am-ad-banner-h", "0px");
       document.body.classList.remove("am-has-ad-banner");
     }
+    syncChromeVars();
   }
 
   function clearRewardCountdown() {
@@ -11517,7 +11559,7 @@
             syncChangeBanner();
             drawChecks();
             toast("Reset recipe ingredients");
-          }, "list-btn", { style: "min-height:36px;padding:.25rem .75rem;font-size:.78rem;border-radius:999px" })
+          }, "list-btn", { style: "min-height:48px;padding:.35rem .9rem;font-size:.8rem;border-radius:999px" })
         );
       } else {
         changeBanner.style.display = "none";
@@ -11656,11 +11698,11 @@
               d.isEdited = (d.name !== d.origName || d.qty !== d.origQty || d.unit !== d.origUnit);
               d._editing = false;
               drawChecks();
-            }, "add-btn", { style: "min-height:42px;padding:.35rem .9rem;font-size:.82rem;border-radius:10px" });
+            }, "add-btn", { style: "min-height:48px;padding:.35rem .95rem;font-size:.84rem;border-radius:12px" });
             const cancelBtn = btn("Cancel", () => {
               d._editing = false;
               drawChecks();
-            }, "list-btn", { style: "min-height:42px;padding:.35rem .8rem;font-size:.82rem;border-radius:10px" });
+            }, "list-btn", { style: "min-height:48px;padding:.35rem .9rem;font-size:.84rem;border-radius:12px" });
 
             return make("div", {
               className: "am-ingredient-edit-row",
@@ -11950,6 +11992,7 @@
       renderListsManager();
       renderTemplatesPanels();
     }
+    updateStickyTotalBar();
   };
 
   // Keep newly created / switched lists synced with their shop's custom aisles
@@ -12157,8 +12200,10 @@
       body.append(make("p", { className: "am-onb-label", textContent: "Household size" }), hhWrap);
       const storeSel = make("select", { className: "am-onb-store", ariaLabel: "Usual supermarket" });
       const src = $("#supermarketSelect");
-      if (src) [...src.options].forEach((opt) => storeSel.add(new Option(opt.textContent, opt.value)));
-      storeSel.value = src?.value || storeSel.value;
+      if (src) [...src.options].forEach((opt) => {
+        if (opt.value && opt.value !== "__manage__") storeSel.add(new Option(opt.textContent, opt.value));
+      });
+      storeSel.value = src?.value && src.value !== "__manage__" ? src.value : storeSel.value;
       storeSel.onchange = () => {
         if (src) { src.value = storeSel.value; src.dispatchEvent(new Event("change")); }
         try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", storeSel.value); } catch {}
@@ -12319,12 +12364,8 @@
     if (clean === "add") {
       if (typeof showView === "function") showView("list");
       setTimeout(() => {
-        if (!addPanelOpen) {
-          addPanelOpen = true;
-          syncAddDrawer();
-          renderBudgetBar();
-        }
-        const input = document.querySelector("#amAddHub .am-ap-input, #productSearch, #manualName, #itemInput");
+        syncAddDrawer();
+        const input = document.querySelector("#amBrowseWrap .am-ap-input, #productSearch, #manualName, #itemInput");
         if (input && typeof input.focus === "function") input.focus();
       }, 120);
     }

@@ -535,6 +535,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             obj.put("mobileAdsInitialized", mobileAdsInitialized);
             obj.put("isTestAds", BuildConfig.IS_TEST_ADS);
             obj.put("bannerLoaded", bannerLoaded);
+            obj.put("bannerLoading", bannerLoading);
             obj.put("bannerHeightDp", computeVisibleBannerHeightDp());
             obj.put("bannerError", bannerError);
             obj.put("interstitialReady", hasFreshInterstitial());
@@ -1043,6 +1044,9 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         int adHeightPx = size != null ? size.getHeightInPixels(appContext) : Math.round(50f * density);
         if (adHeightPx <= 0) adHeightPx = Math.round(50f * density);
         int totalPx = adHeightPx + (bannerPadV * 2);
+        if (adContainer != null && adContainer.getHeight() > 0) {
+            totalPx = Math.max(totalPx, adContainer.getHeight());
+        }
         return Math.max(50, (int) Math.ceil(totalPx / density));
     }
 
