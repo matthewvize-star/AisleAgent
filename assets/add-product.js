@@ -63,12 +63,11 @@
       .am-ap-plus-btn{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-weight:800;font-size:1.35rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none;transition:transform .12s ease,opacity .14s ease}
       .am-ap-plus-btn:active{transform:scale(.95)}
       .am-ap-plus-btn.is-duplicate{background:var(--paper);color:var(--muted);border:1.5px solid var(--line)}
-      .am-ap-custom-btn{width:100%;min-height:48px;padding:.58rem .9rem;border-radius:12px;border:1.5px dashed var(--primary);background:color-mix(in srgb,var(--mint) 45%,var(--card));color:var(--on-mint);font-family:inherit;font-size:.88rem;font-weight:800;line-height:1.3;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;gap:.4rem;overflow-wrap:anywhere;word-break:break-word;transition:transform .12s ease,background-color .14s ease}
-      .am-ap-custom-btn:hover,.am-ap-custom-btn:focus-visible{background:color-mix(in srgb,var(--mint) 72%,var(--card))}
-      .am-ap-custom-btn:active{transform:scale(.99)}
+      .am-ap-custom-btn{cursor:pointer}
+      .am-ap-custom-btn[hidden]{display:none!important}
+      .am-ap-custom-btn:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
       @media(prefers-color-scheme:dark){
         .am-ap-row{background:var(--paper);border-color:var(--line)}
-        .am-ap-custom-btn{background:color-mix(in srgb,var(--mint) 65%,var(--card));color:var(--on-mint);border-color:var(--primary)}
       }
       /* Keep UOM qty stepper full-width inside result rows without nested scrolling */
       .am-ap-results .am-catalog-qtybar{grid-column:1/-1;justify-self:stretch}
@@ -209,10 +208,11 @@
     listEl.className = listEl.className ? `${listEl.className} am-ap-list` : "am-ap-list";
     if (!listEl.getAttribute("aria-label")) listEl.setAttribute("aria-label", "Matching products");
 
-    const customBtn = document.createElement("button");
-    customBtn.type = "button";
-    customBtn.className = "am-ap-custom-btn";
+    const customBtn = document.createElement("article");
+    customBtn.className = "am-ap-row catalog-result am-ap-custom-btn";
     customBtn.hidden = true;
+    customBtn.tabIndex = 0;
+    customBtn.setAttribute("role", "button");
 
     const showAllBtn = document.createElement("button");
     showAllBtn.type = "button";
@@ -221,7 +221,7 @@
     let showAllResults = false;
     const RESULT_PREVIEW = Math.max(1, Number(cfg.previewCount) || 5);
 
-    resultsBox.append(listEl, showAllBtn, customBtn);
+    resultsBox.append(listEl, customBtn, showAllBtn);
 
     if (cfg.preserveInputHost && inputEl.parentElement) {
       // Mount non-destructively right after existing input / form without breaking form structure
@@ -290,7 +290,7 @@
       currentQuery = "";
       currentMatches = [];
       listEl.replaceChildren();
-      customBtn.textContent = "";
+      customBtn.replaceChildren();
       customBtn.hidden = true;
       showAllBtn.hidden = true;
       showAllResults = false;
@@ -304,16 +304,42 @@
       const trimmed = String(query || "").trim();
       if (!trimmed) {
         customBtn.hidden = true;
-        customBtn.textContent = "";
+        customBtn.replaceChildren();
         return false;
       }
-      const label = (typeof ProductCatalog !== "undefined" && typeof ProductCatalog.buildCustomAddLabel === "function")
+      const built = (typeof ProductCatalog !== "undefined" && typeof ProductCatalog.buildCustomAddLabel === "function")
         ? ProductCatalog.buildCustomAddLabel(trimmed, targetLabel)
         : `+ Add “${trimmed}” to ${targetLabel}`;
-      customBtn.textContent = label;
-      customBtn.setAttribute("aria-label", label);
-      customBtn.hidden = !label;
-      return Boolean(label);
+      const title = String(built || "").replace(/^\+\s*/, "") || `Add “${trimmed}” to ${targetLabel}`;
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "am-ap-thumb";
+      thumbWrap.textContent = "✏️";
+      const copy = document.createElement("div");
+      copy.className = "am-ap-copy";
+      const titleEl = document.createElement("div");
+      titleEl.className = "am-ap-name catalog-result-name";
+      titleEl.textContent = title;
+      const metaRow = document.createElement("div");
+      metaRow.className = "am-ap-meta-row";
+      const metaText = document.createElement("span");
+      metaText.className = "am-ap-meta";
+      metaText.textContent = "Add as your own item";
+      metaRow.append(metaText);
+      copy.append(titleEl, metaRow);
+      const plusBtn = document.createElement("button");
+      plusBtn.type = "button";
+      plusBtn.className = "am-ap-plus-btn";
+      plusBtn.textContent = "+";
+      plusBtn.setAttribute("aria-label", title);
+      plusBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handleAddCustom(inputEl.value);
+      });
+      customBtn.replaceChildren(thumbWrap, copy, plusBtn);
+      customBtn.setAttribute("aria-label", title);
+      customBtn.hidden = false;
+      return true;
     }
 
     function handleAddProduct(product) {
@@ -668,6 +694,12 @@
     customBtn.addEventListener("click", (e) => {
       e.preventDefault();
       handleAddCustom(inputEl.value);
+    });
+    customBtn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleAddCustom(inputEl.value);
+      }
     });
     showAllBtn.addEventListener("click", (e) => {
       e.preventDefault();
