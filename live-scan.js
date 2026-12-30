@@ -299,19 +299,23 @@
     if (typeof saveStore === "function") saveStore();
   }
 
-  function tickItemWithUndo(entry, code) {
+  function tickItemWithUndo(entry, code, onAfter) {
     if (typeof window._amTickMatchedItemWithUndo === "function") {
       window._amTickMatchedItemWithUndo(entry, code, {
         fromScan: true,
-        onAfter: () => {
-          setPipBadge("hit", entry.name, "Ticked off");
+        onAfter: (ticked) => {
+          if (ticked) setPipBadge("hit", entry.name, "Ticked off");
+          onAfter?.(ticked);
         },
       });
       return;
     }
     if (!entry?.sec || !entry?.it || typeof itemKey !== "function" || typeof doneSet !== "function") return;
     const key = itemKey(entry.sec.id, entry.it.name);
-    if (doneSet().has(key)) return;
+    if (doneSet().has(key)) {
+      onAfter?.(false);
+      return;
+    }
     const run = () => {
       if (code) {
         entry.it.productCode = code;
@@ -331,12 +335,34 @@
           if (typeof renderFullList === "function") renderFullList();
         });
       }
+      onAfter?.(true);
     };
     if ((entry.it.qty || 1) > 1 && typeof window._amConfirm === "function") {
-      window._amConfirm(`Have you got all ${entry.it.qty}?`, `Mark “${entry.it.name}” (×${entry.it.qty}) as in the trolley?`, `Yes, got all ${entry.it.qty}`, run);
+      window._amConfirm(
+        `Have you got all ${entry.it.qty}?`,
+        `Mark “${entry.it.name}” (×${entry.it.qty}) as in the trolley?`,
+        `Yes, got all ${entry.it.qty}`,
+        run,
+        false,
+        "Cancel",
+        () => onAfter?.(false)
+      );
       return;
     }
     run();
+  }
+
+  function finishLiveScanTick(entry, code, prod, wasCode) {
+    const tickName = entry.it?.name || entry.name;
+    playLiveSound("success");
+    enqueueLiveScan(code, prod, tickName);
+    liveToast(`✓ In the trolley — ${tickName}`, () => {
+      if (!entry?.it || !entry?.sec) return;
+      doneSet().delete(itemKey(entry.sec.id, entry.it.name));
+      entry.it.productCode = wasCode;
+      if (typeof persistDone === "function") persistDone();
+      if (typeof refreshCurrent === "function") refreshCurrent();
+    });
   }
 
   const _amLastLiveScan = { code: "", at: 0 };
@@ -577,7 +603,11 @@
       pickBtn.onclick = () => {
         rememberLink(prod.code, cand.name);
         clearPrompt();
-        tickItemWithUndo(cand, prod.code);
+        const wasCode = cand.it?.productCode || "";
+        tickItemWithUndo(cand, prod.code, (ticked) => {
+          if (!ticked) return;
+          finishLiveScanTick(cand, prod.code, prod, wasCode);
+        });
       };
       row.append(copy, pickBtn);
       nodes.push(row);
@@ -659,22 +689,10 @@
       }
       frameGate.release(code);
       frameGate.setBusy(false);
-      const tickName = matchRes.match.it?.name || matchRes.match.name;
       const wasCode = matchRes.match.it?.productCode || "";
-      if (typeof window._amTickMatchedItemWithUndo === "function") {
-        window._amTickMatchedItemWithUndo(matchRes.match, code, { fromScan: true });
-      } else {
-        tickItemWithUndo(matchRes.match, code);
-      }
-      playLiveSound("success");
-      enqueueLiveScan(code, prod, tickName);
-      liveToast(`✓ In the trolley — ${tickName}`, () => {
-        const entry = matchRes.match;
-        if (!entry?.it || !entry?.sec) return;
-        doneSet().delete(itemKey(entry.sec.id, entry.it.name));
-        entry.it.productCode = wasCode;
-        if (typeof persistDone === "function") persistDone();
-        if (typeof refreshCurrent === "function") refreshCurrent();
+      tickItemWithUndo(matchRes.match, code, (ticked) => {
+        if (!ticked) return;
+        finishLiveScanTick(matchRes.match, code, prod, wasCode);
       });
       return;
     }

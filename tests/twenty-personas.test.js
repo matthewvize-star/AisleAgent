@@ -32,12 +32,17 @@ test("persona 1-2: first open uses three screens and returning users stay skippe
   assert.ok(features.includes("Continue without signing in") || read("household-sync.js").includes("Continue without signing in"));
 });
 
-test("persona 3 and 20: scan ticks without qty confirm, manual qty > 1 asks first", () => {
+test("persona 3 and 20: qty > 1 asks Have you got all N? on scans and manual ticks", () => {
   const features = read("aislemate-features.js");
   const live = read("live-scan.js");
   const cjs = read("c.js");
-  assert.ok(features.includes("tickMatchedItemWithUndo(matchRes.match, cleanCode, { fromScan: true })"));
-  assert.ok(live.includes("fromScan: true"));
+  assert.match(features, /if \(\(entry\.it\.qty \|\| 1\) > 1\)/);
+  assert.equal(features.includes("if (!fromScan && (entry.it.qty || 1) > 1)"), false);
+  assert.ok(features.includes("tickScannedItem(matchRes.match, cleanCode, found)"));
+  assert.ok(features.includes("tickScannedItem(cand, cleanCode, found)"));
+  assert.ok(features.includes("`Have you got all ${entry.it.qty}?`"));
+  assert.ok(live.includes("`Have you got all ${entry.it.qty}?`"));
+  assert.ok(live.includes("finishLiveScanTick"));
   assert.ok(cjs.includes("Have you got all ${qty}?"));
   assert.ok(cjs.includes("Yes, got all ${qty}"));
   assert.ok(features.includes("Have you got all ${qty}?"));
