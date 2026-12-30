@@ -126,7 +126,7 @@ test("List tab uses one unified Add bar, capped search results, swipe usuals, an
   assert.ok(features.includes("flex-wrap:nowrap"));
   assert.ok(features.includes("am-filter-search-btn"));
   assert.ok(features.includes("searchWrap.hidden = true"));
-  assert.ok(widget.includes("resultsBox.append(customBtn, listEl, showAllBtn)"));
+  assert.ok(widget.includes("resultsBox.append(listEl, showAllBtn, customBtn)"));
   assert.ok(widget.includes("Show all"));
   assert.ok(widget.includes("buildCustomAddLabel"));
 });

@@ -221,7 +221,7 @@
     let showAllResults = false;
     const RESULT_PREVIEW = Math.max(1, Number(cfg.previewCount) || 5);
 
-    resultsBox.append(customBtn, listEl, showAllBtn);
+    resultsBox.append(listEl, showAllBtn, customBtn);
 
     if (cfg.preserveInputHost && inputEl.parentElement) {
       // Mount non-destructively right after existing input / form without breaking form structure
