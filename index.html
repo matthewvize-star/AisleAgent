@@ -1905,11 +1905,10 @@ renderMealResults=found=>{meals(found);const byName=new Map(found.map(m=>[m.name
     }
     const servings=meal.servings||4;
     const priceText=counted?`~£${total.toFixed(2)} · ~£${(total/servings).toFixed(2)} per serving`:"In your cupboard/list";
-    const timeBit=meal.totalTimeMins?` · ${meal.totalTimeMins} mins`:"";
     const priceEl=card.querySelector(".meal-card-price");
-    if(priceEl){priceEl.textContent=priceText+timeBit;}
+    if(priceEl){priceEl.textContent=priceText;}
     const meta=card.querySelector(".meal-card-meta");
-    if(meta&&priceEl){/* price+time already first via priceEl */}
+    if(meta&&priceEl){/* price stays on its own line; clock row is the only time display */}
   })};
 updateHeader();renderFullList();renderMealResults(houseMeals(""));refreshCurrent()
 })();

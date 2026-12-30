@@ -1085,12 +1085,14 @@ function renderMealResults(meals){
     const stats=document.createElement("div");stats.className="meal-card-stats";
     const price=document.createElement("div");price.className="meal-card-price";
     stats.append(price);
-    const cookMins=Number(meal.cookTimeMins)||Number(meal.totalTimeMins)||Number(meal.prepTimeMins)||0;
+    const prepMins=Number(meal.prepTimeMins)||0;
+    const cookOnlyMins=Number(meal.cookTimeMins)||0;
+    const cookMins=(prepMins>0&&cookOnlyMins>0)?prepMins+cookOnlyMins:(Number(meal.totalTimeMins)||cookOnlyMins||prepMins||0);
     if(cookMins>0){
       const time=document.createElement("div");time.className="meal-card-time";
       const label=cookMins>=60?(cookMins%60?`${Math.floor(cookMins/60)}h ${cookMins%60}m`:`${Math.floor(cookMins/60)}h`):`${cookMins} min`;
       time.innerHTML=`<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>${label}</span>`;
-      time.setAttribute("aria-label",`Cook time ${label}`);
+      time.setAttribute("aria-label",`Total time ${label}`);
       stats.append(time);
     }
     const actions=document.createElement("div");actions.className="meal-card-actions";

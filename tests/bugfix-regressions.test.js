@@ -225,6 +225,16 @@ test("Recipe cards and detail hide Not test-cooked while keeping Check label", (
   assert.ok(cjs.includes("untested:Boolean(meal.untested)"));
 });
 
+test("Recipe card price omits minutes and the clock row uses prep plus cook", () => {
+  const html = read("index.html");
+  const cjs = read("c.js");
+  assert.equal(html.includes("timeBit"), false);
+  assert.equal(html.includes("priceText+timeBit"), false);
+  assert.ok(html.includes('priceEl.textContent=priceText'));
+  assert.ok(cjs.includes("const cookMins=(prepMins>0&&cookOnlyMins>0)?prepMins+cookOnlyMins:(Number(meal.totalTimeMins)||cookOnlyMins||prepMins||0);"));
+  assert.equal(cjs.includes("Number(meal.cookTimeMins)||Number(meal.totalTimeMins)||Number(meal.prepTimeMins)"), false);
+});
+
 test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {
   const sync = read("household-sync.js");
   const cjs = read("c.js");
