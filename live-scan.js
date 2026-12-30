@@ -716,7 +716,13 @@
       const top = unticked[0];
       const second = unticked[1];
       const close = top ? unticked.filter((c) => (top.score - (c.score || 0)) < 0.10) : [];
-      const canSwap = prod?.name && top && top.score >= 0.62 && close.length === 1 && (!second || (top.score - second.score) >= 0.10);
+      const sameName = Boolean(prod?.name && top && (
+        window.ShoppingCore?.barcodeNamesEqual
+          ? window.ShoppingCore.barcodeNamesEqual(prod.name, top.it?.name || top.name, prod.brand || "")
+          : String(prod.name).trim().toLowerCase() === String(top.it?.name || top.name || "").trim().toLowerCase()
+      ));
+      const stapleTick = Boolean(prod?.name && top && window.ShoppingCore?.isGenericStapleBarcodeMatch?.(prod.name, top.it?.name || top.name, prod.brand || ""));
+      const canSwap = prod?.name && top && !sameName && !stapleTick && top.score >= 0.62 && close.length === 1 && (!second || (top.score - second.score) >= 0.10);
       if (canSwap && typeof window._amConfirm === "function") {
         const listItem = top.it?.name || top.name;
         const scannedItem = prod.name;

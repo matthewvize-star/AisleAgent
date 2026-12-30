@@ -48,8 +48,9 @@
       .am-ap-retry{min-height:44px;justify-self:start;padding:.4rem .85rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-weight:700;cursor:pointer}
       .am-ap-results{display:grid;gap:.45rem;min-width:0;max-width:100%}
       .am-ap-results[hidden]{display:none!important}
-      .am-ap-list{display:grid;gap:.45rem;padding:.05rem;min-width:0}
+      .am-ap-list{display:grid;gap:.45rem;padding:.05rem;min-width:0;max-height:min(22rem,52vh);overflow:auto}
       .am-ap-list:empty{display:none}
+      .am-ap-show-all{min-height:44px;justify-self:start;padding:.35rem .85rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-weight:750;cursor:pointer}
       .am-ap-row{display:grid;grid-template-columns:2.85rem minmax(0,1fr) auto;align-items:center;gap:.45rem .65rem;padding:.62rem .72rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);min-width:0}
       .am-ap-row.is-added{border-color:color-mix(in srgb,var(--primary) 45%,var(--line))}
       .am-ap-thumb{width:2.85rem;height:2.85rem;border-radius:10px;object-fit:contain;background:var(--card);display:grid;place-items:center;color:var(--muted);font-size:1.15rem;flex:none;overflow:hidden}
@@ -213,7 +214,14 @@
     customBtn.className = "am-ap-custom-btn";
     customBtn.hidden = true;
 
-    resultsBox.append(listEl, customBtn);
+    const showAllBtn = document.createElement("button");
+    showAllBtn.type = "button";
+    showAllBtn.className = "am-ap-show-all";
+    showAllBtn.hidden = true;
+    let showAllResults = false;
+    const RESULT_PREVIEW = Math.max(1, Number(cfg.previewCount) || 5);
+
+    resultsBox.append(customBtn, listEl, showAllBtn);
 
     if (cfg.preserveInputHost && inputEl.parentElement) {
       // Mount non-destructively right after existing input / form without breaking form structure
@@ -284,6 +292,8 @@
       listEl.replaceChildren();
       customBtn.textContent = "";
       customBtn.hidden = true;
+      showAllBtn.hidden = true;
+      showAllResults = false;
       resultsBox.hidden = true;
       retryBtn.hidden = true;
       if (typeof statusMessage === "string") statusEl.textContent = statusMessage;
@@ -297,12 +307,13 @@
         customBtn.textContent = "";
         return false;
       }
-      const label = `Add '${trimmed}' anyway`;
+      const label = (typeof ProductCatalog !== "undefined" && typeof ProductCatalog.buildCustomAddLabel === "function")
+        ? ProductCatalog.buildCustomAddLabel(trimmed, targetLabel)
+        : `+ Add “${trimmed}” to ${targetLabel}`;
       customBtn.textContent = label;
       customBtn.setAttribute("aria-label", label);
-      const hasResults = Boolean(listEl && listEl.children.length);
-      customBtn.hidden = hasResults;
-      return !hasResults;
+      customBtn.hidden = !label;
+      return Boolean(label);
     }
 
     function handleAddProduct(product) {
@@ -374,16 +385,19 @@
       const listItems = collapsed;
       currentMatches = listItems;
       cfg._allItems = allItems;
+      const visibleItems = showAllResults ? listItems : listItems.slice(0, RESULT_PREVIEW);
 
       listEl.replaceChildren();
-      for (const product of listItems) {
+      for (const product of visibleItems) {
         const name = String(product.product_name || product.product_name_en || "").trim();
         if (!name) continue;
-        const aisleId = product.aisleId || (typeof env.assignAisle === "function" ? env.assignAisle(name, product.categories_tags || [], product.unit || "") : "other");
-        const category = product.category || (
+        const aisleId = (typeof env.assignAisle === "function" ? env.assignAisle(name, product.categories_tags || [], product.unit || "") : "")
+          || product.aisleId
+          || "other";
+        const category = (
           typeof ProductCatalog !== "undefined" && typeof ProductCatalog.resolveCategoryLabel === "function"
-            ? ProductCatalog.resolveCategoryLabel({ ...product, aisleId }, { assignAisle: env.assignAisle, aisleTitle: env.aisleTitleFor })
-            : env.aisleTitleFor(aisleId)
+            ? ProductCatalog.resolveCategoryLabel({ ...product, aisleId, category: "" }, { assignAisle: env.assignAisle, aisleTitle: env.aisleTitleFor })
+            : (product.category || env.aisleTitleFor(aisleId))
         );
         const dup = checkIsDuplicate({ ...product, product_name: name });
 
@@ -450,6 +464,12 @@
       }
 
       updateCustomButton(trimmed);
+      if (listItems.length > RESULT_PREVIEW) {
+        showAllBtn.hidden = false;
+        showAllBtn.textContent = showAllResults ? "Show fewer" : `Show all (${listItems.length})`;
+      } else {
+        showAllBtn.hidden = true;
+      }
       resultsBox.hidden = false;
       if (listItems.length) {
         statusEl.textContent = `${listItems.length} product${listItems.length === 1 ? "" : "s"}`;
@@ -648,6 +668,11 @@
     customBtn.addEventListener("click", (e) => {
       e.preventDefault();
       handleAddCustom(inputEl.value);
+    });
+    showAllBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      showAllResults = !showAllResults;
+      renderResults(inputEl.value.trim(), currentMatches);
     });
 
     inputEl.addEventListener("input", () => {
