@@ -27,7 +27,7 @@ Mechanical cleanup means oven temperatures gained fan and gas marks, US spelling
 
 The 94 further AisleAgent edits are mostly inline doneness wording, a missing preheat, or a short method that needed clearer steps. They are not counted as community rewrites.
 
-`recipe-catalog.js` is 3,334,812 bytes after the final community rewrite pass.
+`recipe-catalog.js` is 3,324,104 bytes after the final community rewrite pass.
 
 ## What this pass fixed
 
