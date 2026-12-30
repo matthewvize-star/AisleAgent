@@ -1,0 +1,383 @@
+{
+  "generated": "2026-12-30",
+  "scope": "Top-level official online grocery category names for 10 UK supermarkets. These are website category/department names, not verified in-store overhead aisle signs.",
+  "verification_rule": "Only names read from a page or archived copy of an official supermarket page fetched during this run are included. URL slugs and search-result titles were not used as names.",
+  "supermarkets": [
+    {
+      "supermarket": "Tesco",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "top_level",
+      "source_urls": [
+        "https://www.tesco.com/shop/en-GB",
+        "https://web.archive.org/web/20261003022331id_/https://www.tesco.com/shop/en-GB"
+      ],
+      "notes": "Live tesco.com returned HTTP 403. Category link text was read from the Internet Archive copy of the official Tesco groceries homepage captured 3 Oct 2026. Halloween, Christmas and The Best Night In appeared as category links and are seasonal. No in-store overhead sign list was verified.",
+      "aisles": [
+        "Fresh Food",
+        "Bakery",
+        "Frozen Food",
+        "Treats & Snacks",
+        "Food Cupboard",
+        "Drinks",
+        "Baby & Toddler",
+        "Health & Beauty",
+        "Pets",
+        "Household",
+        "Home & Furniture",
+        "Garden, DIY & Car Care",
+        "Electronics & Gaming",
+        "Toys & Games",
+        "Clothing & Accessories",
+        "Parties & Seasonal",
+        "Sports & Leisure",
+        "Hobbies & Stationery",
+        "Kiosk",
+        "Marketplace",
+        "Halloween",
+        "Christmas",
+        "The Best Night In"
+      ]
+    },
+    {
+      "supermarket": "Sainsbury's",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "partial",
+      "source_urls": [
+        "https://www.sainsburys.co.uk/gol-ui/shelf_sitemap.xml",
+        "https://web.archive.org/web/20260501092437id_/https://www.sainsburys.co.uk/gol-ui/shelf_sitemap.xml"
+      ],
+      "notes": "Live sainsburys.co.uk returned HTTP 403. Top-level category URLs came from the archived official shelf sitemap (1 May 2026). Display names are the page H1 on archived official category pages. Beauty & Cosmetics and Newsagent and tobacconist URLs exist in that sitemap, but those pages could not be retrieved, so they are omitted rather than named from search titles. No in-store overhead sign list was verified.",
+      "aisles": [
+        {
+          "name": "Fruit & vegetables",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/fruit-and-vegetables/c:1020082"
+        },
+        {
+          "name": "Meat & fish",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/meat-and-fish/c:1020388"
+        },
+        {
+          "name": "Dairy, eggs & chilled",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/chilled-food/c:1019184"
+        },
+        {
+          "name": "Bakery",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/bakery/c:1018859"
+        },
+        {
+          "name": "Frozen",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/frozen/c:1020001"
+        },
+        {
+          "name": "Food cupboard",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/food-cupboard/c:1019883"
+        },
+        {
+          "name": "Snacks, sweets and treats",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/snacks-sweets-and-treats/c:1055057"
+        },
+        {
+          "name": "Dietary & world foods",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/dietary-and-world-foods/c:1019265"
+        },
+        {
+          "name": "Drinks",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/drinks/c:1019463"
+        },
+        {
+          "name": "Household",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/household/c:1020324"
+        },
+        {
+          "name": "Toiletries & health",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/toiletries-and-health/c:1020827"
+        },
+        {
+          "name": "Baby and toddler",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/baby-and-toddler/c:1018771"
+        },
+        {
+          "name": "Pet",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/pet/c:1020464"
+        },
+        {
+          "name": "Home, Garden, Flowers & Toys",
+          "source_url": "https://www.sainsburys.co.uk/gol-ui/groceries/homeware-and-outdoor/c:1020225"
+        }
+      ],
+      "omitted_unverified": [
+        "beauty-and-cosmetics/c:1019012",
+        "newsagent-and-tobacconist/c:1020193"
+      ]
+    },
+    {
+      "supermarket": "Asda",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "top_level",
+      "source_urls": [
+        "https://www.asda.com/groceries"
+      ],
+      "notes": "Read from the official Asda groceries page under Grocery range. Direct curl hit a bot check, but the page content was retrieved. Rollback and Events & Inspiration were in the same list and are excluded as offers/inspiration. No in-store overhead sign list was verified.",
+      "aisles": [
+        "Fruit, Veg & Flowers",
+        "Meat, Poultry & Fish",
+        "Bakery",
+        "Chilled Food",
+        "Frozen Food",
+        "Food Cupboard",
+        "Sweets, Treats & Snacks",
+        "Dietary & Lifestyle",
+        "Drinks",
+        "Beer, Wine & Alcoholic Spirits",
+        "Toiletries & Beauty Products",
+        "Laundry & Household",
+        "Kids, Toddler & Baby Products",
+        "Pet Food & Accessories",
+        "Health & Wellness",
+        "Home & Entertainment",
+        "World Food"
+      ]
+    },
+    {
+      "supermarket": "Morrisons",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "top_level",
+      "source_urls": [
+        "https://groceries.morrisons.com/categories"
+      ],
+      "notes": "Top-level categories from the official All Products category tree. New and Events, Inspiration & Ways To Save are top-level entries but are not shelf departments. No in-store overhead sign list was verified.",
+      "aisles": [
+        "New",
+        "Fruit & Veg",
+        "Meat & Fish",
+        "Fresh Foods",
+        "Bakery & Cakes",
+        "Frozen Food",
+        "Food To Order",
+        "Food Cupboard",
+        "Treats & Snacks",
+        "Dietary & Lifestyle Foods",
+        "World Foods",
+        "Drinks",
+        "Beer, Wines & Spirits",
+        "Toiletries & Beauty",
+        "Health, Wellbeing & Medicines",
+        "Baby & Toddler",
+        "Household",
+        "Pet Shop",
+        "Home & Garden",
+        "Toys, Clothing & Entertainment",
+        "Kiosk",
+        "Events, Inspiration & Ways To Save"
+      ]
+    },
+    {
+      "supermarket": "Aldi (UK)",
+      "source_type": "official_website_category_labels_partial",
+      "coverage": "partial",
+      "source_urls": [
+        "https://www.aldi.co.uk/"
+      ],
+      "notes": "aldi.co.uk returned HTTP 403 to direct fetches. Homepage content retrieved this run showed these labels. The products catalogue did not expose a category list. Common Crawl had Aldi category URL slugs, which were not turned into names. No in-store aisle-sign list was verified.",
+      "aisles": [
+        "Groceries",
+        "Beers, Wines & Spirits",
+        "Specially Selected",
+        "Fresh Fruit and Veg",
+        "Fresh Meat and Fish"
+      ]
+    },
+    {
+      "supermarket": "Lidl (UK)",
+      "source_type": "official_website_category_navigation",
+      "coverage": "top_level_product_categories",
+      "source_urls": [
+        "https://www.lidl.co.uk/"
+      ],
+      "notes": "Lidl UK has no full online grocery shop. Primary list is the Our Products menu. The Food & Drink menu uses different labels, stored in alternate_menu and also in the CSV with source_type official_website_category_navigation_food_and_drink_menu. No in-store overhead sign list was verified.",
+      "aisles": [
+        "Fruit & Veg",
+        "Meat-Free",
+        "Fresh Meat & Poultry",
+        "Fish & Seafood",
+        "Bakery",
+        "Chilled",
+        "Charcuterie",
+        "Wines",
+        "Spirits",
+        "Beers & Ciders",
+        "Frozen",
+        "Food Cupboard",
+        "Cleaning & Household",
+        "Health & Beauty",
+        "Baby",
+        "Pet",
+        "Best Of Scotland",
+        "Best Of Wales"
+      ],
+      "alternate_menu": {
+        "menu": "Food & Drink",
+        "names": [
+          "Fruit & veg",
+          "Meat & Poultry",
+          "Fish & Seafood",
+          "Cheese, Dairy & Eggs",
+          "Bakery",
+          "Food Cupboard",
+          "Oils, Condiments & Sauces",
+          "Ready meals",
+          "Cereals & Spreads",
+          "Frozen",
+          "Confectionery & Snacks",
+          "Drinks",
+          "Coffee, Tea & Cocoa",
+          "Wine, Beer & Spirits",
+          "Household",
+          "Plants & Flowers"
+        ]
+      }
+    },
+    {
+      "supermarket": "Waitrose",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "top_level",
+      "source_urls": [
+        "https://www.waitrose.com/ecom/shop/browse/groceries",
+        "https://web.archive.org/web/20261224073731id_/https://www.waitrose.com/ecom/shop/browse/groceries"
+      ],
+      "notes": "Direct curl to waitrose.com failed. Category link text was read from the Internet Archive copy of the official groceries browse page captured 24 Dec 2026. No in-store overhead sign list was verified.",
+      "aisles": [
+        "Fresh & Chilled",
+        "Bakery",
+        "Food Cupboard",
+        "Frozen",
+        "Beer, Wine & Spirits",
+        "Tea, Coffee & Soft Drinks",
+        "Household",
+        "Toiletries, Health & Beauty",
+        "Baby & Toddler",
+        "Pet",
+        "Home",
+        "Dietary & Lifestyle",
+        "Organic Shop",
+        "Shop by Occasion",
+        "Bulk & Bigger Packs",
+        "First For Welfare",
+        "Waitrose Brands",
+        "BrandsNew",
+        "Stock Up",
+        "New",
+        "Christmas",
+        "New Year's Eve"
+      ]
+    },
+    {
+      "supermarket": "M&S Food",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "top_level",
+      "source_urls": [
+        "https://www.marksandspencer.com/food",
+        "https://www.ocado.com/categories/m-s/0b510156-4941-4b1a-af42-e626229abe5d"
+      ],
+      "notes": "Primary list is the M&S Food catalogue module food-catalogue-browse-by-aisle. Ocado M&S categories are listed separately. No in-store overhead sign list was verified.",
+      "aisles": [
+        "Fruit & Vegetables",
+        "Meat",
+        "Poultry",
+        "Cured & Ready to Eat Meats",
+        "Fish & Seafood",
+        "Dairy",
+        "Eggs",
+        "Deli",
+        "Food on the Move",
+        "Chilled Desserts",
+        "Ready to Cook",
+        "Food Cupboard",
+        "Bakery & Cakes",
+        "Frozen Food",
+        "Wine",
+        "Drinks",
+        "Kids, Toddler & Baby Products",
+        "Household",
+        "Pet Supplies",
+        "Picky Bits"
+      ],
+      "ocado_ms_categories": [
+        "M&S New In",
+        "M&S Best of Fresh",
+        "M&S Own Brands",
+        "M&S Ready Meals & Easy Cooking",
+        "M&S Food Cupboard, Bakery & Drinks",
+        "M&S Chocolate & Sweets",
+        "M&S Frozen",
+        "M&S Homeware & Beauty",
+        "M&S Wines",
+        "M&S Party Food",
+        "M&S Viral",
+        "M&S Food Collection",
+        "M&S Clothing",
+        "Loved by Customers",
+        "M&S Eat Well"
+      ],
+      "ocado_ms_best_of_fresh_children": [
+        "M&S Meat & Fish",
+        "M&S Fruit & Vegetables",
+        "M&S Dairy & Deli",
+        "M&S Eggs",
+        "M&S Desserts"
+      ]
+    },
+    {
+      "supermarket": "Co-op",
+      "source_type": "official_website_partial",
+      "coverage": "partial",
+      "source_urls": [
+        "https://shop.coop.co.uk/",
+        "https://www.coop.co.uk/products",
+        "https://web.archive.org/web/20261004143322id_/https://www.coop.co.uk/products",
+        "https://www.co-operative.coop/media/news-releases/co-op-restates-its-commitment-to-british-with-a-dedicated-section-online"
+      ],
+      "notes": "shop.coop.co.uk was blocked by Incapsula, including archived copies. The archived official Co-op products page showed Wine, Spirits and Deals. A Co-op press release documents a Best of British section on shop.coop.co.uk. Not a full taxonomy. No in-store overhead sign list was verified.",
+      "aisles": [
+        {
+          "name": "Wine",
+          "source_url": "https://www.coop.co.uk/products"
+        },
+        {
+          "name": "Spirits",
+          "source_url": "https://www.coop.co.uk/products"
+        },
+        {
+          "name": "Deals",
+          "source_url": "https://www.coop.co.uk/products"
+        },
+        {
+          "name": "Best of British",
+          "source_url": "https://www.co-operative.coop/media/news-releases/co-op-restates-its-commitment-to-british-with-a-dedicated-section-online"
+        }
+      ]
+    },
+    {
+      "supermarket": "Iceland",
+      "source_type": "official_online_grocery_taxonomy",
+      "coverage": "top_level",
+      "source_urls": [
+        "https://www.iceland.co.uk/"
+      ],
+      "notes": "Top-level entries of the official Groceries menu. New & Trending and New Years Eve are menu entries, not shelf departments. No in-store overhead sign list was verified.",
+      "aisles": [
+        "New & Trending",
+        "New Years Eve",
+        "Frozen",
+        "Fresh",
+        "Food Cupboard",
+        "Fruit, Veg & Salads",
+        "Bakery",
+        "Treats & Snacks",
+        "Drinks",
+        "Home & Household",
+        "Toiletries & Health"
+      ]
+    }
+  ]
+}

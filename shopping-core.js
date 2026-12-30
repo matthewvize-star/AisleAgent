@@ -2021,10 +2021,37 @@
       dairy:{zone:"perimeter",zoneLabel:"Chilled Wall",x:86,y:12,w:23,h:12,side:"Back right"}
     }
   };
+  // Verified official department names from data/uk-supermarket-aisles.json.
+  // Broader online buckets (Tesco "Fresh Food", Sainsbury's "Dairy, eggs & chilled",
+  // Waitrose "Fresh & Chilled") stay off these slots so fruit, meat, dairy, chilled,
+  // breakfast and hot drinks remain distinct walking aisles. Real non-food departments
+  // stay walkable after the food aisles. Seasonal/promo categories and online-only
+  // listings such as Marketplace are omitted.
   const STORE_DEFAULT_LAYOUTS={
     tesco:{
-      summary:"Health & tins → fresh & dairy → frozen",
-      order:["health","baby","cupboard","breakfast","chilled","fruit","meat","dairy","hotdrinks","bakery","treats","drinks","alcohol","pets","house","frozen","other"],
+      summary:"Food aisles → household & non-food → tills",
+      order:["cupboard","breakfast","chilled","fruit","meat","dairy","hotdrinks","bakery","treats","drinks","alcohol","frozen","health","baby","pets","house","home","garden","electronics","toys","clothing","sports","hobbies","kiosk","other"],
+      extras:[
+        {id:"home",title:"Home & Furniture",tip:"Homeware and furniture before the tills."},
+        {id:"garden",title:"Garden, DIY & Car Care",tip:"Garden, DIY and car-care bay."},
+        {id:"electronics",title:"Electronics & Gaming",tip:"Electricals and gaming."},
+        {id:"toys",title:"Toys & Games",tip:"Toys and games."},
+        {id:"clothing",title:"Clothing & Accessories",tip:"Clothing and accessories."},
+        {id:"sports",title:"Sports & Leisure",tip:"Sports and leisure."},
+        {id:"hobbies",title:"Hobbies & Stationery",tip:"Stationery, cards and hobbies."},
+        {id:"kiosk",title:"Kiosk",tip:"Kiosk before the tills."}
+      ],
+      titles:{
+        health:"Health & Beauty",
+        baby:"Baby & Toddler",
+        cupboard:"Food Cupboard",
+        bakery:"Bakery",
+        treats:"Treats & Snacks",
+        drinks:"Drinks",
+        pets:"Pets",
+        house:"Household",
+        frozen:"Frozen Food"
+      },
       tips:{
         health:"Toiletries and medicines.",
         baby:"Nappies, wipes and baby food.",
@@ -2039,8 +2066,26 @@
       }
     },
     asda:{
-      summary:"Fresh & pizza → pharmacy → frozen",
-      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","pets","house","health","baby","frozen","other"],
+      summary:"Fresh food → frozen → household & non-food",
+      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","pets","house","health","baby","wellness","home","other"],
+      extras:[
+        {id:"wellness",title:"Health & Wellness",tip:"Health and wellness bay."},
+        {id:"home",title:"Home & Entertainment",tip:"Home and entertainment before the tills."}
+      ],
+      titles:{
+        fruit:"Fruit, Veg & Flowers",
+        meat:"Meat, Poultry & Fish",
+        bakery:"Bakery",
+        cupboard:"Food Cupboard",
+        treats:"Sweets, Treats & Snacks",
+        drinks:"Drinks",
+        alcohol:"Beer, Wine & Alcoholic Spirits",
+        house:"Laundry & Household",
+        health:"Toiletries & Beauty Products",
+        baby:"Kids, Toddler & Baby Products",
+        pets:"Pet Food & Accessories",
+        frozen:"Frozen Food"
+      },
       tips:{
         fruit:"Wide front entrance produce aisle.",
         chilled:"Fresh pizza counter, deli & ready meals.",
@@ -2050,8 +2095,24 @@
       }
     },
     sainsburys:{
-      summary:"Produce → chilled → wine → frozen",
-      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","alcohol","drinks","treats","house","pets","health","baby","frozen","other"],
+      summary:"Produce → chilled → frozen → household & home",
+      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","alcohol","drinks","treats","frozen","house","pets","health","baby","home","other"],
+      extras:[
+        {id:"home",title:"Home, Garden, Flowers & Toys",tip:"Home, garden, flowers and toys before the tills."}
+      ],
+      titles:{
+        fruit:"Fruit & vegetables",
+        meat:"Meat & fish",
+        bakery:"Bakery",
+        cupboard:"Food cupboard",
+        treats:"Snacks, sweets and treats",
+        drinks:"Drinks",
+        house:"Household",
+        health:"Toiletries & health",
+        baby:"Baby and toddler",
+        pets:"Pet",
+        frozen:"Frozen"
+      },
       tips:{
         fruit:"Fresh produce right at entry.",
         bakery:"In-store bakery near front perimeter.",
@@ -2061,8 +2122,28 @@
       }
     },
     morrisons:{
-      summary:"Market Street → grocery → frozen",
-      order:["fruit","meat","bakery","chilled","dairy","hotdrinks","breakfast","cupboard","treats","drinks","alcohol","house","pets","health","baby","frozen","other"],
+      summary:"Market Street → grocery → frozen → non-food",
+      order:["fruit","meat","bakery","chilled","dairy","hotdrinks","breakfast","cupboard","treats","drinks","alcohol","frozen","house","pets","health","baby","wellness","home","toys","kiosk","other"],
+      extras:[
+        {id:"wellness",title:"Health, Wellbeing & Medicines",tip:"Medicines and wellbeing."},
+        {id:"home",title:"Home & Garden",tip:"Home and garden before the tills."},
+        {id:"toys",title:"Toys, Clothing & Entertainment",tip:"Toys, clothing and entertainment."},
+        {id:"kiosk",title:"Kiosk",tip:"Kiosk before the tills."}
+      ],
+      titles:{
+        fruit:"Fruit & Veg",
+        meat:"Meat & Fish",
+        bakery:"Bakery & Cakes",
+        cupboard:"Food Cupboard",
+        treats:"Treats & Snacks",
+        drinks:"Drinks",
+        alcohol:"Beer, Wines & Spirits",
+        house:"Household",
+        pets:"Pet Shop",
+        health:"Toiletries & Beauty",
+        baby:"Baby & Toddler",
+        frozen:"Frozen Food"
+      },
       tips:{
         fruit:"Start of Market Street fresh zone.",
         meat:"Market Street butcher & fishmonger.",
@@ -2072,8 +2153,13 @@
       }
     },
     aldi:{
-      summary:"Super 6 veg → Specialbuys → frozen",
-      order:["fruit","bakery","meat","chilled","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","other","house","health","baby","pets","frozen"],
+      summary:"Super 6 veg → frozen → household → Specialbuys",
+      order:["fruit","bakery","meat","chilled","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","house","health","baby","pets","other"],
+      titles:{
+        fruit:"Fresh Fruit and Veg",
+        meat:"Fresh Meat and Fish",
+        alcohol:"Beers, Wines & Spirits"
+      },
       tips:{
         fruit:"Super 6 produce right by the entrance.",
         bakery:"Packaged bread & baked goods next to veg.",
@@ -2082,8 +2168,24 @@
       }
     },
     lidl:{
-      summary:"Bakery → Middle of Lidl → frozen",
-      order:["bakery","fruit","meat","chilled","dairy","cupboard","breakfast","hotdrinks","other","treats","drinks","alcohol","house","health","baby","pets","frozen"],
+      summary:"Bakery → food aisles → frozen → household",
+      order:["bakery","fruit","meat","chilled","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","house","health","baby","pets","garden","other"],
+      extras:[
+        {id:"garden",title:"Plants & Flowers",tip:"Plants and flowers before the tills."}
+      ],
+      titles:{
+        bakery:"Bakery",
+        fruit:"Fruit & Veg",
+        cupboard:"Food Cupboard",
+        treats:"Confectionery & Snacks",
+        drinks:"Drinks",
+        alcohol:"Wine, Beer & Spirits",
+        house:"Cleaning & Household",
+        health:"Health & Beauty",
+        baby:"Baby",
+        pets:"Pet",
+        frozen:"Frozen"
+      },
       tips:{
         bakery:"In-store bakery right at the entrance.",
         fruit:"Fresh veg directly after the bakery.",
@@ -2092,8 +2194,21 @@
       }
     },
     waitrose:{
-      summary:"Produce & deli → wine → frozen",
-      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","alcohol","drinks","treats","health","baby","house","pets","frozen","other"],
+      summary:"Produce & deli → frozen → household & home",
+      order:["fruit","bakery","chilled","meat","dairy","cupboard","breakfast","hotdrinks","alcohol","drinks","treats","frozen","health","baby","house","pets","home","other"],
+      extras:[
+        {id:"home",title:"Home",tip:"Homeware before the tills."}
+      ],
+      titles:{
+        bakery:"Bakery",
+        cupboard:"Food Cupboard",
+        alcohol:"Beer, Wine & Spirits",
+        health:"Toiletries, Health & Beauty",
+        baby:"Baby & Toddler",
+        house:"Household",
+        pets:"Pet",
+        frozen:"Frozen"
+      },
       tips:{
         fruit:"Seasonal produce at the entrance.",
         bakery:"Artisan breads & patisserie counter.",
@@ -2111,22 +2226,27 @@
     if(!preset){
       return src.map(a=>({id:a.id,title:a.title,tip:a.tip||""}));
     }
+    const extrasById=new Map((preset.extras||[]).map(a=>[a.id,a]));
     const ordered=[];
     const seen=new Set();
     for(const id of preset.order){
-      const base=byId.get(id);
+      const base=byId.get(id)||extrasById.get(id);
       if(!base||seen.has(id))continue;
       seen.add(id);
       ordered.push({
         id:base.id,
-        title:base.title,
+        title:(preset.titles&&preset.titles[id])||base.title,
         tip:(preset.tips&&preset.tips[id])||base.tip||""
       });
     }
     for(const base of src){
       if(!seen.has(base.id)){
         seen.add(base.id);
-        ordered.push({id:base.id,title:base.title,tip:base.tip||""});
+        ordered.push({
+          id:base.id,
+          title:(preset.titles&&preset.titles[base.id])||base.title,
+          tip:base.tip||""
+        });
       }
     }
     return ordered;
