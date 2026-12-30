@@ -147,7 +147,8 @@ test("meal wins cover filters, caps, synonyms, cook mode, recents and flags", ()
   assert.ok(cjs.includes("Cook mode"));
   assert.ok(cjs.includes("aislemate-recent-recipes-v1"));
   assert.ok(cjs.includes("Add more"));
-  assert.ok(cjs.includes("Not test-cooked"));
+  assert.equal(cjs.includes("Not test-cooked"), false);
+  assert.ok(cjs.includes("Check label"));
   assert.ok(html.includes("per serving"));
   assert.ok(html.includes("In your cupboard/list"));
   assert.ok(cjs.includes("Customise"));

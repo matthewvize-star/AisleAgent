@@ -1073,7 +1073,6 @@ function renderMealResults(meals){
     const metaParts=[];
     if(meal.category||meal.cuisine)metaParts.push(meal.category||meal.cuisine);
     if(meal.difficulty)metaParts.push(meal.difficulty);
-    if(meal.untested===true||meal.notTestCooked===true)metaParts.push("Not test-cooked");
     metaParts.push(`${meal.servings||4} servings`,`${meal.ingredients.length} ingredients`);
     if(activeReqs.length)metaParts.push("Check label");
     meta.textContent=metaParts.join(" · ");
@@ -1580,7 +1579,6 @@ function showRecipe(meal, opts = {}){
   if(flagsEl){
     const flags=[];
     if(meal.difficulty)flags.push([meal.difficulty,""]);
-    if(meal.untested===true||meal.notTestCooked===true)flags.push(["Not test-cooked",""]);
     if(meal.dietary){
       if(meal.dietary.vegan)flags.push(["Vegan",""]);
       else if(meal.dietary.vegetarian)flags.push(["Vegetarian",""]);

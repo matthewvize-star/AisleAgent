@@ -218,6 +218,13 @@ test("Recipe card footer stacks full price and time above 44px View and Add butt
   assert.match(features, /#app \.meal-card-actions :is\(\.add-btn,\.list-btn\)\{[^}]*min-height:44px/);
 });
 
+test("Recipe cards and detail hide Not test-cooked while keeping Check label", () => {
+  const cjs = read("c.js");
+  assert.equal(cjs.includes("Not test-cooked"), false);
+  assert.ok(cjs.includes('if(activeReqs.length)metaParts.push("Check label")'));
+  assert.ok(cjs.includes("untested:Boolean(meal.untested)"));
+});
+
 test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {
   const sync = read("household-sync.js");
   const cjs = read("c.js");
