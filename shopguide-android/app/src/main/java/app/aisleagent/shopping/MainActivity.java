@@ -649,6 +649,32 @@ public class MainActivity extends Activity {
 
     private void handleOpenListIntent(Intent intent) {
         if (intent == null || webView == null) return;
+        // Household invite App Link:
+        // https://www.aisleagent.co.uk/invite?code=XXXXXXXXXX
+        try {
+            android.net.Uri data = intent.getData();
+            if (data != null && "www.aisleagent.co.uk".equals(data.getHost())
+                    && data.getPath() != null && data.getPath().startsWith("/invite")) {
+                String code = data.getQueryParameter("code");
+                if (code == null) code = data.getQueryParameter("invite");
+                if (code != null) {
+                    String clean = code.trim().toUpperCase(Locale.ROOT)
+                        .replaceAll("[^A-Z0-9]", "");
+                    if (clean.matches("[A-Z0-9]{10}")) {
+                        String quotedCode = JSONObject.quote(clean);
+                        webView.postDelayed(() -> {
+                            if (webView != null && !isDestroyed()) {
+                                webView.evaluateJavascript(
+                                    "window.AisleHouseholdSync && window.AisleHouseholdSync.acceptInviteCode && window.AisleHouseholdSync.acceptInviteCode(" + quotedCode + ")",
+                                    null
+                                );
+                            }
+                        }, 600);
+                    }
+                }
+                intent.setData(null);
+            }
+        } catch (Exception ignored) {}
         String shortcutAction = intent.getStringExtra(EXTRA_SHORTCUT_ACTION);
         if (shortcutAction != null && !shortcutAction.isEmpty()) {
             intent.removeExtra(EXTRA_SHORTCUT_ACTION);
