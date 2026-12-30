@@ -1056,24 +1056,30 @@ function addMealToList(meal,opts={}){
   }
   const list=opts.targetList||activeList();if(!Array.isArray(list.meals))list.meals=[];
   syncListMealsWithSections(list);
+  const isLeftover=opts.leftovers===true||Boolean(meal.leftoversOf);
   const existingMeal=list.meals.find(existing=>existing.recipeId===meal.id);
-  if(existingMeal){
+  if(existingMeal&&!isLeftover){
     mealStatus.textContent=`${meal.name} is already on this list.`;return existingMeal
   }
   const mealId=`${meal.id}-${Date.now()}`;
-  const ingredients=meal.ingredients.map(item=>({...item}));
-  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",imageAttribution:meal.imageAttribution||null,servings:meal.servings||4,prepTimeMins:meal.prepTimeMins||null,cookTimeMins:meal.cookTimeMins||null,totalTimeMins:meal.totalTimeMins||null,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",category:meal.category||"",method:meal.method||"",instructions:meal.instructions||"",tips:meal.tips||"",storage:meal.storage||"",equipment:meal.equipment||"",dietary:meal.dietary||null,allergenNotes:meal.allergenNotes||"",untested:Boolean(meal.untested),verificationStatus:meal.verificationStatus||"",verificationNote:meal.verificationNote||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||""};
+  const ingredients=(meal.ingredients||[]).map(item=>({...item}));
+  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",imageAttribution:meal.imageAttribution||null,servings:meal.servings||4,prepTimeMins:meal.prepTimeMins||null,cookTimeMins:meal.cookTimeMins||null,totalTimeMins:meal.totalTimeMins||null,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",category:meal.category||"",method:meal.method||"",instructions:meal.instructions||"",tips:meal.tips||"",storage:meal.storage||"",equipment:meal.equipment||"",dietary:meal.dietary||null,allergenNotes:meal.allergenNotes||"",untested:Boolean(meal.untested),verificationStatus:meal.verificationStatus||"",verificationNote:meal.verificationNote||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||"",day:meal.day||"Any day",date:meal.date||null,note:meal.note||"",leftoversOf:meal.leftoversOf||null};
   const sid=list.storeId||selectedSupermarket||"tesco";
   const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>{
     const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(item.name,[],sid,item.unit):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(item.name,[],sid,store.aisleOverrides,item.unit):{aisleId:ShoppingCore.assignAisle(item.name,[],item.unit),verified:false};
     return {...item,aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`${mealId}:${index}`,type:"meal",mealId,recipeId:meal.id,mealName:meal.name,label:meal.name}};
   });
   if(!additions.length){
+    if(isLeftover){
+      list.meals.push(record);
+      saveStore();updateHeader();renderFullList();
+      return record
+    }
     mealStatus.textContent=`No ingredients needed on your list for ${meal.name}.`;
     return null
   }
   list.meals.push(record);mergeIntoList(list,additions);
-  if(meal.id&&!isRecipeBookmarked(meal)){
+  if(meal.id&&!isLeftover&&!isRecipeBookmarked(meal)){
     toggleRecipeBookmark(meal);
   }
   saveStore();updateHeader();renderFullList();
@@ -1232,7 +1238,8 @@ function removeMealFromList(mealId){
   btn1.onclick=()=>{
     dlg.close();
     const before=JSON.stringify(list);
-    list.meals=(list.meals||[]).filter(item=>item.id!==mealId);
+    const leftoverIds=(list.meals||[]).filter(item=>item.leftoversOf&&(item.leftoversOf===meal.recipeId||item.leftoversOf===meal.id)).map(item=>item.id);
+    list.meals=(list.meals||[]).filter(item=>item.id!==mealId&&!leftoverIds.includes(item.id));
     for(const section of list.sections){
       const beforeSec=section.items;
       section.items=ShoppingCore.removeMealSources(beforeSec,mealId);
@@ -1250,27 +1257,12 @@ function removeMealFromList(mealId){
     });
   };
 
-  const btn2=document.createElement("button");btn2.type="button";btn2.className="list-btn";btn2.style.cssText="min-height:48px;padding:.5rem 1rem;font-weight:700;border-radius:12px;width:100%";btn2.textContent="Remove meal only";
-  btn2.onclick=()=>{
-    dlg.close();
-    const before=JSON.stringify(list);
-    list.meals=(list.meals||[]).filter(item=>item.id!==mealId);
-    saveStore();updateHeader();
-    if(typeof renderPlannerSubtab==="function")renderPlannerSubtab();
-    toast(`Removed “${mealName}” from Your week (ingredients kept)`,()=>{
-      Object.assign(list,JSON.parse(before));
-      list._done=null;
-      saveStore();updateHeader();
-      if(typeof renderPlannerSubtab==="function")renderPlannerSubtab();
-    });
-  };
-
   const btn3=document.createElement("button");btn3.type="button";btn3.className="list-btn danger";btn3.style.cssText="min-height:48px;padding:.5rem 1rem;font-weight:700;border-radius:12px;width:100%";btn3.textContent="Cancel";
   btn3.onclick=()=>dlg.close();
 
   const actionsWrap=document.createElement("div");
   actionsWrap.style.cssText="display:flex;flex-direction:column;gap:.55rem;margin-top:.85rem";
-  actionsWrap.append(btn1,btn2,btn3);
+  actionsWrap.append(btn1,btn3);
 
   dlg.replaceChildren(
     make("h3",{textContent:`Remove “${mealName}”?`}),
@@ -2706,7 +2698,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       stapleBtn.style.cssText = "display:inline-flex; align-items:center; min-height:36px; padding:.3rem .8rem; border-radius:999px; border:1px solid var(--line); background:var(--paper); font-size:.78rem; font-weight:700; color:var(--primary); cursor:pointer;";
       stapleBtn.textContent = "⚡ Untick common staples (oil, salt, pepper, flour, spices)";
       stapleBtn.onclick = () => {
-        const stapleRegex = /oil|salt|pepper|flour|sugar|butter|stock|garlic|vinegar|spice|herb|paprika|cumin|oregano/i;
+        const stapleRegex = /oil|salt|pepper|flour|sugar|stock|vinegar|spice|herb|paprika|cumin|oregano/i;
         let tagged = 0;
         recipeIngredients.forEach(ing => {
           if (stapleRegex.test(ing.name || ing.display)) {
@@ -3197,6 +3189,15 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           saveStore();
           renderPlannerSubtab();
         };
+        let dateNote=null;
+        if(m.date){
+          dateNote=document.createElement("span");
+          dateNote.className="am-dinner-meta";
+          const d=new Date(`${m.date}T12:00:00`);
+          const dayShort=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()]||m.day||"";
+          const mon=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]||"";
+          dateNote.textContent=`${dayShort} ${d.getDate()} ${mon}`;
+        }
 
         const viewBtn = document.createElement("button");
         viewBtn.type = "button";
@@ -3221,6 +3222,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
 
         const controls = document.createElement("div");
         controls.className = "am-planner-card-controls";
+        if(dateNote)controls.append(dateNote);
         controls.append(select, viewBtn, removeBtn);
 
         info.append(titleRow, meta, controls);

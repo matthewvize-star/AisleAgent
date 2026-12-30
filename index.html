@@ -928,6 +928,16 @@ body.in-end-of-shop .header-inner{gap:.28rem .55rem}
     <button type="button" class="am-dialog-close" id="weekCloseHeader" aria-label="Close dinners dialog">✕</button>
   </div>
   <p class="catalog-note" id="weekLabelNote" style="margin:.15rem 0 .25rem">Filtered by your dietary settings · Always check the label.</p>
+  <div id="weekHouseholdRow" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin:.35rem 0">
+    <span style="font-weight:750">Cooking for:</span>
+    <button type="button" class="list-btn am-hh-btn" data-hh="2" aria-pressed="false" style="min-height:48px;min-width:48px">2</button>
+    <button type="button" class="list-btn am-hh-btn" data-hh="3" aria-pressed="false" style="min-height:48px;min-width:48px">3</button>
+    <button type="button" class="list-btn am-hh-btn" data-hh="4" aria-pressed="false" style="min-height:48px;min-width:48px">4</button>
+    <button type="button" class="list-btn am-hh-btn" data-hh="5" aria-pressed="false" style="min-height:48px;min-width:48px">5+</button>
+  </div>
+  <label id="weekLeftoversToggle" style="display:flex;align-items:center;gap:.5rem;min-height:48px;margin:.15rem 0 .35rem">
+    <input type="checkbox" id="weekLeftoversNight"> One leftovers night
+  </label>
   <div class="am-week-subtabs">
     <button type="button" class="am-week-subtab active" id="amWeekTabDinners">🍽️ 5 Dinners</button>
     <button type="button" class="am-week-subtab" id="amWeekTabCupboard">🛒 Ingredients & Cupboard Check</button>
@@ -964,39 +974,263 @@ body.in-end-of-shop .header-inner{gap:.28rem .55rem}
 const $=s=>document.querySelector(s);let picks=[];
 let activeWeekTab="dinners";
 const cupboardChecked=new Set();
+const cupboardSome=new Set();
+const rememberedCupboard=new Set();
+let lastSwappedOutId=null;
+let leftoversNight=false;
+const HOUSEHOLD_KEY="aislemate-household-size-v1";
+const CUPBOARD_KEY="aislemate-cupboard-v1";
+const DAY_SHORT=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MON_SHORT=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
-const pool=()=>ShoppingCore.rankRecipes(HOUSE_MEALS.filter(m=>!/breakfast/i.test(m.name)),store.preferences,store.dietaryRequirements)
-  .filter(m=>!(activeList().meals||[]).some(x=>x.recipeId===m.id)&&!picks.some(p=>p.id===m.id)).sort(()=>Math.random()-.5);
+function householdSize(){
+  try{
+    const stored=localStorage.getItem(HOUSEHOLD_KEY);
+    if(stored==="2"||stored==="3"||stored==="4"||stored==="5")return Number(stored);
+  }catch{}
+  return 4;
+}
+function saveHouseholdSize(n){
+  try{localStorage.setItem(HOUSEHOLD_KEY,String(n));}catch{}
+}
+function loadCupboardMemory(){
+  cupboardChecked.clear();cupboardSome.clear();rememberedCupboard.clear();
+  try{
+    const raw=JSON.parse(localStorage.getItem(CUPBOARD_KEY)||"{}");
+    (raw.have||[]).forEach(n=>{if(n){cupboardChecked.add(n);rememberedCupboard.add(n);}});
+    (raw.some||[]).forEach(n=>{if(n){cupboardSome.add(n);rememberedCupboard.add(n);}});
+  }catch{}
+}
+function saveCupboardMemory(){
+  try{localStorage.setItem(CUPBOARD_KEY,JSON.stringify({have:[...cupboardChecked],some:[...cupboardSome]}));}catch{}
+}
+function isEachUnit(unit){
+  const u=String(unit||"").trim().toLowerCase();
+  return !u||u==="each"||u==="pack"||u==="tin"||u==="can";
+}
+function scaleQty(qty,unit,mult){
+  const n=(Number(qty)||1)*mult;
+  if(isEachUnit(unit))return Math.max(1,Math.ceil(n-1e-9));
+  return Math.round(n*100)/100;
+}
+function cloneMeal(m){return JSON.parse(JSON.stringify(m));}
+function slotDate(i){
+  const d=new Date();
+  d.setHours(12,0,0,0);
+  d.setDate(d.getDate()+1+i);
+  const iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  return{iso,day:DAY_SHORT[d.getDay()],label:`${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}`};
+}
+function dinnerCatalogue(){
+  const house=typeof HOUSE_MEALS!=="undefined"?HOUSE_MEALS:[];
+  const catalog=Array.isArray(window.RECIPE_CATALOG?.recipes)?window.RECIPE_CATALOG.recipes:[];
+  const custom=Array.isArray(store.customRecipes)?store.customRecipes:[];
+  const covered=new Set(house.map(m=>m.catalogRecipeId).filter(Boolean));
+  const merged=[...house];
+  for(const meal of catalog){
+    if(!meal||!meal.id||covered.has(meal.id))continue;
+    merged.push(meal);
+  }
+  for(const meal of custom){if(meal)merged.push(meal);}
+  const filtered=merged.filter(m=>m&&!/breakfast/i.test(m.name||"")&&(!m.mealType||m.mealType==="dinner"||!/breakfast/i.test(String(m.mealType))));
+  return typeof ShoppingCore.deduplicateRecipes==="function"?ShoppingCore.deduplicateRecipes(filtered):filtered;
+}
+function rankedDinnerPool(){
+  return ShoppingCore.rankRecipes(dinnerCatalogue(),store.preferences,store.dietaryRequirements).slice(0,120);
+}
+function ingredientIds(meal){
+  return new Set((meal.ingredients||[]).map(ing=>{
+    const name=typeof ing==="string"?ing:(ing&&ing.name)||"";
+    return ShoppingCore.canonicalIngredientId?ShoppingCore.canonicalIngredientId(name):ShoppingCore.normalizeName(name);
+  }).filter(Boolean));
+}
+function varietyScore(meal,picked){
+  let score=Number(meal.rankRawScore)||0;
+  const ids=ingredientIds(meal);
+  let shared=0;
+  for(const p of picked){
+    const pids=ingredientIds(p);
+    for(const id of ids)if(pids.has(id))shared++;
+  }
+  score+=Math.min(6,2*shared);
+  if(picked.some(p=>p.category&&meal.category&&p.category===meal.category))score-=8;
+  if(picked.some(p=>p.method&&meal.method&&p.method===meal.method))score-=8;
+  if(meal.cuisine&&picked.some(p=>p.cuisine&&p.cuisine===meal.cuisine))score-=6;
+  const quickPicked=picked.filter(p=>(Number(p.totalTimeMins)||999)<=30).length;
+  if((Number(meal.totalTimeMins)||999)<=30&&quickPicked<2)score+=2;
+  return score;
+}
+function betterPick(a,b){
+  if((a._pickScore||0)!==(b._pickScore||0))return (a._pickScore||0)>(b._pickScore||0);
+  if((a.rankScore||0)!==(b.rankScore||0))return (a.rankScore||0)>(b.rankScore||0);
+  const ai=a.ingredients?.length||0,bi=b.ingredients?.length||0;
+  if(ai!==bi)return ai<bi;
+  return String(a.name||"").localeCompare(String(b.name||""))<0;
+}
+function candidatePool(excludeIds){
+  const onList=new Set((activeList().meals||[]).map(x=>x.recipeId).filter(Boolean));
+  return rankedDinnerPool().filter(m=>m&&m.id&&!onList.has(m.id)&&!excludeIds.has(m.id));
+}
+function pickDinners(n,excludeIds=new Set()){
+  const pool=candidatePool(excludeIds);
+  const picked=[];
+  while(picked.length<n&&pool.length){
+    let best=null;
+    for(const meal of pool){
+      if(picked.some(p=>p.id===meal.id))continue;
+      const scored=cloneMeal(meal);
+      scored.rankScore=meal.rankScore;scored.rankRawScore=meal.rankRawScore;
+      scored._pickScore=varietyScore(meal,picked);
+      if(!best||betterPick(scored,best))best=scored;
+    }
+    if(!best)break;
+    picked.push(best);
+    const idx=pool.findIndex(x=>x.id===best.id);
+    if(idx>=0)pool.splice(idx,1);
+  }
+  return picked;
+}
+function chooseBatchIndex(four){
+  const withStorage=four.map((m,i)=>({m,i})).filter(x=>String(x.m.storage||"").trim());
+  if(!withStorage.length)return 0;
+  withStorage.sort((a,b)=>{
+    const as=/freeze|refrigerate|fridge/i.test(a.m.storage||"")?1:0;
+    const bs=/freeze|refrigerate|fridge/i.test(b.m.storage||"")?1:0;
+    if(as!==bs)return bs-as;
+    const aserv=Number(a.m.servings)||4,bserv=Number(b.m.servings)||4;
+    if(aserv!==bserv)return bserv-aserv;
+    return a.i-b.i;
+  });
+  return withStorage[0].i;
+}
+function applyLeftoversPlan(dinnerPicks){
+  dinnerPicks.forEach(p=>{p._batchCook=false;});
+  if(!leftoversNight)return dinnerPicks.slice(0,5);
+  const four=dinnerPicks.filter(p=>!p.leftoversOf).slice(0,4);
+  const batchIdx=chooseBatchIndex(four);
+  four.forEach((p,i)=>{p._batchCook=i===batchIdx;});
+  const batch=four[batchIdx];
+  const slot=slotDate(4);
+  const leftovers={
+    id:`leftovers-${batch.id}`,
+    leftoversOf:batch.id,
+    name:`Leftovers — ${batch.name}`,
+    ingredients:[],
+    servings:householdSize(),
+    storage:batch.storage||"",
+    note:`Leftovers ${slot.day} — reheat once`,
+    thumbnail:batch.thumbnail||"",
+    cuisine:batch.cuisine||"",
+    method:batch.method||"",
+    totalTimeMins:batch.totalTimeMins||null
+  };
+  return [...four,leftovers];
+}
+function rebuildPlan(){
+  const n=leftoversNight?4:5;
+  picks=applyLeftoversPlan(pickDinners(n));
+}
+function scaledPicks(opts={}){
+  const hh=householdSize();
+  const dropHave=opts.dropHave===true;
+  const halveSome=opts.halveSome!==false;
+  return picks.filter(m=>!m.leftoversOf).map(m=>{
+    const copy=cloneMeal(m);
+    const base=Number(m.servings)||4;
+    let mult=hh/base;
+    if(m._batchCook)mult*=2;
+    copy.ingredients=(m.ingredients||[]).filter(ing=>ing&&ing.include!==false&&ing.inCupboard!==true).map(ing=>{
+      const parsed=ShoppingCore.shoppingIngredient(ing);
+      let qty=scaleQty(parsed.qty,parsed.unit||ing.unit,mult);
+      const norm=ShoppingCore.normalizeName(parsed.name);
+      if(halveSome&&cupboardSome.has(norm)){
+        qty=isEachUnit(parsed.unit||ing.unit)?Math.max(1,Math.ceil(qty/2-1e-9)):Math.round((qty/2)*100)/100;
+      }
+      return{...ing,name:parsed.name,qty,unit:parsed.unit||ing.unit||"each"};
+    }).filter(ing=>{
+      if(!dropHave)return true;
+      const parsed=ShoppingCore.shoppingIngredient(ing);
+      return !cupboardChecked.has(ShoppingCore.normalizeName(parsed.name));
+    });
+    copy.servings=m._batchCook?hh*2:hh;
+    return copy;
+  });
+}
+function bestSwapFor(index,preferCheaper){
+  const current=picks[index];
+  if(!current||current.leftoversOf)return null;
+  const others=picks.filter((p,i)=>i!==index&&!p.leftoversOf);
+  const exclude=new Set(picks.map(p=>p.id).filter(Boolean));
+  if(current.id)exclude.add(current.id);
+  if(lastSwappedOutId)exclude.add(lastSwappedOutId);
+  const pool=candidatePool(exclude);
+  const scored=pool.map(meal=>{
+    const copy=cloneMeal(meal);
+    copy.rankScore=meal.rankScore;copy.rankRawScore=meal.rankRawScore;
+    copy._pickScore=varietyScore(meal,others);
+    return copy;
+  }).sort((a,b)=>betterPick(a,b)?-1:betterPick(b,a)?1:0);
+  if(!preferCheaper)return scored[0]||null;
+  const top=scored.slice(0,10);
+  const costOf=meal=>{
+    const hh=householdSize();
+    const base=Number(meal.servings)||4;
+    const clone=cloneMeal(meal);
+    clone.ingredients=(meal.ingredients||[]).map(ing=>{
+      const parsed=ShoppingCore.shoppingIngredient(ing);
+      return{...ing,name:parsed.name,qty:scaleQty(parsed.qty,parsed.unit,hh/base),unit:parsed.unit||"each"};
+    });
+    const estFn=typeof window.AisleMateEstimatePrice==="function"?(item)=>window.AisleMateEstimatePrice(item):null;
+    const pricesMap=(typeof window.PRICES==="object"&&window.PRICES?.items)||{};
+    if(typeof ShoppingCore.computePlannerBatching==="function"){
+      return ShoppingCore.computePlannerBatching([clone],{excludedNorms:cupboardChecked,estimatePriceFn:estFn,pricesMap}).estimatedTotal;
+    }
+    return null;
+  };
+  const currentCost=costOf(current);
+  let best=null,bestCost=null;
+  for(const cand of top){
+    const c=costOf(cand);
+    if(c==null)continue;
+    if(currentCost!=null&&c>=currentCost)continue;
+    if(bestCost==null||c<bestCost){best=cand;bestCost=c;}
+  }
+  return best;
+}
 
 function getBatchSummary(){
   const estFn=typeof window.AisleMateEstimatePrice==="function"
     ?(item)=>window.AisleMateEstimatePrice(item)
     :null;
   const pricesMap=(typeof window.PRICES==="object"&&window.PRICES?.items)||{};
+  const meals=scaledPicks({dropHave:true,halveSome:true});
   if(typeof ShoppingCore.computePlannerBatching==="function"){
-    return ShoppingCore.computePlannerBatching(picks,{
-      excludedNorms:cupboardChecked,
+    return ShoppingCore.computePlannerBatching(meals,{
+      excludedNorms:new Set(),
       estimatePriceFn:estFn,
       pricesMap
     });
   }
-  return{mealCount:picks.length,consolidatedItems:[],sharedItems:[],sharedCount:0,excludedCount:0,estimatedTotal:null,estimatedSaving:null};
+  return{mealCount:meals.length,consolidatedItems:[],sharedItems:[],sharedCount:0,excludedCount:0,estimatedTotal:null,estimatedSaving:null};
 }
 
 function getAllConsolidatedIngredients(){
+  const meals=scaledPicks({dropHave:false,halveSome:true});
   if(typeof ShoppingCore.computePlannerBatching==="function"){
-    return ShoppingCore.computePlannerBatching(picks,{excludedNorms:new Set()}).consolidatedItems;
+    return ShoppingCore.computePlannerBatching(meals,{excludedNorms:new Set()}).consolidatedItems;
   }
   const map=new Map();
-  picks.forEach((meal)=>{
+  meals.forEach((meal)=>{
     const ings=meal.ingredients||[];
     ings.forEach((ing)=>{
       const parsed=ShoppingCore.shoppingIngredient(ing);
       const norm=ShoppingCore.normalizeName(parsed.name);
-      if(!map.has(norm)){
-        map.set(norm,{norm,name:parsed.name,qty:parsed.qty||1,unit:parsed.unit||"each",displayQty:`${parsed.qty||1}${parsed.unit&&parsed.unit!=="each"?" "+parsed.unit:""}`,meals:[meal.name]});
+      const dim=(parsed.unit==="kg"||parsed.unit==="g")?"mass":(parsed.unit==="l"||parsed.unit==="ml")?"vol":(parsed.unit||"each");
+      const key=norm+"|"+dim;
+      if(!map.has(key)){
+        map.set(key,{norm,name:parsed.name,qty:parsed.qty||1,unit:parsed.unit||"each",displayQty:`${parsed.qty||1}${parsed.unit&&parsed.unit!=="each"?" "+parsed.unit:""}`,meals:[meal.name]});
       }else{
-        const entry=map.get(norm);
+        const entry=map.get(key);
         entry.qty+=parsed.qty||1;
         entry.displayQty=`${Math.round(entry.qty*100)/100}${entry.unit&&entry.unit!=="each"?" "+entry.unit:""}`;
         if(!entry.meals.includes(meal.name))entry.meals.push(meal.name);
@@ -1050,6 +1284,74 @@ function renderBatchCard(){
       :"Swap a dinner to see overlapping ingredients combined automatically.");
 
   host.replaceChildren(head,line);
+
+  const explain=document.createElement("p");
+  explain.className="am-batch-explain";
+  const sharedCount=summary.sharedCount||shared.length||0;
+  explain.textContent=`Picked for you: different dinners that share ${sharedCount} ingredients, so you buy once and waste less`;
+  host.append(explain);
+  if(summary.estimatedSaving!==null&&summary.estimatedSaving>0){
+    const saveLine=document.createElement("p");
+    saveLine.className="am-batch-saving";
+    saveLine.textContent=`Est. saving ~£${summary.estimatedSaving.toFixed(2)} by sharing packs`;
+    host.append(saveLine);
+  }
+  const budget=Number(store.budgets?.[activeList().id])||0;
+  if(summary.estimatedTotal!==null){
+    if(budget>0){
+      const diff=Math.abs(budget-summary.estimatedTotal);
+      const budgetLine=document.createElement("p");
+      budgetLine.className="am-batch-budget";
+      budgetLine.textContent=summary.estimatedTotal<=budget
+        ?`Est. £${summary.estimatedTotal.toFixed(2)} · £${diff.toFixed(2)} under your £${budget.toFixed(2)} budget`
+        :`Est. £${summary.estimatedTotal.toFixed(2)} · £${diff.toFixed(2)} over your £${budget.toFixed(2)} budget`;
+      host.append(budgetLine);
+      if(summary.estimatedTotal>budget){
+        const swapPrice=document.createElement("button");
+        swapPrice.type="button";
+        swapPrice.className="list-btn";
+        swapPrice.textContent="Swap priciest dinner";
+        swapPrice.style.minHeight="48px";
+        swapPrice.onclick=()=>{
+          const dinnerPicks=picks.filter(p=>!p.leftoversOf);
+          let priciest=0,bestCost=-1;
+          dinnerPicks.forEach((meal,idx)=>{
+            const hh=householdSize();
+            const base=Number(meal.servings)||4;
+            let mult=hh/base;if(meal._batchCook)mult*=2;
+            const clone=cloneMeal(meal);
+            clone.ingredients=(meal.ingredients||[]).filter(ing=>ing.include!==false).map(ing=>{
+              const parsed=ShoppingCore.shoppingIngredient(ing);
+              return{...ing,qty:scaleQty(parsed.qty,parsed.unit,mult),unit:parsed.unit||"each",name:parsed.name};
+            });
+            const estFn=typeof window.AisleMateEstimatePrice==="function"?(item)=>window.AisleMateEstimatePrice(item):null;
+            const pricesMap=(typeof window.PRICES==="object"&&window.PRICES?.items)||{};
+            const cost=typeof ShoppingCore.computePlannerBatching==="function"
+              ?ShoppingCore.computePlannerBatching([clone],{excludedNorms:cupboardChecked,estimatePriceFn:estFn,pricesMap}).estimatedTotal
+              :null;
+            if(cost!=null&&cost>bestCost){bestCost=cost;priciest=idx;}
+          });
+          const old=picks[priciest];
+          const replacement=bestSwapFor(priciest,true);
+          if(!replacement){
+            if(typeof toast==="function")toast("No cheaper dinner fits this plan");
+            return;
+          }
+          picks[priciest]=replacement;
+          lastSwappedOutId=old.id;
+          picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+          draw();
+          if(typeof toast==="function")toast(`Swapped ${old.name} for ${replacement.name}`,()=>{
+            picks[priciest]=old;
+            lastSwappedOutId=null;
+            picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+            draw();
+          });
+        };
+        host.append(swapPrice);
+      }
+    }
+  }
 
   if(topShared.length){
     const ul=document.createElement("ul");
@@ -1142,7 +1444,7 @@ function draw(){
     head.className="am-dinner-header";
     const dayPill=document.createElement("span");
     dayPill.className="am-dinner-day";
-    dayPill.textContent=`Day ${i+1}`;
+    dayPill.textContent=slotDate(i).label;
     head.append(dayPill);
 
     if(typeof isRecipeBookmarked==="function"&&isRecipeBookmarked(m)){
@@ -1155,7 +1457,7 @@ function draw(){
       const custBadge=document.createElement("span");
       custBadge.className="am-recipe-saved-flag";
       custBadge.style.cssText="background:#fef7e0;color:#b06000;";
-      custBadge.textContent="✏️ Customized";
+      custBadge.textContent="✏️ Customised";
       head.append(custBadge);
     }
 
@@ -1165,9 +1467,27 @@ function draw(){
 
     const meta=document.createElement("div");
     meta.className="am-dinner-meta";
-    meta.textContent=[m.cuisine,m.method||"Oven baked",`${m.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
+    meta.textContent=[m.cuisine,m.method||null,m.totalTimeMins?`${m.totalTimeMins} min`:null,`${m.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
 
     info.append(head,title,meta);
+    if(m.leftoversOf){
+      const note=document.createElement("p");
+      note.className="am-dinner-meta";
+      note.textContent=m.note||`Leftovers ${slotDate(i).day} — reheat once`;
+      info.append(note);
+      if(m.storage){
+        const storage=document.createElement("p");
+        storage.className="catalog-note";
+        storage.textContent=m.storage;
+        info.append(storage);
+      }
+    } else if(m._batchCook){
+      const note=document.createElement("p");
+      note.className="am-dinner-meta";
+      const left=picks.find(p=>p.leftoversOf);
+      note.textContent=`Batch cook — leftovers ${left?slotDate(picks.indexOf(left)).day:slotDate(4).day}`;
+      info.append(note);
+    }
 
     const actions=document.createElement("div");
     actions.className="am-dinner-actions";
@@ -1175,8 +1495,8 @@ function draw(){
     const custBtn=document.createElement("button");
     custBtn.type="button";
     custBtn.className="list-btn";
-    custBtn.textContent="Customize";
-    custBtn.setAttribute("aria-label",`Customize ingredients for ${m.name}`);
+    custBtn.textContent="Customise";
+    custBtn.setAttribute("aria-label",`Customise ingredients for ${m.name}`);
     custBtn.onclick=()=>{
       openRecipe(m,{
         isDinnerPlan:true,
@@ -1194,11 +1514,23 @@ function draw(){
     swapBtn.textContent="Swap";
     swapBtn.setAttribute("aria-label",`Swap meal ${m.name}`);
     swapBtn.onclick=()=>{
-      const other=pool()[0];
-      if(other){picks[i]=other;draw();}
+      if(m.leftoversOf)return;
+      const other=bestSwapFor(i,false);
+      if(!other)return;
+      const old=picks[i];
+      picks[i]=other;
+      lastSwappedOutId=old.id;
+      picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+      draw();
+      if(typeof toast==="function")toast(`Swapped ${old.name} for ${other.name}`,()=>{
+        picks[i]=old;
+        lastSwappedOutId=null;
+        picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+        draw();
+      });
     };
 
-    actions.append(custBtn,swapBtn);
+    if(!m.leftoversOf)actions.append(custBtn,swapBtn);
     card.append(media,info,actions);
     return card;
   }));
@@ -1215,39 +1547,64 @@ function draw(){
   `;
   const itemsContainer=box.querySelector("#amCupboardItemsList");
   consolidated.forEach(item=>{
-    const isCupboard=cupboardChecked.has(item.norm);
+    const isHave=cupboardChecked.has(item.norm);
+    const isSome=cupboardSome.has(item.norm);
     const row=document.createElement("div");
     row.className="am-cupboard-item";
     const label=document.createElement("label");
     const cb=document.createElement("input");
     cb.type="checkbox";
-    cb.checked=!isCupboard;
+    cb.checked=!isHave;
     cb.onchange=()=>{
-      if(cb.checked)cupboardChecked.delete(item.norm);
-      else cupboardChecked.add(item.norm);
-      syncButtons();
+      if(cb.checked){cupboardChecked.delete(item.norm);cupboardSome.delete(item.norm);}
+      else{cupboardChecked.add(item.norm);cupboardSome.delete(item.norm);}
+      saveCupboardMemory();
+      draw();
     };
     const qtyText=item.displayQty||`${Math.round((item.qty||1)*100)/100}${item.unit&&item.unit!=="each"?` ${item.unit}`:""}`;
     label.append(cb,`${qtyText} ${item.name}`);
+    const chips=document.createElement("span");
+    chips.style.cssText="display:inline-flex;gap:.3rem;flex-wrap:wrap";
+    [["Buy",()=>{cupboardChecked.delete(item.norm);cupboardSome.delete(item.norm);}],
+     ["Have it",()=>{cupboardChecked.add(item.norm);cupboardSome.delete(item.norm);}],
+     ["Have some",()=>{cupboardChecked.delete(item.norm);cupboardSome.add(item.norm);}]].forEach(([txt,fn])=>{
+      const chip=document.createElement("button");
+      chip.type="button";
+      chip.className="list-btn";
+      chip.style.minHeight="48px";
+      chip.textContent=txt;
+      const selected=(txt==="Buy"&&!isHave&&!isSome)||(txt==="Have it"&&isHave)||(txt==="Have some"&&isSome);
+      chip.setAttribute("aria-pressed",String(selected));
+      chip.onclick=()=>{fn();saveCupboardMemory();draw();};
+      chips.append(chip);
+    });
+    if(rememberedCupboard.has(item.norm)&&(isHave||isSome)){
+      const badge=document.createElement("span");
+      badge.className="am-cupboard-remembered";
+      badge.textContent="remembered";
+      chips.append(badge);
+    }
     const mealsNote=document.createElement("span");
     mealsNote.className="am-cupboard-meals";
     mealsNote.textContent=item.meals.join(", ");
     mealsNote.title=`Used in: ${item.meals.join(", ")}`;
-    row.append(label,mealsNote);
+    row.append(label,chips,mealsNote);
     itemsContainer.append(row);
   });
 
   const quickStaplesBtn=box.querySelector("#amQuickStaplesBtn");
   if(quickStaplesBtn){
     quickStaplesBtn.onclick=()=>{
-      const stapleRegex=/oil|salt|pepper|flour|sugar|butter|stock|garlic|vinegar|spice|herb|paprika|cumin|oregano/i;
+      const stapleRegex=/oil|salt|pepper|flour|sugar|stock|vinegar|spice|herb|paprika|cumin|oregano/i;
       let tagged=0;
       consolidated.forEach(it=>{
         if(stapleRegex.test(it.name)||stapleRegex.test(it.norm)){
           cupboardChecked.add(it.norm);
+          cupboardSome.delete(it.norm);
           tagged++;
         }
       });
+      saveCupboardMemory();
       draw();
       if(typeof toast==="function")toast(`Marked ${tagged} common staples as in your cupboard`);
     };
@@ -1269,20 +1626,43 @@ $("#weekClose").onclick=()=>$("#week").close();
 $("#weekAdd").onclick=()=>{
   const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
   if(dlg&&origShow)dlg.showModal=()=>{};
+  const list=activeList();
+  const before=JSON.stringify(list);
+  const beforeCount=(list.meals||[]).length;
+  const scaled=scaledPicks({dropHave:true,halveSome:true});
   try{
-    picks.forEach(m=>{
-      const filteredIngredients=(m.ingredients||[]).filter(ing=>{
+    picks.forEach((m,i)=>{
+      const slot=slotDate(i);
+      if(m.leftoversOf){
+        addMealToList({...m,ingredients:[],day:slot.day,date:slot.iso,servings:householdSize()},{direct:true,leftovers:true,skipPairings:true});
+        return;
+      }
+      const scaledMeal=scaled.find(s=>s.id===m.id)||m;
+      const filteredIngredients=(scaledMeal.ingredients||[]).filter(ing=>{
+        if(ing.include===false||ing.inCupboard===true)return false;
         const parsed=ShoppingCore.shoppingIngredient(ing);
         const norm=ShoppingCore.normalizeName(parsed.name);
         return !cupboardChecked.has(norm);
       });
-      addMealToList({...m,ingredients:filteredIngredients},{direct:true});
+      const batchNote=m._batchCook?`Batch cook — leftovers ${slotDate(picks.findIndex(p=>p.leftoversOf)>=0?picks.findIndex(p=>p.leftoversOf):4).day}`: (m.note||"");
+      addMealToList({...m,ingredients:filteredIngredients,day:slot.day,date:slot.iso,servings:m._batchCook?householdSize()*2:householdSize(),note:batchNote},{direct:true,skipPairings:true});
     });
   }finally{
     if(dlg&&origShow)dlg.showModal=origShow;
   }
-  if(typeof toast==="function")toast("5 dinners added to your shopping list!");
-  $("#week").close();aisleIndex=-1;showView("tour");
+  const n=(activeList().meals||[]).length-beforeCount;
+  $("#week").close();
+  if(n<=0){
+    if(typeof toast==="function")toast("Those dinners are already on your list");
+    return;
+  }
+  aisleIndex=-1;showView("tour");
+  if(typeof toast==="function")toast(`${n} dinner${n===1?"":"s"} added to your shopping list!`,()=>{
+    Object.assign(list,JSON.parse(before));
+    list._done=null;
+    saveStore();updateHeader();renderFullList();
+    if(typeof renderPlannerSubtab==="function")renderPlannerSubtab();
+  });
 };
 
 const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg><span>Plan 5 dinners for me</span>';
@@ -1291,7 +1671,47 @@ const plannerHost=document.getElementById("amPlannerHost");
 if(plannerHost){plannerHost.replaceChildren(plan);}else{$(".meal-panel").before(plan);}
 const browseHead=document.querySelector(".meal-panel .am-browse-head");
 if(browseHead){browseHead.append(teaBtn);}else{$(".meal-panel").prepend(teaBtn);}
-plan.onclick=()=>{picks=[];cupboardChecked.clear();activeWeekTab="dinners";picks=pool().slice(0,5);draw();$("#week").showModal();};
+function syncHouseholdButtons(){
+  const hh=String(householdSize());
+  document.querySelectorAll(".am-hh-btn").forEach(btn=>{
+    const on=btn.getAttribute("data-hh")===hh;
+    btn.setAttribute("aria-pressed",String(on));
+  });
+}
+document.querySelectorAll(".am-hh-btn").forEach(btn=>{
+  btn.onclick=()=>{
+    saveHouseholdSize(btn.getAttribute("data-hh"));
+    syncHouseholdButtons();
+    draw();
+  };
+});
+const leftoversToggle=$("#weekLeftoversNight");
+if(leftoversToggle){
+  leftoversToggle.onchange=()=>{
+    leftoversNight=!!leftoversToggle.checked;
+    const dinners=picks.filter(p=>!p.leftoversOf);
+    if(leftoversNight){
+      picks=applyLeftoversPlan(dinners.slice(0,4));
+    }else{
+      let next=dinners.slice(0,5);
+      if(next.length<5)next=[...next,...pickDinners(5-next.length,new Set(next.map(p=>p.id)))];
+      picks=applyLeftoversPlan(next);
+    }
+    draw();
+  };
+}
+plan.onclick=()=>{
+  picks=[];
+  lastSwappedOutId=null;
+  leftoversNight=false;
+  if(leftoversToggle)leftoversToggle.checked=false;
+  loadCupboardMemory();
+  activeWeekTab="dinners";
+  rebuildPlan();
+  syncHouseholdButtons();
+  draw();
+  $("#week").showModal();
+};
 
 // Free, ad-free "What's for dinner?" single-recipe picker with pairings
 let teaPick=null;
@@ -1355,7 +1775,7 @@ function drawTea(){
     const flag=document.createElement("span");flag.className="am-recipe-saved-flag";flag.textContent="★ Saved";title.append(flag);
   }
   const meta=document.createElement("p");meta.className="am-tea-meta";
-  meta.textContent=[teaPick.cuisine,teaPick.method||"Oven / hob",`${teaPick.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
+  meta.textContent=[teaPick.cuisine,teaPick.method||null,teaPick.totalTimeMins?`${teaPick.totalTimeMins} min`:null,`${teaPick.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
   const ings=document.createElement("p");ings.className="am-tea-ings";
   const ingNames=(teaPick.ingredients||[]).map(it=>ShoppingCore.shoppingIngredient(it).name).join(", ");
   ings.textContent=`Ingredients: ${ingNames}`;

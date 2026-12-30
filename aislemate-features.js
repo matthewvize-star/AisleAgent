@@ -10594,7 +10594,7 @@
     const baseServings = Number(meal.servings) || 4;
     let multiplier = 1;
     const onListSet = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
-    const stapleRegex = /\b(oil|salt|pepper|flour|sugar|butter|stock|garlic|vinegar|spice|herb|paprika|cumin|oregano|thyme|rosemary|soy sauce|chilli flakes|cinnamon|nutmeg|mustard|honey|mayonnaise|ketchup)\b/i;
+    const stapleRegex = /\b(oil|salt|pepper|flour|sugar|stock|vinegar|spice|herb|paprika|cumin|oregano|thyme|rosemary|soy sauce|chilli flakes|cinnamon|nutmeg|mustard|honey|mayonnaise|ketchup)\b/i;
 
     // Snapshot original ingredients for change detection and reset
     const initialIngredients = (meal.ingredients || []).map((ing) => {
