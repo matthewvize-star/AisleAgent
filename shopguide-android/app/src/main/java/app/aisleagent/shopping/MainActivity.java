@@ -79,9 +79,10 @@ public class MainActivity extends Activity {
     private static final String NOTIFY_CHANNEL_ID = "household_updates";
     private static final String EXTRA_OPEN_LIST_ID = "openListId";
     private static final String EXTRA_SHORTCUT_ACTION = "shortcutAction";
+    private static final String EXTRA_NUDGE_ACTION = WeeklyNudgeScheduler.EXTRA_NUDGE_ACTION;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "household-sync.js", "c.js", "live-scan.js", "aislemate-features.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg", "privacy-policy.html", "terms-of-service.html"
+        "index.html", "household-sync.js", "c.js", "live-scan.js", "aislemate-features.js", "weekly-nudges.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg", "privacy-policy.html", "terms-of-service.html"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private Uri pendingCameraUri;
@@ -464,6 +465,15 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        @JavascriptInterface public boolean weeklyNudgesSupported() {
+            return true;
+        }
+        @JavascriptInterface public void scheduleWeeklyNudges(String json) {
+            WeeklyNudgeScheduler.applyFromJson(MainActivity.this, json);
+        }
+        @JavascriptInterface public void cancelWeeklyNudges() {
+            WeeklyNudgeScheduler.cancelAll(MainActivity.this);
+        }
         @JavascriptInterface public void show(String title, String body, String tag, String listId) {
             runOnUiThread(() -> {
                 if (android.os.Build.VERSION.SDK_INT >= 33
@@ -473,6 +483,7 @@ public class MainActivity extends Activity {
                 NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                 if (nm == null) return;
                 ensureNotificationChannel(nm);
+                WeeklyNudgeScheduler.ensureChannel(MainActivity.this);
                 Intent openIntent = new Intent(MainActivity.this, MainActivity.class);
                 openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 if (listId != null && !listId.isEmpty()) {
@@ -653,6 +664,23 @@ public class MainActivity extends Activity {
                         );
                     }
                 }, 400);
+            }
+        }
+        String nudgeAction = intent.getStringExtra(EXTRA_NUDGE_ACTION);
+        if (nudgeAction != null && !nudgeAction.isEmpty()) {
+            intent.removeExtra(EXTRA_NUDGE_ACTION);
+            String safeNudge = nudgeAction.trim().toLowerCase(Locale.ROOT);
+            if ("plan".equals(safeNudge) || "cook".equals(safeNudge)) {
+                String quotedNudge = JSONObject.quote(safeNudge);
+                webView.postDelayed(() -> {
+                    if (webView != null && !isDestroyed()) {
+                        webView.evaluateJavascript(
+                            "window.__amPendingNudge=" + quotedNudge + ";"
+                                + "window.dispatchEvent(new CustomEvent('aislemate-nudge',{detail:{action:" + quotedNudge + "}}));",
+                            null
+                        );
+                    }
+                }, 420);
             }
         }
         String listId = intent.getStringExtra(EXTRA_OPEN_LIST_ID);
@@ -1119,6 +1147,8 @@ public class MainActivity extends Activity {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
         }
         webView.loadUrl("https://" + HOST + "/index.html");
+        WeeklyNudgeScheduler.ensureChannel(this);
+        WeeklyNudgeScheduler.rescheduleAll(this);
         handleOpenListIntent(getIntent());
     }
 
@@ -1276,6 +1306,9 @@ public class MainActivity extends Activity {
             geoOrigin = null;
         } else if (requestCode == NOTIFICATION_PERMISSION) {
             dispatchNotifyPermissionEvent();
+            if (WeeklyNudgeScheduler.notificationsAllowed(this)) {
+                WeeklyNudgeScheduler.rescheduleAll(this);
+            }
         }
     }
 
