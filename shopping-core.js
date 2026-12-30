@@ -76,6 +76,7 @@
     {id:"meat",pattern:/\b(?:honey\s+(?:roast\s+)?(?:ham|gammon|bacon|sausages?)|meatballs?)\b/i},
     {id:"dairy",pattern:/\b(?:baking\s+(?:camembert|brie|cheese)|cheese\s+spread|cream\s+cheese|garlic\s+butter|herb\s+butter)\b/i},
     {id:"breakfast",pattern:/\b(?:eggs?|egg\s+whites?|egg\s+yolks?|chocolate\s+chips?|lemon\s+curd|lime\s+curd|orange\s+curd|nutella|(?:chocolate|hazelnut)(?:\s+hazelnut)?\s+spread|cake\s+mix|brownie\s+mix|pancake\s+mix|muffin\s+mix|scone\s+mix|pastry\s+mix|baking\s+powder|baking\s+soda)\b/i},
+    {id:"cupboard",pattern:/\b(?:scoby|kombucha\s+scoby|pickles?|gherkins?)\b/i},
     {id:"fruit",pattern:/\b(?:baking\s+potato(?:es)?|sweet\s+potato(?:es)?|sweet\s+pototo(?:es)?|sweet\s+peppers?|sweet\s+onions?|sugar\s+snap\s+peas?|butternut\s+squash|acorn\s+squash|kabocha\s+squash|delicata\s+squash|summer\s+squash|spaghetti\s+squash|crisp\s+(?:iceberg\s+)?lettuce)\b/i}
   ];
   const AUTHORITATIVE_CATEGORIES=[
@@ -111,13 +112,24 @@
   ];
 
   function normalizeName(value){
-    let name=String(value||"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9\s-]/g," ").replace(/\b(large|medium|small|fresh|chopped|diced|minced|sliced)\b/g," ").replace(/\s+/g," ").trim();
+    let name=String(value||"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim();
+    // Keep shop-bought tomato products distinct from fresh tomatoes.
+    name=name
+      .replace(/\b(?:tinned|canned)\s+chopped\s+tomatoes?\b/g," tinnedchoppedtomato ")
+      .replace(/\bchopped\s+tomatoes?\b/g," choppedtomato ")
+      .replace(/\b(?:tinned|canned)\s+tomatoes?\b/g," tinnedtomato ")
+      .replace(/\s+/g," ").trim();
+    name=name.replace(/\b(large|medium|small|fresh|chopped|diced|minced|sliced)\b/g," ").replace(/\s+/g," ").trim();
     name=name.replace(/\b[a-z]{4,}s\b/g,word=>{
       if(word.endsWith("ies"))return word.slice(0,-3)+"y";
       if(word.endsWith("oes"))return word.slice(0,-2);
       if(/(ss|us|is)$/.test(word))return word;
       return word.slice(0,-1)
     });
+    name=name
+      .replace(/\btinnedchoppedtomato\b/g,"tinned chopped tomato")
+      .replace(/\bchoppedtomato\b/g,"chopped tomato")
+      .replace(/\btinnedtomato\b/g,"tinned tomato");
     return name
   }
   function normalizeUnit(value){
@@ -197,27 +209,37 @@
     if(fraction)return Number(fraction[1])/Number(fraction[2]);
     return Number(text)
   }
+  const RANGE_QTY="(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?)";
+  const RANGE_UNIT="(?:kg|g|mg|ml|cl|l|tbsp|tbs|tsp|litres?|liters?)";
+  function collapseLeadingRange(value){
+    const rx=new RegExp(`^(\\s*)(${RANGE_QTY})(\\s*${RANGE_UNIT})?\\s*[-–—]\\s*${RANGE_QTY}(\\s*${RANGE_UNIT})?\\b`,"i");
+    return String(value||"").replace(rx,(_,lead,qty,unit1,unit2)=>`${lead}${qty}${unit1||unit2||""}`);
+  }
   function parseIngredient(text,measure=""){
-    const combined=[measure,text].filter(Boolean).join(" ").trim();
+    const combined=collapseLeadingRange([measure,text].filter(Boolean).join(" ").trim());
     const source=combined.replace(/½/g,"0.5").replace(/¼/g,"0.25").replace(/¾/g,"0.75");
     const trailingMatch=!measure?source.match(/^(.+?)\s*(?:x|×)\s*(\d+(?:[.,]\d+)?)\s*$/i):null;
-    const match=trailingMatch?null:source.match(/^\s*((?:\d+\s+\d+\s*\/\s*\d+)|(?:\d+\s*\/\s*\d+)|(?:\d+(?:[.,]\d+)?))\s*([a-zA-Z]+)?\s*(.*?)\s*$/);
+    // Ranges such as 15–20 or 8-10 must be consumed whole, otherwise the name keeps "–20".
+    const match=trailingMatch?null:source.match(/^\s*((?:\d+\s+\d+\s*\/\s*\d+)|(?:\d+\s*\/\s*\d+)|(?:\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?))\s*(\p{L}+)?\s*(.*?)\s*$/u);
     let qty=1,unit="each",name=source;
     if(trailingMatch){
       name=String(trailingMatch[1]||"").trim();
       qty=toNumber(trailingMatch[2].replace(",","."));
     }else if(match){
-      qty=toNumber(match[1].replace(",","."));
+      const qtyToken=String(match[1]||"").replace(",", ".");
+      const range=qtyToken.match(/^(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/);
+      qty=toNumber(range?range[1]:qtyToken);
       let candidate=String(match[2]||"").toLowerCase();
       const remainder=String(match[3]||"").trim();
       if(candidate&&!UNIT_ALIASES[candidate]){
-        name=[candidate,remainder].filter(Boolean).join(" ")
+        // Keep hyphenated names and comma clauses intact: "8 bone-in thighs", "6 mushrooms, sliced".
+        name=remainder.startsWith("-")||remainder.startsWith(",")?`${candidate}${remainder}`:[candidate,remainder].filter(Boolean).join(" ")
       }else{
         if(candidate)unit=candidate;
         name=remainder
       }
     }
-    name=name.replace(/^(?:of|a|an)\s+/i,"").replace(/^(?:to taste|as needed)\s+/i,"").trim();
+    name=name.replace(/^(?:of|a|an)\s+/i,"").replace(/^(?:to taste|as needed)\s+/i,"").replace(/^[x×]\s+/i,"").replace(/\s+,/g,",").replace(/\s{2,}/g," ").trim();
     if(!name)name=source.trim();
     if(!Number.isFinite(qty)||qty<=0)qty=1;
     const normalizedUnit=normalizeUnit(unit);
@@ -339,10 +361,13 @@
   const MEASURE=/^(?:tbsp?|tbs|tblsp|tablespoons?|tsp|teaspoons?|cups?|pinch(?:es)?|handful|dash|splash|drizzle|sprigs?|cloves?|bunch|cans?|tins?|packets?|pack|jars?|slices?|pieces?|parts?|knob|sticks?|leaves|lbs?|pounds?|oz|ounces?|pints?|quarts?|litres?|g|kg|ml|l)\b\.?\s*/i;
   const PREP=/^(?:finely|roughly|thinly|freshly|chopped|sliced|diced|minced|crushed|grated|beaten|peeled|shredded|large|medium|small|heaped|level|juice of|zest of|a |of |to serve|for frying|the )\s*/i;
   function shoppingIngredient(item){
-    let text=String(item.display||item.name||"").replace(/[\u00bc-\u00be\u2150-\u215e]/g,"1 ").replace(/\([^)]*\)/g,"").trim();
-    const amount=text.match(/^([\d.,\/ -]*\d)\s*/);
+    let text=collapseLeadingRange(String(item.display||item.name||"")).replace(/[\u00bc-\u00be\u2150-\u215e]/g,"1 ").replace(/\([^)]*\)/g,"").trim();
+    const amount=text.match(/^([\d.,\/–— -]*\d)\s*/);
     if(amount)text=text.slice(amount[0].length);
-    const weight=amount&&text.match(/^(kg|g|ml|l)\b/i);
+    // "2 x 400g tins beans" should shop as the beans, not as a name starting with "x".
+    const multipack=text.match(/^[x×]\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)\s*)?(?:tins?|cans?|tubs?|packs?|packets?|jars?|sheets?|bags?)?\s*/i);
+    if(multipack)text=text.slice(multipack[0].length).trim();
+    const weight=!multipack&&amount&&text.match(/^(kg|g|ml|l)\b/i);
     let before;
     do{before=text;text=text.replace(MEASURE,"");if(!/^chopped tomato/i.test(text))text=text.replace(PREP,"")}while(text!==before);
     text=text.replace(/\b(bone)\s*-\s*(in)\b/gi,"$1-$2").replace(/\b(skin)\s*-\s*(on|off)\b/gi,"$1-$2");
@@ -351,7 +376,9 @@
     const name=text||String(item.name);
     const spoon=/\d\s*(?:tbsp?|tbs|tblsp|tablespoon|tsp|teaspoon|cup|pinch|sprig|clove|slice)s?\b/i.test(item.display||"");
     if(weight){const unit=normalizeUnit(weight[1].toLowerCase());return{name,qty:(Number(item.qty)||1)*(item.unit===unit.unit?1:unit.factor),unit:unit.unit}}
-    const count=Number(amount?.[1]);
+    const countToken=String(amount?.[1]||"").trim();
+    const rangeCount=countToken.match(/^(\d+)\s*[-–—]\s*\d+/);
+    const count=Number(rangeCount?rangeCount[1]:countToken);
     return{name,qty:!spoon&&Number.isInteger(count)&&count>0&&count<=24?count:1,unit:"each"}
   }
   const PACK_SIZE_HINTS={
@@ -1148,6 +1175,9 @@
     "sub roll":["gluten","carb"],
     "soft roll":["gluten","carb"],
     "ciabatta roll":["gluten","carb"],
+    "ciabatta loaf":["gluten","carb"],
+    "ciabatta bread":["gluten","carb"],
+    "ciabatta":["gluten","carb"],
     "crusty loaf":["gluten","carb"],
     "crusty loave":["gluten","carb"],
     "sponge finger":["gluten","egg","sugar","carb"],
@@ -1238,6 +1268,13 @@
     "haleem spice":[],
     "ready made curry":[],
     "garam masala":[],
+    "mace":[],
+    "jalapeno":[],
+    "jalapeno pepper":[],
+    "citric acid":[],
+    "hot sauce":[],
+    "hotsauce":[],
+    "hot pepper sauce":[],
     "ras el hanout":[],
     "chinese five spice":[],
     "mixed spice":[],
@@ -1320,6 +1357,7 @@
     "white wine":["alcohol"],
     "sweet vermouth":["alcohol"],
     "beer":["alcohol","gluten"],
+    "lager":["alcohol","gluten"],
     "ale":["alcohol","gluten"],
     "cider":["alcohol"],
     "spiced rum":["alcohol"],
@@ -1367,6 +1405,13 @@
     "sweet chili sauce":["sugar"],
     "black tea":[],
     "tea":[],
+    "scoby":[],
+    "kombucha scoby":[],
+    "starter liquid":[],
+    "pickle":[],
+    "pickles":[],
+    "gherkin":[],
+    "gherkins":[],
     "popcorn kernel":["carb"],
     "shredded coconut":["high_fat"],
     "coconut":["high_fat"],
@@ -1414,6 +1459,8 @@
       .replace(/\bshelf[- ]stable\b/g,"")
       .replace(/\bfive[- ]spice\b/g,"five spice")
       .replace(/\bself[- ]raising\b/g,"self raising")
+      .replace(/\bhot pepper sauce\b/g,"hot pepper sauce")
+      .replace(/\bhot sauce\b/g,"hotsauce")
       .replace(/^\s*(?:[x×]\s*)?\d+(?:[.,\/–-]\d+)?\s*(?:k?g|ml|l|tbsp?|tbs|tsp|cups?|pints?|cans?|tins?|pots?|jars?|bags?|packets?|pack|bunches?|cloves?|sprigs?|handful|pinch(?:es)?|to taste|for frying)\b\.?\s*/gi,"")
       .replace(/\b(?:freshly|finely|roughly|peeled|deseeded|stoned|pitted|halved|quartered|trimmed|washed|rinsed|drained|thawed|defrosted|crushed|grated|melted|chopped|diced|sliced|minced|ground|beaten|toasted|steamed|mashed|cubed|chunked|chunky|thinly|thickly|coarsely|torn|shelled|pin[- ]boned|skinless|boneless|skin[- ]on|bone[- ]in|free[- ]range|unsalted|salted|reduced[- ]salt|low[- ]salt|unsweetened|sweetened|certified|prepared|chilled|frozen|fresh|large|medium|small|tinned|canned|dried|smoked|cooked|uncooked|lean|ripe|firm|mild|hot|cold|warm|boiling|leftover|optional|divided|to taste|for frying|for glazing|for sealing|for dusting|to serve|for the pan|for the tray|into|thick|cubes?|slices?|pieces?|chunks?|wedges?|strips?|lengths?|cm|of|in|with)\b/gi," ")
       .replace(/[^a-z0-9\s-]/g," ")

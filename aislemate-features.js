@@ -979,15 +979,15 @@
       html body{background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
       header{background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
       header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.5rem .75rem}
-      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important}
-      header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:0 1 auto!important}
-      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;color:var(--ink)!important;font-size:1.22rem!important;line-height:1.15!important}
+      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:wrap!important}
+      header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:1 1 auto!important}
+      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;color:var(--ink)!important;font-size:1.22rem!important;line-height:1.15!important}
       header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:.3rem!important}
       header .header-meta-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;min-width:0!important}
-      header .header-list-label{flex:none!important;color:var(--muted)!important;font-size:.76rem!important;font-weight:650!important;letter-spacing:-.005em!important;white-space:nowrap!important}
+      header .header-list-label{flex:1 1 auto!important;min-width:0!important;color:var(--muted)!important;font-size:.76rem!important;font-weight:650!important;letter-spacing:-.005em!important;white-space:normal!important;overflow-wrap:anywhere!important}
       header .header-progress{flex:0 1 auto!important;min-width:0!important;max-width:none!important}
       @media(max-width:420px){header h1{font-size:1.16rem!important}}
-      header #count{text-align:right!important;line-height:1.2!important;white-space:nowrap!important}
+      header #count{text-align:right!important;line-height:1.2!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
       #listName,.list-switch{width:100%!important;flex:none!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;background:var(--card)!important;border:1px solid var(--line)!important;border-radius:13px!important;padding:.45rem .9rem!important;color:var(--ink)!important;font-size:.94rem!important;font-weight:700!important;box-shadow:0 1px 3px rgba(17,30,23,.04)!important;min-height:46px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important}
       .list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line))!important;background:color-mix(in srgb,var(--mint) 38%,var(--card))!important;color:var(--ink)!important}
       header .progress-row{display:flex!important;align-items:center!important;gap:.55rem!important;margin-top:.1rem!important}
@@ -1035,14 +1035,14 @@
       #app .meal-card-name:hover{color:var(--primary)!important}
       #app .meal-card-meta{margin-top:.3rem;color:var(--muted)!important;font-size:.82rem;line-height:1.4;font-weight:550}
       #app .meal-card-note{margin-top:.24rem;color:var(--primary)!important;font-size:.78rem;font-weight:650;line-height:1.35}
-      #app .meal-card-footer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
-      #app .meal-card-stats{display:flex;flex-direction:column;gap:.2rem;min-width:0}
-      #app .meal-card-price{font-size:1.04rem;font-weight:800;color:var(--ink)!important;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15}
+      #app .meal-card-footer{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.7rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
+      #app .meal-card-stats{display:flex;flex-direction:column;gap:.2rem;min-width:0;width:100%}
+      #app .meal-card-price{font-size:1.04rem;font-weight:800;color:var(--ink)!important;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:break-word;line-height:1.25}
       #app .meal-card-price small{font-size:.74rem;font-weight:600;color:var(--muted)!important;margin-left:.22rem}
-      #app .meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted)!important;white-space:nowrap;line-height:1.2}
+      #app .meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted)!important;white-space:normal;line-height:1.2;max-width:100%}
       #app .meal-card-time svg{flex:none;opacity:.85}
-      #app .meal-card-actions{display:flex;align-items:center;gap:.45rem;flex:none}
-      #app .meal-card-actions :is(.add-btn,.list-btn){min-height:44px!important;padding:.45rem 1rem!important;font-size:.86rem!important;font-weight:750!important;border-radius:12px!important;white-space:nowrap;margin-left:0!important}
+      #app .meal-card-actions{display:flex;align-items:stretch;justify-content:stretch;flex-wrap:wrap;gap:.45rem;width:100%}
+      #app .meal-card-actions :is(.add-btn,.list-btn){min-height:44px!important;min-width:44px!important;flex:1 1 7.5rem;padding:.45rem 1rem!important;font-size:.86rem!important;font-weight:750!important;border-radius:12px!important;white-space:nowrap;margin-left:0!important}
       @media(prefers-reduced-motion:reduce){#app .meal-card,#app .meal-card-media img{transition:none!important}}
       .catalog-result{display:grid;grid-template-columns:3.25rem minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:.38rem .72rem;padding:.75rem;border-radius:14px}
       .catalog-result>img,.catalog-result>.catalog-image-placeholder{grid-column:1;grid-row:1/3;align-self:center;width:3.25rem;height:3.25rem;border-radius:10px;object-fit:contain}
@@ -1270,7 +1270,7 @@
       #app .am-unified-add .catalog-note{text-align:center;margin:.65rem 0 .75rem}
       #app .am-unified-add .am-ap-copy .price{grid-column:auto;justify-self:start}
       #tabs{max-width:100%;overflow:hidden}
-      #tabs button{min-width:0}
+      #tabs button{min-width:0;font-size:clamp(11px,3.3vw,13px)!important;line-height:1.15!important}
       #tabs svg{width:min(3.4rem,100%);max-width:100%}
       .catalog-status:empty{display:none!important;margin:0!important}
       .am-browse-fallback{margin-top:.45rem;padding:.45rem .72rem;border-radius:12px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
@@ -1419,7 +1419,7 @@
       #app details.am-setting-card>.am-setting-body>.lists-panel>h3,#app details.am-setting-card>.am-setting-body>.add-panel>h3{display:none!important}
       #app details.am-setting-card .am-setting-copy{display:grid;gap:.12rem;min-width:0;flex:1}
       #app details.am-setting-card .am-setting-copy strong{font-size:.98rem;font-weight:750;color:var(--ink);line-height:1.25}
-      #app details.am-setting-card .am-setting-copy small{font-size:.77rem;font-weight:500;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #app details.am-setting-card .am-setting-copy small{font-size:.77rem;font-weight:500;color:var(--muted);line-height:1.3;white-space:normal;overflow:visible;text-overflow:unset;overflow-wrap:anywhere}
       #app details.lists-panel>:not(summary){margin-left:1.1rem!important;margin-right:1.1rem!important}
       #app details.lists-panel>:last-child{margin-bottom:1.1rem!important}
       #app details.lists-panel>input.preference-search{width:calc(100% - 2.2rem)!important;margin-top:.95rem!important;padding:.55rem .85rem!important}
@@ -1851,6 +1851,15 @@
       .am-guide-foot .add-btn{flex:1;justify-content:center}
       .am-guide-foot .list-btn{flex:0 0 auto}
       @media(prefers-reduced-motion:reduce){.am-guide-dot{transition:none!important}}
+      .am-nudge-block{display:grid;gap:.55rem;padding:.15rem 0 .35rem}
+      .am-nudge-block + .am-nudge-block{border-top:1px solid var(--line);padding-top:.85rem;margin-top:.35rem}
+      .am-nudge-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+      .am-nudge-fields{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+      .am-nudge-fields label{display:grid;gap:.22rem;font-size:.74rem;font-weight:650;color:var(--muted)}
+      .am-nudge-fields select,.am-nudge-fields input[type=time]{min-height:44px;padding:.4rem .55rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:650 .88rem inherit}
+      .am-nudge-note{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4}
+      #amNotifyPromptDialog .am-nudge-actions{display:flex;flex-direction:column;gap:.5rem;margin-top:.85rem}
+      #amNotifyPromptDialog .am-nudge-actions button{width:100%;min-height:48px}
     `,
   });
   document.head.append(style);
@@ -4715,7 +4724,7 @@
     const catalogNoteEl = browsePanel.querySelector(".catalog-note");
     const resultsHost = browsePanel.querySelector(".am-ap-results") || productResults;
     if (catalogNoteEl && resultsHost) resultsHost.after(catalogNoteEl);
-    if (catalogNoteEl) catalogNoteEl.textContent = "Powered by Open Food Facts · store matches shown first";
+    if (catalogNoteEl) catalogNoteEl.textContent = "Open Food Facts · store matches first";
     browsePanel.append(quickToolbar);
     if (hubDetails) browsePanel.append(hubDetails);
     productSearch?.addEventListener("input", () => {
@@ -6645,6 +6654,7 @@
     aisleIndex = -1;
     saveStore();
     window.AisleAnalytics?.track?.("shop_finished");
+    window._amOnFirstShopFinished?.();
     syncStoreSelects();
     syncAisleDropdowns();
     renderListsManager();
@@ -10490,6 +10500,248 @@
     if (guideCb && guideCb.checked !== on) guideCb.checked = on;
   });
 
+  // ---------- WEEKLY TEA REMINDERS (Android local notifications) ----------
+  const weeklyApi = window.WeeklyNudges;
+  const weeklyNative = weeklyApi?.nativeSchedulerAvailable?.(window.NativeNotify);
+  let weeklyPrefs = weeklyApi ? weeklyApi.readPrefs() : null;
+  const weeklyRemindersBody = make("div", { className: "am-voice-panel", id: "amWeeklyRemindersPanel" });
+  const weeklyRemindersDetails = makeSettingCard(
+    "amWeeklyRemindersDetails",
+    "Weekly reminders",
+    weeklyNative ? "Sunday plan · Wednesday cook" : "Android app only",
+    weeklyRemindersBody
+  );
+
+  function weeklyNotifyPermission() {
+    if (window.NativeNotify && typeof window.NativeNotify.getPermission === "function") {
+      try { return String(window.NativeNotify.getPermission() || "default"); } catch { return "default"; }
+    }
+    if (typeof Notification !== "undefined") return String(Notification.permission || "default");
+    return "unsupported";
+  }
+
+  function persistWeeklyPrefs(next) {
+    weeklyPrefs = weeklyApi.writePrefs(next);
+    return weeklyPrefs;
+  }
+
+  function syncWeeklyNativeSchedule() {
+    if (!weeklyApi || !weeklyNative) return;
+    const perm = weeklyNotifyPermission();
+    if (weeklyApi.shouldAutoEnable(perm)) {
+      persistWeeklyPrefs(weeklyApi.applyPermissionGrant(weeklyPrefs));
+    }
+    try {
+      window.NativeNotify.scheduleWeeklyNudges(JSON.stringify(weeklyApi.schedulePayload(weeklyPrefs)));
+    } catch {}
+  }
+
+  function weeklySummaryText() {
+    if (!weeklyNative) return "Android app only";
+    if (!weeklyPrefs) return "Sunday plan · Wednesday cook";
+    const bits = [];
+    if (weeklyPrefs.plan.enabled) bits.push(weeklyApi.formatNudgeWhen(weeklyPrefs.plan));
+    if (weeklyPrefs.cook.enabled) bits.push(weeklyApi.formatNudgeWhen(weeklyPrefs.cook));
+    return bits.length ? bits.join(" · ") : "Off";
+  }
+
+  function renderWeeklyRemindersPanel() {
+    if (!weeklyRemindersBody) return;
+    weeklyRemindersDetails._setSub?.(weeklySummaryText());
+    if (!weeklyApi) {
+      weeklyRemindersBody.replaceChildren(make("p", { className: "am-nudge-note", textContent: "Weekly reminders are unavailable." }));
+      return;
+    }
+    if (!weeklyNative) {
+      weeklyRemindersBody.replaceChildren(
+        make("p", {
+          className: "am-nudge-note",
+          textContent: "Weekly reminders run in the Android app, using this device’s clock. They stay off in the browser.",
+        })
+      );
+      return;
+    }
+    const perm = weeklyNotifyPermission();
+    const makeNudgeBlock = (kind, title, blurb) => {
+      const nudge = weeklyPrefs[kind];
+      const toggle = make("button", {
+        type: "button",
+        className: `am-voice-switch${nudge.enabled ? " on" : ""}`,
+        role: "switch",
+        ariaLabel: `Toggle ${title}`,
+        onclick: () => {
+          const nextOn = !weeklyPrefs[kind].enabled;
+          persistWeeklyPrefs(weeklyApi.setNudgeEnabled(weeklyPrefs, kind, nextOn));
+          if (nextOn && weeklyNotifyPermission() !== "granted") {
+            try { window.NativeNotify.requestPermission(); } catch {}
+          }
+          syncWeeklyNativeSchedule();
+          renderWeeklyRemindersPanel();
+        },
+      });
+      toggle.setAttribute("aria-checked", String(nudge.enabled));
+      const day = make("select", { ariaLabel: `${title} day` });
+      weeklyApi.WEEKDAY_LABELS.forEach((label, idx) => {
+        const opt = make("option", { value: String(idx), textContent: label });
+        if (idx === nudge.weekday) opt.selected = true;
+        day.append(opt);
+      });
+      const time = make("input", {
+        type: "time",
+        value: `${String(nudge.hour).padStart(2, "0")}:${String(nudge.minute).padStart(2, "0")}`,
+        ariaLabel: `${title} time`,
+      });
+      const applyWhen = () => {
+        const [hh, mm] = String(time.value || "10:00").split(":");
+        persistWeeklyPrefs(weeklyApi.setNudgeSchedule(weeklyPrefs, kind, {
+          weekday: Number(day.value),
+          hour: Number(hh),
+          minute: Number(mm),
+        }));
+        syncWeeklyNativeSchedule();
+        weeklyRemindersDetails._setSub?.(weeklySummaryText());
+      };
+      day.addEventListener("change", applyWhen);
+      time.addEventListener("change", applyWhen);
+      return make("div", { className: "am-nudge-block" },
+        make("div", { className: "am-nudge-row" },
+          make("div", { className: "am-voice-head-copy" },
+            make("strong", { textContent: title }),
+            make("small", { textContent: blurb })
+          ),
+          toggle
+        ),
+        make("div", { className: "am-nudge-fields" },
+          make("label", {}, "Day", day),
+          make("label", {}, "Time", time)
+        )
+      );
+    };
+    weeklyRemindersBody.replaceChildren(
+      makeNudgeBlock("plan", "Plan the weekly shop", "Asks what’s for dinner before the big shop."),
+      makeNudgeBlock("cook", "Skip the takeaway this week", "A midweek nudge to cook from the last shop."),
+      make("p", {
+        className: "am-nudge-note",
+        textContent: perm === "granted"
+          ? "Uses this phone’s local time, including clock changes. Mute Weekly reminders in Android settings if you only want household alerts."
+          : "Turn on notifications to receive these reminders. You can change the day and time here.",
+      })
+    );
+  }
+
+  const notifyPromptDialog = make("dialog", { id: "amNotifyPromptDialog", className: "am-dialog" });
+  notifyPromptDialog.setAttribute("aria-labelledby", "amNotifyPromptTitle");
+  document.body.append(notifyPromptDialog);
+
+  function closeNotifyPrompt(markPrompted) {
+    if (markPrompted && weeklyApi) persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+    if (notifyPromptDialog.open) notifyPromptDialog.close();
+  }
+
+  function maybeAskNotifyAfterFirstShop() {
+    if (!weeklyApi || !weeklyNative) return;
+    if ((store.history || []).length && !weeklyPrefs.firstShopDone) {
+      persistWeeklyPrefs(weeklyApi.markFirstShopDone(weeklyPrefs));
+    }
+    const perm = weeklyNotifyPermission();
+    if (weeklyApi.shouldAutoEnable(perm)) {
+      persistWeeklyPrefs(weeklyApi.applyPermissionGrant(weeklyPrefs));
+      persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+      syncWeeklyNativeSchedule();
+      renderWeeklyRemindersPanel();
+      return;
+    }
+    if (!weeklyApi.shouldAskPermissionPrompt({
+      nativeSupported: weeklyNative,
+      firstShopDone: weeklyPrefs.firstShopDone,
+      permission: perm,
+      permissionPrompted: weeklyPrefs.permissionPrompted,
+    })) return;
+    if (hasOpenBlockingDialog()) {
+      setTimeout(maybeAskNotifyAfterFirstShop, 600);
+      return;
+    }
+    notifyPromptDialog.replaceChildren(
+      make("h3", { id: "amNotifyPromptTitle", textContent: "Turn on notifications" }),
+      make("p", {
+        className: "catalog-note",
+        textContent: "AisleAgent can send weekly dinner reminders and household list updates. You can change or turn these off in Settings.",
+      }),
+      make("div", { className: "am-nudge-actions" },
+        btn("Turn on notifications", () => {
+          persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+          try { window.NativeNotify.requestPermission(); } catch {}
+          notifyPromptDialog.close();
+        }, "add-btn primary"),
+        btn("Not now", () => closeNotifyPrompt(true), "list-btn")
+      )
+    );
+    notifyPromptDialog.showModal();
+  }
+
+  window._amOnFirstShopFinished = () => {
+    if (!weeklyApi) return;
+    persistWeeklyPrefs(weeklyApi.markFirstShopDone(weeklyPrefs));
+    setTimeout(maybeAskNotifyAfterFirstShop, 280);
+  };
+
+  function openRecipeSubtab(tab) {
+    if (typeof window._amSwitchRecipeSubtab === "function") {
+      window._amSwitchRecipeSubtab(tab);
+      return;
+    }
+    document.querySelector(`.am-recipe-subtabs [data-sub="${tab}"]`)?.click();
+  }
+
+  function runWeeklyNudge(action) {
+    const clean = String(action || "").trim().toLowerCase();
+    if (clean === "plan") {
+      if (typeof showView === "function") showView("recipes");
+      setTimeout(() => openRecipeSubtab("planner"), 80);
+      return;
+    }
+    if (clean === "cook") {
+      if (typeof showView === "function") showView("recipes");
+      setTimeout(() => {
+        openRecipeSubtab("browse");
+        const hint = weeklyApi?.lastShopSearchHint?.(store.history, window.ShoppingCore?.normalizeName);
+        const input = document.getElementById("mealSearch");
+        if (hint && input) {
+          input.value = hint;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }, 80);
+    }
+  }
+
+  renderWeeklyRemindersPanel();
+  weeklyRemindersDetails.addEventListener("toggle", () => {
+    if (weeklyRemindersDetails.open) renderWeeklyRemindersPanel();
+  });
+  if (weeklyNative) syncWeeklyNativeSchedule();
+  setTimeout(maybeAskNotifyAfterFirstShop, 420);
+
+  window.addEventListener("aislemate-notify-permission", () => {
+    if (!weeklyApi) return;
+    const perm = weeklyNotifyPermission();
+    if (weeklyApi.shouldAutoEnable(perm)) {
+      persistWeeklyPrefs(weeklyApi.applyPermissionGrant(weeklyPrefs));
+      persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+      syncWeeklyNativeSchedule();
+    } else if (weeklyPrefs.firstShopDone) {
+      persistWeeklyPrefs(weeklyApi.markPermissionPrompted(weeklyPrefs));
+    }
+    renderWeeklyRemindersPanel();
+  });
+  window.addEventListener("aislemate-nudge", (e) => {
+    runWeeklyNudge(e?.detail?.action);
+  });
+  if (window.__amPendingNudge) {
+    const pendingNudge = window.__amPendingNudge;
+    window.__amPendingNudge = "";
+    setTimeout(() => runWeeklyNudge(pendingNudge), 260);
+  }
+
   // Assemble More tab in the requested order: Your lists first, List templates next, Ad-free at the bottom!
   const orderedMore = [
     listsDetails,
@@ -10500,6 +10752,7 @@
     dietDetailsEl,
     celebrationsDetails,
     accessibilityDetails,
+    weeklyRemindersDetails,
     guideDetails,
     scanSharingDetails,
     (() => {
@@ -12085,3 +12338,4 @@
     setTimeout(() => runAppShortcut(pending), 220);
   }
 })();
+

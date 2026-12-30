@@ -12,6 +12,8 @@
 -keepclassmembers class app.aisleagent.shopping.MainActivity$NativeNotify {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keep class app.aisleagent.shopping.WeeklyNudgeReceiver { *; }
+-keep class app.aisleagent.shopping.WeeklyNudgeScheduler { *; }
 -keepclassmembers class app.aisleagent.shopping.MainActivity$NativeGoogleAuth {
     @android.webkit.JavascriptInterface <methods>;
 }

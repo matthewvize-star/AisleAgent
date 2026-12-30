@@ -12,6 +12,7 @@ const USER_FACING_FILES = [
   "manifest.json",
   "c.js",
   "aislemate-features.js",
+  "weekly-nudges.js",
   "shopping-core.js",
   "household-sync.js",
   "live-scan.js",

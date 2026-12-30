@@ -146,6 +146,82 @@ function splitMethodSteps(methodText) {
   return normalized.join("\n");
 }
 
+function parseMins(value) {
+  if (value === 0 || value === "0") return 0;
+  if (value == null || value === "") return null;
+  const n = parseInt(value, 10);
+  return Number.isInteger(n) ? n : null;
+}
+
+function minuteMentions(step) {
+  const found = [];
+  const text = String(step || "")
+    .replace(/½/g, ".5")
+    .replace(/(\d)\s*\.5/g, "$1.5")
+    .replace(/\b(?:within|up to)\s+\d+(?:\s*[–-]\s*\d+)?\s*(?:hours?|days?|weeks?|months?)\b/gi, " ")
+    .replace(/\b(?:taste|check|try)\s+after\s+\d+\s*(?:hours?|days?)\b/gi, " ");
+  for (const match of text.matchAll(/(?:(\d+(?:\.\d+)?)\s*[–-]\s*)?(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?)\b/gi)) {
+    const high = Number(match[2]);
+    const unit = match[3].toLowerCase();
+    found.push(unit.startsWith("h") ? high * 60 : high);
+  }
+  for (const match of text.matchAll(/(?:(\d+)\s*[–-]\s*)?(\d+)\s*(days?)\b/gi)) {
+    found.push(Number(match[2]) * 24 * 60);
+  }
+  if (!found.length && /\b\d+\s*(?:–|-)?\s*\d*\s*seconds?\b/i.test(text)) found.push(1);
+  return found;
+}
+
+function estimateTimes(instructions, name) {
+  const steps = String(instructions || "")
+    .split(/\n+/)
+    .flatMap((line) => line.split(/(?<=\.)\s+(?=[A-Z])/))
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const title = String(name || "");
+  const noCookDish = /\b(?:salsa|za'?atar|zaatar|trifle)\b/i.test(title);
+  let prep = 0;
+  let cook = 0;
+  for (const step of steps) {
+    const mins = minuteMentions(step);
+    if (!mins.length) continue;
+    const longest = Math.max(...mins);
+    const waiting = /\b(?:chill|rest|marinate|prove|rise|soak|cool|stand|refrigerat\w*|leave (?:to|for|at)|ferment)\b/i.test(step);
+    const cooking = /\b(?:cook|bake|roast|fry|simmer|boil|grill|griddle|barbecue|oven|air-fry|stew|braise|poach|steam|reduce|toast)\b/i.test(step);
+    const activeCook = /\b(?:bake|roast|fry|simmer|boil|grill|griddle)\b/i.test(step);
+    if (waiting && longest >= 30 && !activeCook) prep += longest;
+    else if (cooking && !noCookDish) cook += longest;
+    else prep += longest;
+  }
+  if (prep <= 0) prep = Math.min(30, Math.max(5, steps.length * 3));
+  if (noCookDish) cook = 0;
+  if (cook <= 0 && !noCookDish && steps.some((s) => /\b(?:cook|bake|roast|fry|frying pan|simmer|boil|grill|oven|air-fry|toast)\b/i.test(s))) {
+    const cookedMins = steps.flatMap((s) => minuteMentions(s)).filter((n) => n > 0 && n < 30);
+    cook = cookedMins.length ? Math.max(...cookedMins) : 10;
+  }
+  return { prep, cook };
+}
+
+function recipeTimes(prepRaw, cookRaw, totalRaw, instructions, name) {
+  let prep = parseMins(prepRaw);
+  let cook = parseMins(cookRaw);
+  const total = parseMins(totalRaw);
+  if (prep == null || cook == null) {
+    const est = estimateTimes(instructions, name);
+    if (prep == null) prep = est.prep;
+    if (cook == null) cook = est.cook;
+  }
+  if (total != null && total > prep + cook) prep += total - (prep + cook);
+  prep = Math.round(prep);
+  cook = Math.round(cook);
+  let sum = prep + cook;
+  if (sum <= 0) {
+    prep = 5;
+    sum = 5;
+  }
+  return { prepTimeMins: prep, cookTimeMins: cook, totalTimeMins: sum };
+}
+
 function parseBool(v) {
   return String(v || "").trim().toLowerCase() === "true";
 }
@@ -184,8 +260,12 @@ function parseIngredientsList(rawPipe) {
     .filter(Boolean)
     .map((display) => {
       const p = ShoppingCore.parseIngredient(display);
+      const name = String(p.name || display)
+        .replace(/\b(bone|skin|fat|sugar|gluten|dairy)\s+-(in|on|off|free)\b/gi, "$1-$2")
+        .replace(/\s+,/g, ",")
+        .trim();
       return {
-        name: p.name || display,
+        name: name || display,
         qty: p.qty || 1,
         unit: p.unit || "each",
         display,
@@ -292,13 +372,13 @@ function main() {
       method: cleanedCat,
       description: String(ir.description || r.refined_description || "").trim(),
       instructions: splitMethodSteps(ir.method),
-      prepTimeMins: parseInt(ir.preparation_time_mins, 10) || null,
-      cookTimeMins: parseInt(ir.cooking_time_mins, 10) || null,
-      totalTimeMins:
-        parseInt(ir.total_time_mins, 10) ||
-        parseInt(r.refined_total_time_mins, 10) ||
-        parseInt(r.total_time_mins, 10) ||
-        null,
+      ...recipeTimes(
+        ir.preparation_time_mins,
+        ir.cooking_time_mins,
+        ir.total_time_mins || r.refined_total_time_mins || r.total_time_mins,
+        splitMethodSteps(ir.method),
+        r.recipe_name
+      ),
       tips: String(ir.tip || "").trim(),
       storage: String(ir.storage || "").trim(),
       equipment: String(ir.equipment || "").trim(),
@@ -341,15 +421,15 @@ function main() {
       continue;
     }
     seenBcNorm.add(kn);
-    const ingredients = (r.ingredients || []).map((it) => ({
-      name: it.name,
-      qty: it.qty || 1,
-      unit: it.unit || "each",
-      display: it.display || it.name,
-    }));
+    const ingredients = parseIngredientsList(
+      (r.ingredients || []).map((it) => it.display || it.name).join("|")
+    );
     const dietary = deriveBasedCookingDietary({ ...r, ingredients });
+    const times = recipeTimes(r.prepTimeMins, r.cookTimeMins, r.totalTimeMins, r.instructions, r.name);
     keptBasedCooking.push({
       ...r,
+      ingredients,
+      ...times,
       thumbnail: "",
       imageAttribution: null,
       emoji: deriveEmoji(r.method || "", "", r.name),
