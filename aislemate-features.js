@@ -2071,12 +2071,6 @@
           };
           store.barcodes[code] = record;
           saveStore();
-          window.AisleHouseholdSync?.logAnonymousScan?.({
-            barcode: code,
-            productName: record.name,
-            brand: record.brand || "",
-            category: Array.isArray(record.categories) ? String(record.categories[0] || "") : "",
-          });
           return { ...record, fromCache: false };
         }
       } catch {}
@@ -11543,7 +11537,7 @@
                   window.AisleHouseholdSync.setScanSharingPref(on);
                 } else {
                   try { localStorage.setItem("aislemate-scan-sharing-v1", on ? "1" : "0"); } catch {}
-                  window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { enabled: on } }));
+                  window.dispatchEvent(new CustomEvent("aislemate-scan-sharing-changed", { detail: { on, enabled: on } }));
                 }
               },
             }),

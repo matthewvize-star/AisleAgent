@@ -436,12 +436,6 @@
       store.barcodes = store.barcodes || {};
       store.barcodes[clean] = { code: clean, name, brand, quantity, categories, ...(aisleId ? { aisleId } : {}), source: store.barcodes[clean]?.source || "openfoodfacts" };
       if (typeof saveStore === "function") saveStore();
-      window.AisleHouseholdSync?.logAnonymousScan?.({
-        barcode: clean,
-        productName: name,
-        brand,
-        category: Array.isArray(categories) ? String(categories[0] || "") : String(aisleId || ""),
-      });
     }
 
     const record = { code: clean, name, brand, quantity, aisleId, price, categories };
