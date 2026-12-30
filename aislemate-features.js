@@ -1245,7 +1245,19 @@
       #app #supermarketSelect{grid-column:1;width:100%;min-height:48px!important;padding:.45rem .75rem;font-size:.86rem}
       #app .am-unified-add .am-capture-bar{grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
       #app .am-unified-add .am-capture-btn{min-height:2.6rem;flex-direction:row;padding:.35rem .45rem;border-radius:999px;font-size:.74rem}
-      #app .am-unified-add #productResults,.am-unified-add .am-ap-results{max-height:min(22rem,52vh);overflow:auto}
+      #app .am-unified-add>.add-panel,#app .am-unified-add-panel{margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
+      #app .am-unified-add,#app .am-unified-add>#amBrowseWrap,#app .am-unified-add-panel,#app .am-unified-add #productResults,#app .am-unified-add .am-ap-results,#app .am-unified-add .am-ap-list,#app .am-unified-add .am-ap-copy{min-width:0!important;max-width:100%!important}
+      #app .am-unified-add #productResults,#app .am-unified-add .am-ap-results,#app .am-unified-add .am-ap-list,#app .am-unified-add .am-ap-results>*{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;max-height:none;overflow:visible}
+      #app .am-unified-add .am-ap-show-all{width:100%}
+      #app .am-unified-add .am-ap-cat{white-space:normal;overflow:visible;text-overflow:unset}
+      #app .am-unified-add .am-ap-row,#app .am-unified-add .catalog-result{max-width:100%;min-width:0;display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-template-rows:auto;align-items:center;gap:.75rem;padding:.75rem 2px;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+      #app .am-unified-add .am-ap-thumb{width:52px;height:52px;border-radius:12px}
+      #app .am-unified-add .am-ap-plus-btn{width:44px;height:44px;min-width:44px;min-height:44px}
+      #app .am-unified-add .catalog-note{text-align:center;margin:.65rem 0 .75rem}
+      #app .am-unified-add .am-ap-copy .price{grid-column:auto;justify-self:start}
+      #tabs{max-width:100%;overflow:hidden}
+      #tabs button{min-width:0}
+      #tabs svg{width:min(3.4rem,100%);max-width:100%}
       .catalog-status:empty{display:none!important;margin:0!important}
       .am-browse-fallback{margin-top:.45rem;padding:.45rem .72rem;border-radius:12px;border:1px dashed var(--line);background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
       .am-info-list{display:grid;gap:.5rem;margin:.55rem 0}
@@ -4682,6 +4694,10 @@
       detailsToggleBtn
     );
     browsePanel.prepend(addHead);
+    const catalogNoteEl = browsePanel.querySelector(".catalog-note");
+    const resultsHost = browsePanel.querySelector(".am-ap-results") || productResults;
+    if (catalogNoteEl && resultsHost) resultsHost.after(catalogNoteEl);
+    if (catalogNoteEl) catalogNoteEl.textContent = "Powered by Open Food Facts · store matches shown first";
     browsePanel.append(quickToolbar);
     if (hubDetails) browsePanel.append(hubDetails);
     productSearch?.addEventListener("input", () => renderUsualsCard({ force: true }));
@@ -5038,20 +5054,19 @@
       const seq = ++productLiveSeq;
       cardSyncFns.clear();
       const targetList = listEl || productResults;
-      const cards = [...targetList.querySelectorAll(".am-ap-row")];
+      const cards = [...targetList.querySelectorAll(".am-ap-row:not(.am-ap-custom-btn)")];
       const shown = Array.isArray(matches) ? matches : [];
 
       cards.forEach((card, idx) => {
         const prod = shown[idx];
         if (!prod) return;
         const pName = String(prod.product_name || prod.product_name_en || "").trim();
-        const priceHost = card.querySelector(".am-ap-meta-row") || card.querySelector(".am-ap-copy") || card;
+        const priceHost = card.querySelector(".am-ap-copy") || card.querySelector(".am-ap-meta-row") || card;
         let pr = card.querySelector(".price");
         if (!pr) {
           const est = estimatePrice({ name: pName, aisleId: prod.aisleId || productAisleId(prod) });
           pr = make("small", {
             className: "price",
-            style: "opacity:.78;font-weight:700",
             textContent: `~£${est.unit.toFixed(2)} est.`,
           });
           priceHost.append(pr);
@@ -5067,7 +5082,7 @@
         if (!card || !info) return;
         product._livePrice = info.latestPrice;
         product._livePriceInfo = info;
-        const priceHost = card.querySelector(".am-ap-meta-row") || card.querySelector(".am-ap-copy") || card;
+        const priceHost = card.querySelector(".am-ap-copy") || card.querySelector(".am-ap-meta-row") || card;
         let pr = card.querySelector(".price");
         if (!pr) {
           pr = make("small", { className: "price" });
@@ -5111,7 +5126,7 @@
           }
         });
 
-        targetList.querySelector(".am-live-strip")?.remove();
+        document.querySelectorAll(".am-unified-add .am-live-strip, .am-ap-results .am-live-strip").forEach((el) => el.remove());
         const extraMatches = (liveMatches || []).filter((m) => {
           if (ProductCatalog.mentionsCompetingRetailer && ProductCatalog.mentionsCompetingRetailer(m, sid)) return false;
           if (BASE_STORE_IDS.has(sid) && !m.shopMatched) return false;
@@ -5166,7 +5181,16 @@
               return rowEl;
             })
           );
-          targetList.append(strip);
+          const resultsHost = targetList.closest(".am-ap-results") || targetList;
+          const captureBar = document.querySelector(".am-unified-add .am-capture-bar");
+          const note = document.querySelector(".am-unified-add .catalog-note");
+          if (captureBar) captureBar.after(strip);
+          else if (note) note.after(strip);
+          else {
+            const showAll = resultsHost.querySelector(".am-ap-show-all");
+            if (showAll) showAll.after(strip);
+            else resultsHost.append(strip);
+          }
         }
 
         const totalLive = liveCards + extraMatches.length;

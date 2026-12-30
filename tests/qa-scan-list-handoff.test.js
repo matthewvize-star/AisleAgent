@@ -126,9 +126,15 @@ test("List tab uses one unified Add bar, capped search results, swipe usuals, an
   assert.ok(features.includes("flex-wrap:nowrap"));
   assert.ok(features.includes("am-filter-search-btn"));
   assert.ok(features.includes("searchWrap.hidden = true"));
-  assert.ok(widget.includes("resultsBox.append(listEl, customBtn, showAllBtn)"));
+  assert.ok(widget.includes("resultsBox.append(listEl, showAllBtn)"));
+  assert.ok(widget.includes("listEl.append(customBtn)"));
+  assert.ok(widget.includes("previewCount) || 3"));
   assert.ok(widget.includes("Show all"));
-  assert.ok(widget.includes("Add as your own item"));
+  assert.equal(widget.includes("max-height:min(22rem,52vh)"), false);
+  assert.ok(features.includes("am-unified-add-panel"));
+  assert.ok(widget.includes("Your own item"));
+  assert.ok(widget.includes("Can't see the one you want?"));
+  assert.ok(widget.includes("✏️"));
   assert.ok(widget.includes("am-ap-custom-btn"));
   assert.ok(widget.includes("buildCustomAddLabel"));
 });
