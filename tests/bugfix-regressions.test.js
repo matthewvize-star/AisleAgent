@@ -196,9 +196,9 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v110", () => {
+test("Service worker cache bumped to aislemate-v111", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v110";/);
+  assert.match(sw, /const CACHE = "aislemate-v111";/);
 });
 
 test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {
@@ -221,7 +221,8 @@ test("Optional sign-in lets users continue unsigned in with saving and sharing d
   assert.match(sync, /stripForeignListsFromStore/);
   assert.match(sync, /if \(!isVerifiedGoogleUser\(currentUser\)\) return;/);
 
-  assert.match(cjs, /function saveStore\(\)\{if\(!canSaveAndShare\(\)\)return;/);
+  assert.match(cjs, /function saveStore\(\)\{if\(!canSaveAndShare\(\)\)\{/);
+  assert.ok(cjs.includes("aislemate-guest-recipes-v1"));
   assert.match(cjs, /getSharedOwnerInfo\(id\)\.isShared&&!canSaveAndShare\(\)/);
   assert.match(cjs, /customRecipeBtn/);
   assert.match(cjs, /toggleRecipeBookmark/);
@@ -232,7 +233,7 @@ test("Optional sign-in lets users continue unsigned in with saving and sharing d
   assert.match(features, /backupGuestGate/);
   assert.match(features, /Saving templates is turned off/);
   assert.match(features, /Custom shops & aisles are turned off/);
-  assert.match(features, /listShareBtn\.hidden = totalN === 0 \|\| !canSaveAndShare\(\);/);
+  assert.match(features, /listShareBtn\.hidden = totalN === 0;/);
 
   assert.match(rules, /allow get:\s*if isVerified\(\) && isValidInviteCode\(code\)/);
   assert.match(rules, /allow get:\s*if isVerified\(\) && isValidId\(owner\) && isValidId\(listId\) && isSpaceMember\(owner\)/);

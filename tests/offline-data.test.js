@@ -7,8 +7,6 @@ test("bundled product examples are tagged for each supported supermarket",()=>{
   assert.equal(Object.hasOwn(offlineData,"fallbackMeals"),false);
   for(const product of fallbackProducts){
     assert.ok(product.offlineExample);
-    for(const store of ["tesco","sainsbury-s","asda","morrisons","aldi","lidl","waitrose"]){
-      assert.ok(product.stores_tags.includes(store),`${product.product_name} missing ${store}`)
-    }
+    assert.deepEqual(product.stores_tags, [], `${product.product_name} should not claim a store tick offline`);
   }
 });

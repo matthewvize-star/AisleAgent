@@ -29,6 +29,9 @@ test("firestore.rules enforces strict create-only validation and no client reads
   assert.match(rules, /match \/feedback\/\{feedbackId\}[\s\S]*?allow get, list, update, delete: if false;/);
 
   assert.match(rules, /scannedAt == request\.time/);
+  assert.match(rules, /incoming\(\)\.barcode\.size\(\) <= 64/);
+  assert.match(rules, /incoming\(\)\.productName\.size\(\) <= 120/);
+  assert.match(rules, /allow create: if isSignedIn\(\)/);
   assert.match(rules, /recordedAt == request\.time/);
   assert.match(rules, /createdAt == request\.time/);
 
@@ -76,7 +79,7 @@ test("aislemate-features.js implements consent-gated analytics, unknown-barcode 
   // Scan-sharing Settings card + welcome screens (default on, synced via event)
   assert.ok(js.includes("amScanSharingDetails"));
   assert.ok(js.includes("Help improve AisleAgent by sharing anonymous product scans"));
-  assert.ok(js.includes("amOnboardingScanSharing"));
+  assert.ok(js.includes("Share anonymous scan data"));
   assert.ok(js.includes("aislemate-scan-sharing-changed"));
   const sync = read("household-sync.js");
   assert.ok(sync.includes("amAuthGateScanSharing"));

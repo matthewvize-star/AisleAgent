@@ -16,7 +16,7 @@ on:
         description: 'Visible Play versionName (e.g. 1.4)'
         required: false
         type: string
-        default: '1.4'
+        default: '1.5'
 
 permissions:
   contents: read
