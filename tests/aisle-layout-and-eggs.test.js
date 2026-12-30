@@ -7,8 +7,6 @@ const ShoppingCore = require("../shopping-core.js");
 const root = path.resolve(__dirname, "..");
 
 const EXPECTED_TESCO_ORDER = [
-  "health",
-  "baby",
   "cupboard",
   "breakfast",
   "chilled",
@@ -20,9 +18,19 @@ const EXPECTED_TESCO_ORDER = [
   "treats",
   "drinks",
   "alcohol",
+  "frozen",
+  "health",
+  "baby",
   "pets",
   "house",
-  "frozen",
+  "home",
+  "garden",
+  "electronics",
+  "toys",
+  "clothing",
+  "sports",
+  "hobbies",
+  "kiosk",
   "other",
 ];
 
@@ -46,17 +54,22 @@ const AISLE_TEMPLATE = [
   { id: "other", title: "Other", tip: "Products that need an aisle correction." },
 ];
 
-test("Tesco default aisle layout matches the exact requested 17-aisle order", () => {
+test("Tesco default aisle layout walks food first, then non-food departments", () => {
   const layout = ShoppingCore.getDefaultStoreAisles("tesco", AISLE_TEMPLATE);
   assert.deepEqual(
     layout.map((a) => a.id),
     EXPECTED_TESCO_ORDER
   );
-  assert.equal(layout[7].id, "dairy");
-  assert.equal(layout[7].title, "Cheese, milk & dairy");
-  assert.equal(layout[3].id, "breakfast");
-  assert.equal(layout[3].title, "Jam, sugar, baking & eggs");
-  assert.equal(layout[16].id, "other");
+  assert.equal(layout.find((a) => a.id === "dairy").title, "Cheese, milk & dairy");
+  assert.equal(layout.find((a) => a.id === "breakfast").title, "Jam, sugar, baking & eggs");
+  assert.equal(layout.find((a) => a.id === "cupboard").title, "Food Cupboard");
+  assert.equal(layout.find((a) => a.id === "fruit").title, "Fruit & veg");
+  assert.notEqual(layout.find((a) => a.id === "fruit").title, "Fresh Food");
+  assert.equal(layout.find((a) => a.id === "home").title, "Home & Furniture");
+  assert.equal(layout.find((a) => a.id === "kiosk").title, "Kiosk");
+  assert.ok(layout.findIndex((a) => a.id === "frozen") < layout.findIndex((a) => a.id === "health"));
+  assert.equal(layout.at(-1).id, "other");
+  assert.ok(!layout.some((a) => /Halloween|Christmas|Marketplace|Best Night In/i.test(a.title)));
   assert.ok(!/between jam and meat/i.test(layout.find((a) => a.id === "fruit").tip));
 });
 
@@ -224,17 +237,17 @@ test("Shop map drawer supports hold-and-drag reorder with confirmation and prese
     fullTesco.findIndex((a) => a.id === "breakfast"),
     fullTesco.findIndex((a) => a.id === "cupboard")
   );
-  assert.equal(movedUp.length, 17);
+  assert.equal(movedUp.length, fullTesco.length);
   assert.ok(movedUp.findIndex((a) => a.id === "breakfast") < movedUp.findIndex((a) => a.id === "cupboard"));
-  assert.equal(movedUp.findIndex((a) => a.id === "health"), 0);
-  assert.equal(movedUp.findIndex((a) => a.id === "baby"), 1);
+  assert.equal(movedUp.findIndex((a) => a.id === "home"), fullTesco.findIndex((a) => a.id === "home"));
+  assert.equal(movedUp.findIndex((a) => a.id === "kiosk"), fullTesco.findIndex((a) => a.id === "kiosk"));
 
   const movedDown = ShoppingCore.reorderAisles(
     fullTesco,
     fullTesco.findIndex((a) => a.id === "breakfast"),
     fullTesco.findIndex((a) => a.id === "meat")
   );
-  assert.equal(movedDown.length, 17);
+  assert.equal(movedDown.length, fullTesco.length);
   assert.ok(movedDown.findIndex((a) => a.id === "breakfast") > movedDown.findIndex((a) => a.id === "meat"));
   assert.ok(movedDown.findIndex((a) => a.id === "breakfast") < movedDown.findIndex((a) => a.id === "dairy"));
 });

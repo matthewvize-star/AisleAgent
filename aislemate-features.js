@@ -121,6 +121,11 @@
     { id: "aldi", name: "Aldi", tags: ["aldi"], builtIn: true },
     { id: "lidl", name: "Lidl", tags: ["lidl"], builtIn: true },
     { id: "waitrose", name: "Waitrose", tags: ["waitrose"], builtIn: true },
+    { id: "marks-and-spencer", name: "M&S Food", tags: ["marks-and-spencer", "marks-spencer", "m-s"], builtIn: true },
+    { id: "coop", name: "Co-op", tags: ["co-op", "coop"], builtIn: true },
+    { id: "iceland", name: "Iceland", tags: ["iceland"], builtIn: true },
+    { id: "supervalu", name: "SuperValu", tags: ["supervalu", "super-valu"], builtIn: true, regionNote: "Northern Ireland only" },
+    { id: "centra", name: "Centra", tags: ["centra"], builtIn: true, regionNote: "Northern Ireland only" },
   ];
   const BASE_STORE_IDS = new Set(BASE_STORES.map((s) => s.id));
   const SIMILAR_STOPWORDS = new Set([
@@ -220,6 +225,15 @@
     return allStores().find((s) => s.id === id)?.name || "Tesco";
   }
 
+  function storeRegionNote(id = activeStoreId()) {
+    return allStores().find((s) => s.id === id)?.regionNote || "";
+  }
+
+  function storePickerLabel(store) {
+    if (!store) return "Tesco";
+    return store.regionNote ? `${store.name} · ${store.regionNote}` : store.name;
+  }
+
   function getStoreAisles(storeId = activeStoreId()) {
     const saved = store.storeAisles?.[storeId];
     if (Array.isArray(saved) && saved.length) {
@@ -314,7 +328,7 @@
       if (!sel) continue;
       const prev = sel.value;
       sel.replaceChildren(
-        ...stores.map((s) => new Option(s.name + (s.builtIn ? "" : " (custom)"), s.id))
+        ...stores.map((s) => new Option(storePickerLabel(s) + (s.builtIn ? "" : " (custom)"), s.id))
       );
       if (sel === supermarketSelect) {
         if (stores.some((s) => s.id === current)) sel.value = current;
@@ -3751,6 +3765,7 @@
             ? `Custom walking order${ov ? ` · ${ov} saved` : ""}`
             : (storeLayoutHint(s.id) || `${defs.length} aisles`);
           const tag = s.id === sid ? "Active" : (s.builtIn ? (ov ? `${ov} saved` : "") : "Custom");
+          const region = s.regionNote || "";
           return make("button", {
             type: "button",
             className: `am-shop-choice${s.id === sid ? " active" : ""}`,
@@ -3763,6 +3778,7 @@
               make("span", { textContent: s.name }),
               tag ? make("span", { className: "am-shop-choice-meta", textContent: tag }) : null
             ),
+            region ? make("span", { className: "am-shop-choice-meta", textContent: region }) : null,
             make("small", { textContent: hint })
           );
         })
@@ -3789,7 +3805,7 @@
     const curStoreId = activeStoreId();
     if (!store.lists.length) {
       const storeSel = make("select", { className: "am-list-store-select", ariaLabel: "Shop for your first list" },
-        ...stores.map((s) => new Option(s.name + (s.builtIn ? "" : " (custom)"), s.id))
+        ...stores.map((s) => new Option(storePickerLabel(s) + (s.builtIn ? "" : " (custom)"), s.id))
       );
       if (stores.some((s) => s.id === curStoreId)) storeSel.value = curStoreId;
       const nameIn = make("input", {
@@ -3919,7 +3935,9 @@
       onclick: openShopSwitcher,
     });
     storePillBtn.innerHTML = `<span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-    storePillBtn.firstElementChild.textContent = activeStoreName(sid);
+    storePillBtn.firstElementChild.textContent = storeRegionNote(sid)
+      ? `${activeStoreName(sid)} · ${storeRegionNote(sid)}`
+      : activeStoreName(sid);
     const actions = [storePillBtn];
     if (count > 0) {
       actions.push(
@@ -6873,7 +6891,7 @@
 
       const topBar = make("div", { className: "am-route-top" },
         make("span", { style: "font-variant-numeric:tabular-nums" },
-          make("strong", { textContent: activeStoreName(sid) }),
+          make("strong", { textContent: storeRegionNote(sid) ? `${activeStoreName(sid)} · ${storeRegionNote(sid)}` : activeStoreName(sid) }),
           estLabel
         ),
         make("div", { className: "am-fsd-bar-actions" },
@@ -8106,7 +8124,7 @@
 
     const shopChips = make("div", { className: "am-store-grid" },
       ...allStores().map((s) =>
-        btn(s.name + (s.builtIn ? "" : " ★"), () => {
+        btn(storePickerLabel(s) + (s.builtIn ? "" : " ★"), () => {
           if (s.id !== sid) switchActiveStore(s.id);
         }, `am-store-chip${s.id === sid ? " active" : ""}`)
       )
@@ -11092,7 +11110,7 @@
 
     const showNewListForm = () => {
       const storeSel = make("select", { ariaLabel: "Store" },
-        ...allStores().map((s) => new Option(s.name + (s.builtIn ? "" : " (custom)"), s.id))
+        ...allStores().map((s) => new Option(storePickerLabel(s) + (s.builtIn ? "" : " (custom)"), s.id))
       );
       storeSel.value = activeStoreId();
       const nameIn = make("input", {

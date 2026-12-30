@@ -372,7 +372,12 @@ const RETAILERS={
   morrisons:{name:"Morrisons",tags:["morrisons"]},
   aldi:{name:"Aldi",tags:["aldi"]},
   lidl:{name:"Lidl",tags:["lidl"]},
-  waitrose:{name:"Waitrose",tags:["waitrose"]}
+  waitrose:{name:"Waitrose",tags:["waitrose"]},
+  "marks-and-spencer":{name:"M&S Food",tags:["marks-and-spencer","marks-spencer","m-s"]},
+  coop:{name:"Co-op",tags:["co-op","coop"]},
+  iceland:{name:"Iceland",tags:["iceland"]},
+  supervalu:{name:"SuperValu",tags:["supervalu","super-valu"]},
+  centra:{name:"Centra",tags:["centra"]}
 };
 let selectedSupermarket=readMigratedKey(SHOP_KEY,LEGACY_SHOP_KEY,"tesco")||"tesco";
 if(!RETAILERS[selectedSupermarket])selectedSupermarket="tesco";

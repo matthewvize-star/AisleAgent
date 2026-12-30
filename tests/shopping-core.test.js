@@ -219,7 +219,7 @@ test("matchLiveVisionSignals fuses barcodes, off-list discovery, OCR text, and C
   assert.equal(res.offListProducts[0].code,"5010029000016");
 });
 
-test("getDefaultStoreAisles gives all 7 UK supermarkets distinct real-world walking orders with consistent names",()=>{
+test("getDefaultStoreAisles gives all 12 UK supermarkets distinct real-world walking orders with store-specific names",()=>{
   const template=[
     {id:"health",title:"Health & beauty",tip:"Toiletries."},
     {id:"baby",title:"Baby & toddler",tip:"Nappies."},
@@ -239,31 +239,36 @@ test("getDefaultStoreAisles gives all 7 UK supermarkets distinct real-world walk
     {id:"pets",title:"Pets",tip:"Pet food."},
     {id:"other",title:"Other",tip:"Other."}
   ];
-  const ids=["tesco","asda","sainsburys","morrisons","aldi","lidl","waitrose"];
+  const ids=["tesco","asda","sainsburys","morrisons","aldi","lidl","waitrose","marks-and-spencer","coop","iceland","supervalu","centra"];
   const titleById=new Map(template.map(a=>[a.id,a.title]));
   const signatures=new Set();
 
   for(const sid of ids){
     const layout=core.getDefaultStoreAisles(sid,template);
-    assert.equal(layout.length,17,`${sid} should keep all 17 aisles`);
-    assert.equal(new Set(layout.map(a=>a.id)).size,17,`${sid} should have no duplicate IDs`);
+    assert.ok(layout.length>=17,`${sid} should keep the 17 allocation aisles`);
+    assert.equal(new Set(layout.map(a=>a.id)).size,layout.length,`${sid} should have no duplicate IDs`);
+    for(const id of titleById.keys()){
+      assert.ok(layout.some(a=>a.id===id),`${sid} must keep allocation aisle ${id}`);
+    }
     for(const a of layout){
-      assert.equal(a.title,titleById.get(a.id),`${sid} keeps consistent aisle title for ${a.id}`);
+      assert.ok(String(a.title||"").trim(),`${sid} aisle ${a.id} needs a non-empty label`);
     }
     signatures.add(layout.map(a=>a.id).join(","));
     assert.ok(core.getStoreLayoutSummary(sid).length>10,`${sid} should expose a short layout summary`);
   }
-  assert.equal(signatures.size,7,"All 7 built-in UK shops must have distinct default walking orders");
+  assert.equal(signatures.size,12,"All 12 built-in UK shops must have distinct default walking orders");
 
   const lidl=core.getDefaultStoreAisles("lidl",template);
   assert.equal(lidl[0].id,"bakery");
   assert.equal(lidl[1].id,"fruit");
-  assert.equal(lidl.at(-1).id,"frozen");
+  assert.ok(lidl.findIndex(a=>a.id==="frozen")<lidl.findIndex(a=>a.id==="house"));
+  assert.equal(lidl.at(-1).id,"other");
   assert.match(lidl.find(a=>a.id==="other").tip,/Middle of Lidl/i);
 
   const aldi=core.getDefaultStoreAisles("aldi",template);
   assert.equal(aldi[0].id,"fruit");
-  assert.equal(aldi.at(-1).id,"frozen");
+  assert.ok(aldi.findIndex(a=>a.id==="frozen")<aldi.findIndex(a=>a.id==="house"));
+  assert.equal(aldi.at(-1).id,"other");
   assert.match(aldi.find(a=>a.id==="other").tip,/Specialbuys/i);
   assert.ok(aldi.findIndex(a=>a.id==="other")>aldi.findIndex(a=>a.id==="alcohol"));
 
