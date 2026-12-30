@@ -219,7 +219,7 @@ test("matchLiveVisionSignals fuses barcodes, off-list discovery, OCR text, and C
   assert.equal(res.offListProducts[0].code,"5010029000016");
 });
 
-test("getDefaultStoreAisles gives all 7 UK supermarkets distinct real-world walking orders with store-specific names",()=>{
+test("getDefaultStoreAisles gives all 10 UK supermarkets distinct real-world walking orders with store-specific names",()=>{
   const template=[
     {id:"health",title:"Health & beauty",tip:"Toiletries."},
     {id:"baby",title:"Baby & toddler",tip:"Nappies."},
@@ -239,7 +239,7 @@ test("getDefaultStoreAisles gives all 7 UK supermarkets distinct real-world walk
     {id:"pets",title:"Pets",tip:"Pet food."},
     {id:"other",title:"Other",tip:"Other."}
   ];
-  const ids=["tesco","asda","sainsburys","morrisons","aldi","lidl","waitrose"];
+  const ids=["tesco","asda","sainsburys","morrisons","aldi","lidl","waitrose","marks-and-spencer","coop","iceland"];
   const titleById=new Map(template.map(a=>[a.id,a.title]));
   const signatures=new Set();
 
@@ -256,7 +256,7 @@ test("getDefaultStoreAisles gives all 7 UK supermarkets distinct real-world walk
     signatures.add(layout.map(a=>a.id).join(","));
     assert.ok(core.getStoreLayoutSummary(sid).length>10,`${sid} should expose a short layout summary`);
   }
-  assert.equal(signatures.size,7,"All 7 built-in UK shops must have distinct default walking orders");
+  assert.equal(signatures.size,10,"All 10 built-in UK shops must have distinct default walking orders");
 
   const lidl=core.getDefaultStoreAisles("lidl",template);
   assert.equal(lidl[0].id,"bakery");

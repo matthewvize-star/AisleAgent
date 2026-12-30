@@ -121,6 +121,9 @@
     { id: "aldi", name: "Aldi", tags: ["aldi"], builtIn: true },
     { id: "lidl", name: "Lidl", tags: ["lidl"], builtIn: true },
     { id: "waitrose", name: "Waitrose", tags: ["waitrose"], builtIn: true },
+    { id: "marks-and-spencer", name: "M&S Food", tags: ["marks-and-spencer", "marks-spencer", "m-s"], builtIn: true },
+    { id: "coop", name: "Co-op", tags: ["co-op", "coop"], builtIn: true },
+    { id: "iceland", name: "Iceland", tags: ["iceland"], builtIn: true },
   ];
   const BASE_STORE_IDS = new Set(BASE_STORES.map((s) => s.id));
   const SIMILAR_STOPWORDS = new Set([

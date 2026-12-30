@@ -27,7 +27,7 @@ const AISLE_TEMPLATE = [
   { id: "other", title: "Other", tip: "Products that need an aisle correction." },
 ];
 
-const SUPPORTED_STORES = ["tesco", "sainsburys", "asda", "morrisons", "aldi", "lidl", "waitrose"];
+const SUPPORTED_STORES = ["tesco", "sainsburys", "asda", "morrisons", "aldi", "lidl", "waitrose", "marks-and-spencer", "coop", "iceland"];
 const TEMPLATE_IDS = AISLE_TEMPLATE.map((a) => a.id);
 const TEMPLATE_TITLES = new Map(AISLE_TEMPLATE.map((a) => [a.id, a.title]));
 
@@ -39,6 +39,9 @@ const STORE_DATASET_NAMES = {
   aldi: "Aldi (UK)",
   lidl: "Lidl (UK)",
   waitrose: "Waitrose",
+  "marks-and-spencer": "M&S Food",
+  coop: "Co-op",
+  iceland: "Iceland",
 };
 
 const EXCLUDED_ROUTE_NAMES = new Set([
@@ -64,6 +67,13 @@ const EXCLUDED_ROUTE_NAMES = new Set([
   "New Years Eve",
   "New & Trending",
   "Deals",
+  "Best of British",
+  "M&S New In",
+  "M&S Viral",
+  "M&S Party Food",
+  "M&S Clothing",
+  "Loved by Customers",
+  "Fresh",
   "Easter",
   "Summer",
   "Back to School",
@@ -217,6 +227,60 @@ test("real non-food departments stay walkable and seasonal or online-only catego
   const waitrose = core.getDefaultStoreAisles("waitrose", AISLE_TEMPLATE);
   assert.equal(waitrose.find((a) => a.id === "home").title, "Home");
   assert.equal(waitrose.some((a) => /Christmas|New Year/i.test(a.title)), false);
+});
+
+test("M&S Food, Co-op and Iceland layouts keep valid aisle IDs and non-empty labels", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
+  const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
+  for (const [sid, label] of [
+    ["marks-and-spencer", "M&S Food"],
+    ["coop", "Co-op"],
+    ["iceland", "Iceland"],
+  ]) {
+    assert.ok(html.includes(`value="${sid}"`), `${label} should be in the supermarket picker`);
+    assert.ok(features.includes(`id: "${sid}"`), `${label} should be a built-in store`);
+    assert.ok(cjs.includes(`${sid.includes("-") ? `"${sid}"` : sid}:`), `${label} should be a known retailer`);
+
+    const layout = core.getDefaultStoreAisles(sid, AISLE_TEMPLATE);
+    const ids = layout.map((a) => a.id);
+    for (const id of TEMPLATE_IDS) {
+      assert.ok(ids.includes(id), `${sid} must keep allocation aisle ${id}`);
+    }
+    assert.equal(new Set(ids).size, ids.length, `${sid} has duplicate aisle IDs`);
+    for (const aisle of layout) {
+      assert.ok(String(aisle.id || "").trim(), `${sid} has an empty aisle ID`);
+      assert.ok(String(aisle.title || "").trim(), `${sid} ${aisle.id} has an empty label`);
+      assert.equal(EXCLUDED_ROUTE_NAMES.has(aisle.title), false, `${sid} routed shoppers through ${aisle.title}`);
+    }
+    const lastFood = Math.max(...layout.map((a, i) => (FOOD_AISLE_IDS.has(a.id) ? i : -1)));
+    const firstNonFood = layout.findIndex((a) => !FOOD_AISLE_IDS.has(a.id) && a.id !== "other");
+    assert.ok(firstNonFood > lastFood, `${sid} should walk non-food sections after the food aisles`);
+  }
+
+  const marks = core.getDefaultStoreAisles("marks-and-spencer", AISLE_TEMPLATE);
+  assert.equal(marks.find((a) => a.id === "fruit").title, "Fruit & Vegetables");
+  assert.equal(marks.find((a) => a.id === "treats").title, "Picky Bits");
+  assert.equal(marks.find((a) => a.id === "breakfast").title, "Jam, sugar, baking & eggs");
+  assert.equal(marks.some((a) => /Viral|Party Food|Clothing/i.test(a.title)), false);
+
+  const coop = core.getDefaultStoreAisles("coop", AISLE_TEMPLATE);
+  assert.equal(coop.find((a) => a.id === "fruit").title, "Fruit & veg");
+  assert.equal(coop.find((a) => a.id === "house").title, "Household");
+  assert.equal(coop.some((a) => a.title === "Deals" || a.title === "Best of British"), false);
+
+  const iceland = core.getDefaultStoreAisles("iceland", AISLE_TEMPLATE);
+  assert.equal(iceland.find((a) => a.id === "fruit").title, "Fruit, Veg & Salads");
+  assert.equal(iceland.find((a) => a.id === "house").title, "Home & Household");
+  assert.notEqual(iceland.find((a) => a.id === "meat").title, "Fresh");
+  assert.equal(iceland.some((a) => /New & Trending|New Years Eve/i.test(a.title)), false);
+
+  assert.equal(features.includes('LOYALTY_SCHEMES[activeStoreKey]'), true);
+  assert.equal(features.includes("if (loyalty)"), true);
+  const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  assert.ok(server.includes('"marks-and-spencer"'));
+  assert.ok(server.includes("coop:"));
+  assert.ok(server.includes("iceland:"));
 });
 
 test("custom shops keep template labels and saved store overrides still win", () => {

@@ -2216,6 +2216,57 @@
         alcohol:"Dedicated wine & cellar aisle.",
         frozen:"Near the rear before checkouts."
       }
+    },
+    "marks-and-spencer":{
+      summary:"Fruit & meat → frozen → household & baby",
+      order:["fruit","meat","dairy","chilled","bakery","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","health","baby","house","pets","other"],
+      titles:{
+        fruit:"Fruit & Vegetables",
+        dairy:"Dairy",
+        bakery:"Bakery & Cakes",
+        cupboard:"Food Cupboard",
+        treats:"Picky Bits",
+        drinks:"Drinks",
+        alcohol:"Wine",
+        baby:"Kids, Toddler & Baby Products",
+        house:"Household",
+        pets:"Pet Supplies",
+        frozen:"Frozen Food"
+      },
+      tips:{
+        fruit:"Fruit and veg at the front of the food hall.",
+        meat:"Meat, poultry and fish counters.",
+        dairy:"Dairy cabinets, with eggs kept on the baking bay.",
+        frozen:"Frozen food before household and the tills."
+      }
+    },
+    coop:{
+      summary:"Convenience food aisles → frozen → household",
+      order:["fruit","bakery","meat","dairy","chilled","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","house","health","baby","pets","other"],
+      tips:{
+        fruit:"Fresh fruit and veg near the entrance.",
+        alcohol:"Wine, beer and spirits bay.",
+        frozen:"Frozen before household and the tills."
+      }
+    },
+    iceland:{
+      summary:"Fruit & bakery → frozen → household",
+      order:["fruit","bakery","meat","dairy","chilled","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","health","house","baby","pets","other"],
+      titles:{
+        fruit:"Fruit, Veg & Salads",
+        bakery:"Bakery",
+        cupboard:"Food Cupboard",
+        treats:"Treats & Snacks",
+        drinks:"Drinks",
+        health:"Toiletries & Health",
+        house:"Home & Household",
+        frozen:"Frozen"
+      },
+      tips:{
+        fruit:"Fruit, veg and salads.",
+        frozen:"Iceland’s main frozen run.",
+        house:"Home and household before the tills."
+      }
     }
   };
   function getDefaultStoreAisles(storeId="",template=[]){
