@@ -57,14 +57,17 @@ const AISLE_TEMPLATE=[
   {id:"pets",title:"Pets",tip:"Pet food and litter."},
   {id:"other",title:"Other",tip:"Products that need an aisle correction."}
 ];
-const AISLE_VERSION=5;
+const AISLE_VERSION=6;
 const CHRISTMAS_ITEMS={
   fruit:[{name:"Potatoes",qty:2},{name:"Carrots",qty:2},{name:"Swede",qty:2},{name:"Tenderstem broccoli",qty:2},{name:"Sprouts",qty:1}],
   meat:[{name:"Chicken",qty:2},{name:"Ham or beef",qty:1,note:"Lean, unsmoked gammon for the soft ham"},{name:"Sausages",qty:1},{name:"Pigs in blankets",qty:1}],
-  dairy:[{name:"Butter",qty:1},{name:"Cheesecake",qty:2}],
-  cupboard:[{name:"Stuffing, big",qty:2},{name:"Chicken gravy",qty:1},{name:"Beef gravy",qty:1},{name:"Mint sauce",qty:1},{name:"Honey",qty:1,note:"For the ham glaze"},{name:"Mustard",qty:1,note:"For the ham glaze"}],
+  dairy:[{name:"Butter",qty:1}],
+  chilled:[{name:"Cheesecake",qty:2}],
+  cupboard:[{name:"Stuffing, big",qty:2},{name:"Chicken gravy",qty:1},{name:"Beef gravy",qty:1},{name:"Mint sauce",qty:1},{name:"Mustard",qty:1,note:"For the ham glaze"}],
+  breakfast:[{name:"Honey",qty:1,note:"For the ham glaze"}],
   treats:[{name:"Quality Street",qty:1},{name:"Celebrations",qty:1}],
-  drinks:[{name:"Pineapple juice (cartons)",qty:2},{name:"Spiced rum",qty:1}],
+  drinks:[{name:"Pineapple juice (cartons)",qty:2}],
+  alcohol:[{name:"Spiced rum",qty:1}],
   house:[{name:"Tin foil",qty:1},{name:"Washing up liquid",qty:1}],
   frozen:[{name:"Roasters (goose fat)",qty:2},{name:"Yorkshire puds",qty:3},{name:"Strawberry gateau",qty:1},{name:"Black Forest gateau",qty:1}]
 };
@@ -1268,7 +1271,7 @@ const ITEM_PAIRS=[
   [/spaghetti|pasta|penne/,"Pasta sauce:cupboard|Parmesan:dairy|Garlic bread:bakery"],
   [/sausage/,"Potatoes:fruit|Onions:fruit|Gravy:cupboard"],
   [/mince/,"Chopped tomatoes:cupboard|Onions:fruit|Spaghetti:cupboard"],
-  [/bacon/,"Eggs:dairy|Bread:bakery|Brown sauce:cupboard"],
+  [/bacon/,"Eggs:breakfast|Bread:bakery|Brown sauce:cupboard"],
   [/curry/,"Basmati rice:cupboard|Naan bread:bakery|Poppadoms:cupboard"],
   [/strawberr/,"Cream:dairy|Meringues:bakery"],
   [/cracker/,"Cheese:dairy|Chutney:cupboard|Grapes:fruit"],
