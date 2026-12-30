@@ -175,6 +175,10 @@ export function lintRecipe(recipe) {
   if (garbled) {
     issues.push(issue("error", "garbled-ingredient", `Garbled ingredient name: ${garbled.name}`));
   }
+  const leadingX = ingredients.find((i) => /^(?:x|×)\s/i.test(String(i.name || "")));
+  if (leadingX) {
+    issues.push(issue("error", "multipack-x", `Ingredient name starts with a multipack x: ${leadingX.name}`));
+  }
 
   const unitHay = `${method}\n${ingredients.map((i) => i.display || i.name || "").join("\n")}`.replace(/\(\s*\d+\s*lb\s*\)/gi, "");
   if (US_UNITS.test(unitHay)) {
@@ -217,8 +221,22 @@ export function lintRecipe(recipe) {
   if (CELSIUS.test(method) && /oven|bake|roast/i.test(method) && !FAN.test(method)) {
     issues.push(issue("warning", "missing-fan", "Oven temperature has no fan equivalent"));
   }
-  if (CELSIUS.test(method) && /oven|bake|roast/i.test(method) && !GAS.test(method)) {
-    issues.push(issue("warning", "missing-gas", "Oven temperature has no gas mark"));
+  const ovenTemp = /(?:1[3-9]\d|2[0-4]\d)\s*°C/.test(method);
+  if (ovenTemp && /oven|bake|roast/i.test(method) && !GAS.test(method)) {
+    issues.push(issue("error", "missing-gas", "Oven temperature has no gas mark"));
+  }
+  if (/\d+\s*°C\s*\(\d+\s*°C\s*fan\)(?!\s*\/\s*gas)/i.test(method)) {
+    issues.push(issue("error", "missing-gas", "Oven temperature with a fan equivalent has no gas mark"));
+  }
+  const prepMins = Number(recipe.prepTimeMins);
+  const cookMins = Number(recipe.cookTimeMins);
+  const totalMins = Number(recipe.totalTimeMins);
+  if (![prepMins, cookMins, totalMins].every((n) => Number.isInteger(n) && n >= 0) || totalMins !== prepMins + cookMins || totalMins <= 0) {
+    issues.push(issue("error", "missing-times", "Recipe is missing valid prep, cook, or total times"));
+  }
+  const riceListed = ingredients.some((i) => /\brice\b/i.test(`${i.name || ""} ${i.display || ""}`));
+  if (!riceListed && /If you have rice left over/i.test(method)) {
+    issues.push(issue("error", "misplaced-rice-note", "Leftover-rice note on a recipe that does not list rice"));
   }
 
   const ingBlob = ingredients.map((i) => `${i.name} ${i.display}`).join(" ")

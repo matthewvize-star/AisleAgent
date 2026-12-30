@@ -238,7 +238,7 @@
         name=remainder
       }
     }
-    name=name.replace(/^(?:of|a|an)\s+/i,"").replace(/^(?:to taste|as needed)\s+/i,"").replace(/\s+,/g,",").replace(/\s{2,}/g," ").trim();
+    name=name.replace(/^(?:of|a|an)\s+/i,"").replace(/^(?:to taste|as needed)\s+/i,"").replace(/^[x×]\s+/i,"").replace(/\s+,/g,",").replace(/\s{2,}/g," ").trim();
     if(!name)name=source.trim();
     if(!Number.isFinite(qty)||qty<=0)qty=1;
     const normalizedUnit=normalizeUnit(unit);
@@ -363,7 +363,10 @@
     let text=collapseLeadingRange(String(item.display||item.name||"")).replace(/[\u00bc-\u00be\u2150-\u215e]/g,"1 ").replace(/\([^)]*\)/g,"").trim();
     const amount=text.match(/^([\d.,\/–— -]*\d)\s*/);
     if(amount)text=text.slice(amount[0].length);
-    const weight=amount&&text.match(/^(kg|g|ml|l)\b/i);
+    // "2 x 400g tins beans" should shop as the beans, not as a name starting with "x".
+    const multipack=text.match(/^[x×]\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)\s*)?(?:tins?|cans?|tubs?|packs?|packets?|jars?|sheets?|bags?)?\s*/i);
+    if(multipack)text=text.slice(multipack[0].length).trim();
+    const weight=!multipack&&amount&&text.match(/^(kg|g|ml|l)\b/i);
     let before;
     do{before=text;text=text.replace(MEASURE,"");if(!/^chopped tomato/i.test(text))text=text.replace(PREP,"")}while(text!==before);
     text=text.replace(/\b(bone)\s*-\s*(in)\b/gi,"$1-$2").replace(/\b(skin)\s*-\s*(on|off)\b/gi,"$1-$2");
