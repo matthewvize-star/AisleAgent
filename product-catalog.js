@@ -296,6 +296,8 @@
     "marks-and-spencer":{tags:["marks-and-spencer","marks-spencer","m-s"],regex:/\b(?:marks\s*(?:&|and)\s*spencer|m\s*&\s*s)\b/i},
     coop:{tags:["co-op","coop"],regex:/\bco-?op\b/i},
     iceland:{tags:["iceland"],regex:/\biceland\b/i},
+    supervalu:{tags:["supervalu","super-valu"],regex:/\bsuper\s*valu\b/i},
+    centra:{tags:["centra"],regex:/\bcentra\b/i},
     ocado:{tags:["ocado"],regex:/\bocado\b/i}
   };
   function normalizeStoreTag(tag){

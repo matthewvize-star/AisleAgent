@@ -196,9 +196,9 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v117", () => {
+test("Service worker cache bumped to aislemate-v118", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v117";/);
+  assert.match(sw, /const CACHE = "aislemate-v118";/);
 });
 
 test("Optional sign-in lets users continue unsigned in with saving and sharing disabled", () => {

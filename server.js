@@ -177,6 +177,8 @@ const STORE_PATTERNS = {
   "marks-and-spencer": /\b(marks\s*&?\s*spencer|m\s*&\s*s)\b/i,
   coop: /\bco-?op\b/i,
   iceland: /\biceland\b/i,
+  supervalu: /\bsuper\s*valu\b/i,
+  centra: /\bcentra\b/i,
   ocado: /\bocado\b/i,
 };
 
@@ -406,6 +408,8 @@ const OFF_STORE_SEARCH_TAG = {
   "marks-and-spencer": "marks-and-spencer",
   coop: "co-op",
   iceland: "iceland",
+  supervalu: "supervalu",
+  centra: "centra",
   ocado: "ocado",
 };
 

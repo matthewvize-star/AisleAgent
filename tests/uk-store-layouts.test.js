@@ -27,7 +27,7 @@ const AISLE_TEMPLATE = [
   { id: "other", title: "Other", tip: "Products that need an aisle correction." },
 ];
 
-const SUPPORTED_STORES = ["tesco", "sainsburys", "asda", "morrisons", "aldi", "lidl", "waitrose", "marks-and-spencer", "coop", "iceland"];
+const SUPPORTED_STORES = ["tesco", "sainsburys", "asda", "morrisons", "aldi", "lidl", "waitrose", "marks-and-spencer", "coop", "iceland", "supervalu", "centra"];
 const TEMPLATE_IDS = AISLE_TEMPLATE.map((a) => a.id);
 const TEMPLATE_TITLES = new Map(AISLE_TEMPLATE.map((a) => [a.id, a.title]));
 
@@ -151,8 +151,9 @@ test("every supported store layout keeps the 17 allocation IDs and non-empty lab
     assert.ok(firstNonFood > lastFood, `${sid} should walk non-food sections after the food aisles`);
     assert.equal(layout.at(-1).id, "other", `${sid} should keep Other last, before the tills`);
 
-    const verified = verifiedNamesForStore(dataset, sid);
     const preset = core.STORE_DEFAULT_LAYOUTS[sid];
+    if (!STORE_DATASET_NAMES[sid]) continue;
+    const verified = verifiedNamesForStore(dataset, sid);
     const presetTitles = preset.titles || {};
     for (const [aisleId, title] of Object.entries(presetTitles)) {
       assert.ok(TEMPLATE_IDS.includes(aisleId), `${sid} title override used unknown aisle ${aisleId}`);
@@ -281,6 +282,64 @@ test("M&S Food, Co-op and Iceland layouts keep valid aisle IDs and non-empty lab
   assert.ok(server.includes('"marks-and-spencer"'));
   assert.ok(server.includes("coop:"));
   assert.ok(server.includes("iceland:"));
+});
+
+test("SuperValu and Centra layouts keep valid aisle IDs, non-empty labels, and a visible NI note", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
+  const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
+  const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
+
+  for (const [sid, label] of [
+    ["supervalu", "SuperValu"],
+    ["centra", "Centra"],
+  ]) {
+    assert.ok(html.includes(`value="${sid}"`), `${label} should be in the supermarket picker`);
+    assert.ok(html.includes(`${label} · Northern Ireland only`), `${label} picker option should show the NI note`);
+    assert.ok(features.includes(`id: "${sid}"`), `${label} should be a built-in store`);
+    assert.ok(cjs.includes(`${sid}:`), `${label} should be a known retailer`);
+    assert.ok(server.includes(`${sid}:`), `${label} should have a price/search store key`);
+
+    const layout = core.getDefaultStoreAisles(sid, AISLE_TEMPLATE);
+    const ids = layout.map((a) => a.id);
+    for (const id of TEMPLATE_IDS) {
+      assert.ok(ids.includes(id), `${sid} must keep allocation aisle ${id}`);
+    }
+    assert.equal(new Set(ids).size, ids.length, `${sid} has duplicate aisle IDs`);
+    for (const aisle of layout) {
+      assert.ok(String(aisle.id || "").trim(), `${sid} has an empty aisle ID`);
+      assert.ok(String(aisle.title || "").trim(), `${sid} ${aisle.id} has an empty label`);
+      assert.equal(EXCLUDED_ROUTE_NAMES.has(aisle.title), false, `${sid} routed shoppers through ${aisle.title}`);
+    }
+    const lastFood = Math.max(...layout.map((a, i) => (FOOD_AISLE_IDS.has(a.id) ? i : -1)));
+    const firstNonFood = layout.findIndex((a) => !FOOD_AISLE_IDS.has(a.id) && a.id !== "other");
+    assert.ok(firstNonFood > lastFood, `${sid} should walk non-food sections after the food aisles`);
+    assert.equal(layout.at(-1).id, "other");
+  }
+
+  const supervalu = core.getDefaultStoreAisles("supervalu", AISLE_TEMPLATE);
+  assert.equal(supervalu.find((a) => a.id === "fruit").title, "Fresh Fruit and Veg");
+  assert.equal(supervalu.find((a) => a.id === "meat").title, "Butchery");
+  assert.equal(supervalu.find((a) => a.id === "alcohol").title, "Off Licence");
+  assert.equal(supervalu.find((a) => a.id === "house").title, "Cleaning & Household");
+  assert.equal(supervalu.find((a) => a.id === "kiosk").title, "News and Mags");
+  assert.equal(supervalu.find((a) => a.id === "bakery").title, "Bakery, bread & cakes");
+
+  const centra = core.getDefaultStoreAisles("centra", AISLE_TEMPLATE);
+  assert.equal(centra[0].id, "bakery");
+  assert.equal(centra.find((a) => a.id === "bakery").title, "Bakery");
+  assert.equal(centra.find((a) => a.id === "chilled").title, "Deli");
+  assert.equal(centra.find((a) => a.id === "alcohol").title, "Off Licence");
+  assert.ok(centra.length < supervalu.length, "Centra convenience layout should be shorter than SuperValu");
+  assert.equal(centra.some((a) => a.id === "kiosk"), false);
+
+  assert.ok(features.includes('regionNote: "Northern Ireland only"'));
+  assert.ok(features.includes("storePickerLabel"));
+  assert.ok(features.includes("Northern Ireland only"));
+  assert.equal(features.includes("supervalu:"), false);
+  assert.equal(/LOYALTY_SCHEMES[\s\S]*supervalu:/.test(features), false);
+  assert.equal(/LOYALTY_SCHEMES[\s\S]*centra:/.test(features), false);
+  assert.equal(features.includes("if (loyalty)"), true);
 });
 
 test("custom shops keep template labels and saved store overrides still win", () => {

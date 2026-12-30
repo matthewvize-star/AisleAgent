@@ -2267,6 +2267,44 @@
         frozen:"Iceland’s main frozen run.",
         house:"Home and household before the tills."
       }
+    },
+    supervalu:{
+      summary:"Fruit & butchery → frozen → household",
+      order:["fruit","meat","chilled","bakery","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","health","house","pets","baby","kiosk","other"],
+      extras:[
+        {id:"kiosk",title:"News and Mags",tip:"News and magazines before the tills."}
+      ],
+      titles:{
+        fruit:"Fresh Fruit and Veg",
+        meat:"Butchery",
+        chilled:"Deli",
+        alcohol:"Off Licence",
+        health:"Health and Beauty",
+        house:"Cleaning & Household",
+        pets:"Pet Food"
+      },
+      tips:{
+        fruit:"Fresh fruit and veg near the entrance.",
+        meat:"In-store butchery counter.",
+        chilled:"Deli and meal solutions.",
+        alcohol:"Off licence beers, wines and spirits.",
+        frozen:"Frozen before household and the tills."
+      }
+    },
+    centra:{
+      summary:"Bakery & deli → frozen → household",
+      order:["bakery","chilled","fruit","meat","dairy","cupboard","breakfast","hotdrinks","treats","drinks","alcohol","frozen","house","health","baby","pets","other"],
+      titles:{
+        bakery:"Bakery",
+        chilled:"Deli",
+        alcohol:"Off Licence"
+      },
+      tips:{
+        bakery:"In-store bakery near the entrance.",
+        chilled:"Hot and cold deli and food to go.",
+        alcohol:"Off licence beers, wines and spirits.",
+        frozen:"Frozen before household and the tills."
+      }
     }
   };
   function getDefaultStoreAisles(storeId="",template=[]){

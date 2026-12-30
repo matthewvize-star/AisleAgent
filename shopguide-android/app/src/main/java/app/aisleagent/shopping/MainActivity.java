@@ -763,6 +763,8 @@ public class MainActivity extends Activity {
             case "marks-and-spencer": return "marks-and-spencer";
             case "coop": return "co-op";
             case "iceland": return "iceland";
+            case "supervalu": return "supervalu";
+            case "centra": return "centra";
             case "ocado": return "ocado";
             default: return "";
         }
