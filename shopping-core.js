@@ -211,7 +211,8 @@
       let candidate=String(match[2]||"").toLowerCase();
       const remainder=String(match[3]||"").trim();
       if(candidate&&!UNIT_ALIASES[candidate]){
-        name=[candidate,remainder].filter(Boolean).join(" ")
+        // Keep hyphenated names intact: "8 bone-in thighs" must not become "bone -in thighs".
+        name=remainder.startsWith("-")?`${candidate}${remainder}`:[candidate,remainder].filter(Boolean).join(" ")
       }else{
         if(candidate)unit=candidate;
         name=remainder

@@ -184,8 +184,11 @@ function parseIngredientsList(rawPipe) {
     .filter(Boolean)
     .map((display) => {
       const p = ShoppingCore.parseIngredient(display);
+      const name = String(p.name || display)
+        .replace(/\b(bone|skin|fat|sugar|gluten|dairy)\s+-(in|on|off|free)\b/gi, "$1-$2")
+        .trim();
       return {
-        name: p.name || display,
+        name: name || display,
         qty: p.qty || 1,
         unit: p.unit || "each",
         display,
