@@ -46,20 +46,123 @@ test("confident-only substitution requires one unticked candidate at >=0.62 with
   assert.equal(pick({ status: "ambiguous", candidates: [{ name: "Milk", score: 0.80, done: false }] }, null), null);
 });
 
-test("scan path skips qty confirm while non-scan tick still asks for qty > 1", () => {
+function loadTickHelpers() {
+  const features = read("aislemate-features.js");
+  const start = features.indexOf("function tickMatchedItemWithUndo(");
+  const end = features.indexOf("function substitutionCandidate(", start);
+  assert.ok(start > 0 && end > start);
+  const done = new Set();
+  const toasts = [];
+  const sounds = [];
+  const confirms = [];
+  const list = { id: "list-1" };
+  const context = {
+    done,
+    toasts,
+    sounds,
+    confirms,
+    store: { usage: {} },
+    ShoppingCore,
+    navigator: { vibrate() {} },
+    activeList: () => list,
+    itemKey: (secId, name) => `${secId}::${name}`,
+    doneSet: () => done,
+    persistDone() {},
+    redrawAll() {},
+    rememberBarcodeLink() {},
+    toast(text, undo) { toasts.push({ text, undo }); },
+    playScanSound(kind) { sounds.push(kind); },
+    enqueueScanOutcome() {},
+    showConfirm(title, message, confirmLabel, onConfirm, danger, cancelLabel, onCancel) {
+      confirms.push({ title, message, confirmLabel, onConfirm, onCancel });
+    },
+    window: {},
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    `${features.slice(start, end)}\nthis.tickMatchedItemWithUndo = tickMatchedItemWithUndo;\nthis.tickScannedItem = tickScannedItem;`,
+    context
+  );
+  return context;
+}
+
+function milkEntry(qty) {
+  const it = { name: "Milk", qty, productCode: "" };
+  const sec = { id: "dairy", title: "Dairy" };
+  return { sec, it, name: it.name, qty };
+}
+
+test("scan and manual ticks both ask Have you got all N? when qty > 1", () => {
   const features = read("aislemate-features.js");
   const live = read("live-scan.js");
-  assert.match(features, /function tickMatchedItemWithUndo\(entry, code, \{ onAfter, fromScan=false \} = \{\}\)/);
-  assert.match(features, /if \(!fromScan && \(entry\.it\.qty \|\| 1\) > 1\)/);
-  assert.ok(features.includes("Have you got all"));
-  assert.ok(features.includes("tickMatchedItemWithUndo(matchRes.match, cleanCode, { fromScan: true })"));
-  assert.ok(live.includes("fromScan: true"));
-  assert.ok(live.includes("Have you got all"));
   const cjs = read("c.js");
+  assert.match(features, /function tickMatchedItemWithUndo\(entry, code, \{ onAfter, fromScan=false \} = \{\}\)/);
+  assert.match(features, /if \(\(entry\.it\.qty \|\| 1\) > 1\)/);
+  assert.equal(features.includes("if (!fromScan && (entry.it.qty || 1) > 1)"), false);
+  assert.ok(features.includes("Have you got all"));
+  assert.ok(features.includes("tickScannedItem(matchRes.match, cleanCode, found)"));
+  assert.ok(features.includes("tickScannedItem(cand, cleanCode, found)"));
+  assert.ok(live.includes("Have you got all"));
+  assert.ok(live.includes("finishLiveScanTick"));
   assert.ok(cjs.includes("Have you got all ${qty}?"));
   assert.ok(cjs.includes('cb.dataset.qtyConfirm="1"'));
   assert.ok(features.includes("if (cb.checked && qty > 1 && cb.dataset.qtyOk !== \"1\")"));
-  assert.ok(features.includes("tickMatchedItemWithUndo(cand, cleanCode, { fromScan: true })"));
+  assert.ok(features.includes("Have you got all ${qty}?"));
+});
+
+test("scanning a qty > 1 item prompts, cancel leaves it unticked, confirm ticks with scan feedback", () => {
+  const ctx = loadTickHelpers();
+  const entry = milkEntry(3);
+  ctx.tickScannedItem(entry, "5012345678900", { name: "Milk" });
+  assert.equal(ctx.confirms.length, 1);
+  assert.equal(ctx.confirms[0].title, "Have you got all 3?");
+  assert.equal(ctx.done.has("dairy::Milk"), false);
+  assert.deepEqual(ctx.sounds, []);
+  assert.equal(ctx.toasts.some((t) => String(t.text).includes("In the trolley")), false);
+
+  ctx.confirms[0].onCancel();
+  assert.equal(ctx.done.has("dairy::Milk"), false);
+  assert.deepEqual(ctx.sounds, []);
+  assert.equal(ctx.toasts.some((t) => String(t.text).includes("In the trolley")), false);
+
+  ctx.tickScannedItem(entry, "5012345678900", { name: "Milk" });
+  assert.equal(ctx.confirms.length, 2);
+  ctx.confirms[1].onConfirm();
+  assert.equal(ctx.done.has("dairy::Milk"), true);
+  assert.deepEqual(ctx.sounds, ["success"]);
+  const trolleyToast = ctx.toasts.find((t) => t.text === "✓ In the trolley — Milk");
+  assert.ok(trolleyToast);
+  assert.equal(typeof trolleyToast.undo, "function");
+  trolleyToast.undo();
+  assert.equal(ctx.done.has("dairy::Milk"), false);
+});
+
+test("scanning a qty === 1 item ticks immediately with scan feedback and no prompt", () => {
+  const ctx = loadTickHelpers();
+  const entry = milkEntry(1);
+  ctx.tickScannedItem(entry, "5012345678900", { name: "Milk" });
+  assert.equal(ctx.confirms.length, 0);
+  assert.equal(ctx.done.has("dairy::Milk"), true);
+  assert.deepEqual(ctx.sounds, ["success"]);
+  assert.ok(ctx.toasts.some((t) => t.text === "✓ In the trolley — Milk"));
+});
+
+test("manual list ticks for qty > 1 still prompt before ticking", () => {
+  const ctx = loadTickHelpers();
+  const entry = milkEntry(2);
+  ctx.tickMatchedItemWithUndo(entry, "", { fromScan: false });
+  assert.equal(ctx.confirms.length, 1);
+  assert.equal(ctx.confirms[0].title, "Have you got all 2?");
+  assert.equal(ctx.done.has("dairy::Milk"), false);
+  ctx.confirms[0].onCancel();
+  assert.equal(ctx.done.has("dairy::Milk"), false);
+  ctx.tickMatchedItemWithUndo(entry, "", { fromScan: false });
+  ctx.confirms[1].onConfirm();
+  assert.equal(ctx.done.has("dairy::Milk"), true);
+  const undoToast = ctx.toasts.find((t) => t.text === "Ticked off Milk");
+  assert.ok(undoToast);
+  undoToast.undo();
+  assert.equal(ctx.done.has("dairy::Milk"), false);
 });
 
 test("scan outcomes C, C2 and E keep the required prompts, banners and naming panel", () => {

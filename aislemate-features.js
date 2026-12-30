@@ -2254,12 +2254,15 @@
       onAfter?.(true);
     };
 
-    if (!fromScan && (entry.it.qty || 1) > 1) {
+    if ((entry.it.qty || 1) > 1) {
       showConfirm(
         `Have you got all ${entry.it.qty}?`,
         `Mark “${entry.it.name}” (×${entry.it.qty}) as in the trolley?`,
         `Yes, got all ${entry.it.qty}`,
-        performTick
+        performTick,
+        false,
+        "Cancel",
+        () => onAfter?.(false)
       );
       return true;
     }
@@ -2267,6 +2270,30 @@
     return true;
   }
   window._amTickMatchedItemWithUndo = tickMatchedItemWithUndo;
+
+  function finishScanTickFeedback(entry, code, found, wasCode) {
+    const tickName = entry.it?.name || entry.name;
+    playScanSound("success");
+    enqueueScanOutcome(code, found, tickName);
+    toast(`✓ In the trolley — ${tickName}`, () => {
+      if (!entry?.it || !entry?.sec) return;
+      doneSet().delete(itemKey(entry.sec.id, entry.it.name));
+      entry.it.productCode = wasCode;
+      persistDone();
+      redrawAll();
+    });
+  }
+
+  function tickScannedItem(entry, code, found) {
+    const wasCode = entry.it?.productCode || "";
+    tickMatchedItemWithUndo(entry, code, {
+      fromScan: true,
+      onAfter: (ticked) => {
+        if (!ticked) return;
+        finishScanTickFeedback(entry, code, found, wasCode);
+      },
+    });
+  }
 
   function substitutionCandidate(matchRes, found) {
     if (!found || matchRes.status !== "ambiguous") return null;
@@ -2393,20 +2420,8 @@
           ()=>{it.qty=prevQty;persistDone();redrawAll();});
         return;
       }
-      const tickName = matchRes.match.it?.name || matchRes.match.name;
-      const wasCode = matchRes.match.it?.productCode || "";
       closeBarcodeScanner();
-      tickMatchedItemWithUndo(matchRes.match, cleanCode, { fromScan: true });
-      playScanSound("success");
-      enqueueScanOutcome(cleanCode, found, tickName);
-      toast(`✓ In the trolley — ${tickName}`, () => {
-        const entry = matchRes.match;
-        if (!entry?.it || !entry?.sec) return;
-        doneSet().delete(itemKey(entry.sec.id, entry.it.name));
-        entry.it.productCode = wasCode;
-        persistDone();
-        redrawAll();
-      });
+      tickScannedItem(matchRes.match, cleanCode, found);
       return;
     }
 
@@ -2428,7 +2443,7 @@
                 onclick: () => {
                   rememberBarcodeLink(cleanCode, cand.name);
                   closeBarcodeScanner();
-                  tickMatchedItemWithUndo(cand, cleanCode, { fromScan: true });
+                  tickScannedItem(cand, cleanCode, found);
                 },
               },
                 make("span", {},
