@@ -383,7 +383,7 @@
       "500ml cold water",
       "450g unsalted butter, softened"
     ],
-    "instructions": "Put the butter between two sheets of baking paper, bash it into a flat square about 18cm across, and chill for 20 minutes until firm.\nMix the flour and salt, then gradually add enough of the water to make a dough that holds together without being sticky. Rest for 10 minutes.\nRoll the dough into a rectangle, enclose the butter, and roll out again to about 1cm thick without letting the butter break through. Fold into thirds and chill for 30 minutes.\nRepeat the rolling, folding and chilling twice more, then roll and fold twice again so the pastry has been turned about 6 times. Wrap and chill until firm.\nWhen you are ready to use it, heat the oven to 200°C (180°C fan / gas 6). Roll the pastry to about 5mm thick and bake until well risen and golden."
+    "instructions": "Put the butter between two sheets of baking paper, bash it into a flat square about 18cm across, and chill for 20 minutes until firm.\nMix the flour and salt, then gradually add enough of the water to make a dough that holds together without being sticky. Rest for 10 minutes.\nRoll the dough into a rectangle, enclose the butter, and roll out again to about 1cm thick without letting the butter break through. Fold into thirds and chill for 30 minutes.\nRepeat the rolling, folding and chilling twice more, then roll and fold twice again so the pastry has been turned about 6 times. Wrap and chill until firm.\nWhen you are ready to use it, roll the pastry to about 5mm thick. Heat the oven to 200°C (180°C fan / gas 6) and bake for 15–20 minutes until the pastry is well risen and golden, or follow the timing of the dish you are making."
   },
   {
     "id": "bc-pulled-rabbit",
@@ -481,12 +481,12 @@
       "100g butter, chilled and diced, plus extra for the tin",
       "5 tbsp cold water",
       "200g ham, sliced",
-      "4 eggs",
+      "4 eggs, separated",
       "250ml double cream",
       "125g Edam, grated",
       "Salt and black pepper"
     ],
-    "instructions": "Rub the butter into the flour until the mixture looks like crumbs. Add the water and mix to a dough. Wrap and chill for 30 minutes.\nHeat the oven to 200°C (180°C fan / gas 6). Grease a 23cm tart tin. Roll the pastry to about 4mm thick, line the tin, prick the base and bake blind for 12 minutes.\nMeanwhile, beat the eggs with the cream, salt and pepper, then stir in the grated Edam.\nScatter the ham over the pastry case and pour over the egg mixture.\nBake for 30 minutes until the filling is set and golden and a knife in the centre comes out clean.\nLeave to stand for 5 minutes before slicing."
+    "instructions": "Rub the butter into the flour until the mixture looks like crumbs. Add the water and mix to a dough. Wrap and chill for 2 hours.\nHeat the oven to 200°C (180°C fan / gas 6). Grease a 23cm tart tin. Roll the pastry to about 4mm thick on a lightly floured surface, line the tin and prick the base.\nSeparate the eggs. Whisk the yolks with the cream, salt and pepper, then stir in the grated Edam. Whisk the whites until foamy and fold them into the yolk mixture.\nScatter the ham over the pastry case and pour over the egg mixture.\nBake for 30 minutes until the filling is set and golden and a knife in the centre comes out clean.\nLeave to stand for 5 minutes before slicing."
   },
   {
     "id": "bc-quickbreakfastspaghetti",
@@ -555,9 +555,10 @@
       "2 tbsp milk",
       "A small handful of parsley, chopped",
       "1 tbsp olive oil",
-      "Salt and black pepper"
+      "Salt and black pepper",
+      "400g dried pasta, to serve"
     ],
-    "instructions": "Crush the tomatoes by hand. Stir in the tomato purée if you want a thicker sauce.\nMix the beef mince, breadcrumbs, egg, milk, parsley, half the Pecorino, salt and pepper. Shape into 12 small meatballs.\nHeat the olive oil in a large casserole over a medium-high heat. Brown the meatballs, pork, sausages and beef in batches, then lift them out. They do not need to be cooked through yet.\nLower the heat, soften the onion for 6–8 minutes, add the garlic for 1 minute, then pour in the wine and scrape up the browned bits.\nReturn all the meat, add the tomatoes, basil, oregano and chilli flakes, and season lightly.\nSimmer very gently, uncovered, for 3–4 hours, stirring now and then, until the meat is tender and the sauce is thick. Add a splash of water if it catches. Check the meat is piping hot with no pink remaining, then serve with pasta and the remaining Pecorino."
+    "instructions": "Crush the tomatoes by hand. Stir in the tomato purée if you want a thicker sauce.\nMix the beef mince, breadcrumbs, egg, milk, parsley, half the Pecorino, salt and pepper. Shape into 12 small meatballs.\nHeat the olive oil in a large casserole over a medium-high heat. Brown the meatballs, pork, sausages and beef in batches, then lift them out. They do not need to be cooked through yet.\nLower the heat, soften the onion for 6–8 minutes, add the garlic for 1 minute, then pour in the wine and scrape up the browned bits.\nReturn all the meat, add the tomatoes, basil, oregano and chilli flakes, and season lightly.\nSimmer very gently, uncovered, for 3–4 hours, stirring now and then, until the meat is tender and the sauce is thick. Add a splash of water if it catches. Meanwhile, cook the pasta in boiling salted water until al dente and drain. Check the meat is piping hot with no pink remaining, then serve with the pasta and the remaining Pecorino."
   },
   {
     "id": "bc-ravioli",
@@ -573,7 +574,7 @@
       "Salt and black pepper",
       "Water, for boiling"
     ],
-    "instructions": "Tip the flour onto the work surface and make a well. Add the 4 eggs and olive oil, then mix with a fork until a dough forms. Knead for 8–10 minutes until smooth, wrap, and chill for 30 minutes.\nMeanwhile, mix the ricotta, remaining egg, lemon zest and juice, Pecorino, salt and pepper. Stir in the lobster or crab if using.\nRoll the pasta very thinly, until you can almost see your hand through it. Keep unused dough covered.\nPlace teaspoons of filling 4cm apart on one sheet, brush around them with water, cover with a second sheet and press out the air. Cut into squares and seal the edges with a fork.\nBring a large pan of salted water to the boil. Cook the ravioli for 2–3 minutes until they float and the pasta is tender.\nDrain and serve. If using the seafood filling, make sure the lobster or crab is already cooked and is piping hot when served."
+    "instructions": "Tip the flour onto the work surface and make a well. Add the 4 eggs and olive oil, then mix with a fork until a dough forms. Knead for 8–10 minutes until smooth, wrap, and chill for 30 minutes.\nMeanwhile, mix the ricotta, remaining egg, lemon zest and juice, Pecorino, salt and pepper. If using lobster or crab, check it is already cooked and piping hot, then stir it in.\nRoll the pasta very thinly, until you can almost see your hand through it. Keep unused dough covered.\nPlace teaspoons of filling 4cm apart on one sheet, brush around them with water, cover with a second sheet and press out the air. Cut into squares and seal the edges with a fork.\nBring a large pan of salted water to the boil. Cook the ravioli for 2–3 minutes until they float and the pasta is tender.\nDrain and serve."
   },
   {
     "id": "bc-dou-sha-bao",
@@ -727,6 +728,6 @@
       "200ml sparkling mineral water (optional)",
       "Salt"
     ],
-    "instructions": "Boil the potatoes in their skins for 20–25 minutes until tender. Meanwhile, lower the eggs into boiling water and simmer for 9–10 minutes until hard-boiled.\nCool the potatoes and eggs, then peel and dice them.\nDice the cucumbers, radishes and cooked meat. Slice the spring onions and chop the dill.\nPut all the chopped ingredients in a large bowl, pour over the kefir or kvass, and mix. Season with salt.\nIf the soup is too thick, stir in the mineral water or a little cold water.\nChill for 15 minutes, then serve cold. If using chicken, make sure it is fully cooked, with no pink remaining, before it is diced."
+    "instructions": "Boil the potatoes in their skins for 20–25 minutes until tender. Meanwhile, lower the eggs into boiling water and simmer for 9–10 minutes until hard-boiled.\nCool the potatoes and eggs, then peel and dice them.\nDice the cucumbers, radishes and cooked meat. If using chicken, check it is fully cooked with no pink remaining before dicing. Slice the spring onions and chop the dill.\nPut all the chopped ingredients in a large bowl, pour over the kefir or kvass, and mix. Season with salt.\nIf the soup is too thick, stir in the mineral water or a little cold water.\nChill for 15 minutes, then serve cold."
   }
 ]

@@ -25,7 +25,7 @@
       "1 litre whole milk",
       "100ml live plain yoghurt"
     ],
-    "instructions": "Warm the milk in a saucepan over a low heat until it reaches 45°C on a thermometer, stirring so it does not catch.\nTake the pan off the heat, stir in the yoghurt until smooth, and check the temperature again. If it has dropped, warm it gently back to 45°C, without going higher.\nPour about 100ml boiling water into two clean 500ml flasks to warm them, swirl, then empty them.\nFill the flasks with the warm milk mixture, seal, and leave them in a switched-off oven or another draught-free place for 12 hours.\nSpoon the set yoghurt into a piece of muslin set over a bowl, tie the cloth, and hang it or leave it to drain for 30 minutes to 4 hours, depending on how thick you want it.\nScrape the strained yoghurt into a clean tub, cover, and chill before eating."
+    "instructions": "Warm the milk in a saucepan over a low heat until it reaches 45°C on a thermometer, stirring so it does not catch.\nTake the pan off the heat, stir in the yoghurt until smooth, and check the temperature again. If it has dropped, warm it gently back to 45°C, without going higher.\nPour about 100ml boiling water into two clean 500ml flasks to warm them, swirl, then empty them.\nFill the flasks with the warm milk mixture, seal, and leave them in a draught-free cupboard or cool box for 12 hours.\nSpoon the set yoghurt into a piece of muslin set over a bowl, tie the cloth, and hang it or leave it to drain for 30 minutes to 4 hours, depending on how thick you want it.\nScrape the strained yoghurt into a clean tub, cover, and chill before eating."
   },
   {
     "id": "bc-grilled-mackerel-with-miso-soup-and-squash",
@@ -168,7 +168,7 @@
       "Salt",
       "1 cold beer, to serve (optional)"
     ],
-    "instructions": "Heat a frying pan over a medium-high heat and add half the olive oil.\nTear or cut the bread into pieces about the size of your palm, one piece for each egg.\nWhen the oil is hot, crack the eggs into the pan, lower the heat to medium, and fry for about 4 minutes until the whites are set and the yolks are still soft, or until the yolks are cooked to your liking.\nWhile the eggs cook, scatter the chopped spring onions on a plate and add a few dashes of Tabasco.\nLift the eggs onto the spring onions and season with the Cajun seasoning and a pinch of salt.\nAdd the remaining oil to the pan, raise the heat to medium-high, and fry the bread for 2–3 minutes, turning, until golden and crisp.\nServe the bread on the same plate as the eggs."
+    "instructions": "Heat a frying pan over a medium-high heat and add half the olive oil.\nTear or cut the bread into pieces about the size of your palm, one piece for each egg.\nWhen the oil is hot, crack the eggs into the pan, lower the heat to medium, and fry for about 4 minutes until the whites are set and the yolks are still soft, or until the yolks are cooked to your liking.\nWhile the eggs cook, scatter the chopped spring onions on a plate and add a few dashes of Tabasco.\nLift the eggs onto the spring onions and season with the Cajun seasoning and a pinch of salt.\nAdd the remaining oil to the pan, raise the heat to medium-high, and fry the bread for 2–3 minutes, turning, until golden and crisp.\nServe the bread on the same plate as the eggs, with the cold beer if using."
   },
   {
     "id": "bc-hearty-breakfast-oatmeal",
@@ -185,7 +185,7 @@
       "1 egg",
       "30g vanilla protein powder (optional)"
     ],
-    "instructions": "Chop the almonds and pecans and mash the bananas.\nPut the oats, nuts, flaxseed, hemp hearts, cranberries, banana and cinnamon in a large saucepan.\nPour in the milk and cook over a medium heat for 8–10 minutes, stirring often, until the oats are tender and the porridge has thickened.\nBeat the egg in a cup, then stir it into the porridge with the protein powder if using.\nCook for 2–3 minutes more, stirring constantly, until the egg is cooked through and the porridge is steaming.\nSpoon into bowls and serve hot."
+    "instructions": "Chop the almonds and pecans and mash the bananas.\nPut the oats, nuts, flaxseed, hemp hearts, cranberries, banana and cinnamon in a large saucepan.\nPour in the milk and cook over a medium heat for 8–10 minutes, stirring often, until the oats are tender and the porridge has thickened.\nBeat the egg in a small bowl, then stir it into the porridge with the protein powder if using.\nCook for 2–3 minutes more, stirring constantly, until the egg is cooked through and the porridge is steaming.\nSpoon into bowls and serve hot."
   },
   {
     "id": "bc-hellfire-steak",
@@ -211,7 +211,7 @@
       "A pinch of grated nutmeg (optional)",
       "Salt"
     ],
-    "instructions": "Squeeze the cooked greens dry and chop them finely, then mix with the ricotta, a pinch of salt, and the pepper and nutmeg if using.\nMix the flour with the warm water, a little salt and the olive oil or lard, then work in the softened butter and yeast and knead for 8 minutes until you have a soft dough.\nCover and leave in a warm place for 45–60 minutes until doubled in size.\nHeat the oven to 180°C (160°C fan / gas 4).\nDivide the dough in two and roll each piece into a disc about 1cm thick. Lay one disc on a lined baking tray, spread over the ricotta filling, cover with the second disc, and pinch the edges firmly to seal.\nPrick the top all over with a fork and leave to rest for 10 minutes.\nBake for 30 minutes until the crust is golden and the filling is piping hot.\nCool for 10 minutes before slicing."
+    "instructions": "Squeeze the cooked greens dry and chop them finely, then mix with the ricotta, a pinch of salt, and the pepper and nutmeg if using.\nMix the flour with the warm water, a little salt and the olive oil or lard, then work in the softened butter and yeast and knead for 8 minutes until you have a soft dough.\nCover and leave in a warm place for 45–60 minutes until doubled in size.\nWhile the dough rises, heat the oven to 180°C (160°C fan / gas 4).\nDivide the dough in two and roll each piece into a disc about 1cm thick. Lay one disc on a lined baking tray, spread over the ricotta filling, cover with the second disc, and pinch the edges firmly to seal.\nPrick the top all over with a fork and leave to rest for 10 minutes.\nBake for 30 minutes until the crust is golden and the filling is piping hot.\nCool for 10 minutes before slicing."
   },
   {
     "id": "bc-hoisin-pork-belly",
@@ -322,7 +322,7 @@
       "375ml milk",
       "2 tbsp black tea leaves"
     ],
-    "instructions": "Peel the ginger and chop it into small pieces.\nCrush the ginger and cardamom seeds with a pestle or the flat of a knife.\nBring 1 litre of water to the boil in a saucepan, then take the pan off the heat.\nAdd the ginger, cardamom, tea leaves and milk, stir once, and cover the pan.\nLeave to infuse for 5–10 minutes, until the tea is as strong as you like.\nStrain into cups and serve hot."
+    "instructions": "Peel the ginger and chop it into small pieces.\nCrush the ginger and cardamom seeds with a pestle or the flat of a knife.\nBring 1 litre of water to the boil in a saucepan, then take the pan off the heat.\nAdd the ginger, cardamom, tea leaves and milk, stir once, and cover the pan.\nLeave to infuse for 5–10 minutes, until the tea is as strong as you like.\nStrain into mugs and serve hot."
   },
   {
     "id": "bc-instant-tom-yam-kung-noodle-soup",
@@ -371,7 +371,7 @@
       "400ml warm water",
       "2 tsp salt"
     ],
-    "instructions": "Stir the yeast into 100ml of the warm water and leave for 5–10 minutes until foamy.\nPour the yeast mixture and the remaining water into a large bowl, add the salt, then gradually mix in the flour until a dough forms with no dry pockets.\nCover and rest for 15 minutes, then knead for 8–10 minutes until the dough is smooth and elastic.\nCover and leave in a warm place for 1 hour until doubled in size.\nKnock back the dough, divide it in half, and shape each piece into a loaf with the seam underneath. Set the loaves on a lightly oiled baking tray, cover, and leave for 1 hour until doubled again.\nHeat the oven to 200°C (180°C fan / gas 6).\nSlash the tops of the loaves and bake for 25–30 minutes until deep golden and hollow-sounding underneath.\nCool on a wire rack for 15 minutes before slicing."
+    "instructions": "Stir the yeast into 100ml of the warm water and leave for 5–10 minutes until foamy.\nPour the yeast mixture and the remaining water into a large bowl, add the salt, then gradually mix in the flour until a dough forms with no dry pockets.\nCover and rest for 15 minutes, then knead for 8–10 minutes until the dough is smooth and elastic.\nCover and leave in a warm place for 1 hour until doubled in size.\nKnock back the dough, divide it in half, and shape each piece into a loaf with the seam underneath. Set the loaves on a lightly oiled baking tray, cover, and leave for 1 hour until doubled again.\nAbout 15 minutes before the end of the second rise, heat the oven to 200°C (180°C fan / gas 6).\nSlash the tops of the loaves and bake for 25–30 minutes until deep golden and hollow-sounding underneath.\nCool on a wire rack for 15 minutes before slicing."
   },
   {
     "id": "bc-italian-mulled-wine",
@@ -420,7 +420,7 @@
       "1 tbsp vegetable oil",
       "Salt"
     ],
-    "instructions": "Put 700ml of the chicken stock in a saucepan with the garlic, ginger, soy sauce, Worcestershire sauce, five-spice, chilli if using, honey and 300ml water. Bring to the boil, then simmer for 5 minutes.\nIf using the eggs, simmer them in a separate pan of water for 8 minutes, cool under cold water, peel, and halve.\nHeat the oil in a frying pan over a medium-high heat and cook the pork chops for 4–5 minutes on each side, or the chicken for 6–7 minutes on each side, until cooked through: pork with no pink remaining, chicken with no pink and juices running clear (75°C). Slice the meat.\nCook the noodles according to the packet instructions, then drain.\nStrain the broth into a clean pan, taste for salt, and reheat until steaming.\nDivide the noodles between 4 bowls, top with the sliced meat, and add the spinach, sweetcorn and eggs if using.\nLadle over the hot broth and finish with sesame seeds, nori and spring onions if using."
+    "instructions": "Put the 750ml chicken stock in a saucepan with the garlic, ginger, soy sauce, Worcestershire sauce, five-spice, chilli if using, honey and 300ml water. Bring to the boil, then simmer for 5 minutes.\nIf using the eggs, simmer them in a separate pan of water for 8 minutes, cool under cold water, peel, and halve.\nHeat the oil in a frying pan over a medium-high heat and cook the pork chops for 4–5 minutes on each side, or the chicken for 6–7 minutes on each side, until cooked through: pork with no pink remaining, chicken with no pink and juices running clear (75°C). Slice the meat.\nCook the noodles according to the packet instructions, then drain.\nStrain the broth into a clean pan, taste for salt, and reheat until steaming.\nDivide the noodles between 4 bowls, top with the sliced meat, and add the spinach, sweetcorn and eggs if using.\nLadle over the hot broth and finish with sesame seeds, nori and spring onions if using."
   },
   {
     "id": "bc-kaiserschmarrn",
@@ -581,7 +581,7 @@
       "30ml vegetable oil",
       "Salt"
     ],
-    "instructions": "Wash the rice until the water runs clear, then soak it in cold water for 30 minutes and drain. Blend the ginger and garlic to a paste.\nHeat the oil in a large heavy pan over a medium heat and toast the cardamom, bay leaves, cinnamon and cloves for 30 seconds until fragrant.\nAdd the onions and fry for 8–10 minutes until golden, then add the tomatoes and ginger-garlic paste and cook for 3 minutes.\nAdd the lamb, turmeric, chilli powder, curry powder, the slit chilli if using, 1 tbsp salt and 500ml water. Bring to the boil, then simmer for 40–50 minutes until the lamb is tender, topping up with water if the pan looks dry.\nAdd enough water to give about 800ml liquid in the pan, bring back to the boil, and stir in the drained rice, garam masala and lemon juice.\nBoil until most of the standing water has gone, then taste for salt, cover tightly, and cook on the lowest heat for 10 minutes.\nRest off the heat for 5 minutes, fluff with a fork, and scatter over the mint or coriander.\nCool any leftover rice quickly, refrigerate within 1 hour, and reheat only once until steaming hot."
+    "instructions": "Wash the rice until the water runs clear, then soak it in cold water for 30 minutes and drain. Blend the ginger and garlic to a paste.\nHeat the oil in a large heavy pan over a medium heat and toast the cardamom, bay leaves, cinnamon and cloves for 30 seconds until fragrant.\nAdd the onions and fry for 8–10 minutes until golden, then add the tomatoes and ginger-garlic paste and cook for 3 minutes.\nAdd the lamb, turmeric, chilli powder, curry powder, the slit chilli if using, 1 tbsp salt and 500ml water. Bring to the boil, then simmer for 40–50 minutes until the lamb is tender, cooked through and piping hot, topping up with water if the pan looks dry.\nAdd enough water to give about 800ml liquid in the pan, bring back to the boil, and stir in the drained rice, garam masala and lemon juice.\nBoil until most of the standing water has gone, then taste for salt, cover tightly, and cook on the lowest heat for 10 minutes.\nRest off the heat for 5 minutes, fluff with a fork, and scatter over the mint or coriander.\nCool any leftover rice quickly, refrigerate within 1 hour, and reheat only once until steaming hot."
   },
   {
     "id": "bc-lasagna",

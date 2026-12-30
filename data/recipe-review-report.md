@@ -21,13 +21,13 @@ This is the second pass. The first pass converted units and often tacked a safet
 | Ingredient lists changed versus main | 596 |
 | Diet tags changed | 0 |
 | Catalogue lint errors | 0 |
-| Catalogue lint warnings | 284 |
+| Catalogue lint warnings | 261 |
 
 Mechanical cleanup means oven temperatures gained fan and gas marks, US spellings were corrected, or a trailing safety sentence was removed because the cooking step already had a cue. It does not mean the method was rewritten.
 
 The 94 further AisleAgent edits are mostly inline doneness wording, a missing preheat, or a short method that needed clearer steps. They are not counted as community rewrites.
 
-`recipe-catalog.js` is 3,321,575 bytes.
+`recipe-catalog.js` is 3,334,812 bytes after the final community rewrite pass.
 
 ## What this pass fixed
 
