@@ -1035,14 +1035,14 @@
       #app .meal-card-name:hover{color:var(--primary)!important}
       #app .meal-card-meta{margin-top:.3rem;color:var(--muted)!important;font-size:.82rem;line-height:1.4;font-weight:550}
       #app .meal-card-note{margin-top:.24rem;color:var(--primary)!important;font-size:.78rem;font-weight:650;line-height:1.35}
-      #app .meal-card-footer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
-      #app .meal-card-stats{display:flex;flex-direction:column;gap:.2rem;min-width:0}
-      #app .meal-card-price{font-size:1.04rem;font-weight:800;color:var(--ink)!important;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15}
+      #app .meal-card-footer{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.7rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
+      #app .meal-card-stats{display:flex;flex-direction:column;gap:.2rem;min-width:0;width:100%}
+      #app .meal-card-price{font-size:1.04rem;font-weight:800;color:var(--ink)!important;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:break-word;line-height:1.25}
       #app .meal-card-price small{font-size:.74rem;font-weight:600;color:var(--muted)!important;margin-left:.22rem}
-      #app .meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted)!important;white-space:nowrap;line-height:1.2}
+      #app .meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted)!important;white-space:normal;line-height:1.2;max-width:100%}
       #app .meal-card-time svg{flex:none;opacity:.85}
-      #app .meal-card-actions{display:flex;align-items:center;gap:.45rem;flex:none}
-      #app .meal-card-actions :is(.add-btn,.list-btn){min-height:44px!important;padding:.45rem 1rem!important;font-size:.86rem!important;font-weight:750!important;border-radius:12px!important;white-space:nowrap;margin-left:0!important}
+      #app .meal-card-actions{display:flex;align-items:stretch;justify-content:stretch;flex-wrap:wrap;gap:.45rem;width:100%}
+      #app .meal-card-actions :is(.add-btn,.list-btn){min-height:44px!important;min-width:44px!important;flex:1 1 7.5rem;padding:.45rem 1rem!important;font-size:.86rem!important;font-weight:750!important;border-radius:12px!important;white-space:nowrap;margin-left:0!important}
       @media(prefers-reduced-motion:reduce){#app .meal-card,#app .meal-card-media img{transition:none!important}}
       .catalog-result{display:grid;grid-template-columns:3.25rem minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:.38rem .72rem;padding:.75rem;border-radius:14px}
       .catalog-result>img,.catalog-result>.catalog-image-placeholder{grid-column:1;grid-row:1/3;align-self:center;width:3.25rem;height:3.25rem;border-radius:10px;object-fit:contain}

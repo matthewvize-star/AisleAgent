@@ -160,13 +160,13 @@ input:checked+.item-body .item-name{text-decoration:line-through;text-decoration
 .meal-card-name{font-weight:800;font-size:1.05rem;line-height:1.25;letter-spacing:-.015em;color:var(--ink);cursor:pointer}
 .meal-selection{display:inline-flex;align-items:center;justify-content:center;min-width:1.65rem;height:1.65rem;padding:0 .45rem;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-size:.74rem;font-weight:800}
 .meal-card-meta{margin-top:.28rem;color:var(--muted);font-size:.8rem;line-height:1.4}
-.meal-card-footer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding-top:.72rem;border-top:1px solid var(--line)}
-.meal-card-stats{display:flex;flex-direction:column;gap:.2rem;min-width:0}
-.meal-card-price{font-size:1rem;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15}
+.meal-card-footer{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.7rem;padding-top:.72rem;border-top:1px solid var(--line)}
+.meal-card-stats{display:flex;flex-direction:column;gap:.2rem;min-width:0;width:100%}
+.meal-card-price{font-size:1rem;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:break-word;line-height:1.25}
 .meal-card-price small{font-size:.72rem;font-weight:600;color:var(--muted);margin-left:.22rem}
-.meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted);white-space:nowrap;line-height:1.2}
-.meal-card-actions{display:flex;align-items:center;gap:.45rem;flex:none}
-.meal-card-actions :is(.add-btn,.list-btn){min-height:44px;padding:.4rem .95rem;border-radius:12px}
+.meal-card-time{display:inline-flex;align-items:center;gap:.28rem;font-size:.78rem;font-weight:650;color:var(--muted);white-space:normal;line-height:1.2;max-width:100%}
+.meal-card-actions{display:flex;align-items:stretch;justify-content:stretch;flex-wrap:wrap;gap:.45rem;width:100%}
+.meal-card-actions :is(.add-btn,.list-btn){min-height:44px;min-width:44px;flex:1 1 7.5rem;padding:.4rem .95rem;border-radius:12px}
 #plannedMeals{margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--line)}
 #plannedMeals h4{margin:0 0 .25rem;font-size:.95rem;font-weight:750}
 .am-planner-note{margin:0 0 .55rem;font-size:.82rem;color:var(--muted)}
@@ -1905,11 +1905,10 @@ renderMealResults=found=>{meals(found);const byName=new Map(found.map(m=>[m.name
     }
     const servings=meal.servings||4;
     const priceText=counted?`~£${total.toFixed(2)} · ~£${(total/servings).toFixed(2)} per serving`:"In your cupboard/list";
-    const timeBit=meal.totalTimeMins?` · ${meal.totalTimeMins} mins`:"";
     const priceEl=card.querySelector(".meal-card-price");
-    if(priceEl){priceEl.textContent=priceText+timeBit;}
+    if(priceEl){priceEl.textContent=priceText;}
     const meta=card.querySelector(".meal-card-meta");
-    if(meta&&priceEl){/* price+time already first via priceEl */}
+    if(meta&&priceEl){/* price stays on its own line; clock row is the only time display */}
   })};
 updateHeader();renderFullList();renderMealResults(houseMeals(""));refreshCurrent()
 })();
