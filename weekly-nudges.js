@@ -25,7 +25,7 @@
     "If takeaway can wait, there's probably a dinner in the cupboard.",
     "Midweek. Last shop's ingredients may still cover dinner.",
     "The fridge still has last shop's ingredients. A home-cooked dinner is an option.",
-    "Skip the takeaway if you've already got the makings of dinner.",
+    "You've already got the makings of dinner from the last shop.",
     "Wednesday evening. See what last shop can still make for dinner.",
   ];
 

@@ -103,6 +103,7 @@ test("copy rotation never repeats the previous line and stays dry", () => {
       assert.equal(/\btea\b/i.test(line), false);
       assert.match(line, /dinner/i);
       assert.equal((line.match(/dinner/gi) || []).length, 1);
+      if (kind === "cook") assert.equal(/skip the takeaway/i.test(line), false);
     }
     let last = "";
     for (let i = 0; i < 40; i++) {
@@ -183,13 +184,15 @@ test("weekly reminder wiring stays Android-local, uses weekly_nudges, and keeps 
 
   assert.ok(html.includes('script src="weekly-nudges.js"'));
   assert.ok(sw.includes("./weekly-nudges.js"));
-  assert.match(sw, /const CACHE = "aislemate-v120";/);
+  assert.match(sw, /const CACHE = "aislemate-v121";/);
   assert.ok(features.includes("Asks what’s for dinner before the big shop."));
   assert.ok(features.includes("weekly dinner reminders"));
   assert.equal(features.includes("what’s for tea"), false);
   assert.equal(features.includes("weekly tea reminders"), false);
   assert.ok(scheduler.includes("This week's dinners"));
-  assert.ok(scheduler.includes("Dinner tonight"));
+  assert.ok(scheduler.includes("Skip the takeaway this week"));
+  assert.equal(scheduler.includes("Dinner tonight"), false);
+  assert.ok(features.includes('makeNudgeBlock("cook", "Skip the takeaway this week"'));
   assert.equal(scheduler.includes("This week's teas"), false);
   assert.equal(scheduler.includes("Tea tonight"), false);
   assert.ok(features.includes("amWeeklyRemindersDetails"));
