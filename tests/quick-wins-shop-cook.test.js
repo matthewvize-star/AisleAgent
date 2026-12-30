@@ -186,7 +186,7 @@ test("Android payload drops unused meals, Expo scripts are experimental, and CSV
   assert.equal(fs.existsSync(path.join(root, "public/assets/aistudio")), false);
   assert.ok(read("scripts/build-recipe-db.mjs").includes("data/aislemate_recipes_one_row_each.csv"));
   assert.ok(checklist.includes("play-store-assets/app-icon-512x512.png"));
-  assert.ok(checklist.includes("aislemate-v121"));
+  assert.ok(checklist.includes("aislemate-v123"));
 });
 
 test("guest saveStore writes the device store", () => {
