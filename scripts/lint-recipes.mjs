@@ -168,6 +168,13 @@ export function lintRecipe(recipe) {
   if (PARSE_ARTEFACT.test(blob) || ingredients.some((i) => PARSE_ARTEFACT.test(i.name || ""))) {
     issues.push(issue("error", "parse-artefact", "Ingredient parsing artefact such as 'bone -in'"));
   }
+  const garbled = ingredients.find((i) => {
+    const name = String(i.name || "");
+    return /^[\-–—−]/.test(name) || /\s,/.test(name) || /\s[à-ÿ]/.test(name);
+  });
+  if (garbled) {
+    issues.push(issue("error", "garbled-ingredient", `Garbled ingredient name: ${garbled.name}`));
+  }
 
   const unitHay = `${method}\n${ingredients.map((i) => i.display || i.name || "").join("\n")}`.replace(/\(\s*\d+\s*lb\s*\)/gi, "");
   if (US_UNITS.test(unitHay)) {
