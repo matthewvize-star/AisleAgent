@@ -1498,17 +1498,17 @@
       for(const [id,name] of ingredients){
         const level=preferences.ingredients?.[id]||preferences.ingredients?.[normalizeName(name)]||"NEUTRAL";
         if(level==="EXCLUDE")return null;
-        if(level==="LOVE"){score+=20;matched++;explanations.push(`${name}: LOVE +20`)}
-        else if(level==="LIKE"){score+=10;matched++;explanations.push(`${name}: LIKE +10`)}
-        else if(level==="DISLIKE"){score-=20;explanations.push(`${name}: DISLIKE -20`)}
+        if(level==="LOVE"){score+=20;matched++;explanations.push(`Because you love ${name}`)}
+        else if(level==="LIKE"){score+=10;matched++;explanations.push(`Because you like ${name}`)}
+        else if(level==="DISLIKE"){score-=20;explanations.push(`You usually avoid ${name}`)}
       }
       const cuisine=normalizeName(recipe.cuisine||recipe.strArea||"");
       if(cuisine&&preferences.cuisines?.[cuisine]){
-        score+=10;matched++;explanations.push(`Preferred cuisine +10`)
+        score+=10;matched++;explanations.push(`A cuisine you like`)
       }
       const method=normalizeName(recipe.method||recipe.cookingMethod||"");
       if(method&&preferences.methods?.[method]){
-        score+=5;matched++;explanations.push(`Preferred method +5`)
+        score+=5;matched++;explanations.push(`A cooking method you like`)
       }
       const normalized=ingredients.length?score/ingredients.length:0;
       return{...recipe,rankScore:normalized,rankRawScore:score,preferenceExplanation:explanations.slice(0,3)}

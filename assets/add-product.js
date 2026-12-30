@@ -59,7 +59,7 @@
       .am-ap-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:.28rem .45rem;min-width:0}
       .am-ap-cat{display:inline-flex;align-items:center;padding:.12rem .5rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.72rem;font-weight:750;line-height:1.3;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .am-ap-meta{font-size:.75rem;color:var(--muted);line-height:1.3;overflow-wrap:anywhere}
-      .am-ap-plus-btn{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-weight:800;font-size:1.35rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none;transition:transform .12s ease,opacity .14s ease}
+      .am-ap-plus-btn{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-weight:800;font-size:1.35rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none;transition:transform .12s ease,opacity .14s ease}
       .am-ap-plus-btn:active{transform:scale(.95)}
       .am-ap-plus-btn.is-duplicate{background:var(--paper);color:var(--muted);border:1.5px solid var(--line)}
       .am-ap-custom-btn{width:100%;min-height:48px;padding:.58rem .9rem;border-radius:12px;border:1.5px dashed var(--primary);background:color-mix(in srgb,var(--mint) 45%,var(--card));color:var(--on-mint);font-family:inherit;font-size:.88rem;font-weight:800;line-height:1.3;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;gap:.4rem;overflow-wrap:anywhere;word-break:break-word;transition:transform .12s ease,background-color .14s ease}
@@ -300,8 +300,9 @@
       const label = `Add '${trimmed}' anyway`;
       customBtn.textContent = label;
       customBtn.setAttribute("aria-label", label);
-      customBtn.hidden = false;
-      return true;
+      const hasResults = Boolean(listEl && listEl.children.length);
+      customBtn.hidden = hasResults;
+      return !hasResults;
     }
 
     function handleAddProduct(product) {
@@ -366,8 +367,11 @@
       }
       const storeLabel = activeStoreLabel();
       const storeMatchFn = typeof env.productStoreMatches === "function" ? env.productStoreMatches : () => false;
-      const listItems = Array.isArray(items) ? items.slice(0, maxResults) : [];
+      const allItems = Array.isArray(items) ? items : [];
+      const shownCount = Math.min(allItems.length, Math.max(maxResults, Number(cfg._shownCount) || maxResults));
+      const listItems = allItems.slice(0, shownCount);
       currentMatches = listItems;
+      cfg._allItems = allItems;
 
       listEl.replaceChildren();
       for (const product of listItems) {
@@ -445,6 +449,20 @@
 
       updateCustomButton(trimmed);
       resultsBox.hidden = false;
+      if (allItems.length > listItems.length) {
+        statusEl.textContent = `Showing ${listItems.length} of ${allItems.length} products`;
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "list-btn";
+        more.textContent = "Show more";
+        more.onclick = () => {
+          cfg._shownCount = listItems.length + maxResults;
+          renderResults(trimmed, allItems);
+        };
+        listEl.append(more);
+      } else if (allItems.length > maxResults) {
+        statusEl.textContent = `Showing ${listItems.length} of ${allItems.length} products`;
+      }
 
       if (typeof cfg.onAfterRender === "function") {
         try {
@@ -454,7 +472,10 @@
     }
 
     async function collectLocal(query) {
-      const saved = typeof ProductCatalog !== "undefined" && typeof ProductCatalog.readAll === "function"
+      const storeIdForCache = activeStoreId();
+      const cacheKeyLocal = `uk4:${storeIdForCache}:${String(query || "").toLowerCase()}`;
+      const cacheHit = Boolean(typeof env.readQueryCache === "function" && env.readQueryCache(env.productCacheKey, cacheKeyLocal)?.items?.length);
+      const saved = !cacheHit && typeof ProductCatalog !== "undefined" && typeof ProductCatalog.readAll === "function"
         ? await ProductCatalog.readAll().catch(() => [])
         : [];
       const offline = typeof OfflineData !== "undefined" && Array.isArray(OfflineData.fallbackProducts)

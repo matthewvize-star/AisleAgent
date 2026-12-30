@@ -926,6 +926,9 @@
     renderFavouritesBar();
     renderFullList();
     refreshCurrent();
+    updateStickyTotalBar();
+    renderRecentItemsRow();
+    syncKeepAwake();
   }
 
   // Material 3 adaptive Light & Dark theme — Emerald Forest / Soft Mint / Warm Amber / Soft Off-White
@@ -2780,7 +2783,13 @@
     voiceAddSelectedBtn.disabled = count === 0;
   }
 
+  let voiceReviewQueued = false;
   function renderVoiceReview() {
+    if (voiceReviewBox.contains(document.activeElement)) {
+      voiceReviewQueued = true;
+      return;
+    }
+    voiceReviewQueued = false;
     const sid = activeStoreId();
     const defs = getStoreAisles(sid);
     parsedVoiceDraft = ShoppingCore.parseVoiceInput(voiceTranscript.value);
@@ -3787,7 +3796,7 @@
         form,
         make("div", { className: "am-no-list-alts" },
           btn("Use a template", () => openTemplatesDialog(), "list-btn"),
-          btn("From photo", () => $("#btnPhotoList")?.click(), "list-btn")
+          btn("List from photo", () => $("#btnPhotoList")?.click(), "list-btn")
         ),
         btn("How to use AisleAgent", () => window._amOpenHowToGuide?.(), "am-no-list-guide-btn")
       );
@@ -4051,7 +4060,7 @@
   };
   const quickToolbar = make("div", { className: "am-capture-bar" },
     captureBtn("Voice", MIC_ICON_SVG, "Add items by voice", openVoiceEntry),
-    captureBtn("Camera", CAMERA_ICON_SVG, "Take a photo or choose from files", openPhotoChoice),
+    captureBtn("Photo item", CAMERA_ICON_SVG, "Take a photo or choose from files", openPhotoChoice),
     captureBtn("Barcode", BARCODE_ICON_SVG, "Scan a barcode", openBarcodeScanner, true)
   );
 
@@ -4159,14 +4168,13 @@
 
   const favBox = make("div", { className: "add-panel", id: "amFavBox", hidden: true });
   function renderFavouritesBar() {
-    if (!canSaveAndShare()) {
-      favBox.hidden = true;
+    const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
+    const favs = (store.favourites || []).filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
+    favBox.hidden = false;
+    if (!favs.length) {
+      favBox.replaceChildren(make("p", { className: "catalog-note", textContent: "Star an item to pin it here" }));
       return;
     }
-    const on = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
-    const favs = store.favourites.filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
-    favBox.hidden = !favs.length;
-    if (!favs.length) return;
     favBox.replaceChildren(
       make("h3", { textContent: "Favourites" }),
       make("div", { className: "chips" },
@@ -4589,12 +4597,13 @@
     setTimeout(() => quickAddWidget?.input?.focus(), 80);
   };
   const browseWrap = browsePanel ? make("details", { className: "am-collapse", id: "amBrowseWrap", open: true },
-    make("summary", { textContent: "Global product search" }),
+    make("summary", { textContent: "Search products" }),
     browsePanel
   ) : null;
   if (browsePanel?.querySelector("h3")) browsePanel.querySelector("h3").remove();
   if (browsePanel) {
-    browsePanel.querySelector(".catalog-note")?.remove();
+    const catalogNote = browsePanel.querySelector(".catalog-note");
+    if (catalogNote) catalogNote.textContent = "Prices are estimates unless marked Live · not live stock";
     const controls = browsePanel.querySelector(".catalog-controls");
     if (controls && productSearch && supermarketSelect) {
       const qtyBox = controls.querySelector(".catalog-quantity");
@@ -4619,9 +4628,9 @@
 
   addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
     ...(browseWrap ? [browseWrap] : []),
+    addHub,
     usualsCard,
-    favBox,
-    addHub
+    favBox
   );
   syncAddDrawer();
 
@@ -11039,7 +11048,7 @@
       if (changes > 0) {
         changeBanner.style.display = "flex";
         changeBanner.replaceChildren(
-          make("span", {}, `Customized · `, make("strong", { textContent: `${changes} change${changes === 1 ? "" : "s"}` })),
+          make("span", {}, `Customised · `, make("strong", { textContent: `${changes} change${changes === 1 ? "" : "s"}` })),
           btn("Reset", () => {
             draft = JSON.parse(JSON.stringify(initialIngredients));
             multiplier = 1;

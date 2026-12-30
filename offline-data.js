@@ -27,7 +27,7 @@
     ["Washing up liquid","cleaning-products","500ml"],["Toilet roll","toilet-papers","9 pack"],["Kitchen roll","paper-towels","2 pack"],["Laundry capsules","laundry-detergents","30 pack"],["Bin liners","household","20 pack"],["Toothpaste","toothpastes","75ml"]
   ].map(([name,category,quantity],index)=>({
     code:`offline-${index+1}`,product_name:name,brands:"UK staple",quantity,
-    categories_tags:[`en:${category}`],stores_tags:retailers,image_front_small_url:"",offlineExample:true
+    categories_tags:[`en:${category}`],stores_tags:[],image_front_small_url:"",offlineExample:true
   }));
   return{fallbackProducts}
 });

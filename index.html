@@ -600,6 +600,7 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
       <p class="catalog-status" id="mealStatus" aria-live="polite"></p>
       <p class="catalog-note">Fewer-ingredient meals shown first · Always check the label.</p>
       <div id="mealResults"></div>
+      <p class="catalog-note" id="plannedMealsLink"><button type="button" class="am-link-btn" id="amYourWeekLink">Your week is in Dinner Planner →</button></p>
       <div id="plannedMeals" hidden>
         <h4>Your week</h4>
         <div id="mealPlan"></div>
@@ -665,8 +666,8 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
         <p class="am-list-form-error" id="newListNameError" role="alert" hidden></p>
       </div>
       <div class="am-photo-list-actions">
-        <button type="button" class="list-btn" id="btnPhotoList">From photo</button>
-        <button type="button" class="list-btn" id="btnHandwriting">From handwriting</button>
+        <button type="button" class="list-btn" id="btnPhotoList">List from photo</button>
+        <button type="button" class="list-btn" id="btnHandwriting">List from handwriting</button>
       </div>
       <input type="file" accept="image/*" id="photoInput" hidden>
       <input type="file" accept="image/*" capture="environment" id="photoCameraInput" hidden>
@@ -1415,7 +1416,7 @@ function draw(){
   if(banner){
     if(customCount>0){
       banner.hidden=false;
-      banner.innerHTML=`✏️ <span><strong>${customCount}</strong> of 5 dinners customized with your ingredients</span>`;
+      banner.innerHTML=`✏️ <span><strong>${customCount}</strong> of 5 dinners customised with your ingredients</span>`;
     }else{
       banner.hidden=true;
     }
@@ -1845,20 +1846,13 @@ $("#teaAdd").onclick=()=>{
 (function(){
 const reported=window.PRICES?.items||{};
 // rough one-pack UK prices, used when fewer than 2 shoppers have reported one
-const GUESS=[[/foil|toilet|washing|cleaner|\bbin /,2],[/\bwater\b/,0],[/stock|gravy|bouillon/,1.2],[/olive oil/,4.5],[/\boil\b/,2.2],[/saffron/,3.5],[/vanilla/,2],
-[/salt\b|peppercorn|black pepper|spices?\b|powder|paprika|cumin|cinnamon|nutmeg|turmeric|oregano|thyme|basil|rosemary|bay lea|masala|flake/,1],
-[/coconut milk/,1.2],[/peanut butter/,2],[/mince|beef mince/,3.5],[/steak|beef|lamb|venison/,6],[/chicken breast|chicken thigh/,4],[/chicken|turkey|duck/,4.5],
-[/sausage/,2.5],[/bacon|pancetta|chorizo|ham\b|gammon/,2.5],[/pork/,4],[/prawn|salmon|seafood|squid|mussel/,4],[/fish|cod|haddock|tuna/,3.5],
-[/parmesan|feta|mozzarella|mascarpone/,2.2],[/cheese|cheddar/,2.8],[/butter/,2],[/cream|creme|yogh?urt/,1.4],[/milk/,1.65],[/egg/,2],
-[/spaghetti|pasta|penne|macaroni|noodle/,1],[/rice/,1.5],[/flour|sugar/,1.2],[/bread|bun|roll|naan|pitta|wrap|tortilla/,1.3],[/pastry/,1.6],
-[/sauce|paste|passata|curry/,1.4],[/\btin(?:ned|s)?\b|chopped tomato|bean|chickpea|lentil/,0.8],[/honey|syrup|jam|mustard|vinegar|ketchup|mayonnaise/,1.5],
-[/onion|potato|carrot/,1],[/garlic|ginger|lemon|lime|chill?i/,0.7],[/wine|beer|cider/,6],[/\brum\b|vodka|\bgin\b|whisk|brandy|sherry/,16],
-[/pizza/,3],[/chocolate|biscuit|crisp|sweet|quality street|celebrations/,2.5],[/gateau|cheesecake/,3],[/foil|washing|cleaner|toilet|bin /,2]];
-const AISLE={fruit:1.1,meat:4,dairy:2,bakery:1.4,cupboard:1.3,breakfast:1.8,hotdrinks:2.5,treats:2,drinks:1.6,alcohol:9,frozen:2.5,chilled:2.5,house:2,health:2.5,baby:3,pets:3,other:1.5};
 const priceFor=name=>{
-  const real=reported[ShoppingCore.normalizeName(name)];if(real&&real.count>=2)return{price:real.price,est:false};
-  const low=String(name).toLowerCase(),hit=GUESS.find(([p])=>p.test(low));
-  return{price:hit?hit[1]:AISLE[ShoppingCore.assignAisle(name)]||1.5,est:true}
+  if(typeof window.AisleMateEstimatePrice==="function"){
+    const est=window.AisleMateEstimatePrice({name});
+    const unit=typeof est==="number"?est:Number(est?.unit);
+    return{price:Number.isFinite(unit)?unit:1.5,est:est?.source!=="reported"&&est?.source!=="custom"};
+  }
+  return{price:1.5,est:true};
 };
 const show=p=>`${p.est?"~":""}£${p.price.toFixed(2)}`;
 const packs=it=>(window.ShoppingCore&&typeof ShoppingCore.calculatePackCount==="function")?ShoppingCore.calculatePackCount(it,reported):(!it.unit||it.unit==="each"?Math.max(1,Math.ceil(Number(it.qty)||1)):1);
@@ -1875,16 +1869,21 @@ const meals=renderMealResults;
 renderMealResults=found=>{meals(found);const byName=new Map(found.map(m=>[m.name,m]));
   document.querySelectorAll("#mealResults .meal-card").forEach(card=>{
     const meal=byName.get(card.querySelector(".meal-card-name")?.firstChild?.textContent);if(!meal)return;
-    const total=meal.ingredients.reduce((t,i)=>t+priceFor(ShoppingCore.shoppingIngredient(i).name).price,0);
-    const priceEl=card.querySelector(".meal-card-price");
-    if(priceEl){
-      priceEl.textContent=`~£${total.toFixed(2)}`;
-      const unit=document.createElement("small");unit.textContent="est.";
-      priceEl.append(unit);
-    }else{
-      const meta=card.querySelector(".meal-card-meta");
-      if(meta){meta.textContent=`${meta.textContent} · ~£${total.toFixed(2)} est.`}
+    const staples=/^(salt|pepper|oil|spices?|water)$/i;
+    const onList=new Set((activeList().sections||[]).flatMap(s=>(s.items||[]).map(it=>ShoppingCore.normalizeName(it.name))));
+    let total=0, counted=0;
+    for(const ing of meal.ingredients||[]){
+      const parsed=ShoppingCore.shoppingIngredient(ing);
+      if(staples.test(parsed.name)||onList.has(ShoppingCore.normalizeName(parsed.name)))continue;
+      total+=priceFor(parsed.name).price;counted++;
     }
+    const servings=meal.servings||4;
+    const priceText=counted?`~£${total.toFixed(2)} · ~£${(total/servings).toFixed(2)} per serving`:"In your cupboard/list";
+    const timeBit=meal.totalTimeMins?` · ${meal.totalTimeMins} mins`:"";
+    const priceEl=card.querySelector(".meal-card-price");
+    if(priceEl){priceEl.textContent=priceText+timeBit;}
+    const meta=card.querySelector(".meal-card-meta");
+    if(meta&&priceEl){/* price+time already first via priceEl */}
   })};
 updateHeader();renderFullList();renderMealResults(houseMeals(""));refreshCurrent()
 })();
