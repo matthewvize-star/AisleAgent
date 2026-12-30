@@ -673,16 +673,30 @@
         setPipBadge("hit", matchRes.match.name, "Already ticked off");
         const it = matchRes.match.it;
         const prevQty = it.qty || 1;
-        it.qty = prevQty + 1;
-        if (typeof persistDone === "function") persistDone();
-        if (typeof refreshCurrent === "function") refreshCurrent();
-        playLiveSound("alert");
-        enqueueLiveScan(code, prod, it.name);
-        liveToast(`⚠ That's ${it.qty} — ${it.name} ×${it.qty}. Got both?`, () => {
-          it.qty = prevQty;
+        const applyAnother = () => {
+          it.qty = prevQty + 1;
           if (typeof persistDone === "function") persistDone();
           if (typeof refreshCurrent === "function") refreshCurrent();
-        });
+          playLiveSound("alert");
+          enqueueLiveScan(code, prod, it.name);
+          liveToast(`Added another ${it.name}. Now ×${it.qty}.`, () => {
+            it.qty = prevQty;
+            if (typeof persistDone === "function") persistDone();
+            if (typeof refreshCurrent === "function") refreshCurrent();
+          });
+        };
+        if (typeof window._amConfirm === "function") {
+          window._amConfirm(
+            `Add another ${it.name}?`,
+            `“${it.name}” is already ticked. Add another, or just confirming this scan?`,
+            "Add another",
+            applyAnother,
+            false,
+            "Just confirming"
+          );
+        } else {
+          applyAnother();
+        }
         frameGate.release(code);
         frameGate.setBusy(false);
         return;

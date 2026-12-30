@@ -176,7 +176,8 @@ test("scan outcomes C, C2 and E keep the required prompts, banners and naming pa
     assert.ok(src.includes("🔁 Swapped"));
     assert.ok(src.includes("✨ New one! Added & ticked —"));
     assert.ok(src.includes("Tell us what this is"));
-    assert.ok(src.includes("Got both?"));
+    assert.ok(src.includes("Add another"));
+    assert.ok(src.includes("Just confirming"));
   }
   assert.ok(features.includes("Add ${found.name} to your list?") || features.includes("Add {name} to your list?") || features.includes("`Add ${found.name} to your list?`"));
   assert.ok(features.includes("Yes, replace it"));

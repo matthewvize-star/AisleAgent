@@ -60,27 +60,33 @@ async function read(ort,models,img,progress=()=>{},cancelled=()=>false){
   return lines
 }
 if(typeof module==="object"&&module.exports){module.exports={read,boxes};return}
+const photoRecognize=root.PhotoOCR&&typeof root.PhotoOCR.recognize==="function"?root.PhotoOCR.recognize.bind(root.PhotoOCR):null;
 let loading=null;
 async function load(){
-  if(!root.ort)await new Promise((ok,fail)=>{const s=document.createElement("script");s.src="/ocr/ort.wasm.min.js";s.onload=ok;s.onerror=()=>fail(new Error("Reader files missing from this build"));document.head.append(s)});
-  root.ort.env.wasm.wasmPaths="/ocr/";root.ort.env.wasm.numThreads=1;
-  const get=async name=>{const res=await fetch(`/ocr/${name}`);if(!res.ok)throw new Error("Reader files missing from this build");return res};
+  if(!root.ort)await new Promise((ok,fail)=>{const s=document.createElement("script");s.src="./ocr/ort.wasm.min.js";s.onload=ok;s.onerror=()=>fail(new Error("Reader files missing from this build"));document.head.append(s)});
+  root.ort.env.wasm.wasmPaths="./ocr/";root.ort.env.wasm.numThreads=1;
+  const get=async name=>{const res=await fetch(`./ocr/${name}`);if(!res.ok)throw new Error("Reader files missing from this build");return res};
   const session=async name=>root.ort.InferenceSession.create(new Uint8Array(await(await get(name)).arrayBuffer()));
   const dict=(await(await get("dict.txt")).text()).split("\n").map(c=>c.replace("\r",""));
   if(dict[dict.length-1]==="")dict.pop();
   return{det:await session("det.ort"),rec:await session("rec.onnx"),dict}
 }
 root.PhotoOCR.recognize=async(file,{progress=()=>{},cancelled=()=>false}={})=>{
-  progress("Starting the reader…");
-  if(!loading)loading=load().catch(error=>{loading=null;throw error});
-  const models=await loading;
-  const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
-  const k=Math.min(1,2000/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
-  canvas.width=Math.round(bitmap.width*k);canvas.height=Math.round(bitmap.height*k);
-  const g=canvas.getContext("2d");g.drawImage(bitmap,0,0,canvas.width,canvas.height);
-  const lines=await read(root.ort,models,g.getImageData(0,0,canvas.width,canvas.height),progress,cancelled);
-  const unsure=lines.filter(l=>l.confidence<.85).map(l=>l.text);
-  if(unsure.length)setTimeout(()=>{const el=document.querySelector("#photoProgress");if(el)el.textContent=`Please check: ${unsure.join(", ")}`},0);
-  return lines.map(l=>l.text.replace(/×/g,"x")).join("\n")
+  try{
+    progress("Starting the reader…");
+    if(!loading)loading=load().catch(error=>{loading=null;throw error});
+    const models=await loading;
+    const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});
+    const k=Math.min(1,2000/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+    canvas.width=Math.round(bitmap.width*k);canvas.height=Math.round(bitmap.height*k);
+    const g=canvas.getContext("2d");g.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const lines=await read(root.ort,models,g.getImageData(0,0,canvas.width,canvas.height),progress,cancelled);
+    const unsure=lines.filter(l=>l.confidence<.85).map(l=>l.text);
+    if(unsure.length)setTimeout(()=>{const el=document.querySelector("#photoProgress");if(el)el.textContent=`Please check: ${unsure.join(", ")}`},0);
+    return lines.map(l=>l.text.replace(/×/g,"x")).join("\n")
+  }catch(error){
+    if(photoRecognize)return photoRecognize(file,{progress,cancelled});
+    throw error;
+  }
 }
 })(typeof globalThis!=="undefined"?globalThis:this);

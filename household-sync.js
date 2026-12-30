@@ -842,7 +842,6 @@ function canSaveAndShare() {
 }
 
 function persistLocalStoreOnly() {
-  if (!isVerifiedGoogleUser(currentUser)) return;
   const s = getAppStore();
   if (!s) return;
   try {
@@ -854,9 +853,7 @@ function persistLocalStoreOnly() {
 }
 
 function redrawApp() {
-  if (isVerifiedGoogleUser(currentUser)) {
-    persistLocalStoreOnly();
-  }
+  persistLocalStoreOnly();
   const fns = [
     'updateHeader',
     'refreshCurrent',
@@ -1125,6 +1122,7 @@ async function pushChanges() {
   pushInFlight = true;
   const uid = currentUser.uid;
   let wroteAnything = false;
+  let oversizedError = '';
 
   try {
     // 1. Sync shopping lists (own + joined household lists)
@@ -1139,8 +1137,9 @@ async function pushChanges() {
       const fp = canonicalStringify(cleanPayload);
       if (seenLists.get(l.id) === fp) continue;
       if (fp.length > MAX_DOC_BYTES) {
-        setStatus('error', '“' + clampText(l.name, 40, 'A list') + '” is too large to sync. Remove old items and try again.');
-        return;
+        oversizedError = '“' + clampText(l.name, 40, 'A list') + '” is too large to sync. Remove old items and try again.';
+        setStatus('error', oversizedError);
+        continue;
       }
 
       const prevFp = seenLists.get(l.id);
@@ -1198,8 +1197,9 @@ async function pushChanges() {
       const fp = canonicalStringify(cleanRecipe);
       if (seenRecipes.get(rid) === fp) continue;
       if (fp.length > MAX_DOC_BYTES) {
-        setStatus('error', 'Custom recipe “' + clampText(r.name, 40, 'Recipe') + '” is too large to sync.');
-        return;
+        oversizedError = 'Custom recipe “' + clampText(r.name, 40, 'Recipe') + '” is too large to sync.';
+        setStatus('error', oversizedError);
+        continue;
       }
 
       const prevFp = seenRecipes.get(rid);
@@ -1247,23 +1247,24 @@ async function pushChanges() {
     const settingsFp = canonicalStringify(settingsDoc);
     if (seenSettingsFingerprint !== settingsFp) {
       if (settingsFp.length > MAX_DOC_BYTES) {
-        setStatus('error', 'Your saved preferences are too large to sync. Clear old history items and try again.');
-        return;
-      }
-      const prevSettingsFp = seenSettingsFingerprint;
-      seenSettingsFingerprint = settingsFp;
-      const settingsPath = 'spaces/' + uid + '/profile/settings';
-      try {
-        await setDoc(doc(db, 'spaces', uid, 'profile', 'settings'), {
-          ownerId: uid,
-          settings: settingsPayload,
-          joinedOwners,
-          updatedAt: serverTimestamp(),
-        });
-        wroteAnything = true;
-      } catch (err) {
-        seenSettingsFingerprint = prevSettingsFp;
-        throw handleFirestoreError(err, OperationType.WRITE, settingsPath);
+        oversizedError = 'Your saved preferences are too large to sync. Clear old history items and try again.';
+        setStatus('error', oversizedError);
+      } else {
+        const prevSettingsFp = seenSettingsFingerprint;
+        seenSettingsFingerprint = settingsFp;
+        const settingsPath = 'spaces/' + uid + '/profile/settings';
+        try {
+          await setDoc(doc(db, 'spaces', uid, 'profile', 'settings'), {
+            ownerId: uid,
+            settings: settingsPayload,
+            joinedOwners,
+            updatedAt: serverTimestamp(),
+          });
+          wroteAnything = true;
+        } catch (err) {
+          seenSettingsFingerprint = prevSettingsFp;
+          throw handleFirestoreError(err, OperationType.WRITE, settingsPath);
+        }
       }
     }
 
@@ -1272,7 +1273,8 @@ async function pushChanges() {
       cfg.ownerUid = uid;
       saveCfg();
     }
-    setStatus('synced', '');
+    if (oversizedError) setStatus('error', oversizedError);
+    else setStatus('synced', '');
   } catch (err) {
     const isOffline = String(err && err.message).indexOf('offline') !== -1 || !navigator.onLine;
     setStatus(isOffline ? 'offline' : 'error', isOffline ? 'Offline — changes are saved on this device and will sync automatically.' : 'Sync couldn’t finish right now. Tap Retry sync or wait for the next save.');
@@ -2916,14 +2918,13 @@ function enterGuestMode() {
       saveCfg();
     } else {
       stripForeignListsFromStore();
-      try { localStorage.removeItem(STORE_KEY); } catch {}
     }
   } finally {
     applyingRemote = false;
   }
   updateAuthGate();
   redrawApp();
-  notifyToast('Continuing without signing in — device preferences stay local, while cloud sync & sharing are off.');
+  notifyToast('Continuing without signing in — your list stays on this device. Cloud backup, templates, and sharing need sign-in.');
 }
 
 function openSignInGate() {
@@ -2987,9 +2988,9 @@ function updateAuthGate() {
         ? '  <p class="am-auth-invite-note">Someone invited you to share their shopping lists. Sign in with Google to connect—guests cannot view someone else’s list.</p>'
         : pendingSharedList
         ? '  <p class="am-auth-invite-note">Sign in with Google to open this shared shopping list—guests cannot view someone else’s list.</p>'
-        : '  <p class="am-auth-desc">Sign in with Google to save your shopping lists, custom recipes, and customisations across devices.</p>'
+        : '  <p class="am-auth-desc">Your shopping list stays on this device. Sign in with Google to back up lists, custom recipes, and customisations across devices.</p>'
           + '  <ul class="am-auth-points">'
-          + '    <li>Save lists, custom recipes &amp; aisle layouts</li>'
+          + '    <li>Keep your list on this phone without an account</li>'
           + '    <li>Back up &amp; sync across your devices</li>'
           + '    <li>Share lists live with your household</li>'
           + '  </ul>')
@@ -2999,7 +3000,7 @@ function updateAuthGate() {
     + '  </button>'
     + (!unverifiedEmail && !sharedSignInRequired
         ? '  <button type="button" class="am-auth-guest-btn" id="btnAuthGateGuest"' + (authGateBusy ? ' disabled' : '') + '>Continue without signing in</button>'
-          + '  <p class="am-auth-guest-note">Local device only — settings &amp; caches stay on this device; cloud sync, backups, saved recipes &amp; sharing need sign-in.</p>'
+          + '  <p class="am-auth-guest-note">Your list stays on this device. Cloud backup, templates, saved recipes, and sharing need sign-in.</p>'
         : !unverifiedEmail && sharedSignInRequired
         ? '  <button type="button" class="am-auth-guest-btn" id="btnAuthGateDeclineInvite"' + (authGateBusy ? ' disabled' : '') + '>'
           + (pendingInvite ? 'Decline invite &amp; continue without signing in' : 'Skip shared list &amp; continue without signing in')

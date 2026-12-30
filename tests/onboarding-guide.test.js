@@ -15,7 +15,7 @@ test("First-launch guide renders 3 preference screens, Skip/Back/Finish, persist
   assert.ok(features.includes("Welcome to AisleAgent"));
   assert.ok(features.includes("Food preferences"));
   assert.ok(features.includes("App choices"));
-  assert.ok(features.includes("Recipes. List. Route."));
+  assert.ok(features.includes("Plan. Shop. Cook."));
   assert.ok(!features.includes("Create your shopping list"));
   assert.ok(!features.includes("Plan recipes & check cupboards"));
 

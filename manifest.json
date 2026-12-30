@@ -1,25 +1,31 @@
 {
   "name": "AisleAgent: Smart Grocery List & Meal Planner",
   "short_name": "AisleAgent",
-  "description": "Sort your shopping list by real supermarket aisle order. Plan 5 dinners, check cupboard staples, scan barcodes, and shop faster at Tesco, Aldi, Sainsbury’s, Asda, Lidl, and Morrisons.",
+  "description": "Sort your shopping list by real supermarket aisle order. Plan 5 dinners, check cupboard staples, scan barcodes, and shop faster at Tesco, Aldi, Sainsbury’s, Asda, Lidl, Morrisons, and Waitrose.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#D2ECD9",
-  "theme_color": "#146B46",
+  "background_color": "#FBFDFA",
+  "theme_color": "#FBFDFA",
   "lang": "en-GB",
   "dir": "ltr",
   "categories": ["shopping", "utilities", "lifestyle"],
   "icons": [
     {
-      "src": "./assets/icon.png",
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./assets/icon.png",
+      "src": "./assets/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

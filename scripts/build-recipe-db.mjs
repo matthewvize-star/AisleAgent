@@ -244,10 +244,10 @@ function deriveBasedCookingDietary(recipe) {
 
 function main() {
   const recipesCsv = parseCSV(
-    fs.readFileSync(path.join(root, "public/assets/aistudio/aislemate_recipes_one_row_each_cba6f93c.csv"), "utf8")
+    fs.readFileSync(path.join(root, "data/aislemate_recipes_one_row_each.csv"), "utf8")
   );
   const instCsv = parseCSV(
-    fs.readFileSync(path.join(root, "public/assets/aistudio/aislemate_instructions_beb6bea5.csv"), "utf8")
+    fs.readFileSync(path.join(root, "data/aislemate_instructions.csv"), "utf8")
   );
   const instById = new Map(instCsv.map((r) => [String(r.recipe_id).trim(), r]));
   const oldCatalog = JSON.parse(fs.readFileSync(path.join(root, "recipe-catalog.json"), "utf8"));

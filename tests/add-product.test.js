@@ -174,6 +174,49 @@ test("ProductCatalog strictly filters products by the selected list shop and exc
   assert.equal(ProductCatalog.matchesStoreFilter({ code: "777", product_name: "Farmhouse Raw Honey", brands: "Local Apiary", stores_tags: [] }, "custom-farm-1234", retailers), true);
 });
 
+test("searching Bread yields one merged Bread card and ranks whole-word matches above prefix-only hits", () => {
+  const retailers = {
+    tesco: { name: "Tesco", tags: ["tesco"] },
+  };
+  const results = ProductCatalog.mergeCatalogCandidates(
+    {
+      offline: OfflineData.fallbackProducts,
+      prices: ProductCatalog.buildPriceItems({ bread: { price: 1.39, count: 57 } }),
+      usage: [{ code: "usage:bread", product_name: "Bread", brands: "Your usuals", quantity: "", _sourceKind: "usage" }],
+      remote: [
+        { code: "8001", product_name: "Bread", brands: "Tesco", quantity: "", stores_tags: ["tesco"], image_front_small_url: "https://images.example/bread.jpg" },
+        { code: "8002", product_name: "Garlic Bread", brands: "Tesco", quantity: "260g", stores_tags: ["tesco"] },
+        { code: "8003", product_name: "Breaded Chicken Nuggets", brands: "Tesco", quantity: "400g", stores_tags: ["tesco"] },
+      ],
+    },
+    "Bread",
+    {
+      storeId: "tesco",
+      retailers,
+      assignAisle: (n, tags, u) => ShoppingCore.assignAisle(n, tags, u),
+      aisleTitle: (id) => (id === "bakery" ? "Bakery, bread & cakes" : id || "Other"),
+    }
+  );
+
+  const breadCards = results.filter((p) => ProductCatalog.normalize(p.product_name) === "bread");
+  assert.equal(breadCards.length, 1, "Bread should collapse to a single card");
+  assert.equal(breadCards[0].brands, "Your usuals");
+  assert.equal(breadCards[0].quantity, "800g");
+  assert.equal(String(breadCards[0].image_front_small_url || "").startsWith("https://"), true);
+  assert.equal(breadCards[0]._estPrice, 1.39);
+
+  const names = results.map((p) => ProductCatalog.normalize(p.product_name));
+  const breadAt = names.indexOf("bread");
+  const wholemealAt = names.indexOf("wholemeal bread");
+  const garlicAt = names.indexOf("garlic bread");
+  const nuggetsAt = names.indexOf("breaded chicken nuggets");
+  assert.equal(breadAt, 0, "Your usuals exact Bread match should rank first");
+  assert.ok(wholemealAt > breadAt);
+  assert.ok(garlicAt > breadAt);
+  assert.ok(nuggetsAt > wholemealAt, "Wholemeal Bread should rank above Breaded Chicken Nuggets");
+  assert.ok(nuggetsAt > garlicAt, "Garlic Bread should rank above Breaded Chicken Nuggets");
+});
+
 test("Server search/price endpoints and signed-out copy preserve strict shop filtering and local-save wording", () => {
   const serverSrc = read("server.js");
   const syncSrc = read("household-sync.js");

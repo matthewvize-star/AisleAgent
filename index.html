@@ -8,16 +8,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>AisleAgent: Smart Grocery List & Meal Planner</title>
-<meta name="description" content="Sort your shopping list by real supermarket aisle order. Plan 5 dinners, check cupboard staples, scan barcodes, and shop faster at Tesco, Aldi, Sainsbury’s, Asda, Lidl, and Morrisons.">
+<meta name="description" content="Sort your shopping list by real supermarket aisle order. Plan 5 dinners, check cupboard staples, scan barcodes, and shop faster at Tesco, Aldi, Sainsbury’s, Asda, Lidl, Morrisons, and Waitrose.">
+<link rel="canonical" href="https://matthewvize-star.github.io/AisleAgent/">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://matthewvize-star.github.io/AisleAgent/">
 <meta property="og:title" content="AisleAgent: Smart Grocery List & Meal Planner">
 <meta property="og:description" content="Stop zig-zagging across the store! Sorts your shopping list by real supermarket aisle order and plans 5 easy dinners with cupboard checks.">
 <meta property="og:site_name" content="AisleAgent">
-<meta property="og:image" content="./assets/icon.png">
+<meta property="og:image" content="https://matthewvize-star.github.io/AisleAgent/assets/og-share.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="AisleAgent: Smart Grocery List & Meal Planner">
 <meta name="twitter:description" content="Stop zig-zagging across the store! Sorts your shopping list by real supermarket aisle order and plans 5 easy dinners with cupboard checks.">
-<meta name="twitter:image" content="./assets/icon.png">
+<meta name="twitter:image" content="https://matthewvize-star.github.io/AisleAgent/assets/og-share.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -35,7 +37,8 @@
 }
 </script>
 <link rel="icon" type="image/svg+xml" href="branding/favicon.svg">
-<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <script type="importmap">
   {
@@ -79,7 +82,7 @@ body{background:var(--bg);color:var(--ink);font:500 1rem/1.45 Inter,-apple-syste
 #pip.active{display:block}
 #pip video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;transform:none}
 #pip .pip-bar{position:absolute;top:0;left:0;right:0;height:28px;background:linear-gradient(to bottom,rgba(0,0,0,.65),transparent);display:flex;align-items:center;justify-content:space-between;padding:0 6px;color:#fff;font-size:.7rem;font-weight:800;pointer-events:none}
-#pip .pip-close{pointer-events:auto;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:14px;line-height:1;cursor:pointer;display:grid;place-content:center}
+#pip .pip-close{pointer-events:auto;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:grid;place-content:center}
 #pip .pip-resize{position:absolute;right:2px;bottom:2px;width:18px;height:18px;background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.5) 50%);border-radius:0 0 10px 0;pointer-events:auto;touch-action:none}
 header{position:sticky;top:0;z-index:20;background:var(--head);color:#fff;text-align:center;padding:.55rem 1rem .5rem;border-bottom:3px solid rgba(255,255,255,.15)}
 h1{margin:0;font:800 1.35rem/1.2 Nunito,system-ui,sans-serif}
@@ -322,7 +325,7 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 @keyframes livePulse{50%{opacity:.35}}
 #pip::before{content:"";position:absolute;z-index:1;inset:23% 17% 34%;border:1px solid rgba(255,255,255,.62);border-radius:13px;box-shadow:0 0 0 999px rgba(0,0,0,.06);pointer-events:none}
 #pip.scanning::before{border-color:rgba(105,235,166,.8)}
-#pip .pip-close{width:25px;height:25px;background:rgba(0,0,0,.45);font-size:17px}
+#pip .pip-close{width:36px;height:36px;min-width:36px;min-height:36px;background:rgba(0,0,0,.45);font-size:18px}
 .pip-bar,.pip-analysis,.pip-resize{z-index:2}
 .pip-analysis{position:absolute;right:9px;bottom:10px;left:9px;padding:.65rem .7rem .55rem;border:1px solid rgba(255,255,255,.15);border-radius:14px;background:rgba(13,22,18,.78);color:#fff;backdrop-filter:blur(12px);pointer-events:none}
 .pip-analysis-row{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.7rem;font-weight:700}
@@ -495,6 +498,18 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 .am-sync-btn-sm{min-height:44px!important;padding:.35rem .85rem!important;font-size:.82rem!important;font-weight:750!important}
 @keyframes amAuthSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.am-auth-spinner{animation:none;border-top-color:var(--primary)}.am-sync-disclosure>summary::after{transition:none}}
+#amReadyToCookStrip{display:flex;align-items:center;gap:.55rem;max-width:34rem;margin:.55rem auto 0;padding:.45rem .7rem;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+#amReadyToCookStrip[hidden]{display:none}
+.am-ready-strip-btn{border:none;border-radius:999px;padding:.45rem .85rem;background:var(--primary);color:#fff;font:800 .86rem Nunito,system-ui,sans-serif;cursor:pointer}
+.am-ready-strip-hint{font-size:.82rem;color:var(--muted);font-weight:700}
+#amCookOverlay{position:fixed;inset:0;z-index:80;background:var(--bg);color:var(--ink);padding:1.1rem 1rem 5.5rem;overflow:auto}
+#amCookOverlay[hidden]{display:none}
+.am-cook-step{font:750 1.45rem/1.35 Nunito,system-ui,sans-serif;margin:1rem 0}
+.am-cook-nav,.am-cook-actions,.am-ready-cook{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.85rem}
+.am-cook-peek{margin:.8rem 0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.am-item-meal-pills{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.25rem}
+.am-ready-cook{flex-direction:column;align-items:stretch}
+.am-ready-cook-kicker{margin:0;font-weight:800;color:var(--head)}
 </style>
 </head>
 <body>
@@ -750,7 +765,6 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 </section>
 <div id="shout" role="status" aria-live="assertive"></div>
 <script>if(!window.speechSynthesis&&window.NativeTts){const _amNativeListeners=[];window.SpeechSynthesisUtterance=function(t){this.text=t;this.lang="en-GB";this.rate=1;this.pitch=1;this.voice=null;this.voiceURI=""};window.speechSynthesis={getVoices:()=>{try{if(NativeTts.getVoicesJson){const list=JSON.parse(NativeTts.getVoicesJson()||"[]");if(Array.isArray(list)&&list.length)return list}}catch{}return[{lang:"en-GB",name:"Phone voice",voiceURI:"phone",localService:true}]},speak:u=>{const id=(u.voice&&u.voice.voiceURI)||u.voiceURI||"";if(NativeTts.speakVoice)NativeTts.speakVoice(String(u.text||""),String(id));else NativeTts.speak(String(u.text||""))},cancel:()=>NativeTts.stop(),addEventListener:(ev,fn)=>{if(ev==="voiceschanged"&&typeof fn==="function")_amNativeListeners.push(fn)},removeEventListener:(ev,fn)=>{const i=_amNativeListeners.indexOf(fn);if(i>=0)_amNativeListeners.splice(i,1)},_fireVoicesChanged:()=>_amNativeListeners.slice().forEach(fn=>{try{fn()}catch{}})}}</script>
-<script src="recipe-catalog.js"></script>
 <script src="shopping-core.js"></script>
 <script src="offline-data.js"></script>
 <script src="product-catalog.js"></script>
@@ -974,6 +988,7 @@ body.in-end-of-shop .header-inner{gap:.28rem .55rem}
 // one-tap week of dinners
 const $=s=>document.querySelector(s);let picks=[];
 let activeWeekTab="dinners";
+let cupboardOpened=false;
 const cupboardChecked=new Set();
 const cupboardSome=new Set();
 const rememberedCupboard=new Set();
@@ -1542,8 +1557,8 @@ function draw(){
   box.className="am-cupboard-box";
   box.innerHTML=`
     <h4>Check your cupboards & fridge</h4>
-    <p class="catalog-note" style="margin:0 0 .35rem">Tick any ingredients you already have at home so they won't be added to your shopping list.</p>
-    <button type="button" class="am-cupboard-helper-btn" id="amQuickStaplesBtn">⚡ Untick common staples (oil, salt, pepper, flour, spices)</button>
+    <p class="catalog-note" style="margin:0 0 .35rem">Mark what you already have. Buy stays on the list; Have it and Have some stay out of the shop.</p>
+    <button type="button" class="am-cupboard-helper-btn" id="amQuickStaplesBtn">Mark oil, salt, pepper… as already have.</button>
     <div id="amCupboardItemsList"></div>
   `;
   const itemsContainer=box.querySelector("#amCupboardItemsList");
@@ -1616,15 +1631,24 @@ function draw(){
 }
 
 $("#amWeekTabDinners").onclick=()=>{activeWeekTab="dinners";syncButtons();};
-$("#amWeekTabCupboard").onclick=()=>{activeWeekTab="cupboard";syncButtons();};
+$("#amWeekTabCupboard").onclick=()=>{activeWeekTab="cupboard";cupboardOpened=true;syncButtons();};
 $("#weekToggleReviewBtn").onclick=()=>{
   activeWeekTab=activeWeekTab==="dinners"?"cupboard":"dinners";
+  if(activeWeekTab==="cupboard")cupboardOpened=true;
   syncButtons();
 };
 $("#weekCloseHeader").onclick=()=>$("#week").close();
 $("#weekClose").onclick=()=>$("#week").close();
 
 $("#weekAdd").onclick=()=>{
+  if(activeWeekTab==="dinners"&&!cupboardOpened){
+    activeWeekTab="cupboard";
+    cupboardOpened=true;
+    draw();
+    syncButtons();
+    if(typeof toast==="function")toast("Check the cupboard before adding everything to your list.");
+    return;
+  }
   const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
   if(dlg&&origShow)dlg.showModal=()=>{};
   const list=activeList();
@@ -1708,6 +1732,8 @@ plan.onclick=()=>{
   if(leftoversToggle)leftoversToggle.checked=false;
   loadCupboardMemory();
   activeWeekTab="dinners";
+  cupboardOpened=false;
+  window.ensureRecipeCatalog?.().then(()=>{rebuildPlan();draw();}).catch(()=>{});
   rebuildPlan();
   syncHouseholdButtons();
   draw();

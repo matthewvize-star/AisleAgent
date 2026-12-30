@@ -1847,6 +1847,53 @@
     if(storeMap&&storeMap[norm])return{aisleId:storeMap[norm],verified:true};
     return{aisleId:assignAisle(name,categories,unit),verified:false}
   }
+  const MILESTONE_COPY={
+    quarter:[
+      "A quarter of the list is ticked.",
+      "The shop is underway.",
+      "A few items are in the trolley.",
+      "Good progress so far."
+    ],
+    halfway:[
+      "Halfway through the list.",
+      "Half the items are in the trolley.",
+      "You're halfway round the shop.",
+      "Half the list is ticked off.",
+      "Halfway. Carry on when you're ready."
+    ],
+    final_stretch:[
+      "A few items left.",
+      "Nearly finished. Check what's still on the list.",
+      "Most of the shop is done.",
+      "Just a handful left.",
+      "Almost at the tills."
+    ],
+    complete:[
+      "All items ticked off.",
+      "The list is complete.",
+      "Everything on the list is in the trolley.",
+      "All done. Head to the tills.",
+      "That's the lot."
+    ],
+    aisle_cleared:[
+      "Aisle done. Pick the next one.",
+      "That's this aisle finished.",
+      "This aisle is clear.",
+      "Nothing left in this aisle.",
+      "Aisle complete. Choose the next one."
+    ]
+  };
+  const lastMilestoneLine={};
+  function pickRotatingLine(kind){
+    const pool=MILESTONE_COPY[kind]||[];
+    if(!pool.length)return"";
+    const last=lastMilestoneLine[kind]||"";
+    const choices=pool.filter(line=>line!==last);
+    const bag=choices.length?choices:pool;
+    const pick=bag[Math.floor(Math.random()*bag.length)];
+    lastMilestoneLine[kind]=pick;
+    return pick;
+  }
   function trolleyMilestone(doneCount, totalCount){
     const done=Math.max(0,Number(doneCount)||0);
     const total=Math.max(0,Number(totalCount)||0);
@@ -1854,15 +1901,56 @@
     const percent=Math.min(100,Math.round((done/total)*100));
     let milestone=null;
     if(percent===100){
-      milestone={id:"complete",title:"Trolley Master!",message:"All items collected! Ready for the tills 🏆",confetti:true,level:4};
+      milestone={id:"complete",title:"All ticked",message:pickRotatingLine("complete"),confetti:true,level:4};
     }else if(percent>=75){
-      milestone={id:"final_stretch",title:"Final Stretch!",message:"Almost done! Just a few items to go 🚀",level:3};
+      milestone={id:"final_stretch",title:"Almost done",message:pickRotatingLine("final_stretch"),level:3};
     }else if(percent>=50){
-      milestone={id:"halfway",title:"Halfway Hero!",message:"Half the shop bagged! Keep rolling 🛒",level:2};
+      milestone={id:"halfway",title:"Halfway",message:pickRotatingLine("halfway"),level:2};
     }else if(percent>=25){
-      milestone={id:"quarter",title:"Rolling Strong!",message:"Great start! 25% collected ✨",level:1};
+      milestone={id:"quarter",title:"Underway",message:pickRotatingLine("quarter"),level:1};
     }
     return{percent,milestone};
+  }
+  function parseCookDuration(text){
+    const raw=String(text||"");
+    const match=raw.match(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/i);
+    if(!match)return null;
+    const n=Number(match[1]);
+    if(!Number.isFinite(n)||n<=0)return null;
+    const unit=match[2].toLowerCase();
+    if(unit.startsWith("h"))return Math.round(n*3600);
+    if(unit.startsWith("s"))return Math.round(n);
+    return Math.round(n*60);
+  }
+  function mealIngredientText(meal){
+    return (meal?.ingredients||[]).map(item=>typeof item==="string"?item:`${item?.name||""} ${item?.display||""}`).join(" ");
+  }
+  function mealPerishableScore(meal){
+    const blob=mealIngredientText(meal);
+    const hits=blob.match(/\b(chicken|beef|pork|lamb|fish|salmon|cod|haddock|prawn|prawns|mince|sausage|bacon|milk|cream|yoghurt|yogurt|cheese|lettuce|spinach|berries|banana|bread|fresh|herb|herbs)\b/gi);
+    return hits?hits.length:0;
+  }
+  function mealCookMinutes(meal){
+    const total=Number(meal?.totalTimeMins);
+    if(Number.isFinite(total)&&total>0)return total;
+    const cook=Number(meal?.cookTimeMins)||0;
+    const prep=Number(meal?.prepTimeMins)||0;
+    const sum=cook+prep;
+    return sum>0?sum:999;
+  }
+  function suggestTonightMeal(meals){
+    const list=Array.isArray(meals)?meals.filter(Boolean):[];
+    if(!list.length)return null;
+    return list.slice().sort((a,b)=>{
+      const perish=mealPerishableScore(b)-mealPerishableScore(a);
+      if(perish)return perish;
+      return mealCookMinutes(a)-mealCookMinutes(b);
+    })[0];
+  }
+  function quickestMeal(meals){
+    const list=Array.isArray(meals)?meals.filter(Boolean):[];
+    if(!list.length)return null;
+    return list.slice().sort((a,b)=>mealCookMinutes(a)-mealCookMinutes(b)||String(a.name||"").localeCompare(String(b.name||"")))[0];
   }
   function calculateShoppingRunStats(options={}){
     const doneCount=Math.max(0,Number(options.doneCount)||0);
@@ -3034,6 +3122,6 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
 });
 
