@@ -402,17 +402,55 @@
   window._amShowToast = toast;
   window.toast = toast;
 
+  let _amAudioCtx=null;
+  function scanSoundsOn(){try{return localStorage.getItem(
+    "aislemate-scanner-sounds-v1")!=="0"}catch{return true}}
+  function primeScanAudio(){try{
+    _amAudioCtx=_amAudioCtx||new (window.AudioContext||
+      window.webkitAudioContext)();
+    if(_amAudioCtx.state==="suspended")_amAudioCtx.resume();
+  }catch{}}
+  function tone(freq,startMs,durMs){const t=_amAudioCtx.currentTime
+    +startMs/1000;const o=_amAudioCtx.createOscillator();
+    const g=_amAudioCtx.createGain();o.type="sine";
+    o.frequency.value=freq;g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.18,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+durMs/1000);
+    o.connect(g).connect(_amAudioCtx.destination);
+    o.start(t);o.stop(t+durMs/1000+0.02);}
+  function playScanSound(kind,force){ // kind: success|new|alert
+    if(!force&&!scanSoundsOn())return; primeScanAudio();
+    if(!_amAudioCtx)return;
+    try{
+      if(kind==="success"){tone(880,0,120);
+        navigator.vibrate?.(40);}
+      else if(kind==="new"){tone(880,0,110);tone(880,160,110);
+        navigator.vibrate?.([40,40,40]);}
+      else if(kind==="alert"){tone(440,0,150);tone(330,180,200);
+        navigator.vibrate?.([60,40,60]);}
+    }catch{}}
+  window._amPlayScanSound=playScanSound;
+  const _amLastScan={code:"",at:0};
+  function enqueueScanOutcome(cleanCode, found, productName){
+    window.AisleScanLog?.enqueue({
+      barcode:cleanCode,
+      productName:productName||found?.name||"",
+      brand:found?.brand||"",
+      category:found?.categories?.[0]||""
+    });
+  }
+
   // Unified non-blocking confirmation modal (replaces all native browser confirm() popups)
   const confirmDialog = make("dialog", { id: "amConfirmDialog", className: "am-dialog" });
   confirmDialog.setAttribute("aria-labelledby", "amConfirmTitle");
   document.body.append(confirmDialog);
 
-  function showConfirm(title, message, confirmLabel, onConfirm, danger = false) {
+  function showConfirm(title, message, confirmLabel, onConfirm, danger = false, cancelLabel = "Cancel", onCancel) {
     confirmDialog.replaceChildren(
       make("h3", { id: "amConfirmTitle", textContent: title }),
       make("p", { className: "catalog-status", textContent: message, style: "font-size:.92rem;color:var(--ink)" }),
       make("div", { className: "am-exit-actions" },
-        btn("Cancel", () => confirmDialog.close(), "list-btn"),
+        btn(cancelLabel || "Cancel", () => { confirmDialog.close(); onCancel?.(); }, "list-btn"),
         btn(confirmLabel || "Confirm", () => {
           confirmDialog.close();
           onConfirm?.();
@@ -1255,6 +1293,7 @@
       .dietary-grid input[type=checkbox]{flex:none;margin:-2px -6px -2px -13px!important}
       body.am-compact label.item{min-height:2.45rem!important;padding:.22rem 0!important}
       body.am-compact .item-note{display:none}
+      body.am-compact .item-note[data-sub="1"]{display:block}
       body.am-compact .section-card{padding:.65rem .9rem!important;margin-bottom:.6rem!important}
 
       #app details.am-collapse,#app details.lists-panel{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important;margin-bottom:.7rem!important;padding:0!important;overflow:hidden}
@@ -1922,7 +1961,7 @@
     if (e.key === "Enter") {
       e.preventDefault();
       const code = barcodeManualInput.value.trim();
-      if (code) handleScannedBarcode(code);
+      if (code) { primeScanAudio(); handleScannedBarcode(code); }
     }
   });
   const barcodeRestartBtn = btn("Restart camera", () => restartBarcodeCamera(true), "list-btn");
@@ -1943,7 +1982,7 @@
       barcodeManualInput,
       btn("Look up", () => {
         const code = barcodeManualInput.value.trim();
-        if (code) handleScannedBarcode(code);
+        if (code) { primeScanAudio(); handleScannedBarcode(code); }
       }, "add-btn")
     ),
     barcodeResultBox
@@ -2081,7 +2120,7 @@
   }
   window._amRememberBarcodeLink = rememberBarcodeLink;
 
-  function tickMatchedItemWithUndo(entry, code, { onAfter } = {}) {
+  function tickMatchedItemWithUndo(entry, code, { onAfter, fromScan=false } = {}) {
     if (!entry?.sec || !entry?.it) return false;
     const list = activeList();
     const key = itemKey(entry.sec.id, entry.it.name);
@@ -2103,18 +2142,20 @@
       store.usage[norm] = { name: entry.it.name, aisleId: entry.sec.id, count: u.count + 1 };
       persistDone();
       redrawAll();
-      try { navigator.vibrate?.([18, 25, 22]); } catch {}
-      toast(`Ticked off ${entry.it.name}`, () => {
-        if (activeList() !== list) return;
-        doneSet().delete(key);
-        entry.it.productCode = wasCode;
-        persistDone();
-        redrawAll();
-      });
+      if (!fromScan) {
+        try { navigator.vibrate?.([18, 25, 22]); } catch {}
+        toast(`Ticked off ${entry.it.name}`, () => {
+          if (activeList() !== list) return;
+          doneSet().delete(key);
+          entry.it.productCode = wasCode;
+          persistDone();
+          redrawAll();
+        });
+      }
       onAfter?.(true);
     };
 
-    if ((entry.it.qty || 1) > 1) {
+    if (!fromScan && (entry.it.qty || 1) > 1) {
       showConfirm(
         `Have you got all ${entry.it.qty}?`,
         `Mark “${entry.it.name}” (×${entry.it.qty}) as in the trolley?`,
@@ -2128,9 +2169,85 @@
   }
   window._amTickMatchedItemWithUndo = tickMatchedItemWithUndo;
 
+  function substitutionCandidate(matchRes, found) {
+    if (!found || matchRes.status !== "ambiguous") return null;
+    const unticked = (matchRes.candidates || []).filter((c) => !c.done);
+    if (!unticked.length) return null;
+    const top = unticked[0];
+    const second = unticked[1];
+    if (!(top.score >= 0.62)) return null;
+    const close = unticked.filter((c) => (top.score - (c.score || 0)) < 0.10);
+    if (close.length !== 1) return null;
+    if (second && (top.score - second.score) < 0.10) return null;
+    return top;
+  }
+
+  function applySubstitution(cand, found, cleanCode, livePrice) {
+    const it = cand.it;
+    const original = JSON.parse(JSON.stringify(it));
+    const oldKey = itemKey(cand.sec.id, it.name);
+    const listItem = it.name;
+    const scannedItem = found.name;
+    it.name = scannedItem;
+    it.productCode = cleanCode;
+    if (livePrice?.found) it.price = livePrice.latestPrice;
+    else if (typeof found.price === "number") it.price = found.price;
+    else delete it.price;
+    const subNote = `Substituted for ${listItem}`;
+    it.note = original.note && !String(original.note).includes(subNote)
+      ? `${subNote} · ${original.note}`
+      : subNote;
+    doneSet().delete(oldKey);
+    doneSet().add(itemKey(cand.sec.id, it.name));
+    rememberBarcodeLink(cleanCode, scannedItem);
+    persistDone();
+    redrawAll();
+    playScanSound("new");
+    enqueueScanOutcome(cleanCode, found, scannedItem);
+    toast(`🔁 Swapped — ${scannedItem} (was ${listItem})`, () => {
+      Object.keys(it).forEach((k) => { if (!(k in original)) delete it[k]; });
+      Object.assign(it, original);
+      doneSet().delete(itemKey(cand.sec.id, scannedItem));
+      persistDone();
+      redrawAll();
+    });
+  }
+
+  function offerSubstitution(cand, found, cleanCode, livePrice, sid) {
+    const listItem = cand.it?.name || cand.name;
+    const scannedItem = found.name;
+    showConfirm(
+      `Swap ${listItem} for ${scannedItem}?`,
+      `Swap ${listItem} for ${scannedItem}?`,
+      "Swap",
+      () => {
+        showConfirm(
+          "Are you sure?",
+          `${listItem} will be replaced by ${scannedItem}.`,
+          "Yes, replace it",
+          () => { closeBarcodeScanner(); applySubstitution(cand, found, cleanCode, livePrice); },
+          false,
+          "Cancel",
+          () => renderBarcodeAddNew(cleanCode, found, livePrice, sid)
+        );
+      },
+      false,
+      "No thanks",
+      () => renderBarcodeAddNew(cleanCode, found, livePrice, sid)
+    );
+  }
+
   async function handleScannedBarcode(code) {
     barcodeActive = false;
     const cleanCode = String(code || "").replace(/\s+/g, "");
+    const now=Date.now();
+    if(cleanCode&&cleanCode===_amLastScan.code&&
+       now-_amLastScan.at<2000)return; // same physical scan
+    _amLastScan.code=cleanCode;_amLastScan.at=now;
+    if (!cleanCode) {
+      barcodeStatus.textContent = "Could not read that barcode. Type the barcode below.";
+      return;
+    }
     native.buzz?.();
     window.AisleAnalytics?.track?.("first_barcode_scan");
     barcodeStatus.textContent = `Scanned ${cleanCode}. Matching against your list…`;
@@ -2155,25 +2272,51 @@
 
     if (matchRes.status === "confident" && matchRes.match) {
       if (matchRes.alreadyDone) {
-        barcodeStatus.textContent = `“${matchRes.match.name}” is already ticked off on this list.`;
-        barcodeResultBox.replaceChildren(
-          make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
-            make("strong", { textContent: matchRes.match.name }),
-            make("p", { className: "catalog-status", textContent: "Already in your trolley." }),
-            make("div", { className: "am-actions" },
-              btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
-              btn("Done", closeBarcodeScanner, "add-btn")
+        const showAlreadyDonePanel = () => {
+          barcodeStatus.textContent = `“${matchRes.match.name}” is already ticked off on this list.`;
+          barcodeResultBox.replaceChildren(
+            make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
+              make("strong", { textContent: matchRes.match.name }),
+              make("p", { className: "catalog-status", textContent: "Already in your trolley." }),
+              make("div", { className: "am-actions" },
+                btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
+                btn("Done", closeBarcodeScanner, "add-btn")
+              )
             )
-          )
-        );
+          );
+        };
+        void showAlreadyDonePanel;
+        const it=matchRes.match.it; const prevQty=it.qty||1;
+        it.qty=prevQty+1; persistDone(); redrawAll();
+        playScanSound("alert");
+        enqueueScanOutcome(cleanCode, found, it.name);
+        toast(`⚠ That's ${it.qty} — ${it.name} ×${it.qty}. Got both?`,
+          ()=>{it.qty=prevQty;persistDone();redrawAll();});
         return;
       }
+      const tickName = matchRes.match.it?.name || matchRes.match.name;
+      const wasCode = matchRes.match.it?.productCode || "";
       closeBarcodeScanner();
-      tickMatchedItemWithUndo(matchRes.match, cleanCode);
+      tickMatchedItemWithUndo(matchRes.match, cleanCode, { fromScan: true });
+      playScanSound("success");
+      enqueueScanOutcome(cleanCode, found, tickName);
+      toast(`✓ In the trolley — ${tickName}`, () => {
+        const entry = matchRes.match;
+        if (!entry?.it || !entry?.sec) return;
+        doneSet().delete(itemKey(entry.sec.id, entry.it.name));
+        entry.it.productCode = wasCode;
+        persistDone();
+        redrawAll();
+      });
       return;
     }
 
     if (matchRes.status === "ambiguous" && matchRes.candidates.length) {
+      const swapCand = substitutionCandidate(matchRes, found);
+      if (swapCand) {
+        offerSubstitution(swapCand, found, cleanCode, livePrice, sid);
+        return;
+      }
       barcodeStatus.textContent = `${found?.name ? `Scanned “${found.name}”. ` : ""}Which item on your list is this?`;
       const showAddNew = () => renderBarcodeAddNew(cleanCode, found, livePrice, sid);
       barcodeResultBox.replaceChildren(
@@ -2214,7 +2357,7 @@
       const resolved = found.aisleId && getStoreAisles(sid).some((a) => a.id === found.aisleId)
         ? { aisleId: found.aisleId, verified: Boolean(found.source === "manual" || isAisleVerified(found.name, sid)) }
         : resolveAisle(found.name, found.categories || [], sid);
-      barcodeStatus.textContent = `Not on your list. Add this item?`;
+      barcodeStatus.textContent = `Add ${found.name} to your list?`;
       const est = estimatePrice({ name: found.name, aisleId: resolved.aisleId });
       const priceText = livePrice?.found
         ? `Live price: £${livePrice.latestPrice.toFixed(2)} · ${formatLiveSource(livePrice)}`
@@ -2232,9 +2375,9 @@
             textContent: priceText,
           }),
           make("div", { className: "am-actions" },
-            btn("Cancel", closeBarcodeScanner, "list-btn"),
+            btn("No thanks", closeBarcodeScanner, "list-btn"),
             btn("Scan another", () => { barcodeResultBox.replaceChildren(); startBarcodeLoop(); }, "list-btn"),
-            btn("Add to list", () => {
+            btn("Add & tick off", () => {
               addSmartItems([{
                 name: found.name,
                 qty: 1,
@@ -2246,15 +2389,34 @@
                 ...(livePrice?.found ? { price: livePrice.latestPrice } : {}),
               }]);
               rememberBarcodeLink(code, found.name);
-              toast(`Added ${found.name}${livePrice?.found ? ` (£${livePrice.latestPrice.toFixed(2)})` : ""}`);
+              const list = activeList();
+              const norm = ShoppingCore.normalizeName(found.name);
+              let added = null, addedSec = null;
+              for (const sec of list.sections || []) {
+                const hit = (sec.items || []).find((it) => ShoppingCore.normalizeName(it.name) === norm);
+                if (hit) { added = hit; addedSec = sec; break; }
+              }
+              if (added && addedSec) doneSet().add(itemKey(addedSec.id, added.name));
+              persistDone();
+              redrawAll();
+              playScanSound("new");
+              enqueueScanOutcome(code, found, found.name);
               closeBarcodeScanner();
+              toast(`✨ New one! Added & ticked — ${found.name}`, () => {
+                if (!added || !addedSec) return;
+                addedSec.items = (addedSec.items || []).filter((it) => it !== added);
+                doneSet().delete(itemKey(addedSec.id, added.name));
+                persistDone();
+                redrawAll();
+              });
             }, "add-btn")
           )
         )
       );
       return;
     }
-    barcodeStatus.textContent = `Barcode ${code} wasn’t found. Tell us what this is (optional):`;
+    playScanSound("alert");
+    barcodeStatus.textContent = "Tell us what this is";
     const nameInput = make("input", { type: "text", placeholder: "Product name", ariaLabel: "Product name" });
     const brandInput = make("input", { type: "text", placeholder: "Brand (optional)", ariaLabel: "Brand" });
     const sizeInput = make("input", { type: "text", placeholder: "Size / weight (optional, e.g. 500g)", ariaLabel: "Size" });
@@ -2286,15 +2448,27 @@
               store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
               rememberBarcodeLink(code, nm);
             }
-            window.AisleHouseholdSync?.logAnonymousScan?.({
-              barcode: code,
-              productName: nm,
-              brand,
-              category: aisleSel.value || "",
-            });
+            enqueueScanOutcome(code, { brand, categories: [aisleSel.value || ""] }, nm);
             addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: allowSave, note: sizeInput.value.trim() }]);
-            toast(allowSave ? `Saved & added ${nm}` : `Added ${nm} (session only)`);
+            const list = activeList();
+            const norm = ShoppingCore.normalizeName(nm);
+            let added = null, addedSec = null;
+            for (const sec of list.sections || []) {
+              const hit = (sec.items || []).find((it) => ShoppingCore.normalizeName(it.name) === norm);
+              if (hit) { added = hit; addedSec = sec; break; }
+            }
+            if (added && addedSec) doneSet().add(itemKey(addedSec.id, added.name));
+            persistDone();
+            redrawAll();
+            playScanSound("new");
             closeBarcodeScanner();
+            toast(`✨ New one! Added & ticked — ${nm}`, () => {
+              if (!added || !addedSec) return;
+              addedSec.items = (addedSec.items || []).filter((it) => it !== added);
+              doneSet().delete(itemKey(addedSec.id, added.name));
+              persistDone();
+              redrawAll();
+            });
           }, "add-btn")
         )
       )
@@ -2403,6 +2577,7 @@
   }
 
   async function openBarcodeScanner() {
+    primeScanAudio();
     barcodeResultBox.replaceChildren();
     barcodeManualInput.value = "";
     barcodeRecoveryAttempts = 0;

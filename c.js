@@ -752,7 +752,7 @@ function renderItemRow(sec,it,opts={}){
   if(it.qty>1||it.unit&&it.unit!=="each"){const q=document.createElement("span");q.className="qty";q.textContent=it.unit&&it.unit!=="each"?`${it.qty}${it.unit}`:"×"+it.qty;nameEl.append(q)}
   body.append(nameEl);
   const itemNotes=[it.note,it.sourceSupermarket?`Catalog: ${RETAILERS[it.sourceSupermarket]?.name||it.sourceSupermarket}`:""].filter(Boolean);
-  if(itemNotes.length){const note=document.createElement("small");note.className="item-note";note.textContent=itemNotes.join(" · ");body.append(note)}
+  if(itemNotes.length){const note=document.createElement("small");note.className="item-note";note.textContent=itemNotes.join(" · ");if(/Substituted for /.test(it.note||""))note.dataset.sub="1";body.append(note)}
   const actions=document.createElement("div");actions.className="item-actions";
   if(opts.allowQty){
     const uom=it.unit||"each";
