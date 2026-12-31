@@ -49,19 +49,21 @@ test("constants and storage persistence match confirmed owner rules", () => {
   RecipeAccess.save(s, store, BASE);
   const reloaded = RecipeAccess.load(store, BASE);
   assert.equal(reloaded.remainingMs, 5 * MIN);
-  assert.equal(reloaded.isFirstSession, true);
+  assert.equal(reloaded.isFirstSession, false);
+  assert.equal(reloaded.migrationGracePending, false);
 });
 
-test("first session and existing-user migration grace never show an interstitial", () => {
+test("first open and existing-user 5-minute window both trigger rewarded offer and exit interstitial once expired", () => {
   let first = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: false });
   first = RecipeAccess.enterRecipes(first, BASE);
   first = RecipeAccess.advance(first, 2 * MIN, BASE + 2 * MIN);
   first = RecipeAccess.advance(first, 2 * MIN, BASE + 4 * MIN);
   first = RecipeAccess.advance(first, 2 * MIN, BASE + 6 * MIN);
   assert.equal(first.debtArmed, true);
+  assert.equal(RecipeAccess.shouldOfferRewarded(first, BASE + 6 * MIN, { online: true }), true);
   assert.equal(
     RecipeAccess.decideLeave(first, { preloaded: true, online: true, destination: "list" }, BASE + 6 * MIN).show,
-    false
+    true
   );
 
   let existing = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: true });
@@ -70,8 +72,8 @@ test("first session and existing-user migration grace never show an interstitial
   existing = RecipeAccess.advance(existing, 2 * MIN, BASE + 4 * MIN);
   existing = RecipeAccess.advance(existing, 2 * MIN, BASE + 6 * MIN);
   const migDec = RecipeAccess.decideLeave(existing, { preloaded: true, online: true, destination: "list" }, BASE + 6 * MIN);
-  assert.equal(migDec.show, false);
-  assert.equal(migDec.reason, "migration_grace");
+  assert.equal(migDec.show, true);
+  assert.equal(migDec.reason, "expired_leave");
 });
 
 test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscreen gap, no daily cap, and kill switch", () => {
@@ -148,7 +150,7 @@ test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscre
   s = RecipeAccess.recordInterstitialShown(s, t2 + 5 * MIN);
   assert.equal(s.interstitialsToday, 2);
 
-  // Hopping out in < 20s skips temporarily (grace_hop) without wiping debtArmed.
+  // Hopping out in < 20s after entering already-expired skips temporarily (grace_hop) without wiping debtArmed.
   const t3 = t2 + 12 * MIN;
   s = RecipeAccess.enterRecipes(s, t3);
   s = RecipeAccess.advance(s, 2 * MIN, t3 + 2 * MIN);
@@ -234,4 +236,11 @@ test("no repeat free auto-grant, permanent debt across restarts, no 12h decline 
   const afterJump = RecipeAccess.advance(r2.state, 10 * MIN, BASE + 24 * HOUR + 20 * MIN);
   assert.equal(afterJump.remainingMs, 5 * MIN);
   assert.equal(afterJump.lastForgiveReason, "clock_jump");
+
+  // Countdown timer formatting for the Recipes tab (m:ss).
+  assert.equal(RecipeAccess.formatTimer(5 * MIN), "5:00");
+  assert.equal(RecipeAccess.formatTimer(4 * MIN + 59 * 1000), "4:59");
+  assert.equal(RecipeAccess.formatTimer(61 * 1000), "1:01");
+  assert.equal(RecipeAccess.formatTimer(900), "0:01");
+  assert.equal(RecipeAccess.formatTimer(0), "0:00");
 });

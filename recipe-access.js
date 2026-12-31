@@ -75,8 +75,8 @@
     return {
       version: 1,
       firstOpenedAt: clampPast(raw.firstOpenedAt),
-      isFirstSession: Boolean(raw.isFirstSession),
-      migrationGracePending: Boolean(raw.migrationGracePending),
+      isFirstSession: false,
+      migrationGracePending: false,
       remainingMs: clampNum(raw.remainingMs, 0, MAX_BANK_MS, 0),
       bankedMs: clampNum(raw.bankedMs, 0, MAX_BANK_MS, 0),
       inRecipes: Boolean(raw.inRecipes),
@@ -140,11 +140,10 @@
 
   function ensureFirstOpen(state, now = Date.now(), opts = {}) {
     const s = normalizeState(state, now);
-    const isExistingUser = Boolean(opts && opts.existingUser);
     if (!s.firstOpenedAt) {
       s.firstOpenedAt = now;
-      s.isFirstSession = !isExistingUser;
-      s.migrationGracePending = isExistingUser;
+      s.isFirstSession = false;
+      s.migrationGracePending = false;
       s.remainingMs = Math.max(s.remainingMs, WINDOW_MS);
       s.lastAutoGrantAt = now;
       s.debtArmed = false;
@@ -256,7 +255,8 @@
     const preloaded = Boolean(opts.preloaded);
     const deliberateTabTap = opts.deliberateTabTap !== false;
     const destination = String(opts.destination || "");
-    const isGraceHop = s.entryElapsedMs < GRACE_MS;
+    const expiredBeforeThisVisit = s.entryAt <= 0 || (s.lastExpiryAt > 0 && s.lastExpiryAt < s.entryAt);
+    const isGraceHop = s.entryElapsedMs < GRACE_MS && expiredBeforeThisVisit;
 
     const skip = (reason, shouldForgive = true) => ({
       show: false,
@@ -271,8 +271,6 @@
     if (s.remainingMs > 0) return skip("window_remaining", false);
     if (!s.debtArmed) return skip("no_debt", false);
     if (s.shownForExpiry) return skip("already_shown_for_expiry", false);
-    if (s.isFirstSession) return skip("first_session", true);
-    if (s.migrationGracePending) return skip("migration_grace", true);
     // Temporary skips keep debtArmed so accidental hops / offline / cooldowns don't wipe an owed exit ad.
     if (isGraceHop) return skip("grace_hop", false);
     if (DAILY_CAP > 0 && s.interstitialsToday >= DAILY_CAP) return skip("daily_cap", true);
@@ -320,7 +318,6 @@
     if (opts.adFree) return false;
     if (opts.online === false) return false;
     if (s.remainingMs > 0 || s.bankedMs > 0) return false;
-    if (s.isFirstSession || s.migrationGracePending) return false;
     if (OFFER_SUPPRESS_MS > 0 && s.rewardedDeclinedAt > 0 && (now - s.rewardedDeclinedAt) < OFFER_SUPPRESS_MS) {
       return false;
     }
@@ -347,6 +344,15 @@
     const ms = Math.max(0, Number(remainingMs) || 0);
     if (ms <= 0) return 0;
     return Math.max(1, Math.ceil(ms / 60000));
+  }
+
+  function formatTimer(remainingMs) {
+    const ms = Math.max(0, Number(remainingMs) || 0);
+    if (ms <= 0) return "0:00";
+    const totalSecs = Math.ceil(ms / 1000);
+    const mins = Math.floor(totalSecs / 60);
+    const secs = totalSecs % 60;
+    return `${mins}:${String(secs).padStart(2, "0")}`;
   }
 
   return {
@@ -378,5 +384,6 @@
     markRewardedDeclined,
     recordFirstRecipeAdd,
     formatMinutesLeft,
+    formatTimer,
   };
 });

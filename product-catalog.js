@@ -17,38 +17,40 @@
     return `code:${value}`
   }
   function distance(a,b){
-    const m=a.length,n=b.length;
-    const dp=Array.from({length:m+1},()=>new Array(n+1).fill(0));
-    for(let i=0;i<=m;i++)dp[i][0]=i;
-    for(let j=0;j<=n;j++)dp[0][j]=j;
-    for(let i=1;i<=m;i++){
-      for(let j=1;j<=n;j++){
-        const cost=a[i-1]===b[j-1]?0:1;
-        dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+cost);
-        if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]){
-          dp[i][j]=Math.min(dp[i][j],dp[i-2][j-2]+cost);
-        }
+    // Levenshtein plus adjacent transposition as one edit (tae->tea,
+    // mlik->milk), the commonest phone-keyboard typo after a wrong letter.
+    const rows=Array.from({length:a.length+1},(_,i)=>[i,...Array(b.length).fill(0)]);
+    for(let j=1;j<=b.length;j++)rows[0][j]=j;
+    for(let i=1;i<=a.length;i++){
+      for(let j=1;j<=b.length;j++){
+        rows[i][j]=Math.min(rows[i][j-1]+1,rows[i-1][j]+1,rows[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+        if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])rows[i][j]=Math.min(rows[i][j],rows[i-2][j-2]+1)
       }
     }
-    return dp[m][n]
+    return rows[a.length][b.length]
   }
-  function isAdjacentSwap(a,b){
-    if(a.length!==b.length)return false;
-    let first=-1;
-    for(let i=0;i<a.length;i++){
-      if(a[i]!==b[i]){
-        if(first===-1)first=i;
-        else return i===first+1&&a[first]===b[i]&&a[i]===b[first]&&a.slice(i+1)===b.slice(i+1);
-      }
-    }
-    return false;
+  function isSubsequence(short,long){
+    let i=0;
+    for(const ch of long)if(ch===short[i])i++;
+    return i===short.length
+  }
+  function shortTypoPlausible(token,word){
+    // A 3-letter token one edit from a word is only trusted when it is
+    // clearly the same word mistyped: shared first two letters (tes->tea),
+    // a dropped letter (mlk->milk), or swapped letters (tae->tea).
+    // Without this, short tokens fuzzy-match half the catalogue.
+    let prefix=0;
+    while(prefix<token.length&&token[prefix]===word[prefix])prefix++;
+    if(prefix>=2)return true;
+    if(isSubsequence(token,word)||isSubsequence(word,token))return true;
+    return token.length===word.length&&[...token].sort().join("")===[...word].sort().join("")
   }
   function isWholeWordMatch(name,query){
     const n=normalize(name),q=normalize(query);
     if(!n||!q)return false;
     if(n===q)return true;
-    const words=n.split(" "),tokens=q.split(" ");
-    return tokens.every(token=>words.includes(token));
+    const words=nameTokens(n),tokens=queryTokens(q);
+    return tokens.length>0&&tokens.every(token=>words.includes(token));
   }
   function isUsualProduct(product){
     return Boolean(product&&(product._sourceKind==="usage"||/^your usuals$/i.test(String(product.brands||"").trim())||String(product.code||"").startsWith("usage:")));
@@ -71,7 +73,7 @@
     if(typeof extra.price==="number"&&typeof out.price!=="number")out.price=extra.price;
     if(!out.aisleId&&extra.aisleId)out.aisleId=extra.aisleId;
     if((!Array.isArray(out.stores_tags)||!out.stores_tags.length)&&Array.isArray(extra.stores_tags)&&extra.stores_tags.length)out.stores_tags=extra.stores_tags;
-    const synthetic=/^(?:price-\d+|offline-\d+|manual:|recipe:|usage:)/;
+    const synthetic=/^(?:price-\d+|offline-\d+|essential-\d+|manual:|recipe:|usage:)/;
     if(synthetic.test(String(out.code||""))&&extra.code&&!synthetic.test(String(extra.code)))out.code=extra.code;
     return out;
   }
@@ -96,32 +98,49 @@
       return score(b,query)-score(a,query)||Number(storeMatches(b))-Number(storeMatches(a))||completeness(b)-completeness(a)||String(a.product_name||"").localeCompare(String(b.product_name||""));
     });
   }
+  const TOKEN_SYNONYMS={yoghurt:"yogurt",yoghurts:"yogurt",yogurts:"yogurt",nappies:"nappy",diapers:"nappy",diaper:"nappy",filo:"filous",paracetomol:"paracetamol",acetaminophen:"paracetamol",tylenol:"paracetamol",formula:"formula",biscuits:"biscuit",crisps:"crisp"};
+  function canonToken(token){
+    let t=TOKEN_SYNONYMS[token]||token;
+    if(t.length>4&&t.endsWith("ies"))t=t.slice(0,-3)+"y";
+    else if(t.length>4&&t.endsWith("oes"))t=t.slice(0,-2);
+    else if(t.length>3&&t.endsWith("s")&&!/(ss|us|is)$/.test(t))t=t.slice(0,-1);
+    return TOKEN_SYNONYMS[t]||t;
+  }
+  function queryTokens(query){
+    return normalize(query).split(" ").filter(t=>t&&t!=="and"&&t!=="the"&&t!=="&").map(canonToken);
+  }
+  function nameTokens(text){
+    return normalize(text).split(" ").filter(t=>t&&t!=="and"&&t!=="the").map(canonToken);
+  }
   function score(product,query){
     const q=normalize(query),name=normalize(product.product_name||product.product_name_en),brand=normalize(product.brands);
     if(!q||!name)return 0;
-    const text=`${name} ${brand}`,compact=text.replace(/ /g,""),qcompact=q.replace(/ /g,"");
-    if(name===q)return 200;
-    if(isWholeWordMatch(name,q))return 160;
-    if(name.startsWith(q))return 80;
-    if(text.includes(q)||compact.includes(qcompact))return 70;
-    const words=text.split(" "),tokens=q.split(" ");
+    const qDigits=q.replace(/\s+/g,""),codeDigits=String(product.code||"").replace(/\D/g,"");
+    if(/^\d{6,}$/.test(qDigits)&&codeDigits&&(codeDigits===qDigits||codeDigits.replace(/^0+/,"")===qDigits.replace(/^0+/,"")))return 300;
+    const tokens=queryTokens(query);
+    if(!tokens.length)return 0;
+    const words=nameTokens(`${name} ${brand}`);
+    const nameWords=nameTokens(name);
+    if(nameWords.join(" ")===tokens.join(" "))return 200;
+    if(tokens.every(token=>nameWords.includes(token)))return 160;
+    if(nameWords.join(" ").startsWith(tokens.join(" ")))return 80;
     let total=0;
     for(const token of tokens){
       let best=0;
       for(const word of words){
         if(word===token){best=1;break}
         if(word.startsWith(token)&&token.length>=2){best=Math.max(best,.9);continue}
+        if(token.startsWith(word)&&word.length>=4){best=Math.max(best,.85);continue}
+        // One typo allowed from 3 letters up ("tes bags" -> Tea bags);
+        // 3-letter tokens need the extra shortTypoPlausible check below.
         const maxEdits=token.length>=7?2:token.length>=3?1:0;
-        if(maxEdits&&Math.abs(word.length-token.length)<=maxEdits){
-          if(token.length===3){
-            if(word[0]!==token[0])continue;
-            const ok3=(word.slice(0,2)===token.slice(0,2))||(Math.abs(word.length-token.length)===1)||isAdjacentSwap(token,word);
-            if(!ok3)continue;
-          }
+        // Fuzzy only within same initial letter: stops "nappies" matching "apples".
+        if(maxEdits&&word[0]===token[0]&&Math.abs(word.length-token.length)<=maxEdits){
           const edits=distance(token,word);
-          if(edits<=maxEdits){
-            if(edits>=2&&word[0]!==token[0]&&!isAdjacentSwap(token,word))continue;
-            best=Math.max(best,1-edits/Math.max(token.length,word.length)-0.05)
+          if(edits<=maxEdits&&(token.length>3||shortTypoPlausible(token,word))){
+            // Exact token + typo token ("bags" + "tes") still scores well
+            // below an all-exact match, so correct spellings rank first.
+            best=Math.max(best,(1-edits/Math.max(token.length,word.length))*(token.length===3?.92:1))
           }
         }
       }
@@ -139,17 +158,20 @@
     return s;
   }
   function rank(products,query,storeMatches=()=>false){
-    const seen=new Set(),seenVariant=new Set();
+    const seen=new Map(),seenVariant=new Map();
     return products.map(product=>({product,score:score(product,query),info:completeness(product)}))
       .filter(entry=>entry.score>0)
       .sort((a,b)=>b.score-a.score||Number(storeMatches(b.product))-Number(storeMatches(a.product))||b.info-a.info||String(a.product.product_name||a.product.product_name_en).localeCompare(String(b.product.product_name||b.product.product_name_en)))
       .filter(({product})=>{
         const key=product.code?productKey(product.code):`name:${normalize(product.product_name||product.product_name_en)}:${normalize(product.brands)}:${normalize(product.quantity)}`;
-        if(seen.has(key))return false;
-        seen.add(key);
         const variant=`${normalize(product.product_name||product.product_name_en)}|${normalize(product.brands)}|${normalize(product.quantity)}`;
-        if(product.code&&!String(product.code).startsWith("manual:")&&seenVariant.has(variant))return false;
-        seenVariant.add(variant);
+        // Duplicates merge into the kept entry instead of vanishing, so a
+        // price/aisle/image only the duplicate carries (e.g. the Tea bags
+        // essential's estimate vs the offline entry) is not lost.
+        const kept=seen.get(key)||(product.code&&!String(product.code).startsWith("manual:")?seenVariant.get(variant):null);
+        if(kept){Object.assign(kept,mergeSearchHit(kept,product));return false}
+        seen.set(key,product);
+        seenVariant.set(variant,product);
         return true
       }).map(entry=>entry.product)
   }
@@ -294,7 +316,7 @@
     const candNorm=normFn(rawName);
     const candClean=normalize(rawName);
     const candCode=typeof candidate==="object"?String(candidate.code||candidate.productCode||"").trim():"";
-    const hasRealCode=Boolean(candCode&&!/^(?:price-\d+|offline-\d+|manual:|recipe:|usage:)/.test(candCode));
+    const hasRealCode=Boolean(candCode&&!/^(?:price-\d+|offline-\d+|essential-\d+|manual:|recipe:|usage:)/.test(candCode));
     for(const existing of list){
       if(!existing)continue;
       const exCode=typeof existing==="object"?String(existing.productCode||existing.code||"").trim():"";
@@ -345,7 +367,7 @@
     if(mentionsCompetingRetailer(product,cleanId))return false;
     const sourceKind=String(product._sourceKind||"");
     const code=String(product.code||"");
-    if(sourceKind==="usage"||sourceKind==="recipe"||sourceKind==="price"||product.manual||product.offlineExample||code.startsWith("manual:")||code.startsWith("recipe:")||code.startsWith("usage:")||code.startsWith("price-")||code.startsWith("offline-")){
+    if(sourceKind==="usage"||sourceKind==="recipe"||sourceKind==="price"||sourceKind==="essential"||sourceKind==="scanned"||product.manual||product.offlineExample||product.storeUnverified||code.startsWith("manual:")||code.startsWith("recipe:")||code.startsWith("usage:")||code.startsWith("price-")||code.startsWith("offline-")||code.startsWith("essential-")){
       return true;
     }
     const allowed=[...(retailersMap?.[cleanId]?.tags||[]),...(RETAILER_PATTERNS[cleanId]?.tags||[])].map(normalizeStoreTag).filter(Boolean);
@@ -362,6 +384,86 @@
       return customSlug.length>=3&&productTags.some(tag=>tag.includes(customSlug));
     }
     return true;
+  }
+
+  // Built-in UK essentials: expected staples that Open Food Facts (food-only,
+  // store-tagged) often misses - baby formula, pharmacy basics, branded kids'
+  // yoghurts. Always available offline; remote/store matches rank alongside.
+  const ESSENTIAL_PRODUCTS=[
+    ["Petits Filous yoghurts","Petits Filous","dairy","yogurts"],
+    ["Fromage frais","UK staple","dairy","yogurts"],
+    // Formula prices are owner-checked UK shelf estimates (31 Dec 2026):
+    // Cow & Gate ~£11 medium / ~£13.70 large. Without these the estimator
+    // fell back to generic milk (£1.65) / baby-aisle (£3) defaults.
+    ["Cow & Gate First Infant Milk","Cow & Gate","baby","infant-formula","Medium",11],
+    ["Cow & Gate baby formula","Cow & Gate","baby","infant-formula","Large",13.7],
+    ["Aptamil First Infant Milk","Aptamil","baby","infant-formula","Medium",13.5],
+    ["SMA First Infant Milk","SMA","baby","infant-formula","Medium",11],
+    ["Baby formula","UK staple","baby","infant-formula","Medium",12],
+    ["Follow-on milk","UK staple","baby","infant-formula","Medium",12],
+    ["Nappies","UK staple","baby","nappies"],
+    ["Baby wipes","UK staple","baby","baby"],
+    ["Paracetamol","UK staple","health","personal-care"],
+    ["Ibuprofen","UK staple","health","personal-care"],
+    ["Calpol (paracetamol)","Calpol","health","personal-care"],
+    ["Antihistamines","UK staple","health","personal-care"],
+    ["Plasters","UK staple","health","personal-care"],
+    ["Sanitary towels","UK staple","health","hygiene"],
+    ["Tampons","UK staple","health","hygiene"],
+    ["Toothpaste","UK staple","health","oral-hygiene"],
+    ["Shampoo","UK staple","health","shampoos"],
+    ["Deodorant","UK staple","health","deodorants"],
+    // Appended last so existing essential-N codes keep their meaning.
+    // Tea bags also lives in offline-data; as an essential it survives the
+    // remote-results merge and any store filter (Sainsbury's included),
+    // and carries the price estimate the offline entry lacks.
+    ["Tea bags","UK staple","hotdrinks","teas","80 pack",2]
+  ].map(([name,brand,aisleId,cat,quantity,estPrice],i)=>({
+    code:`essential-${i+1}`,product_name:name,brands:brand,quantity:quantity||"",
+    categories_tags:[`en:${cat}`],stores_tags:[],image_front_small_url:"",
+    aisleId,offlineExample:true,_sourceKind:"essential",
+    ...(typeof estPrice==="number"?{_estPrice:estPrice}:{})
+  }));
+  // Real products scanned in-store by the owner (30 Dec 2026), deduped and
+  // name-cleaned, barcodes attached so search/scan finds them offline.
+  // Short codes (03314500, 03232545, 220634013164) are variable-weight /
+  // short in-store codes: kept verbatim, matched exactly (leading zeros
+  // ignored), never fuzzy-matched against other codes.
+  const SCANNED_PRODUCTS=[
+    ["5449000240248","Coca-Cola Cherry Zero","Coca-Cola","drinks","beverages-and-beverages-preparations"],
+    ["5900852035500","Cow & Gate Milk","Cow & Gate","baby","baby-foods","Medium",11],
+    ["5059697707209","Tesco Finest Triple Cooked Beef Basted Oven Chips","Tesco Finest","frozen","frozen-foods"],
+    ["072417143700","Jammie Dodgers Raspberry Flavour Shortcake Biscuits","Jammie Dodgers","treats","snacks"],
+    ["7622300315283","Oreo Original","Oreo","treats","snacks"],
+    ["3329770051539","Petits Filous Raspberry & Strawberry Fromage Frais","Yoplait","dairy","dairies"],
+    ["5000436589341","Milk","Tesco","dairy","dairies"],
+    ["5052319996036","Bacon","Tesco","meat","meats-and-their-products"],
+    ["5057624360664","Richmond Sausages","Richmond","meat","meats-and-their-products"],
+    ["5053947859342","Nice Sausages","Tesco","meat","meats-and-their-products"],
+    ["220634013164","Smoked Gammon Joint","","meat","meats-and-their-products"],
+    ["03314500","Sweet Potatoes","Tesco","fruit","plant-based-foods-and-beverages"],
+    ["03232545","Butternut Squash","Tesco","fruit","plant-based-foods-and-beverages"],
+    ["5059697254581","Tesco Pineapple Slices in Juice","Tesco","cupboard","canned-foods"],
+    ["5018374888341","Eggs","Tesco","breakfast","eggs-and-their-products"],
+    ["5057545745946","Tesco Chopped Tomatoes","Tesco","cupboard","canned-foods"],
+    ["5000157024671","Heinz Beans","Heinz","cupboard","canned-foods"],
+    ["5057008025165","Golden Vegetable Rice","Tesco","cupboard","plant-based-foods-and-beverages"]
+  ].map(([code,name,brand,aisleId,cat,quantity,estPrice])=>({
+    code,product_name:name,brands:brand,quantity:quantity||"",
+    categories_tags:[`en:${cat}`],stores_tags:[],image_front_small_url:"",
+    aisleId,offlineExample:true,_sourceKind:"scanned",
+    ...(typeof estPrice==="number"?{_estPrice:estPrice}:{}),
+    ...(["03314500","03232545","220634013164"].includes(code)?{shortCode:true}:{})
+  }));
+  function findByCode(code){
+    const clean=String(code||"").replace(/\s+/g,"");
+    if(!clean)return null;
+    const exact=SCANNED_PRODUCTS.find(p=>p.code===clean);
+    if(exact)return{...exact};
+    const stripped=clean.replace(/^0+/,"");
+    if(!stripped)return null;
+    const loose=SCANNED_PRODUCTS.filter(p=>p.code.replace(/^0+/,"")===stripped);
+    return loose.length===1?{...loose[0]}:null;
   }
   function mergeCatalogCandidates(sources,query,options={}){
     const cleanQuery=String(query||"").trim();
@@ -395,6 +497,8 @@
     if(Array.isArray(src.prices))src.prices.forEach(p=>pushProduct(p,"price"));
     if(Array.isArray(src.usage))src.usage.forEach(p=>pushProduct(p,"usage"));
     if(Array.isArray(src.recipes))src.recipes.forEach(p=>pushProduct(p,"recipe"));
+    if(options.includeEssentials!==false)ESSENTIAL_PRODUCTS.forEach(p=>pushProduct(p,"essential"));
+    if(options.includeScanned!==false)SCANNED_PRODUCTS.forEach(p=>pushProduct(p,"scanned"));
 
     const ranked=rank(pool,cleanQuery,storeMatches);
     const prepared=[];
@@ -407,5 +511,5 @@
     if(Number.isFinite(limit)&&limit>0&&options.capResults===true)return collapsed.slice(0,limit);
     return collapsed;
   }
-  return{normalize,productKey,score,rank,readAll,save,manualProduct,resolveCategoryLabel,buildPriceItems,isDuplicateEntry,buildCustomAddLabel,RETAILER_PATTERNS,mentionsCompetingRetailer,matchesStoreFilter,mergeCatalogCandidates,collapseSearchResults,rankCollapsedResults,isWholeWordMatch}
+  return{normalize,productKey,score,rank,ESSENTIAL_PRODUCTS,SCANNED_PRODUCTS,findByCode,queryTokens,readAll,save,manualProduct,resolveCategoryLabel,buildPriceItems,isDuplicateEntry,buildCustomAddLabel,RETAILER_PATTERNS,mentionsCompetingRetailer,matchesStoreFilter,mergeCatalogCandidates,collapseSearchResults,rankCollapsedResults,isWholeWordMatch}
 });

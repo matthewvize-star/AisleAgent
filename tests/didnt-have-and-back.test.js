@@ -12,24 +12,25 @@ test("Didn't have lives only inside the Shop item modal, never as a row pill or 
 
   // Modal gates Didn't have / Put back strictly to active Shop view (not List or end-of-shop).
   assert.match(features, /const onShop = !viewTour\.hidden && !document\.body\.classList\.contains\("in-end-of-shop"\);/);
-  assert.match(features, /if \(onShop\) \{\s*actionBtns\.push\(btn\(missing \? "Put back" : "Didn't have it"/);
+  assert.match(features, /if \(allowMissing && onShop\) \{\s*actionBtns\.push\(btn\(missing \? "Put back" : "Didn't have it"/);
 
-  // Subtle Shop row badge only (no clickable row toggle button for Didn't have).
-  assert.match(features, /if \(onShopRow && isItemMissing\(activeList\(\), sec\.id, it\.name\)\)/);
+  // Shop-only modal gate; no clickable row toggle button for Didn't have.
+  assert.match(features, /attachItemLongPress\(row, sec, it, \{ allowMissing: Boolean\(opts\?\.missingInModal\) \}\);/);
+  assert.match(features, /missingInModal:\s*true/);
   assert.ok(!features.includes('btn("Didn\'t have"'));
   assert.ok(!cjs.includes("Didn't have"));
 
   // Counts and basket totals exclude missing items.
   assert.match(cjs, /function remainingIn\(sec\)/);
-  assert.match(features, /\.filter\(\(it\) => !isItemMissing\(list, it\.aisleId, it\.name\)\)/);
+  assert.match(features, /filter\(\(it\) => !isItemMissing\(s, it\)\)/);
+  assert.match(features, /remainingIn = \(sec\) => baseRemainingIn\(sec\)\.filter\(\(it\) => !isItemMissing\(sec, it\)\);/);
 
   // Toast with Undo & end-of-shop summary section with Put back / Add to new list.
   assert.ok(features.includes("Didn't have — ${it.name} (saved for later)"));
-  assert.ok(features.includes("toggleItemMissing(sec, it, { force: false, silent: true });"));
-  assert.ok(features.includes("`Didn't have (${missingItems.length})`"));
-  assert.ok(features.includes("toggleItemMissing(sec, it, { force: false });"));
+  assert.ok(features.includes("missingSet(list).delete(key);"));
+  assert.ok(features.includes("`Didn't have (${missingEntries.length})`"));
   assert.ok(features.includes("Put back"));
-  assert.ok(features.includes("Add to new list"));
+  assert.match(features, /to a new list/);
 });
 
 test("Long-press item modal clears text selection and blocks selection handles outside inputs", () => {
@@ -38,7 +39,7 @@ test("Long-press item modal clears text selection and blocks selection handles o
   assert.match(features, /label\.item,\.am-dialog,\.am-dialog button,\.am-dialog h3\{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important/);
   assert.match(features, /\.am-dialog input,\.am-dialog textarea,\.am-dialog select\{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important/);
   assert.ok(features.includes("function clearTextSelection()"));
-  assert.match(features, /function openItemActionMenu\(sec, it\) \{\s*clearTextSelection\(\);/);
+  assert.match(features, /function openItemActionMenu\([^)]*\)\s*\{\s*clearTextSelection\(\);/);
   assert.ok(features.includes('row.addEventListener("selectstart"'));
   assert.ok(features.includes('cancelBtn.style.minHeight = "48px";'));
 });

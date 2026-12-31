@@ -166,8 +166,17 @@ test('aislemate-features.js uses open Recipes 5-min window, warn-on-leave, Suppo
   assert.ok(js.includes('Leave Recipes'));
   assert.ok(js.includes('Stay browsing'));
   assert.ok(js.includes('Your list is ready. A short ad follows before going to ${destLabel}.'));
-  assert.ok(js.includes('Watch a short ad for 5 more ad-free minutes in Recipes, or carry on — recipes stay open either way.'));
+  assert.ok(js.includes('Watch a short ad for 5 more ad-free minutes in Recipes.'));
+  assert.ok(!js.includes('No thanks, carry on'));
+  assert.ok(js.includes('pendingEnterRecipesAfterReward'));
+  assert.ok(js.includes('skipRewardOffer()'));
+  assert.ok(js.includes('goBackFromLockedRecipes()'));
   assert.ok(js.includes('function willShowExitAdNow('));
+  assert.ok(js.includes('id: "amRecipesTabTimer"'));
+  assert.ok(js.includes("recipesTabBtn.append(recipesTabTimerEl)"));
+  assert.ok(!js.includes('className: "am-recipe-access-chip"'));
+  assert.ok(js.includes('nextState && nextState.remainingMs === 0 && nextState.bankedMs === 0'));
+  assert.ok(js.includes('showWebInterstitialPreview(() => completePendingLeave(target))'));
   assert.ok(js.includes('RECIPE_SAVE_INTERVAL_MS = 10000'));
   assert.ok(js.includes('amFirstRecipeAddDialog'));
   assert.ok(js.includes("First one's on us — ingredients added to your list — no ad this time."));

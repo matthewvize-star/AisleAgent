@@ -140,8 +140,8 @@ test("Layout #6-#11: brand mark SVG sizing, single-line title, wrapping subtabs/
   const progIdx = features.indexOf("...(routeProgress ? [routeProgress] : [])");
   assert.ok(subIdx >= 0 && progIdx > subIdx);
 
-  // Rewarded ad close button clears badge at 320px + large font
-  assert.match(features, /\.am-interstitial-card\{[^}]*padding:3rem/);
+  // Rewarded ad close button clears badge and title cleanly at 320px + large font
+  assert.match(features, /\.am-interstitial-card\{[^}]*padding:4rem/);
   assert.match(features, /\.am-interstitial-badge\{[^}]*max-width:calc\(100% - 3rem\)/);
 });
 

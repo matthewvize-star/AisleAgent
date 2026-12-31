@@ -40,9 +40,9 @@
   const AISLE_KEYWORDS=[
     {id:"frozen",pattern:/\b(?:puff pastry|shortcrust pastry|frozen|ice cream|ice loll(?:y|ie)|oven chips|(?<!tortilla |chocolate )chips|yorkshire pud(?:ding)?|roasters?|gateaux?|gyoza|spring roll|fish finger|hash brown)(?:s|es)?\b/i},
     {id:"pets",pattern:/\b(?:cat food|dog food|cat litter|dog treat|cat treat|pet food)(?:s|es)?\b/i},
-    {id:"baby",pattern:/\b(?:napp(?:y|ie)|baby wipe|baby food|baby milk|formula milk)(?:s|es)?\b/i},
+    {id:"baby",pattern:/\b(?:napp(?:y|ie)|baby wipe|baby food|baby milk|baby formula|formula milk|infant (?:milk|formula)|follow[- ]on milk|growing[- ]up milk|cow\s*(?:&|and)\s*gate|aptamil|sma (?:first|follow|growing)|hipp (?:organic )?(?:first|follow|growing))(?:s|es)?\b/i},
     {id:"house",pattern:/\b(?:sellotape|sticky tape|parcel tape|masking tape|duct tape|firelighter|kindling|charcoal|briquette|matches|lighter|tealight|candle|light ?bulb|paper towel|scourer|disinfectant|descaler|air freshener|superglue|clothes peg|coat hanger|rubber glove|washing up|washing liquid|washing powder|laundry|fabric conditioner|cleaner|cleaning|tin foil|aluminium foil|aluminum foil|foil|cling film|toilet roll|toilet paper|kitchen roll|kitchen towel|tissue|bin bag|bin liner|dishwasher|detergent|bleach|washing[- ]up sponges?|kitchen sponges?|scouring sponges?|bath sponges?|cleaning sponges?|fairy(?: liquid)?|andrex|tea towels?|batter(?:y|ies)|mop|broom|dustpan)(?:s|es)?\b/i},
-    {id:"health",pattern:/\b(?:shampoo|conditioner|shower gel|soap|deodorant|toothpaste|toothbrush|razor|paracetamol|ibuprofen|plaster|tampon|sanitary|moisturiser|sun cream|suncream|sunscreen)(?:s|es)?\b/i},
+    {id:"health",pattern:/\b(?:shampoo|conditioner|shower gel|soap|deodorant|toothpaste|toothbrush|razor|paracetamol|ibuprofen|calpol|antihistamine|plaster|tampon|sanitary|moisturiser|sun cream|suncream|sunscreen)(?:s|es)?\b/i},
     {id:"alcohol",pattern:/\b(?:sherry|brandy|beer|lager|cider|wine|prosecco|champagne|vodka|gin|rum|whisk(?:e)?y|spirit)(?:s|es)?\b/i},
     {id:"hotdrinks",pattern:/\b(?:tea(?!-)|tea bags?|coffee|hot chocolate|cereal|porridge|oats|oat bran|muesli|granola|weetabix|cornflakes)(?:s|es)?\b/i},
     {id:"drinks",pattern:/\b(?:(?:orange|apple|pineapple|cranberry|tomato|fruit|grape|mango|carrot|tropical|vegetable|pressed|smooth|cloudy|multivitamin)\s+juices?|(?<!\b(?:lemon|lime)\s)juices?(?!\s+of\b)|(?:sparkling|mineral|still|bottled|spring|coconut|tonic|soda|flavou?red|drinking)\s+waters?|waters?(?!\s+chestnuts?)|cola|coca[- ]cola|coke|pepsi|lemonade|squash drinks?|(?:(?:orange|blackcurrant|apple|lemon|lime|fruit|peach|mango|tropical|summer fruits|sugar[- ]free|no[- ]added[- ]sugar|high[- ]juice)\s+)?squash|fizzy drinks?|energy drinks?|smoothies?|tonic|cream soda)(?:s|es)?\b/i},
@@ -61,7 +61,7 @@
     {id:"health",pattern:/\b(?:sun\s*cream|suncream|sunscreen)\b/i},
     {id:"house",pattern:/\b(?:tea\s+towels?|fairy(?:\s+liquid)?|andrex)\b|^\s*sponges?\s*$/i},
     {id:"bakery",pattern:/\b(?:sponge\s+cakes?|jam\s+sponges?|victoria\s+sponges?(?:\s+cakes?)?|tea\s*cakes?|sourdough(?:\s+bread)?|warburtons)\b/i},
-    {id:"dairy",pattern:/\b(?:oat|almond|rice|soya|soy|cashew|hazelnut)\s+milks?\b|\b(?:vanilla|coconut)\s+yoghurts?\b|\b(?:vanilla|coconut)\s+yogurts?\b|\bpaneer\b/i},
+    {id:"dairy",pattern:/\bpetits?\s+filous?\b|\bfromage\s+frais\b|\b(?:oat|almond|rice|soya|soy|cashew|hazelnut)\s+milks?\b|\b(?:vanilla|coconut)\s+yoghurts?\b|\b(?:vanilla|coconut)\s+yogurts?\b|\bpaneer\b/i},
     {id:"chilled",pattern:/\b(?:soured\s+cream|tofu|tzatziki|filo\s+pastry|fresh\s+gnocchi|salami|pepperoni)\b/i},
     {id:"cupboard",pattern:/\b(?:wine|cider|balsamic)\s+vinegar\b|\bsweet\s*(?:&|and)\s*sour(?:\s+sauce)?\b|\b(?:tinned\s+)?tuna(?:\s+chunks?)?\b(?!\s+steaks?)|\b(?:heinz\s+)?baked\s+beans?\b|\bheinz\s+beans?\b|\bsun[- ]dried\s+tomatoes\b|\bmixed\s+herbs?\b|\bdried\s+(?:mint|herbs?|sage)\b|\blime\s+pickle\b|\bwater\s+chestnuts?\b|\b(?:lemon|lime)\s+juice\b|\bquinoa\b|\bfajita\s+seasoning\b|\bgnocchi\b/i},
     {id:"fruit",pattern:/\bgarlic\s+cloves?\b|\b(?:fresh\s+)?sage\b|\bjuice\s+of\s+(?:a\s+|1\s+)?(?:lemon|lime)s?\b/i},
@@ -597,6 +597,7 @@
         })
       }));
       if(!Array.isArray(list.done))list.done=[];
+      list.changeLog=normalizeChangeLog(oldList.changeLog);
       return list
     });
     for(const list of lists){
@@ -2032,7 +2033,18 @@
       badge="Super Shopper ⭐";
       badgeTitle="Super Shopper";
     }
-    const points=Math.max(10,doneCount*15+(underBudget?50:0)+(isComplete?100:0));
+    const itemPoints=doneCount*15;
+    const budgetBonus=underBudget?50:0;
+    const completeBonus=isComplete?100:0;
+    const basePoints=itemPoints+budgetBonus+completeBonus;
+    const starterBonus=basePoints<10?10-basePoints:0;
+    const points=basePoints+starterBonus;
+    const pointsBreakdown=[
+      ...(doneCount>0?[{id:"items",label:`${doneCount} item${doneCount===1?"":"s"} collected × 15 pts`,points:itemPoints}]:[]),
+      ...(completeBonus>0?[{id:"complete",label:"Full list bonus",points:completeBonus}]:[]),
+      ...(budgetBonus>0?[{id:"budget",label:"Under budget bonus",points:budgetBonus}]:[]),
+      ...(starterBonus>0?[{id:"starter",label:"Trip starter bonus",points:starterBonus}]:[])
+    ];
     return{
       doneCount,
       totalCount,
@@ -2044,6 +2056,7 @@
       badge,
       badgeTitle,
       points,
+      pointsBreakdown,
       shareText:`🛒 AisleAgent: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
     };
   }
@@ -3262,6 +3275,54 @@
     return{prunedCount,meals:list.meals,statsById};
   }
 
+  function qtyIncreased(prevQty,prevUnit,nextQty,nextUnit){
+    const prev=normalizeUnit(prevUnit||"each"),next=normalizeUnit(nextUnit||"each");
+    if(prev.dimension!==next.dimension)return false;
+    const a=(Number(prevQty)||0)*prev.factor,b=(Number(nextQty)||0)*next.factor;
+    return b>a+1e-9;
+  }
+  function removeDoneKey(list,aisleId,name){
+    if(!list)return false;
+    const norm=normalizeName(name);let removed=false;
+    const keep=[];
+    for(const key of (Array.isArray(list.done)?list.done:[])){
+      const sep=String(key).indexOf("::");
+      const kAisle=sep>=0?String(key).slice(0,sep):"";
+      const kName=sep>=0?String(key).slice(sep+2):String(key);
+      if(kAisle===String(aisleId||"")&&normalizeName(kName)===norm){removed=true;continue}
+      keep.push(key);
+    }
+    if(removed){list.done=keep;if(list._done instanceof Set)list._done=new Set(keep)}
+    return removed;
+  }
+  function untickIfQtyIncreased(list,aisleId,name,prevQty,prevUnit,nextQty,nextUnit){
+    if(!qtyIncreased(prevQty,prevUnit,nextQty,nextUnit))return false;
+    return removeDoneKey(list,aisleId,name);
+  }
+  function reconcileQtyIncreaseUnticks(prevList,nextList){
+    const unticked=[];
+    if(!prevList||!nextList||!Array.isArray(nextList.sections))return unticked;
+    const prevDone=new Set(Array.isArray(prevList.done)?prevList.done:[]);
+    const prevItems=new Map();
+    for(const sec of (prevList.sections||[]))for(const it of (sec.items||[])){
+      if(it&&it.name)prevItems.set(`${sec.id}::${normalizeName(it.name)}`,{sec,it});
+    }
+    for(const sec of nextList.sections)for(const it of (sec.items||[])){
+      if(!it||!it.name)continue;
+      const prev=prevItems.get(`${sec.id}::${normalizeName(it.name)}`);
+      if(!prev)continue;
+      const wasTicked=[...prevDone].some(key=>{
+        const sep=String(key).indexOf("::");
+        return sep>=0&&String(key).slice(0,sep)===String(sec.id)&&normalizeName(String(key).slice(sep+2))===normalizeName(it.name);
+      });
+      if(wasTicked&&qtyIncreased(prev.it.qty,prev.it.unit,it.qty,it.unit)){
+        removeDoneKey(nextList,sec.id,it.name);
+        unticked.push(it.name);
+      }
+    }
+    return unticked;
+  }
+
   function mergeRecipeIntoList(list,meal,additions=[]){
     if(!list||!meal)return{addedCount:0,mergedCount:0,duplicateMeal:false};
     list.meals=Array.isArray(list.meals)?list.meals:[];
@@ -3694,6 +3755,6 @@
     return entries;
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog}
 });
 
