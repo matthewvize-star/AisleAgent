@@ -3345,11 +3345,16 @@ function enqueueScanLog(input){
   const productName=sanitiseScanField(input&&input.productName, 120);
   const brand=sanitiseScanField(input&&input.brand, 80);
   const category=sanitiseScanField(input&&input.category, 80);
+  // Aisle the user picked it up from (app aisle id, e.g. "dairy") and the
+  // supermarket chain slug (e.g. "tesco") — never branch/location/PII.
+  const aisle=sanitiseScanField(input&&input.aisle, 40).toLowerCase().replace(/[^a-z0-9_-]/g,"");
+  const store=sanitiseScanField(input&&input.store, 40).toLowerCase().replace(/[^a-z0-9_-]/g,"");
   if(!barcode||!productName)return;
   if(seenThisShop.has(barcode))return;
   seenThisShop.add(barcode);
   if(scanQueue.length>=SCAN_Q_MAX)scanQueue.shift();
-  scanQueue.push({barcode, productName, brand, category});
+  scanQueue.push({barcode, productName, brand, category,
+    ...(aisle?{aisle}:{}), ...(store?{store}:{})});
   if(scanQueue.length>=SCAN_FLUSH_N)flushScanLog();
   else if(!scanTimer)scanTimer=setTimeout(flushScanLog, SCAN_FLUSH_MS);
 }
@@ -3359,15 +3364,26 @@ function flushScanLog(){
   if(!scanQueue.length)return;
   if(!scanLogGate()){scanQueue=[];return;}
   const docs=scanQueue.splice(0,scanQueue.length);
-  const batch=writeBatch(db);
-  docs.forEach(d=>batch.set(doc(collection(db,"scans")),{
-    barcode:d.barcode,
-    productName:d.productName,
-    brand:d.brand,
-    category:d.category,
-    scannedAt:serverTimestamp()
-  }));
-  batch.commit().then(()=>{scanRetried=false;}).catch(err=>{
+  const writeDocs=(list,includeAisleStore)=>{
+    const batch=writeBatch(db);
+    list.forEach(d=>batch.set(doc(collection(db,"scans")),{
+      barcode:d.barcode,
+      productName:d.productName,
+      brand:d.brand,
+      category:d.category,
+      ...(includeAisleStore&&d.aisle?{aisle:d.aisle}:{}),
+      ...(includeAisleStore&&d.store?{store:d.store}:{}),
+      scannedAt:serverTimestamp()
+    }));
+    return batch.commit();
+  };
+  writeDocs(docs,true).then(()=>{scanRetried=false;}).catch(err=>{
+    // Rules not yet re-published for aisle/store: retry once without the
+    // optional fields so scan logs are not lost in the meantime.
+    if(err?.code==="permission-denied"&&docs.some(d=>d.aisle||d.store)){
+      writeDocs(docs,false).then(()=>{scanRetried=false;}).catch(()=>{});
+      return;
+    }
     console.warn("scan-log", err?.code==="permission-denied"
       ?"permission-denied":err?.code==="unavailable"
       ?"unavailable":"other");

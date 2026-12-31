@@ -567,12 +567,14 @@
   window._amSyncKeepAwake=syncKeepAwake;
   document.addEventListener("visibilitychange",()=>syncKeepAwake());
   const _amLastScan={code:"",at:0};
-  function enqueueScanOutcome(cleanCode, found, productName){
+  function enqueueScanOutcome(cleanCode, found, productName, aisleId){
     window.AisleScanLog?.enqueue({
       barcode:cleanCode,
       productName:productName||found?.name||"",
       brand:found?.brand||"",
-      category:found?.categories?.[0]||""
+      category:found?.categories?.[0]||"",
+      aisle:aisleId||found?.aisleId||"",
+      store:typeof activeStoreId==="function"?activeStoreId():""
     });
   }
 
@@ -1411,7 +1413,6 @@
       .am-add-hub-head h3{margin:0!important;font-size:1.02rem!important;font-weight:800;color:var(--ink)}
       #amBrowseWrap{border:2px solid var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent),var(--shadow)}
       #amBrowseWrap .am-add-hub-head h3{font-size:1.25rem!important}
-      .am-add-items-sub{margin:.2rem 0 .65rem;font-size:.92rem;font-weight:650;color:var(--muted);overflow-wrap:break-word}
       .am-add-search-row{display:flex;align-items:stretch;gap:.5rem;min-width:0;margin-top:.1rem}
       .am-add-search-icon{flex:none;width:56px;min-height:56px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--primary-btn);color:#fff}
       .am-add-search-icon svg{width:24px;height:24px}
@@ -2052,9 +2053,10 @@
       .am-pro-actions{display:flex;flex-wrap:wrap;gap:.6rem}
       .am-pro-actions .add-btn,.am-pro-actions .list-btn{min-height:48px!important;padding:.5rem 1rem!important;font-size:.85rem!important;white-space:normal;min-width:0;flex:1 1 11rem;text-align:center}
       .am-pro-actions .add-btn:disabled{opacity:.55;cursor:not-allowed}
-      .am-support-card{margin:.65rem 0;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);display:grid;gap:.65rem;scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
+      .am-support-card{display:grid;margin:.65rem 0;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);display:grid;gap:.65rem;scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
       .am-support-card h3{margin:0;font-size:.98rem;font-weight:750;line-height:1.25}
       .am-support-card .am-support-btn{min-height:48px;width:100%}
+      .am-support-card[hidden]{display:grid!important}
       .am-pro-privacy{display:inline-flex;align-items:center;min-height:48px;padding:.2rem 0;border:0;background:none;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-pro-privacy[hidden]{display:none!important}
       .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
@@ -2506,6 +2508,12 @@
     if (typeof cached === "string" && cached.trim()) {
       return { code, name: cached.trim(), brand: "", quantity: "", fromCache: true };
     }
+    const localProd = window.ProductCatalog?.findByCode?.(code);
+    if (localProd?.product_name) {
+      return { code: localProd.code, name: localProd.product_name, brand: localProd.brands || "",
+        quantity: localProd.quantity || "", categories: localProd.categories_tags || [],
+        aisleId: localProd.aisleId || "", source: "scanned-catalog", fromCache: true };
+    }
     const endpoints = [
       `/off-product/${encodeURIComponent(code)}`,
       `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=code,product_name,brands,quantity,categories_tags,image_front_small_url`,
@@ -2631,7 +2639,7 @@
   function finishScanTickFeedback(entry, code, found, wasCode) {
     const tickName = entry.it?.name || entry.name;
     playScanSound("success");
-    enqueueScanOutcome(code, found, tickName);
+    enqueueScanOutcome(code, found, tickName, entry.sec?.id||entry.aisleId||"");
     toast(`✓ In the trolley — ${tickName}`, () => {
       if (!entry?.it || !entry?.sec) return;
       doneSet().delete(itemKey(entry.sec.id, entry.it.name));
@@ -2689,7 +2697,7 @@
     persistDone();
     redrawAll();
     playScanSound("new");
-    enqueueScanOutcome(cleanCode, found, scannedItem);
+    enqueueScanOutcome(cleanCode, found, scannedItem, cand.sec?.id||"");
     toast(`🔁 Swapped — ${scannedItem} (was ${listItem})`, () => {
       Object.keys(it).forEach((k) => { if (!(k in original)) delete it[k]; });
       Object.assign(it, original);
@@ -2780,7 +2788,7 @@
           () => {
             it.qty=prevQty+1; persistDone(); redrawAll();
             playScanSound("alert");
-            enqueueScanOutcome(cleanCode, found, it.name);
+            enqueueScanOutcome(cleanCode, found, it.name, matchRes.match.sec?.id||matchRes.match.aisleId||"");
             toast(`Added another ${it.name}. Now ×${it.qty}.`,
               ()=>{it.qty=prevQty;persistDone();redrawAll();});
           },
@@ -2883,7 +2891,7 @@
               persistDone();
               redrawAll();
               playScanSound("new");
-              enqueueScanOutcome(code, found, found.name);
+              enqueueScanOutcome(code, found, found.name, resolved.aisleId);
               closeBarcodeScanner();
               toast(`✨ New one! Added & ticked — ${found.name}`, () => {
                 if (!added || !addedSec) return;
@@ -2931,7 +2939,7 @@
               store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
               rememberBarcodeLink(code, nm);
             }
-            enqueueScanOutcome(code, { brand, categories: [aisleSel.value || ""] }, nm);
+            enqueueScanOutcome(code, { brand, categories: [aisleSel.value || ""] }, nm, aisleSel.value || "");
             addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: allowSave, note: sizeInput.value.trim() }]);
             const list = activeList();
             const norm = ShoppingCore.normalizeName(nm);
@@ -5073,8 +5081,6 @@
       detailsToggleBtn
     );
     browsePanel.prepend(addHead);
-    const addSub = make("p", { className: "am-add-items-sub", textContent: "Search for an item below, then tap + to add it to your list." });
-    addHead.after(addSub);
     // First-time coach hint: dismissible, remembered, never blocks the field.
     let addHintSeen = false;
     try { addHintSeen = localStorage.getItem("aislemate-add-items-hint-v1") === "1"; } catch {}
@@ -5086,7 +5092,7 @@
         productSearch?.focus();
       }, "")
     );
-    addSub.after(addHint);
+    addHead.after(addHint);
     if (productSearch) {
       productSearch.placeholder = "Search or add an item…";
       productSearch.setAttribute("aria-label", "Search or add an item");
@@ -11471,6 +11477,32 @@
         : "Support AisleAgent — watch a short ad";
   }
 
+  // Guarantee the Support card is actually in More, directly above Go ad-free.
+  // It used to only be appended at the very end of More assembly (~570 lines
+  // after creation, second-last in a long list): any error in between, or
+  // simply not scrolling that far, made it look like it did not exist.
+  function ensureSupportCardVisible() {
+    try {
+      const host = document.getElementById("viewLists");
+      if (!host) return false;
+      supportCard.hidden = false;
+      if (adFreeDetails && adFreeDetails.parentElement === host) {
+        if (supportCard.parentElement !== host || supportCard.nextElementSibling !== adFreeDetails) {
+          host.insertBefore(supportCard, adFreeDetails);
+        }
+      } else if (supportCard.parentElement !== host) {
+        host.append(supportCard);
+        if (adFreeDetails && adFreeDetails.parentElement !== host) host.append(adFreeDetails);
+      }
+      renderSupportCard();
+      if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+        try { nativeMon.prepareRewardedAd(); } catch {}
+      }
+      return supportCard.parentElement === host && !supportCard.hidden;
+    } catch { return false; }
+  }
+  window._amEnsureSupportCard = ensureSupportCardVisible;
+
   function startSupportRewardAd() {
     const st = readMonState();
     if (st.adFree || st.subscriptionActive || document.hidden) { renderSupportCard(); return; }
@@ -11521,6 +11553,9 @@
   if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
     try { nativeMon.prepareRewardedAd(); } catch {}
   }
+  // Insert immediately, not at end of More assembly, so a later error
+  // cannot leave the card detached from the DOM.
+  ensureSupportCardVisible();
 
   proPreviewRewardBtn.addEventListener("click", () => {
     showRewardOffer(true);
@@ -11991,7 +12026,7 @@
         setTimeout(() => window._amPlayScanSound?.("alert", true), 1200);
       }, "list-btn"));
       addToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1");
-      addToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.");
+      addToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode, product details, aisle and supermarket are shared — never your name, lists or location. Only works when signed in.");
       return makeSettingCard("amAppChoiceDetails", "App choices", "Sounds, screen, scan sharing", body);
     })(),
     backupWrap,
@@ -11999,8 +12034,8 @@
   ].filter(Boolean);
   viewLists.prepend(...orderedMore.filter((el) => el !== backupWrap && el !== adFreeDetails));
   if (backupWrap) viewLists.append(backupWrap);
-  viewLists.append(supportCard);
   viewLists.append(adFreeDetails);
+  ensureSupportCardVisible(); // support directly above Go ad-free
   const cloudCardEl = document.getElementById("amCloudSyncCard");
   if (cloudCardEl) viewLists.prepend(cloudCardEl);
   syncSettingSubtitles();
@@ -12161,6 +12196,7 @@
         cancelFeatureOverlay();
       }
       baseMonShowView(which);
+      if (nextTab === "lists") ensureSupportCardVisible();
       syncAdBanner();
       if (nextTab === "recipes") {
         recipeAccessState.recipesVisited = true;
@@ -13410,7 +13446,7 @@
       body.append(
         makePrefToggle("Scanner sounds", "aislemate-scanner-sounds-v1"),
         makePrefToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1"),
-        makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.")
+        makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode, product details, aisle and supermarket are shared — never your name, lists or location. Only works when signed in.")
       );
       const alreadyGuest = Boolean(window.AisleHouseholdSync?.isGuestMode?.());
       if (!alreadyGuest) {

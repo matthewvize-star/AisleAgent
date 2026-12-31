@@ -355,7 +355,7 @@
   function finishLiveScanTick(entry, code, prod, wasCode) {
     const tickName = entry.it?.name || entry.name;
     playLiveSound("success");
-    enqueueLiveScan(code, prod, tickName);
+    enqueueLiveScan(code, prod, tickName, entry.sec?.id || entry.aisleId || "");
     liveToast(`✓ In the trolley — ${tickName}`, () => {
       if (!entry?.it || !entry?.sec) return;
       doneSet().delete(itemKey(entry.sec.id, entry.it.name));
@@ -369,12 +369,14 @@
   function playLiveSound(kind) {
     if (typeof window._amPlayScanSound === "function") window._amPlayScanSound(kind);
   }
-  function enqueueLiveScan(code, prod, name) {
+  function enqueueLiveScan(code, prod, name, aisleId) {
     window.AisleScanLog?.enqueue({
       barcode: code,
       productName: name || prod?.name || "",
       brand: prod?.brand || "",
       category: prod?.categories?.[0] || "",
+      aisle: aisleId || prod?.aisleId || "",
+      store: activeStoreSafe()?.storeId || "",
     });
   }
   function liveToast(text, undo) {
@@ -409,8 +411,9 @@
       const localProd = window.ProductCatalog.findByCode(clean);
       if (localProd?.product_name) {
         brand = String(localProd.brands || "").split(",")[0].trim();
-        name = [brand, localProd.product_name].filter(Boolean).join(" ").trim();
+        name = localProd.product_name.toLowerCase().startsWith(brand.toLowerCase()) ? localProd.product_name : [brand, localProd.product_name].filter(Boolean).join(" ").trim();
         quantity = String(localProd.quantity || "");
+        aisleId = String(localProd.aisleId || "");
         categories = Array.isArray(localProd.categories_tags) ? localProd.categories_tags : [];
       }
     }
@@ -555,7 +558,7 @@
         if (typeof refreshCurrent === "function") refreshCurrent();
       }
       playLiveSound("new");
-      enqueueLiveScan(code, prod, finalName);
+      enqueueLiveScan(code, prod, finalName, addedSec?.id || aisleId);
       liveToast(`✨ New one! Added & ticked — ${finalName}`, () => {
         if (!added || !addedSec) return;
         addedSec.items = (addedSec.items || []).filter((it) => it !== added);
@@ -678,7 +681,7 @@
           if (typeof persistDone === "function") persistDone();
           if (typeof refreshCurrent === "function") refreshCurrent();
           playLiveSound("alert");
-          enqueueLiveScan(code, prod, it.name);
+          enqueueLiveScan(code, prod, it.name, matchRes.match.sec?.id || matchRes.match.aisleId || "");
           liveToast(`Added another ${it.name}. Now ×${it.qty}.`, () => {
             it.qty = prevQty;
             if (typeof persistDone === "function") persistDone();
@@ -751,7 +754,7 @@
                 if (typeof persistDone === "function") persistDone();
                 if (typeof refreshCurrent === "function") refreshCurrent();
                 playLiveSound("new");
-                enqueueLiveScan(code, prod, scannedItem);
+                enqueueLiveScan(code, prod, scannedItem, top.sec?.id || "");
                 liveToast(`🔁 Swapped — ${scannedItem} (was ${listItem})`, () => {
                   Object.keys(it).forEach((k) => { if (!(k in original)) delete it[k]; });
                   Object.assign(it, original);

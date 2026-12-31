@@ -498,13 +498,27 @@ app.get("/off-search", async (req, res) => {
 
     const merged = [];
     const seenCodes = new Set();
-    for (const rawHit of (primaryData?.hits || [])) {
-      const formatted = formatOffHit(rawHit);
-      if (storeParam && !serverMatchesStoreFilter(formatted, storeParam)) continue;
-      const code = String(formatted.code || "").trim();
-      if (code && seenCodes.has(code)) continue;
-      if (code) seenCodes.add(code);
-      if (formatted.product_name) merged.push(formatted);
+    const collect = (hits, unverified) => {
+      for (const rawHit of hits || []) {
+        const formatted = formatOffHit(rawHit);
+        if (unverified) {
+          if (storeParam && mentionsCompetingRetailerServer(formatted, storeParam)) continue;
+          formatted.storeUnverified = true;
+        } else if (storeParam && !serverMatchesStoreFilter(formatted, storeParam)) continue;
+        const code = String(formatted.code || "").trim();
+        if (code && seenCodes.has(code)) continue;
+        if (code) seenCodes.add(code);
+        if (formatted.product_name) merged.push(formatted);
+      }
+    };
+    collect(primaryData?.hits, false);
+    // Store-tagged OFF coverage is patchy; top up thin results with untagged
+    // UK matches (marked storeUnverified, ranked below store-tagged client-side).
+    if (offStore && merged.length < 5) {
+      try {
+        const fallbackData = await fetchOffSearchQuery(`${terms} countries:"en:united-kingdom"`, 35);
+        collect(fallbackData?.hits, true);
+      } catch {}
     }
     return res.json({ count: merged.length, hits: merged });
   } catch {

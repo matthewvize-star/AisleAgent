@@ -8,7 +8,7 @@ Everything inside this repo is ready to build, sign, and submit for **Google Pla
 - **Privacy Policy & Terms:** `privacy-policy.html` and `terms-of-service.html` (ready for GitHub Pages and also bundled offline inside the app)
 - **AdMob authorized sellers:** `app-ads.txt` (`pub-7997044317239968`)
 - **AdMob + UMP consent + Play Billing 9.2.1:** Configured in `monetization-config.js` and `shopguide-android/app/build.gradle` (`ad_free_monthly` / base plan `monthly`, £1.49/month auto-renewing)
-- **Tests, lint, build:** Service worker cache bumped (`aislemate-v128`)
+- **Tests, lint, build:** Service worker cache bumped (`aislemate-v129`)
 
 ---
 
