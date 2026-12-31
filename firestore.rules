@@ -129,14 +129,8 @@ service cloud.firestore {
     }
 
     // Household spaces
-    match /spaces/{owner}/members/{member} {
-      allow get: if isVerified() && isValidId(owner) && isValidId(member)
-        && (request.auth.uid == owner || request.auth.uid == member);
-      allow list: if isOwner(owner);
-      allow create: if isVerified() && isValidId(owner) && isValidId(member)
-        && owner != member
-        && isValidMember(incoming(), owner, member)
-        && !existsAfter(/databases/$(database)/documents/invites/$(incoming().code))
+    function hasValidMutualInviteProof(owner, member) {
+      return !existsAfter(/databases/$(database)/documents/invites/$(incoming().code))
         && request.time < get(/databases/$(database)/documents/invites/$(incoming().code)).data.createdAt + duration.value(7, 'd')
         && (
           (
@@ -151,7 +145,23 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/spaces/$(member)/members/$(owner)).data.code == incoming().code
           )
         );
-      allow update: if false;
+    }
+
+    match /spaces/{owner}/members/{member} {
+      allow get: if isVerified() && isValidId(owner) && isValidId(member)
+        && (request.auth.uid == owner || request.auth.uid == member);
+      allow list: if isOwner(owner);
+      allow create: if isVerified() && isValidId(owner) && isValidId(member)
+        && owner != member
+        && isValidMember(incoming(), owner, member)
+        && hasValidMutualInviteProof(owner, member);
+      allow update: if isVerified() && isValidId(owner) && isValidId(member)
+        && owner != member
+        && isValidMember(incoming(), owner, member)
+        && incoming().ownerId == existing().ownerId
+        && incoming().memberId == existing().memberId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'joinedAt'])
+        && hasValidMutualInviteProof(owner, member);
       allow delete: if isVerified() && isValidId(owner) && isValidId(member)
         && (request.auth.uid == owner || request.auth.uid == member);
     }

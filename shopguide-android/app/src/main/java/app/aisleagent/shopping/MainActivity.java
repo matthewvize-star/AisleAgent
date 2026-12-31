@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     private static final String EXTRA_NUDGE_ACTION = WeeklyNudgeScheduler.EXTRA_NUDGE_ACTION;
     private static final String HOST = "appassets.androidplatform.net";
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList(
-        "index.html", "household-sync.js", "c.js", "live-scan.js", "aislemate-features.js", "weekly-nudges.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg", "privacy-policy.html", "terms-of-service.html"
+        "index.html", "household-sync.js", "c.js", "live-scan.js", "aislemate-features.js", "weekly-nudges.js", "shopping-core.js", "offline-data.js", "product-catalog.js", "photo-ocr.js", "recipe-catalog.js", "prices.js", "cloud-ocr.js", "recipe-access.js", "monetization-config.js", "manifest.json", "sw.js", "logo.svg", "privacy-policy.html", "terms-of-service.html"
     ));
     private ValueCallback<Uri[]> fileCallback;
     private Uri pendingCameraUri;

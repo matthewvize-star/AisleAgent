@@ -12,11 +12,18 @@ test("end-of-shop keeps Before the tills, forgotten-item checks, and loyalty las
   const start = features.indexOf("function renderEndOfShopSummary");
   const end = features.indexOf("function finishToNoList", start);
   const block = features.slice(start, end);
+  const dialogBlock = features.slice(end, features.indexOf("baseRefreshCurrent", end));
   assert.ok(block.includes('secTitle.textContent = "Before the tills"'));
-  assert.ok(block.includes("Anything else before the tills?"));
+  assert.ok(block.includes('secTitle.textContent = "Another shop down!"'));
+  assert.ok(!block.includes("Anything else before the tills?"));
+  assert.ok(!block.includes("Step ${endOfShopStep} of 3"));
   assert.ok(block.includes("Jump to remaining"));
-  assert.ok(block.includes("Start fresh"));
-  assert.ok(block.includes("Back to route"));
+  assert.ok(!block.includes('btn("Finish this shop"'));
+  assert.ok(block.includes("buildFinishListOptionNodes(list)"));
+  assert.ok(!block.includes("Clear ticks & reuse list"));
+  assert.ok(!block.includes("readyCookActions("));
+  assert.ok(dialogBlock.includes("Clear ticks & reuse list"));
+  assert.ok(dialogBlock.includes("capturePostShopCookMeals"));
   assert.ok(block.includes("⭐ Leave a review"));
   assert.ok(block.includes("Send feedback"));
   assert.ok(block.includes("aislemate-reviewed-v1"));
@@ -25,14 +32,16 @@ test("end-of-shop keeps Before the tills, forgotten-item checks, and loyalty las
   assert.ok(!block.includes("Did AisleAgent save you time today?"));
   assert.ok(!block.includes("Scan barcode"));
 
-  const summary = block.slice(block.indexOf('const summary = make("div", { className: "am-summary" }'));
-  const promptAt = summary.indexOf("Anything else before the tills?");
-  const actionsAt = summary.indexOf("actions,");
+  const summary = block.slice(block.indexOf("const stepPrompt = endOfShopStep === 2"));
+  const step1At = summary.indexOf("endOfShopStep === 1\n      ? make(");
+  const step2At = summary.indexOf("endOfShopStep === 2\n        ? make(");
+  const step3At = summary.indexOf(": make(\"div\", { className: \"am-summary\" },\n            listActions");
+  const tillPromptAt = summary.indexOf('"At the till"');
+  const actionsAt = summary.indexOf("actions");
   const reviewAt = summary.indexOf("reviewTriggerNode");
   const loyaltyAt = summary.indexOf("loyaltyNode");
-  assert.ok(promptAt > 0 && actionsAt > promptAt);
-  assert.ok(reviewAt > actionsAt);
-  assert.ok(loyaltyAt > reviewAt);
+  assert.ok(tillPromptAt >= 0 && step1At > tillPromptAt && step2At > step1At && step3At > step2At);
+  assert.ok(actionsAt > step1At && reviewAt > step2At && loyaltyAt > reviewAt);
 });
 
 test("review flag is set only by the store link, and feedback does not set it", () => {
@@ -93,7 +102,7 @@ test("easy wins 5.1-5.8 are present", () => {
   assert.ok(features.includes("Share as text"));
   assert.ok(features.includes("List copied — paste it anywhere"));
   assert.ok(features.includes("aislemate-recent-items-v1"));
-  assert.ok(features.includes('textContent: "Recent"') || features.includes('textContent: "Recent"'));
+  assert.ok(features.includes("Recents & Favourites"));
   assert.ok(features.includes("Test beep"));
   const shareStart = features.indexOf("function openShareListDialog");
   const share = features.slice(shareStart, features.indexOf("function ", shareStart + 10));
@@ -108,10 +117,11 @@ test("find-item wins keep search-first drawer, estimates, junk filter and guest 
   const html = read("index.html");
   const widget = read("assets/add-product.js");
   const offline = read("offline-data.js");
-  assert.ok(features.includes('textContent: "Add items"') || features.includes('textContent: "Search products"'));
+  assert.ok(features.includes('textContent: "＋ Add items"') || features.includes('textContent: "Add items"') || features.includes('textContent: "Search products"'));
   assert.equal(features.includes("Global product search"), false);
-  const drawer = features.slice(features.indexOf('id: "amAddDrawer"'), features.indexOf('id: "amAddDrawer"') + 180);
-  assert.ok(drawer.indexOf("browseWrap") < drawer.indexOf("usualsCard"));
+  const browseIdx = features.indexOf("browsePanel.append(captureCaption, quickToolbar, usualsCard)");
+  assert.ok(browseIdx > 0);
+  assert.ok(features.indexOf('id: "amAddDrawer"') > browseIdx);
   assert.ok(features.includes("am-unified-add"));
   assert.ok(features.includes("Prices are estimates unless marked Live · not live stock"));
   assert.ok(cjs.includes("Prices for:"));
@@ -122,7 +132,7 @@ test("find-item wins keep search-first drawer, estimates, junk filter and guest 
   assert.ok(widget.includes("rankCollapsedResults") || widget.includes("maxResults"));
   assert.equal(html.includes("const GUESS="), false);
   assert.ok(html.includes("AisleMateEstimatePrice"));
-  assert.ok(features.includes("Star an item to pin it here"));
+  assert.ok(features.includes("Favourites"));
   assert.ok(features.includes("Photo item"));
   assert.ok(html.includes("List from photo"));
   assert.ok(html.includes("List from handwriting"));

@@ -1909,38 +1909,38 @@
   }
   const MILESTONE_COPY={
     quarter:[
-      "A quarter of the list is ticked.",
-      "The shop is underway.",
-      "A few items are in the trolley.",
-      "Good progress so far."
+      "Off to a flyer! A quarter of the list is bagged.",
+      "Nice pace — 25% already in the trolley!",
+      "Trolley warming up! Quarter way round.",
+      "Good start! First quarter ticked off."
     ],
     halfway:[
-      "Halfway through the list.",
-      "Half the items are in the trolley.",
-      "You're halfway round the shop.",
-      "Half the list is ticked off.",
-      "Halfway. Carry on when you're ready."
+      "Halfway Hero! Half the list is in the trolley.",
+      "Boom — halfway round and flying through it!",
+      "Over the hump! Half the shop is done.",
+      "Halfway there — keep that trolley rolling!",
+      "50% bagged! You're cruising now."
     ],
     final_stretch:[
-      "A few items left.",
-      "Nearly finished. Check what's still on the list.",
-      "Most of the shop is done.",
-      "Just a handful left.",
-      "Almost at the tills."
+      "Final stretch! Just a handful left.",
+      "Home straight — you can practically see the tills!",
+      "Nearly bagged! Smashing through this shop.",
+      "Almost done — just the last few bits!",
+      "Victory lap time! Nearly at the tills."
     ],
     complete:[
-      "All items ticked off.",
-      "The list is complete.",
-      "Everything on the list is in the trolley.",
-      "All done. Head to the tills.",
-      "That's the lot."
+      "Trolley Master! Every last item is in.",
+      "Full house! That’s the whole shop done.",
+      "Clean sweep! Head to the tills like a pro.",
+      "100% bagged — nicely done!",
+      "Shop smashed! Ready for checkout."
     ],
     aisle_cleared:[
-      "Aisle done. Pick the next one.",
-      "That's this aisle finished.",
-      "This aisle is clear.",
-      "Nothing left in this aisle.",
-      "Aisle complete. Choose the next one."
+      "Aisle cleared! On to the next one.",
+      "Clean sweep of this aisle!",
+      "Boom — nothing left in this aisle!",
+      "Aisle ticked off — smooth shopping!",
+      "Done and dusted in this aisle!"
     ]
   };
   const lastMilestoneLine={};
@@ -1961,13 +1961,13 @@
     const percent=Math.min(100,Math.round((done/total)*100));
     let milestone=null;
     if(percent===100){
-      milestone={id:"complete",title:"All ticked",message:pickRotatingLine("complete"),confetti:true,level:4};
+      milestone={id:"complete",title:"Trolley Master",icon:"🏆",bonusPts:100,message:pickRotatingLine("complete"),confetti:true,level:4};
     }else if(percent>=75){
-      milestone={id:"final_stretch",title:"Almost done",message:pickRotatingLine("final_stretch"),level:3};
+      milestone={id:"final_stretch",title:"Final Stretch",icon:"🏁",bonusPts:30,message:pickRotatingLine("final_stretch"),confetti:false,level:3};
     }else if(percent>=50){
-      milestone={id:"halfway",title:"Halfway",message:pickRotatingLine("halfway"),level:2};
+      milestone={id:"halfway",title:"Halfway Hero",icon:"🎉",bonusPts:25,message:pickRotatingLine("halfway"),confetti:false,level:2};
     }else if(percent>=25){
-      milestone={id:"quarter",title:"Underway",message:pickRotatingLine("quarter"),level:1};
+      milestone={id:"quarter",title:"Good Start",icon:"🚀",bonusPts:15,message:pickRotatingLine("quarter"),confetti:false,level:1};
     }
     return{percent,milestone};
   }
@@ -2032,7 +2032,18 @@
       badge="Super Shopper ⭐";
       badgeTitle="Super Shopper";
     }
-    const points=Math.max(10,doneCount*15+(underBudget?50:0)+(isComplete?100:0));
+    const itemPoints=doneCount*15;
+    const budgetBonus=underBudget?50:0;
+    const completeBonus=isComplete?100:0;
+    const basePoints=itemPoints+budgetBonus+completeBonus;
+    const starterBonus=basePoints<10?10-basePoints:0;
+    const points=basePoints+starterBonus;
+    const pointsBreakdown=[
+      ...(doneCount>0?[{id:"items",label:`${doneCount} item${doneCount===1?"":"s"} collected × 15 pts`,points:itemPoints}]:[]),
+      ...(completeBonus>0?[{id:"complete",label:"Full list bonus",points:completeBonus}]:[]),
+      ...(budgetBonus>0?[{id:"budget",label:"Under budget bonus",points:budgetBonus}]:[]),
+      ...(starterBonus>0?[{id:"starter",label:"Trip starter bonus",points:starterBonus}]:[])
+    ];
     return{
       doneCount,
       totalCount,
@@ -2044,6 +2055,7 @@
       badge,
       badgeTitle,
       points,
+      pointsBreakdown,
       shareText:`🛒 AisleAgent: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
     };
   }

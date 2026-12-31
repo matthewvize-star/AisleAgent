@@ -51,8 +51,9 @@ import java.util.List;
 /**
  * Coordinates Google UMP UK/GDPR consent, compact 50dp AdMob banner positioned above the
  * bottom navigation bar (on List, Recipes, More — never on Shop/tour), AdMob rewarded
- * interstitial ads (for Plan 5 dinners, granting a 15-min interstitial grace window),
- * respectful 2-min cooldown interstitials, and Google Play Billing monthly subscription.
+ * interstitial ads (Recipes: first 10 minutes free in JS, then rewarded +10 minutes
+ * stacking; also Plan 5 dinners), and Google Play Billing monthly subscription.
+ * Plain interstitials are OFF (owner decision 30 Dec 2026): never loaded or shown.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     static final String TAG = "AisleAgentAds";
@@ -67,7 +68,8 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     static final long INTERSTITIAL_EXPIRY_MS = 60L * 60L * 1000L;
     static final long REWARDED_EXPIRY_MS = 60L * 60L * 1000L;
     static final long INTERSTITIAL_COOLDOWN_MS = 2L * 60L * 1000L;
-    static final long REWARD_FREE_DURATION_MS = 15L * 60L * 1000L;
+    static final long REWARD_FREE_DURATION_MS = 10L * 60L * 1000L;
+    static final boolean INTERSTITIALS_ENABLED = false;
     static final long SUB_OFFLINE_GRACE_MS = 7L * 24L * 60L * 60L * 1000L;
     static final String SUB_BASE_PLAN_ID = "monthly";
     private static final long BANNER_RETRY_BACKOFF_MS = 30L * 1000L;
@@ -247,6 +249,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
      * whether a show attempt was dispatched on the UI thread.
      */
     boolean showInterstitialAd() {
+        if (!INTERSTITIALS_ENABLED) return false; // interstitials off, always
         final long now = System.currentTimeMillis();
         if (destroyed || adFree) return false;
         if (!canShowAds() || !mobileAdsInitialized) {
@@ -373,7 +376,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     /**
      * Attempts to show a loaded, non-expired rewarded interstitial ad that grants
-     * the 15-minute Recipes/More tab unlock window.
+     * a stacking 10-minute Recipes unlock window.
      */
     boolean showRewardedAd() {
         return showRewardedAdInternal(true);
@@ -381,7 +384,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     /**
      * Attempts to show a loaded, non-expired rewarded interstitial ad for a single
-     * feature unlock (e.g. Plan 5 dinners) without altering the 15-minute tab window.
+     * feature unlock (e.g. Plan 5 dinners) while stacking the 10-minute Recipes window.
      */
     boolean showRewardedAdForFeature() {
         return showRewardedAdInternal(false);
@@ -479,7 +482,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             try {
                 ad.show(activity, rewardItem -> runOnUi(() -> {
                     rewardEarnCount += 1;
-                    long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis() + REWARD_FREE_DURATION_MS);
+                    long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis()) + REWARD_FREE_DURATION_MS; // stacks +10 min
                     rewardFreeUntilMs = graceUntil;
                     if (grantTabWindow) {
                         rewardedAdEarned = true;
@@ -498,9 +501,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         + " count=" + rewardEarnCount
                         + " grantTabWindow=" + grantTabWindow
                         + " rewardFreeUntil=" + rewardFreeUntilMs);
-                    if (!hasFreshInterstitial()) {
-                        loadInterstitialAd();
-                    }
                     notifyListener();
                 }));
             } catch (Exception e) {
@@ -899,6 +899,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     }
 
     void loadInterstitialAd() {
+        if (!INTERSTITIALS_ENABLED) return; // interstitials off: never load
         runOnUi(() -> {
             if (adFree || !mobileAdsInitialized || !canShowAds() || interstitialLoading) return;
             long now = System.currentTimeMillis();

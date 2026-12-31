@@ -1,12 +1,12 @@
 # Ads & £1.49/Month Ad-Free Subscription
 
-AisleAgent uses **three AdMob formats** plus an optional **£1.49/month auto-renewing ad-free subscription** (`ad_free_monthly`, base plan `monthly`) via Google Play Billing:
+AisleAgent uses **two AdMob formats** plus an optional **£1.49/month auto-renewing ad-free subscription** (`ad_free_monthly`, base plan `monthly`) via Google Play Billing:
 
 1. **Banner (Compact `50dp` standard banner)** — anchored **above** the bottom navigation bar on **List**, **Recipes**, and **More** (never below `#tabs`; hidden on the in-store **Shop / tour** view, when offline, when typing on a small keyboard-cramped screen, when any blocking dialog/camera overlay is open, while a full-screen ad is showing, and while loading or on no-fill so no empty strip appears).
-2. **Rewarded Interstitial** — protects **Plan 5 dinners for me** as a voluntary high-value watch-to-unlock feature (no timer lock on Recipes or Settings/More). Watching any rewarded ad also grants a **15-minute** pause from full-screen pop-up interstitials.
-3. **Interstitial** — shown only at relaxed, natural pauses (opening **Recipes** or leaving a finished shop) with a **2-minute** opening grace period, **5-minute** minimum cooldown, **15-minute** post-reward pause, and **1-hour** ad expiry. Never shown mid-shop or while opening Settings/More.
+2. **Rewarded Interstitial** — Recipes are free for the **first 10 minutes** from first app open (with a dismissible nudge to try them); after that, watching a rewarded ad grants **+10 minutes** of Recipes, stacking. It also protects **Plan 5 dinners for me**. List, Shop, scanner and More/Settings are never gated. Offline, cached recipes stay browsable. A constant, voluntary **Support AisleAgent — watch a short ad** card also lives in More/Settings: always available (not just when Recipes time expires), framed as helping keep the app free, and each completed ad grants the same stacking +10 minutes of Recipes. Ad-free subscribers see a thank-you state instead of the button.
+3. **Interstitial — OFF** (owner decision 30 Dec 2026). Plain full-screen interstitials are never loaded or shown (`INTERSTITIALS_ENABLED=false` in JS and native). The unit ID remains in config/gradle only for compatibility.
 
-An active **`ad_free_monthly`** subscription disables **all three ad formats** and unlocks planner features immediately on Android while subscribed, with a **7-day offline cache grace window** between Play verifications.
+An active **`ad_free_monthly`** subscription disables **all ad formats** and makes Recipes unlimited and unlocks planner features immediately on Android while subscribed, with a **7-day offline cache grace window** between Play verifications.
 
 Debug builds and `SHOPGUIDE_USE_TEST_ADS=true` force official Google **test IDs** (`ca-app-pub-3940256099942544`) so you can safely test before publishing.
 

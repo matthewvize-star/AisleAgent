@@ -149,6 +149,12 @@ test("calculateShoppingRunStats awards badges and points based on completion and
   assert.equal(completeStats.savings,7.50);
   assert.equal(completeStats.badgeTitle,"Budget & Trolley Ace");
   assert.ok(completeStats.points > 200);
+  assert.equal(completeStats.points,450);
+  assert.deepEqual(completeStats.pointsBreakdown,[
+    {id:"items",label:"20 items collected × 15 pts",points:300},
+    {id:"complete",label:"Full list bonus",points:100},
+    {id:"budget",label:"Under budget bonus",points:50}
+  ]);
   assert.ok(completeStats.shareText.includes("20/20"));
 });
 

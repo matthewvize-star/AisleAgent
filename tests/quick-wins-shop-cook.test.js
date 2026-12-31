@@ -66,7 +66,9 @@ test("parseCookDuration, tonight suggestion, and rotating milestone lines work",
   assert.ok(second);
   assert.notEqual(first, second);
   assert.equal(core.trolleyMilestone(5, 10).milestone.id, "halfway");
-  assert.equal(/Hero|🚀|🎉/.test(core.trolleyMilestone(5, 10).milestone.message), false);
+  assert.equal(core.trolleyMilestone(5, 10).milestone.title, "Halfway Hero");
+  assert.equal(core.trolleyMilestone(5, 10).milestone.icon, "🎉");
+  assert.ok(core.trolleyMilestone(5, 10).milestone.bonusPts >= 20);
 });
 
 test("onboarding splits lifestyle diets from allergies and skips a second Google ask for guests", () => {
@@ -94,12 +96,13 @@ test("re-scan asks before bumping quantity and qty>1 confirm stays intact", () =
   assert.ok(live.includes("Have you got all"));
 });
 
-test("milestone and till-compare copy stay dry and factual", () => {
+test("in-shop milestones celebrate progress while till-compare stays factual", () => {
   const features = read("aislemate-features.js");
   const coreSrc = read("shopping-core.js");
-  assert.equal(coreSrc.includes("Halfway Hero!"), false);
-  assert.equal(coreSrc.includes("Almost done! Just a few items to go"), false);
-  assert.equal(features.includes("🎉 Aisle cleared!"), false);
+  assert.ok(coreSrc.includes("Halfway Hero!"));
+  assert.ok(coreSrc.includes("Aisle cleared!"));
+  assert.ok(features.includes("showAchievementBanner"));
+  assert.ok(features.includes("recordTickMomentum"));
   assert.ok(features.includes("Matched the £"));
   assert.equal(features.includes("Spot on! Matches"), false);
   assert.ok(coreSrc.includes("pickRotatingLine"));

@@ -2151,8 +2151,34 @@ async function joinHousehold(rawCode, rawName) {
   const memberName = clampText(rawName || getDisplayName(currentUser), 60, 'Household member');
   const invOwnerName = clampText(invData.ownerName, 60, 'Household');
 
-  // Already connected — don't fail on Firestore member update ban
-  if (cfg.joinedOwners.indexOf(owner) !== -1 || cachedMembers.some((m) => m && m.memberId === owner)) {
+  // Only short-circuit when BOTH directions exist on Firestore.
+  // After a one-way leave or remove, one doc remains and the other is missing;
+  // continuing lets the atomic batch recreate the missing side and rotate the
+  // existing side's code to the new single-use invite.
+  let theirSideExists = false;
+  let mySideExists = false;
+  try {
+    const [theirSnap, mySnap] = await Promise.all([
+      getDoc(doc(db, 'spaces', owner, 'members', uid)),
+      getDoc(doc(db, 'spaces', uid, 'members', owner)),
+    ]);
+    theirSideExists = theirSnap.exists();
+    mySideExists = mySnap.exists();
+  } catch (err) {
+    throw handleFirestoreError(err, OperationType.GET, 'spaces/' + owner + '/members/' + uid);
+  }
+  if (theirSideExists && mySideExists) {
+    if (!cfg.ownerNames || typeof cfg.ownerNames !== 'object') cfg.ownerNames = {};
+    cfg.ownerNames[owner] = invOwnerName;
+    if (cfg.leftOwners && cfg.leftOwners[owner]) delete cfg.leftOwners[owner];
+    if (cfg.joinedOwners.indexOf(owner) === -1) {
+      cfg.joinedOwners = cfg.joinedOwners.concat([owner]).slice(0, 20);
+      saveCfg();
+      attachSpaceListsListener(owner);
+      await pushChanges();
+      redrawApp();
+      renderCard();
+    }
     return { owner, ownerName: invOwnerName, alreadyConnected: true };
   }
 
@@ -3415,7 +3441,8 @@ async function logAnonymousFeedback(input) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const message = clampText(input && input.message, 600, '');
     if (message.length < 3) return false;
-    const context = clampText(input && input.context, 40, 'end_of_shop');
+    const rawContext = clampText(input && input.context, 40, 'end_of_shop').toLowerCase();
+    const context = rawContext.replace(/[^a-z0-9_-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'end_of_shop';
     await addDoc(collection(db, 'feedback'), {
       message,
       context,
@@ -3448,7 +3475,6 @@ window.AisleHouseholdSync = {
   getPendingInviteCode,
   joinHousehold,
   acceptInviteCode,
-  getInviteUrl,
   removeMember,
   leaveHousehold,
   confirmRemoveMember,

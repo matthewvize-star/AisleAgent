@@ -30,6 +30,7 @@ const ALLOWED_FILES = new Set([
   "/paddle-ocr.js",
   "/cloud-ocr.js",
   "/manifest.json",
+  "/recipe-access.js",
   "/monetization-config.js",
   "/household-sync.js",
   "/sw.js",
@@ -1059,6 +1060,20 @@ const sendAppFile = (res, filePath) => {
   }
   return res.sendFile(filePath);
 };
+
+const DOWNLOADABLE_CHANGES = new Map([
+  ["aisleagent-achievements-changes.zip", "downloads/aisleagent-achievements-changes.zip"],
+  ["shopping-core.js", "shopping-core.js"],
+  ["aislemate-features.js", "aislemate-features.js"],
+  ["quick-wins-shop-cook.test.js", "tests/quick-wins-shop-cook.test.js"],
+]);
+
+app.get("/download/:name", (req, res) => {
+  const rel = DOWNLOADABLE_CHANGES.get(req.params.name);
+  if (!rel) return res.status(404).send("Not Found");
+  res.setHeader("Cache-Control", "no-cache, must-revalidate");
+  return res.download(path.join(ROOT, rel), req.params.name);
+});
 
 app.get("/", (_req, res) => {
   return sendAppFile(res, path.join(ROOT, "index.html"));

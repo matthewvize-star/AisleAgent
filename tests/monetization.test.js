@@ -11,10 +11,12 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   new Function('window', src)(ctx.window);
   const cfg = ctx.window.AisleMateMonetizationConfig;
 
-  assert.equal(cfg.interstitialCooldownMs, 2 * 60 * 1000);
-  assert.equal(cfg.rewardIntervalMs, 15 * 60 * 1000);
-  assert.equal(cfg.rewardFreeDurationMs, 15 * 60 * 1000);
-  assert.equal(cfg.rewardIntroSeconds, 5);
+  assert.equal(cfg.interstitialsEnabled, false);
+  assert.equal(cfg.recipesFreeMs, 10 * 60 * 1000);
+  assert.equal(cfg.rewardFreeDurationMs, 10 * 60 * 1000);
+  assert.equal(cfg.interstitialCooldownMs, undefined);
+  assert.equal(cfg.rewardIntervalMs, undefined);
+  assert.equal(cfg.rewardIntroSeconds, undefined);
   assert.equal(cfg.removeAdsProductId, undefined);
   assert.equal(cfg.adFreePriceLabel, undefined);
   assert.equal(cfg.adFreeSubscriptionProductId, 'ad_free_monthly');
@@ -60,6 +62,7 @@ test('build.gradle uses API 36, minSdk 24, AGP 8.13.2, upgraded SDKs, app.aislea
     "'IS_TEST_ADS'",
     "versionCode",
     "proguard-rules.pro",
+    "'recipe-access.js'",
   ]) {
     assert.ok(gradle.includes(needle), `Missing ${needle} in app/build.gradle`);
   }
@@ -114,7 +117,8 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.match(java, /INTERSTITIAL_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
   assert.match(java, /REWARDED_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
   assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*2L \* 60L \* 1000L/);
-  assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*15L \* 60L \* 1000L/);
+  assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*10L \* 60L \* 1000L/);
+  assert.match(java, /INTERSTITIALS_ENABLED\s*=\s*false/);
   assert.match(java, /private volatile boolean fullScreenShowing\s*=\s*false;/);
   assert.match(java, /RewardedInterstitialAd\.load/);
   assert.match(java, /KEY_LAST_INTERSTITIAL_SHOWN_AT/);
@@ -147,18 +151,23 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.ok(!java.includes('£2.99'));
 });
 
-test('aislemate-features.js locks Recipes/More on a 15-min timer and always locks Plan 5 dinners behind an ad', async () => {
+test('aislemate-features.js disables interstitials, gates Recipes on RecipeAccess (+10 min), keeps Support card, and locks Plan 5 dinners behind an ad', async () => {
   const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
-  assert.ok(js.includes('monetizationCfg.interstitialCooldownMs ?? 0'));
-  assert.ok(js.includes('if (!isRewardFreeActive(monSt))'));
-  assert.ok(js.includes('const offered = showRewardOffer(false, nextTab);'));
-  assert.ok(js.includes('if (!offered && !activeRewardOverlay && !monSt.fullScreenShowing)'));
+  assert.ok(js.includes('const INTERSTITIALS_ENABLED = false;'));
+  assert.ok(js.includes('window.RecipeAccess || null'));
+  assert.ok(js.includes('RecipeAccessApi.ensureFirstOpen'));
+  assert.ok(js.includes('RecipeAccessApi.status('));
+  assert.ok(js.includes('if (nextTab === "recipes")'));
+  assert.ok(js.includes('if (!monSt.adFree && !access.allowed)'));
+  assert.ok(js.includes('showRewardOffer(false, "recipes");'));
   assert.ok(js.includes('function skipRewardOffer()'));
   assert.ok(js.includes('function goBackFromLockedRecipes()'));
   assert.ok(js.includes('awaitingRecipesRewardDismiss'));
   assert.ok(js.includes('function showDinnerPlanAdGate(onUnlock)'));
   assert.ok(js.includes('nativeMon.showRewardedAdForFeature()'));
   assert.ok(js.includes('awaitingDinnerPlanReward'));
+  assert.ok(js.includes('id: "amSupportCard"'));
+  assert.ok(js.includes('startSupportRewardAd'));
   assert.ok(js.includes('suppressNextTabAd = true;'));
   assert.ok(js.includes('rewardEarnCount: Number(parsed.rewardEarnCount) || 0'));
 });
@@ -270,7 +279,7 @@ test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, an
   assert.ok(!features.includes('purchaseRemoveAds'));
   assert.ok(!features.includes('FALLBACK_PRICE_LABEL'));
   assert.match(features, /function startAdFreeSubscriptionFromOverlay\(/);
-  assert.equal((features.match(/=> startAdFreeSubscriptionFromOverlay\(\{/g) || []).length, 3);
+  assert.equal((features.match(/=> startAdFreeSubscriptionFromOverlay\(\{/g) || []).length, 2);
   assert.ok(features.includes('Auto-renews at ${subPriceText} until cancelled in Google Play.'));
   const terms = await readFile(path.join(root, 'terms-of-service.html'), 'utf8');
   assert.ok(terms.includes('ad_free_monthly'));

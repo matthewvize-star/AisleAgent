@@ -149,15 +149,16 @@ test("persona 12: messy meal search expands spag bol and scan debounce is 2s", (
   assert.ok(features.includes("↩ Back on the list —"));
 });
 
-test("persona 13: end of shop keeps tills prompt, leftovers, and loyalty last", () => {
+test("persona 13: end of shop keeps tills screen, leftovers, and loyalty last", () => {
   const features = read("aislemate-features.js");
   const summaryStart = features.indexOf("function renderEndOfShopSummary");
   const summary = features.slice(summaryStart, features.indexOf("const finishShopDialog", summaryStart));
   assert.ok(features.includes('secTitle.textContent = "Before the tills"'));
-  assert.ok(features.includes("Anything else before the tills?"));
-  const promptAt = summary.indexOf('textContent: "Anything else before the tills?"');
+  assert.ok(!summary.includes("Anything else before the tills?"));
+  assert.ok(!summary.includes("Step ${endOfShopStep} of 3"));
+  const tillAt = summary.indexOf("tillCard");
   const loyaltyAt = summary.indexOf("...(loyaltyNode ? [loyaltyNode] : [])");
-  assert.ok(promptAt >= 0 && loyaltyAt > promptAt);
+  assert.ok(tillAt >= 0 && loyaltyAt > tillAt);
 });
 
 test("persona 14: product search retries once and auth is not wrapped", () => {

@@ -16,11 +16,11 @@ function loadCatalog() {
 test("list add-item placeholder and More setting subtitles are not clipped on a 360px phone", () => {
   const html = read("index.html");
   const features = read("aislemate-features.js");
-  assert.ok(html.includes('placeholder="Search or add, e.g. milk"'));
+  assert.ok(html.includes('placeholder="Search or add an item…"'));
   assert.equal(html.includes("Search products or add an item, e.g. milk or 2 tins beans"), false);
-  assert.ok(features.includes("Open Food Facts · shop matches first"));
+  assert.equal(features.includes("Open Food Facts · shop matches first"), false);
   assert.ok(features.includes("#app details.am-setting-card .am-setting-copy small{font-size:.77rem;font-weight:500;color:var(--muted);line-height:1.3;white-space:normal;overflow:visible;text-overflow:unset;overflow-wrap:anywhere}"));
-  assert.ok(features.includes("header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:wrap!important}"));
+  assert.ok(features.includes("header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.5rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:nowrap!important}"));
   assert.ok(features.includes("#tabs button{min-width:0;font-size:clamp(11px,3.3vw,13px)!important;line-height:1.15!important}"));
   assert.ok(features.includes("Quick 3-step walkthrough of plan, shop, and cook"));
 });
