@@ -961,7 +961,9 @@
           `“${firstDup.item.name}” is already on your list.`,
           "Add another",
           () => {
+            const prevQty = firstDup.item.qty;
             firstDup.item.qty = (Number(firstDup.item.qty) || 1) + 1;
+            ShoppingCore.untickIfQtyIncreased?.(activeList(), firstDup.sec.id, firstDup.item.name, prevQty, firstDup.item.unit, firstDup.item.qty, firstDup.item.unit);
             persistDone();
             redrawAll();
           }
@@ -5413,8 +5415,12 @@
           }, "Undo");
           return;
         }
+        const prevQty = latest.item.qty;
+        const prevUnit = latest.item.unit;
         latest.item.qty = nextQty;
         latest.item.unit = nextUnit;
+        // More needed than ticked off = back on the list (unit switch alone won't untick)
+        ShoppingCore.untickIfQtyIncreased?.(activeList(), latest.sec.id, latest.item.name, prevQty, prevUnit, nextQty, nextUnit);
         if (Array.isArray(latest.item.sources) && latest.item.sources.length) {
           if (isUnitSwitch) {
             latest.item.sources = latest.item.sources.map((s) =>
@@ -6634,13 +6640,15 @@
       textContent: "+",
       ariaLabel: `Increase ${it.name} by ${stepCfg.step}`,
       onclick: () => {
+        const prevQty = it.qty;
         it.qty = ShoppingCore.stepItemQty
           ? ShoppingCore.stepItemQty(it.qty, it.unit || "each", 1)
           : (Number(it.qty) || 1) + 1;
+        ShoppingCore.untickIfQtyIncreased?.(activeList(), sec.id, it.name, prevQty, it.unit, it.qty, it.unit);
         if (Array.isArray(it.sources) && ShoppingCore?.syncSources) {
           it.sources = ShoppingCore.syncSources(it).sources;
         }
-        saveStore();
+        persistDone();
         redrawAll();
       },
     });
@@ -8492,7 +8500,8 @@
             Object.assign(next, ShoppingCore.syncSources(next));
           }
           to.items.push(next);
-          if (ticked) doneSet().add(itemKey(to.id, next.name));
+          // Quantity increased in edit = another one needed, don't stay ticked
+          if (ticked && !ShoppingCore.qtyIncreased?.(it.qty, it.unit, nextQty, nextUnit)) doneSet().add(itemKey(to.id, next.name));
           let alsoMoved = 0;
           if (allowSave && nextKw && similarCb?.checked) {
             alsoMoved = applyKeywordToMatchingItems(nextKw, to.id, sid);

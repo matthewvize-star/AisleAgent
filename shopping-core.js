@@ -3274,6 +3274,55 @@
     return{prunedCount,meals:list.meals,statsById};
   }
 
+
+  function qtyIncreased(prevQty,prevUnit,nextQty,nextUnit){
+    const prev=normalizeUnit(prevUnit||"each"),next=normalizeUnit(nextUnit||"each");
+    if(prev.dimension!==next.dimension)return false;
+    const a=(Number(prevQty)||0)*prev.factor,b=(Number(nextQty)||0)*next.factor;
+    return b>a+1e-9;
+  }
+  function removeDoneKey(list,aisleId,name){
+    if(!list)return false;
+    const norm=normalizeName(name);let removed=false;
+    const keep=[];
+    for(const key of (Array.isArray(list.done)?list.done:[])){
+      const sep=String(key).indexOf("::");
+      const kAisle=sep>=0?String(key).slice(0,sep):"";
+      const kName=sep>=0?String(key).slice(sep+2):String(key);
+      if(kAisle===String(aisleId||"")&&normalizeName(kName)===norm){removed=true;continue}
+      keep.push(key);
+    }
+    if(removed){list.done=keep;if(list._done instanceof Set)list._done=new Set(keep)}
+    return removed;
+  }
+  function untickIfQtyIncreased(list,aisleId,name,prevQty,prevUnit,nextQty,nextUnit){
+    if(!qtyIncreased(prevQty,prevUnit,nextQty,nextUnit))return false;
+    return removeDoneKey(list,aisleId,name);
+  }
+  function reconcileQtyIncreaseUnticks(prevList,nextList){
+    const unticked=[];
+    if(!prevList||!nextList||!Array.isArray(nextList.sections))return unticked;
+    const prevDone=new Set(Array.isArray(prevList.done)?prevList.done:[]);
+    const prevItems=new Map();
+    for(const sec of (prevList.sections||[]))for(const it of (sec.items||[])){
+      if(it&&it.name)prevItems.set(`${sec.id}::${normalizeName(it.name)}`,{sec,it});
+    }
+    for(const sec of nextList.sections)for(const it of (sec.items||[])){
+      if(!it||!it.name)continue;
+      const prev=prevItems.get(`${sec.id}::${normalizeName(it.name)}`);
+      if(!prev)continue;
+      const wasTicked=[...prevDone].some(key=>{
+        const sep=String(key).indexOf("::");
+        return sep>=0&&String(key).slice(0,sep)===String(sec.id)&&normalizeName(String(key).slice(sep+2))===normalizeName(it.name);
+      });
+      if(wasTicked&&qtyIncreased(prev.it.qty,prev.it.unit,it.qty,it.unit)){
+        removeDoneKey(nextList,sec.id,it.name);
+        unticked.push(it.name);
+      }
+    }
+    return unticked;
+  }
+
   function mergeRecipeIntoList(list,meal,additions=[]){
     if(!list||!meal)return{addedCount:0,mergedCount:0,duplicateMeal:false};
     list.meals=Array.isArray(list.meals)?list.meals:[];
@@ -3498,6 +3547,6 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks}
 });
 

@@ -837,8 +837,10 @@ function renderItemRow(sec,it,opts={}){
     plus.setAttribute("aria-label",`Increase ${it.name} by ${stepCfg.step} ${uom}`);
     plus.addEventListener("click",e=>{
       e.preventDefault();
+      const prevQty=it.qty;
       it.qty=ShoppingCore.stepItemQty?ShoppingCore.stepItemQty(it.qty,uom,1):(Number(it.qty)||1)+1;
-      saveStore();refreshCurrent();if(opts.onChange)opts.onChange()
+      if(ShoppingCore.untickIfQtyIncreased)ShoppingCore.untickIfQtyIncreased(activeList(),sec.id,it.name,prevQty,uom,it.qty,uom);
+      persistDone();refreshCurrent();if(opts.onChange)opts.onChange()
     });
     actions.append(minus,plus)
   }
@@ -2287,7 +2289,9 @@ $("#manualForm").addEventListener("submit",event=>{
   const dup=findDuplicateInList(list,name);
   if(dup){
     const go=()=>{
+      const prevQty=dup.item.qty;
       dup.item.qty=(Number(dup.item.qty)||1)+1;
+      if(ShoppingCore.untickIfQtyIncreased)ShoppingCore.untickIfQtyIncreased(list,dup.sec.id,dup.item.name,prevQty,dup.item.unit,dup.item.qty,dup.item.unit);
       persistDone();updateHeader();renderFullList();
     };
     if(typeof window._amConfirm==="function"){

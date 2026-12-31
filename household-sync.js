@@ -1357,6 +1357,7 @@ function attachSpaceListsListener(ownerUid) {
     if (!s) return;
     const isInitialSnap = !initializedListSpaces.has(ownerUid);
     let changed = false;
+    let needsCorrectionPush = false;
     const pendingAlerts = [];
     applyingRemote = true;
     try {
@@ -1394,6 +1395,11 @@ function attachSpaceListsListener(ownerUid) {
         if (!Array.isArray(nextList.sections)) nextList.sections = [];
         if (!Array.isArray(nextList.done)) nextList.done = [];
         if (!Array.isArray(nextList.meals)) nextList.meals = [];
+        // Qty increased remotely on a ticked item = another one needed: untick,
+        // even if the sending (older) build left it ticked. Correction pushes back below.
+        if (prevList && window.ShoppingCore?.reconcileQtyIncreaseUnticks) {
+          if (window.ShoppingCore.reconcileQtyIncreaseUnticks(prevList, nextList).length) needsCorrectionPush = true;
+        }
         if (idx >= 0) {
           s.lists[idx] = nextList;
         } else {
@@ -1430,6 +1436,7 @@ function attachSpaceListsListener(ownerUid) {
     } finally {
       applyingRemote = false;
     }
+    if (needsCorrectionPush) schedulePush(600);
     for (let i = 0; i < pendingAlerts.length; i++) {
       const a = pendingAlerts[i];
       sendChangeNotification(a.title, a.body, a.localId);
