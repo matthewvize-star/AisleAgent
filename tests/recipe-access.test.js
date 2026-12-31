@@ -51,4 +51,6 @@ test('interstitials disabled in JS, config and native; banner/rewarded remain', 
   assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*10L \* 60L \* 1000L/);
   assert.ok(js.includes('Recipes are free for your first 10 minutes'));
   assert.ok(js.includes('syncRecipesNudge'));
+  // No 15-minute grant/copy anywhere in ads code/config/docs (owner: 10+10).
+  for (const src of [js, cfg, java]) assert.doesNotMatch(src, /15\s*(min|minute)|fifteen minutes|15L \* 60L|15 \* 60 \* 1000/);
 });
