@@ -172,6 +172,30 @@ test('aislemate-features.js disables interstitials, gates Recipes on RecipeAcces
   assert.ok(js.includes('rewardEarnCount: Number(parsed.rewardEarnCount) || 0'));
 });
 
+test('constant Support AisleAgent rewarded option in More/Settings', async () => {
+  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+  assert.ok(js.includes('id: "amSupportCard"'));
+  assert.ok(js.includes('Support AisleAgent — watch a short ad'));
+  assert.ok(js.includes('helping keep AisleAgent free'));
+  assert.ok(js.includes('function ensureSupportCardVisible()'));
+  assert.ok(js.includes('host.insertBefore(supportCard, adFreeDetails)'));
+  assert.ok(js.includes('if (nextTab === "lists") ensureSupportCardVisible();'));
+  assert.ok(js.includes('supportCard.hidden = false;'));
+  // inserted immediately after creation, not only at end of More assembly
+  assert.ok(js.indexOf('ensureSupportCardVisible();') < js.indexOf('// Assemble More tab'));
+  assert.ok(js.includes('function startSupportRewardAd()'));
+  assert.ok(js.includes('awaitingSupportReward'));
+  assert.ok(js.includes("You're ad-free — thank you."));
+  assert.ok(js.includes('supportBtn.hidden = true;'));
+  assert.ok(js.includes("You're offline, so no ad can load"));
+  assert.ok(js.includes("That ad didn't finish, so no time was added"));
+  assert.ok(js.includes('ariaLabel: "Support AisleAgent by watching a short rewarded ad, adds 10 minutes of Recipes"'));
+  assert.ok(js.includes('.am-support-card .am-support-btn{min-height:48px'));
+  // Interstitials remain off; support is voluntary rewarded only.
+  assert.ok(js.includes('const INTERSTITIALS_ENABLED = false;'));
+  assert.ok(!js.includes('nativeMon.showInterstitialAd'));
+});
+
 test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, and MONETIZATION.md are aligned to AisleAgent', async () => {
   const manifest = await readFile(path.join(root, 'shopguide-android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('android:label="AisleAgent"'));

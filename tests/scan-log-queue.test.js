@@ -195,7 +195,8 @@ test("firestore scan rules stay create-only, signed-in, and free of PII fields",
   const block = rules.slice(rules.indexOf("match /scans/{scanId}"), rules.indexOf("match /shop_totals"));
   assert.match(block, /allow get, list, update, delete: if false;/);
   assert.match(block, /allow create: if isSignedIn\(\)/);
-  assert.match(block, /hasOnly\(\s*\['barcode','productName','brand','category','scannedAt'\]/);
+  assert.match(block, /hasOnly\(\s*\['barcode','productName','brand','category','aisle','store','scannedAt'\]/);
+  assert.match(block, /hasAll\(\s*\['barcode','productName','brand','category','scannedAt'\]/);
   assert.doesNotMatch(block, /uid|email|device|household|location|price/);
   const features = read("aislemate-features.js");
   const live = read("live-scan.js");

@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("end-of-shop keeps Before the tills, forgotten-item checks, and loyalty last", () => {
+test("end-of-shop is 3 steps: I'm done, review+Clubcard, then list choices", () => {
   const features = read("aislemate-features.js");
   const start = features.indexOf("function renderEndOfShopSummary");
   const end = features.indexOf("function finishToNoList", start);
