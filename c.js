@@ -3294,9 +3294,9 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   #tabs button.on{color:var(--primary);box-shadow:inset 0 3px var(--primary)}
   .chips{display:flex;flex-wrap:wrap;gap:.5rem}.chips button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.5rem .9rem;font-weight:700;color:var(--primary)}
   #restoreText{width:100%;min-height:5.5rem;margin:.6rem 0;padding:.65rem .85rem}label.item{min-height:3.8rem}
-  .am-recipe-subtabs{display:flex;gap:.25rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .85rem}
-  .am-subtab-btn{flex:1 1 auto;min-width:0;min-height:48px;padding:.35rem .35rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;transition:all .15s ease}
-  @media(max-width:420px){.am-recipe-subtabs{gap:.2rem;padding:.25rem}.am-subtab-btn{font-size:.72rem;padding:.35rem .25rem;gap:.18rem;letter-spacing:-.01em}}
+  .am-recipe-subtabs{display:flex;gap:.25rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .75rem}
+  .am-subtab-btn{flex:1 1 auto;min-width:0;min-height:48px;padding:.4rem .4rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;transition:all .15s ease}
+  @media(max-width:420px){.am-recipe-subtabs{gap:.22rem;padding:.28rem}.am-subtab-btn{font-size:.72rem;padding:.4rem .3rem;gap:.18rem;letter-spacing:-.01em}}
   @media(max-width:360px){.am-recipe-subtabs{flex-wrap:wrap}.am-subtab-btn{flex:1 1 auto}}
   .am-subtab-btn.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
   .am-recipe-saved-flag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--mint);color:var(--on-mint);margin-left:6px;vertical-align:middle;box-shadow:0 1px 2px rgba(0,0,0,0.05)}

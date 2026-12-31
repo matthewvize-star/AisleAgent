@@ -244,3 +244,92 @@ test("no repeat free auto-grant, permanent debt across restarts, no 12h decline 
   assert.equal(RecipeAccess.formatTimer(900), "0:01");
   assert.equal(RecipeAccess.formatTimer(0), "0:00");
 });
+
+test("What's for dinner grants 3 free suggestions, counts only genuinely new picks, allows unlimited +3 top-ups, grants +3 once/day on no-fill, and bypasses when adFree", () => {
+  const store = makeMemoryStorage();
+  assert.equal(RecipeAccess.TEA_FREE_LIMIT, 3);
+  assert.equal(RecipeAccess.TEA_TOP_UP_AMOUNT, 3);
+  assert.equal(RecipeAccess.TEA_STORAGE_KEY, "aislemate-tea-credits-v2");
+
+  let tea = RecipeAccess.loadTeaState(store);
+  assert.deepEqual(tea, { version: 1, credits: 3, noFillGrantDay: "" });
+  assert.equal(RecipeAccess.shouldShowTeaPopup(tea, false), false);
+
+  // Duplicates, errors, reopens, back, and add-to-list do NOT count as new suggestions.
+  const ignored = RecipeAccess.consumeTeaCreditOnNewSuggestion(tea, { adFree: false, isGenuinelyNew: false });
+  assert.equal(ignored.consumed, false);
+  assert.equal(ignored.state.credits, 3);
+
+  // 3 genuinely new dinner suggestions spend 3 -> 2 -> 1 -> 0 credits; popup STILL not shown at 0 until pressed again.
+  for (let remaining = 2; remaining >= 0; remaining--) {
+    const res = RecipeAccess.consumeTeaCreditOnNewSuggestion(tea, { adFree: false, isGenuinelyNew: true });
+    assert.equal(res.consumed, true);
+    assert.equal(res.state.credits, remaining);
+    tea = RecipeAccess.saveTeaState(res.state, store);
+  }
+  assert.equal(RecipeAccess.loadTeaState(store).credits, 0);
+  assert.equal(RecipeAccess.shouldShowTeaPopup(tea, false), true);
+
+  // Watching rewarded advert grants +3 top-up; can be repeated unlimited times whenever credits hit 0.
+  const topUp1 = RecipeAccess.grantTeaTopUp(tea, 3);
+  assert.equal(topUp1.granted, 3);
+  assert.equal(topUp1.state.credits, 3);
+  tea = RecipeAccess.saveTeaState(topUp1.state, store);
+  assert.equal(RecipeAccess.shouldShowTeaPopup(tea, false), false);
+
+  // Serve 1 -> 2 -> 3 from top-up until credits hit 0 again.
+  for (let i = 0; i < 3; i++) {
+    tea = RecipeAccess.consumeTeaCreditOnNewSuggestion(tea, { adFree: false, isGenuinelyNew: true }).state;
+  }
+  assert.equal(tea.credits, 0);
+  assert.equal(RecipeAccess.shouldShowTeaPopup(tea, false), true);
+
+  // Second top-up works identically (unlimited top-ups).
+  const topUp2 = RecipeAccess.grantTeaTopUp(tea, 3);
+  assert.equal(topUp2.state.credits, 3);
+
+  // Online rewarded no-fill grants +3 once per calendar day, then refuses repeat on same day, resets next day.
+  const nf1 = RecipeAccess.grantTeaNoFillOnce({ version: 1, credits: 0, noFillGrantDay: "" }, BASE);
+  assert.equal(nf1.granted, true);
+  assert.equal(nf1.state.credits, 3);
+  assert.equal(nf1.state.noFillGrantDay, RecipeAccess.localDayKey(BASE));
+
+  const zeroAgainSameDay = { ...nf1.state, credits: 0 };
+  const nf2 = RecipeAccess.grantTeaNoFillOnce(zeroAgainSameDay, BASE + 2 * HOUR);
+  assert.equal(nf2.granted, false);
+  assert.equal(nf2.reason, "already_granted_today");
+  assert.equal(nf2.state.credits, 0);
+
+  const nfNextDay = RecipeAccess.grantTeaNoFillOnce(zeroAgainSameDay, BASE + 24 * HOUR);
+  assert.equal(nfNextDay.granted, true);
+  assert.equal(nfNextDay.state.credits, 3);
+
+  // Ad-free (£1.49/month) subscribers: unlimited, never blocked, never spend credits.
+  assert.equal(RecipeAccess.shouldShowTeaPopup(zeroAgainSameDay, true), false);
+  const adFreeStep = RecipeAccess.consumeTeaCreditOnNewSuggestion(tea, { adFree: true, isGenuinelyNew: true });
+  assert.equal(adFreeStep.consumed, false);
+  assert.equal(adFreeStep.state.credits, 0);
+});
+
+test("clock always runs across all tabs while foreground and grant stacks directly to remainingMs", () => {
+  let s = RecipeAccess.ensureFirstOpen(null, BASE);
+  assert.equal(s.remainingMs, 5 * MIN);
+
+  // Even outside Recipes (inRecipes: false), foreground advance counts down the clock
+  s = RecipeAccess.leaveRecipesState(s, BASE);
+  assert.equal(s.inRecipes, false);
+  s = RecipeAccess.advance(s, 39 * 1000, BASE + 39 * 1000, { foreground: true });
+  assert.equal(s.remainingMs, 5 * MIN - 39 * 1000); // 4:21 remaining!
+  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "4:21");
+
+  // Granting rewarded time outside Recipes stacks directly to remainingMs
+  s = RecipeAccess.grant(s, 5 * MIN, BASE + 40 * 1000);
+  assert.equal(s.remainingMs, 10 * MIN - 39 * 1000); // 9:21 remaining!
+  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "9:21");
+
+  // Clock continues to run
+  s = RecipeAccess.advance(s, 21 * 1000, BASE + 61 * 1000, { foreground: true });
+  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "9:00");
+});
+
+

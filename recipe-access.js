@@ -18,6 +18,9 @@
   const OFFER_SUPPRESS_MS = 0; // No decline suppression; offer again on next Recipes visit when expired
   const MAX_SINGLE_TICK_MS = 2 * 60 * 1000;
   const MAX_BANK_MS = 60 * 60 * 1000;
+  const TEA_STORAGE_KEY = "aislemate-tea-credits-v2";
+  const TEA_FREE_LIMIT = 3;
+  const TEA_TOP_UP_AMOUNT = 3;
 
   function localDayKey(ts) {
     const d = new Date(Number.isFinite(ts) ? ts : Date.now());
@@ -167,7 +170,7 @@
     const amount = clampNum(ms, 0, MAX_BANK_MS, 0);
     if (amount <= 0) return s;
     const bankOnly = Boolean(opts && opts.bankOnly);
-    if (bankOnly || !s.inRecipes) {
+    if (bankOnly) {
       s.bankedMs = clampNum(s.bankedMs + amount, 0, MAX_BANK_MS, s.bankedMs);
     } else {
       s.remainingMs = clampNum(s.remainingMs + amount, 0, MAX_BANK_MS, s.remainingMs);
@@ -219,7 +222,7 @@
     const s = normalizeState(state, now);
     const foreground = opts.foreground !== false;
     const adFree = Boolean(opts.adFree);
-    if (!s.inRecipes || !foreground || adFree) return s;
+    if (!foreground || adFree) return s;
 
     const rawElapsed = Number(elapsedMs);
     if (!Number.isFinite(rawElapsed) || rawElapsed <= 0) {
@@ -232,7 +235,9 @@
       return s;
     }
 
-    s.entryElapsedMs = clampNum(s.entryElapsedMs + rawElapsed, 0, MAX_BANK_MS, s.entryElapsedMs);
+    if (s.inRecipes) {
+      s.entryElapsedMs = clampNum(s.entryElapsedMs + rawElapsed, 0, MAX_BANK_MS, s.entryElapsedMs);
+    }
 
     if (s.remainingMs > 0) {
       s.remainingMs = Math.max(0, s.remainingMs - rawElapsed);
@@ -336,7 +341,7 @@
       return { state: s, granted: false };
     }
     s.firstRecipeAddUsed = true;
-    const next = grant(s, WINDOW_MS, now, { bankOnly: !s.inRecipes });
+    const next = grant(s, WINDOW_MS, now);
     return { state: next, granted: true };
   }
 
@@ -355,6 +360,100 @@
     return `${mins}:${String(secs).padStart(2, "0")}`;
   }
 
+  function defaultTeaState() {
+    return {
+      version: 1,
+      credits: TEA_FREE_LIMIT,
+      noFillGrantDay: "",
+    };
+  }
+
+  function normalizeTeaState(raw) {
+    const base = defaultTeaState();
+    if (!raw || typeof raw !== "object") return base;
+    const credits = Math.floor(clampNum(raw.credits, 0, 999, TEA_FREE_LIMIT));
+    const day = typeof raw.noFillGrantDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.noFillGrantDay)
+      ? raw.noFillGrantDay
+      : "";
+    return {
+      version: 1,
+      credits,
+      noFillGrantDay: day,
+    };
+  }
+
+  function loadTeaState(storage) {
+    const store = safeStorage(storage);
+    if (!store) return defaultTeaState();
+    try {
+      const text = store.getItem(TEA_STORAGE_KEY);
+      if (!text) return defaultTeaState();
+      return normalizeTeaState(JSON.parse(text));
+    } catch {
+      return defaultTeaState();
+    }
+  }
+
+  function saveTeaState(state, storage) {
+    const norm = normalizeTeaState(state);
+    const store = safeStorage(storage);
+    if (store) {
+      try {
+        store.setItem(TEA_STORAGE_KEY, JSON.stringify(norm));
+      } catch {}
+    }
+    return norm;
+  }
+
+  function shouldShowTeaPopup(state, adFree = false) {
+    if (adFree) return false;
+    return normalizeTeaState(state).credits <= 0;
+  }
+
+  function consumeTeaCreditOnNewSuggestion(state, opts = {}) {
+    const s = normalizeTeaState(state);
+    const adFree = Boolean(opts && opts.adFree);
+    const isGenuinelyNew = opts && opts.isGenuinelyNew !== false;
+    if (adFree || !isGenuinelyNew || s.credits <= 0) {
+      return { state: s, consumed: false };
+    }
+    return {
+      state: {
+        ...s,
+        credits: s.credits - 1,
+      },
+      consumed: true,
+    };
+  }
+
+  function grantTeaTopUp(state, amount = TEA_TOP_UP_AMOUNT) {
+    const s = normalizeTeaState(state);
+    const add = Math.max(0, Math.floor(clampNum(amount, 0, 999, TEA_TOP_UP_AMOUNT)));
+    const next = {
+      ...s,
+      credits: Math.min(999, s.credits + add),
+    };
+    return { state: next, granted: add };
+  }
+
+  function grantTeaNoFillOnce(state, now = Date.now(), amount = TEA_TOP_UP_AMOUNT) {
+    const s = normalizeTeaState(state);
+    const day = localDayKey(now);
+    if (s.noFillGrantDay === day) {
+      return { state: s, granted: false, reason: "already_granted_today" };
+    }
+    const add = Math.max(0, Math.floor(clampNum(amount, 0, 999, TEA_TOP_UP_AMOUNT)));
+    return {
+      state: {
+        ...s,
+        credits: Math.min(999, s.credits + add),
+        noFillGrantDay: day,
+      },
+      granted: true,
+      reason: "no_fill_daily_grace",
+    };
+  }
+
   return {
     STORAGE_KEY,
     WINDOW_MS,
@@ -365,6 +464,9 @@
     FULLSCREEN_GAP_MS,
     AUTO_GRANT_COOLDOWN_MS,
     OFFER_SUPPRESS_MS,
+    TEA_STORAGE_KEY,
+    TEA_FREE_LIMIT,
+    TEA_TOP_UP_AMOUNT,
     localDayKey,
     defaultState,
     normalizeState,
@@ -385,5 +487,13 @@
     recordFirstRecipeAdd,
     formatMinutesLeft,
     formatTimer,
+    defaultTeaState,
+    normalizeTeaState,
+    loadTeaState,
+    saveTeaState,
+    shouldShowTeaPopup,
+    consumeTeaCreditOnNewSuggestion,
+    grantTeaTopUp,
+    grantTeaNoFillOnce,
   };
 });

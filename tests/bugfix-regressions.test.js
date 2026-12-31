@@ -280,3 +280,60 @@ test("Optional sign-in lets users continue unsigned in with saving and sharing d
   assert.match(terms, /Optional Google Sign-In/);
 });
 
+test("Recipes top buttons have balanced spacing and What's for dinner follows exact monetisation rules while 5-dinner reward stays unchanged", () => {
+  const html = read("index.html");
+  const cjs = read("c.js");
+  const features = read("aislemate-features.js");
+
+  // Top spacing around .am-recipe-subtabs and #planWeek
+  assert.match(cjs, /\.am-recipe-subtabs\{[^}]*margin:0 0 \.75rem/);
+  assert.match(html, /#planWeek\{[^}]*margin:0 0 \.75rem/);
+  assert.match(html, /#amPlannerHost #planWeek\{margin:0\}/);
+
+  // Plan 5 dinners for me reward stays unchanged
+  assert.match(features, /function showDinnerPlanAdGate\(onUnlock\)/);
+  assert.match(features, /planWeekBtn\.onclick[\s\S]{0,260}showDinnerPlanAdGate/);
+
+  // No visible credits, counter, or "0 credits" anywhere in What's for dinner UI
+  assert.equal(html.includes("teaFreeTag"), false);
+  assert.equal(html.includes("free left"), false);
+  assert.equal(features.includes("teaFreeTag"), false);
+  assert.equal(/free left|0 credits|free picks? left/i.test(features), false);
+
+  // Session suggestion history is preserved across reopens & top-ups (no teaSeen.clear() on open)
+  assert.equal(html.includes("teaSeen.clear()"), false);
+  assert.ok(html.includes("window._amTeaController"));
+  assert.ok(html.includes("isGenuinelyNew"));
+
+  // Exact neutral popup copy + £1.49 upsell (per user follow-up) + early-close toast + no-fill once/day
+  assert.ok(features.includes("Want 3 more suggestions?"));
+  assert.ok(features.includes("Watch a short advert and we'll add 3 more dinner suggestions."));
+  assert.ok(features.includes('textContent: "Watch advert"'));
+  assert.ok(features.includes('textContent: "Not now"'));
+  assert.ok(features.includes("Remove all ads · ${price}"));
+  assert.ok(features.includes("Advert not finished — no suggestions added."));
+  assert.ok(features.includes("grantTeaNoFillOnce"));
+  assert.equal(/support us|help keep free/i.test(features), false);
+  assert.match(features, /function runTeaPickWithGate\(/);
+  assert.match(features, /whatsForTeaBtn\.onclick[\s\S]{0,200}runTeaPickWithGate/);
+  assert.match(features, /teaSpinBtn\.onclick[\s\S]{0,200}runTeaPickWithGate/);
+});
+
+test("Support card handles active timer cleanly without duplicate loading boxes, shows live time and lets user stack 5m", () => {
+  const features = read("aislemate-features.js");
+
+  // Clock runs continuously across all tabs
+  assert.match(features, /function startRecipeAccessTicker\(\)/);
+  assert.equal(features.includes('if (currentMonTab !== "recipes" || document.hidden || st.adFree)'), false);
+
+  // Active timer badge styling and display
+  assert.match(features, /\.am-support-timer-row/);
+  assert.match(features, /🟢 \$\{timeText\} ad-free remaining/);
+  assert.match(features, /Add 5 more minutes \(\+5m\)/);
+
+  // No duplicate loading ad paragraph when button is already loading/ready
+  assert.match(features, /if \(st\.rewardedLoading\) return \{ mode: "loading", disabled: true, label: "Loading ad…", status: "" \};/);
+  assert.match(features, /if \(st\.rewardedReady\) return \{ mode: "ready", disabled: false, label: readyLabel, status: "" \};/);
+});
+
+

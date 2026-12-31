@@ -39,7 +39,7 @@ If your Google Play Console developer account is a **new personal account** (cre
 - Tapping a UK supermarket loyalty app button on **Before the tills** opens the installed app (or Play Store if missing).
 - Keyboard hides bottom tabs and banner ad cleanly when typing.
 - Share list options (WhatsApp, Share…, Copy list, Save as PDF, More file options) work.
-- Test AdMob banner/interstitial/rewarded ads using the `use_test_ads = true` APK.
+- Test AdMob banner/interstitial/rewarded ads using the `use_test_ads = true` APK (including **What's for dinner?** 3 free genuinely-new suggestions -> `"Want 3 more suggestions?"` rewarded top-up / early-close toast / **Not now** keeping the last suggestion free to add, and **Plan 5 dinners for me** rewarded unlock).
 - Test `ad_free_monthly` (£1.49/month: subscribe, accelerated renew, cancel keeps access until period end, expiry restores ads, resubscribe, offline grace window), and **Restore purchase** using a Play Console **Licence tester** account.
 - Test Android home-screen long-press shortcuts (**Scan barcode**, **Add item**, **Open current list**), camera scanner auto-recovery / **Restart camera**, end-of-shop summary & till total comparison, **Finish shop** dialog, and **Batched up for you** inside **Plan 5 dinners for me**.
 
@@ -79,7 +79,7 @@ Key features:
 • Blank, clutter-free shopping lists — name your list, pick your shop, and start adding items in seconds.
 • Walking-order aisle guide — step through your shop aisle by aisle with smart skipping and progress tracking.
 • Budget & price estimates — track estimated GBP basket totals against your budget as you shop.
-• Recipe ideas & dinner planner — browse recipes, try the free "What's for dinner?" picker, or plan 5 dinners at once and merge ingredients straight into your list.
+• Recipe ideas & dinner planner — browse recipes, get 3 free "What's for dinner?" suggestions (with optional rewarded top-ups), or plan 5 dinners at once and merge ingredients straight into your list.
 • Scan barcodes & photos — add items by barcode scan, voice entry, or reading handwritten/printed lists.
 • Before the tills shortcut — jump straight to your supermarket loyalty app when you're ready to pay, then save your shop as a reusable blank template or finish cleanly.
 • Easy sharing — send your list via WhatsApp, Share sheet, Copy, PDF, Email, or spreadsheet.

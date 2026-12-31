@@ -976,7 +976,8 @@ refreshCurrent()
 .am-meal-filters{display:flex;flex-wrap:wrap;gap:.45rem;overflow:visible;padding:.55rem 0 .35rem;margin:0}
 .am-meal-filter-btn{flex:0 1 auto;min-height:48px;padding:.45rem .9rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:700 .82rem/1.15 inherit;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
 .am-meal-filter-btn.active{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:var(--primary-btn)}
-#planWeek{width:100%;min-height:48px;padding:.65rem 1rem;border-radius:14px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font:750 .9rem/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;text-align:center}
+#planWeek{width:100%;min-height:50px;margin:0 0 .75rem;padding:.75rem 1rem;border-radius:16px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font:750 .92rem/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;text-align:center}
+#amPlannerHost #planWeek{margin:0}
 #whatsForTea{flex:0 0 auto;min-height:48px;padding:.45rem 1rem;border-radius:999px;border:1.5px solid var(--primary);background:var(--card);color:var(--primary);font:750 .82rem/1.15 inherit;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.38rem;text-align:center}
 #planWeek svg,#whatsForTea svg{width:1.02rem;height:1.02rem;flex:none}
 #teaDialog{width:calc(100% - 1.75rem);max-width:30rem;max-height:calc(100dvh - 3.5rem);margin:auto;overflow-y:auto;border:1px solid var(--line);border-radius:22px;padding:1.25rem;background:var(--card);color:var(--ink)}
@@ -996,7 +997,6 @@ refreshCurrent()
 .am-tea-pair-row input[type=checkbox]{accent-color:var(--primary);flex:none;margin:-2px -6px -2px -13px}
 .am-tea-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem;flex-wrap:wrap}
 .am-tea-actions button{flex:1 1 auto;min-height:48px;padding:.5rem 1rem;display:inline-flex;align-items:center;justify-content:center;text-align:center}
-.am-tea-free-tag{display:inline-flex;align-items:center;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--mint);color:var(--on-mint)}
 .am-batch-card{margin:0 0 .85rem;padding:.85rem .95rem;border:1px solid color-mix(in srgb,var(--primary) 30%,var(--line));border-radius:16px;background:color-mix(in srgb,var(--mint) 42%,var(--card))}
 .am-batch-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.25rem}
 .am-batch-title{margin:0;font-size:.92rem;font-weight:800;color:var(--on-mint)}
@@ -1046,10 +1046,7 @@ body.in-end-of-shop .header-inner{gap:.14rem .5rem}
 </dialog>
 <dialog id="teaDialog" aria-labelledby="teaDialogTitle">
   <div class="am-dialog-head">
-    <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;min-width:0">
-      <h3 id="teaDialogTitle">What's for dinner?</h3>
-      <span class="am-tea-free-tag">Free</span>
-    </div>
+    <h3 id="teaDialogTitle">What's for dinner?</h3>
     <button type="button" class="am-dialog-close" id="teaCloseHeader" aria-label="Close What's for dinner dialog">✕</button>
   </div>
   <p class="catalog-note" id="teaLabelNote" style="margin:.15rem 0 .25rem">Filtered by your dietary settings · Always check the label.</p>
@@ -1817,27 +1814,41 @@ plan.onclick=()=>{
   $("#week").showModal();
 };
 
-// Free, ad-free "What's for dinner?" single-recipe picker with pairings
+// "What's for dinner?" single-recipe picker with session uniqueness & pairings
 let teaPick=null;
 let teaSides=[];
-let teaSeen=new Set();
-const teaPool=()=>{
+const teaSeen=new Set();
+const teaCandidates=()=>{
   const custom=typeof customRecipeMeals==="function"?customRecipeMeals(""):[];
   const all=[...HOUSE_MEALS,...custom].filter(m=>!/breakfast/i.test(m.name));
   const ranked=ShoppingCore.rankRecipes(all,store.preferences,store.dietaryRequirements);
   const notOnList=ranked.filter(m=>!(activeList().meals||[]).some(x=>x.recipeId===m.id));
-  const candidates=notOnList.length?notOnList:ranked;
-  let unseen=candidates.filter(m=>!teaSeen.has(m.id));
-  if(!unseen.length){teaSeen.clear();unseen=candidates;}
-  return unseen;
+  return notOnList.length?notOnList:ranked;
 };
 function pickTea(){
-  const list=teaPool();
-  if(!list.length){teaPick=null;teaSides=[];drawTea();return;}
-  teaPick=list[Math.floor(Math.random()*list.length)];
-  teaSeen.add(teaPick.id);
-  teaSides=(typeof pairingsFor==="function"?pairingsFor(teaPick):[]).map(s=>({...s,include:true}));
-  drawTea();
+  try{
+    const prevId=teaPick?teaPick.id:null;
+    const candidates=teaCandidates();
+    if(!candidates.length){teaPick=null;teaSides=[];drawTea();return{ok:false,meal:null,isGenuinelyNew:false,reason:"empty"};}
+    const unseen=candidates.filter(m=>!teaSeen.has(m.id));
+    if(unseen.length){
+      teaPick=unseen[Math.floor(Math.random()*unseen.length)];
+      const isDuplicate=teaSeen.has(teaPick.id)||(prevId!==null&&teaPick.id===prevId);
+      teaSeen.add(teaPick.id);
+      teaSides=(typeof pairingsFor==="function"?pairingsFor(teaPick):[]).map(s=>({...s,include:true}));
+      drawTea();
+      return{ok:true,meal:teaPick,isGenuinelyNew:!isDuplicate,reason:isDuplicate?"duplicate":"new"};
+    }
+    const nonPrev=candidates.filter(m=>m.id!==prevId);
+    const pool=nonPrev.length?nonPrev:candidates;
+    teaPick=pool[Math.floor(Math.random()*pool.length)];
+    teaSides=(typeof pairingsFor==="function"?pairingsFor(teaPick):[]).map(s=>({...s,include:true}));
+    drawTea();
+    return{ok:true,meal:teaPick,isGenuinelyNew:false,reason:"duplicate_session_exhausted"};
+  }catch(_err){
+    drawTea();
+    return{ok:false,meal:teaPick,isGenuinelyNew:false,reason:"error"};
+  }
 }
 function syncTeaAddLabel(){
   const addBtn=$("#teaAdd");
@@ -1851,7 +1862,7 @@ function drawTea(){
   const note=$("#teaLabelNote");
   note.textContent=store.dietaryRequirements.length
     ?"Filtered by your dietary settings · Always check the label."
-    :"Free suggestion · Always check the label for allergens.";
+    :"Always check the label for allergens.";
   if(!teaPick){
     const p=document.createElement("p");
     p.className="catalog-note";
@@ -1907,12 +1918,22 @@ function drawTea(){
   syncTeaAddLabel();
 }
 teaBtn.onclick=()=>{
-  teaSeen.clear();
   pickTea();
   $("#teaDialog").showModal();
 };
 $("#teaCloseHeader").onclick=()=>$("#teaDialog").close();
 $("#teaSpin").onclick=()=>pickTea();
+window._amTeaController={
+  pickNext:()=>pickTea(),
+  openDialog:()=>{
+    drawTea();
+    const dlg=$("#teaDialog");
+    if(dlg&&!dlg.open)dlg.showModal();
+  },
+  getLastPick:()=>teaPick,
+  isDialogOpen:()=>Boolean($("#teaDialog")?.open),
+  getSessionSeenIds:()=>Array.from(teaSeen),
+};
 $("#teaView").onclick=()=>{
   if(!teaPick)return;
   $("#teaDialog").close();

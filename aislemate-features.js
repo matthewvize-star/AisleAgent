@@ -1241,6 +1241,8 @@
       .am-support-actions .add-btn,.am-support-actions .list-btn{width:100%;min-height:48px;justify-content:center;text-decoration:none}
       .am-support-row{display:flex;gap:.5rem;flex-wrap:wrap}
       .am-support-row .list-btn{flex:1 1 8.5rem;width:auto}
+      .am-support-timer-row{display:flex;align-items:center;gap:.45rem;margin:.1rem 0 .2rem}
+      .am-support-timer-row .am-tab-timer{display:inline-flex;align-items:center;gap:.35rem;font-size:.84rem;font-weight:800;padding:.26rem .75rem;border-radius:999px;background:var(--mint);color:var(--on-mint);line-height:1.2}
       #tabs button{align-content:start!important;padding-top:.28rem!important;padding-bottom:.24rem!important}
       .am-tab-timer{display:block;font-size:.64rem;font-weight:750;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--primary);margin-top:-.08rem}
       .am-tab-timer.is-due{color:var(--amber)}
@@ -2154,6 +2156,8 @@
       .am-pro-privacy{display:inline-flex;align-items:center;min-height:48px;padding:.2rem 0;border:0;background:none;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-pro-privacy[hidden]{display:none!important}
       .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
+      dialog.am-tea-gate-dialog{border:0;padding:0;background:transparent;width:min(calc(100% - 2rem),28rem);max-width:28rem;margin:auto;overflow:visible}
+      dialog.am-tea-gate-dialog::backdrop{background:rgba(0,0,0,0.74);backdrop-filter:blur(8px)}
       .am-interstitial-card{position:relative;width:100%;max-width:28rem;background:var(--card);border:2px solid var(--primary);border-radius:26px;padding:4rem 1.5rem 1.5rem;box-shadow:0 24px 50px rgba(0,0,0,0.45);display:grid;gap:1.05rem;text-align:center}
       .am-popup-close{position:absolute;top:.65rem;right:.75rem;width:3rem;height:3rem;min-width:48px;min-height:48px;border-radius:50%;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:1.05rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
       .am-interstitial-badge{justify-self:center;max-width:calc(100% - 3rem);font-size:.7rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;padding:.22rem .7rem;border-radius:999px;background:var(--primary);color:var(--primary-ink);line-height:1.25}
@@ -10938,6 +10942,9 @@
   let pendingDinnerPlanUnlock = null;
   let pendingDinnerPlanStartEarnCount = 0;
   let awaitingDinnerPlanReward = false;
+  let pendingTeaUnlock = null;
+  let pendingTeaStartEarnCount = 0;
+  let awaitingTeaReward = false;
 
   function loadMonTimers() {
     try {
@@ -11343,8 +11350,14 @@
     awaitingInRecipesRewardNative = false;
     awaitingDinnerPlanReward = false;
     pendingDinnerPlanUnlock = null;
+    awaitingTeaReward = false;
+    pendingTeaUnlock = null;
     cancelRewardOffer();
     cancelFeatureOverlay();
+    document.querySelectorAll("dialog.am-tea-gate-dialog").forEach((el) => {
+      try { if (el.open) el.close(); } catch {}
+      el.remove();
+    });
     document.querySelectorAll(".am-interstitial-overlay").forEach((el) => el.remove());
     syncAdBanner();
   }
@@ -11379,16 +11392,18 @@
     return false;
   }
 
-  function getRewardedUiState(st = readMonState()) {
+  function getRewardedUiState(st = readMonState(), remainingMs = 0) {
     if (st.adFree) return { mode: "adfree", disabled: true, label: "Ad-free active", status: "Thank you for subscribing — no ads are shown anywhere in AisleAgent." };
-    if (!navigator.onLine) return { mode: "offline", disabled: false, label: "Try again", status: "You're offline — reconnect to load a short ad." };
+    if (!navigator.onLine) return { mode: "offline", disabled: false, label: "Try again", status: "You're offline — reconnect to load an ad." };
+    const hasActiveTimer = Number(remainingMs) > 0;
+    const readyLabel = hasActiveTimer ? "Add 5 more minutes (+5m)" : REWARD_BTN_LABEL;
     if (st.native) {
-      if (st.rewardedReady) return { mode: "ready", disabled: false, label: REWARD_BTN_LABEL, status: "Ad ready when you are." };
-      if (st.rewardedLoading) return { mode: "loading", disabled: true, label: "Loading ad…", status: "Loading ad…" };
+      if (st.rewardedReady) return { mode: "ready", disabled: false, label: readyLabel, status: "" };
+      if (st.rewardedLoading) return { mode: "loading", disabled: true, label: "Loading ad…", status: "" };
       if (st.rewardedError) return { mode: "error", disabled: false, label: "Try again", status: "Could not load an ad right now. Tap Try again." };
-      return { mode: "loading", disabled: true, label: "Loading ad…", status: "Loading ad…" };
+      return { mode: "loading", disabled: true, label: "Loading ad…", status: "" };
     }
-    return { mode: "ready", disabled: false, label: REWARD_BTN_LABEL, status: "Preview mode: tapping grants 5 more ad-free minutes in Recipes." };
+    return { mode: "ready", disabled: false, label: readyLabel, status: "" };
   }
 
   const recipeAccessApi = window.RecipeAccess || null;
@@ -11495,7 +11510,7 @@
     const st = readMonState();
     const now = Date.now();
     const offerIfExpired = opts.offerIfExpired !== false;
-    if (currentMonTab !== "recipes" || document.hidden || st.adFree) {
+    if (document.hidden || st.adFree) {
       recipeLastTickAt = now;
       if (forceSave) saveRecipeAccessState(recipeAccessState, { force: true });
       else renderRecipeAccessChip();
@@ -11507,6 +11522,11 @@
       foreground: true,
       adFree: st.adFree,
     }), { force: Boolean(forceSave) });
+
+    if (currentMonTab === "lists" && supportCardEl && !supportCardEl.hidden) {
+      renderSupportCard();
+    }
+
     if (offerIfExpired && !st.adFree && currentMonTab === "recipes" && !document.hidden && navigator.onLine
         && nextState && nextState.remainingMs === 0 && nextState.bankedMs === 0
         && !activeRewardOverlay && !st.fullScreenShowing && !awaitingInRecipesRewardNative && !hasOpenBlockingDialog()) {
@@ -11805,7 +11825,7 @@
     monTimers.rewardFreeUntil = Date.now() + REWARD_FREE_MS;
     saveMonTimers(monTimers);
     if (recipeAccessApi && recipeAccessState) {
-      const next = recipeAccessApi.grant(recipeAccessState, REWARD_FREE_MS, Date.now(), { bankOnly: currentMonTab !== "recipes" });
+      const next = recipeAccessApi.grant(recipeAccessState, REWARD_FREE_MS, Date.now());
       saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(next, Date.now()));
     }
     localMonStatus = "Preview: added 5 ad-free minutes in Recipes.";
@@ -12041,7 +12061,7 @@
       if (recipeAccessApi && recipeAccessState) {
         let next = recipeAccessState;
         for (let i = 0; i < gained; i += 1) {
-          next = recipeAccessApi.grant(next, REWARD_FREE_MS, Date.now(), { bankOnly: currentMonTab !== "recipes" });
+          next = recipeAccessApi.grant(next, REWARD_FREE_MS, Date.now());
         }
         saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(next, Date.now()));
       }
@@ -12069,6 +12089,24 @@
       } else if (wasFullScreen && !st.fullScreenShowing) {
         awaitingDinnerPlanReward = false;
         pendingDinnerPlanUnlock = null;
+      }
+    }
+    if (awaitingTeaReward) {
+      if (st.adFree || st.rewardEarnCount > pendingTeaStartEarnCount) {
+        const cb = pendingTeaUnlock;
+        awaitingTeaReward = false;
+        pendingTeaUnlock = null;
+        if (typeof cb === "function") cb();
+      } else if (wasFullScreen && !st.fullScreenShowing) {
+        awaitingTeaReward = false;
+        pendingTeaUnlock = null;
+        if (st.rewardedError) {
+          if (!tryGrantTeaNoFillOnce()) {
+            toast("No advert available right now — please try again shortly.");
+          }
+        } else {
+          toast("Advert not finished — no suggestions added.");
+        }
       }
     }
     renderSupportCard();
@@ -12426,47 +12464,65 @@
   function renderSupportCard() {
     if (!supportCardEl) return;
     const st = readMonState();
-    const ui = getRewardedUiState(st);
+    const remMs = (recipeAccessApi && recipeAccessState) ? Number(recipeAccessState.remainingMs) || 0 : 0;
+    const ui = getRewardedUiState(st, remMs);
     const children = [
       make("h3", { textContent: "Support AisleAgent" }),
     ];
     if (st.adFree) {
       children.push(
-        make("p", { className: "am-pro-note", textContent: ui.status })
+        make("p", { className: "am-pro-note", textContent: ui.status || "Thank you for subscribing — no ads are shown anywhere in AisleAgent." })
       );
     } else {
-      children.push(
-        make("p", { className: "am-pro-note", textContent: "Recipes stay open. Optional short ads add 5 more ad-free minutes at a time." }),
-        make("div", { className: "am-support-actions" },
-          (() => {
-            const b = make("button", {
-              type: "button",
-              id: "amSupportRewardBtn",
-              className: "add-btn",
-              textContent: ui.label,
-              ariaLabel: ui.mode === "ready" ? REWARD_BTN_LABEL : ui.label,
-              disabled: ui.disabled,
-              onclick: () => {
-                const latest = readMonState();
-                const latestUi = getRewardedUiState(latest);
-                if (latestUi.mode === "error" || latestUi.mode === "offline") {
-                  preloadRewardedAd(true);
-                  renderSupportCard();
-                  return;
-                }
-                if (latest.native && !latest.rewardedReady) {
-                  preloadRewardedAd(true);
-                  renderSupportCard();
-                  return;
-                }
-                startRewardAdNow();
-              },
-            });
-            return b;
-          })(),
-          make("p", { className: "am-pro-status", id: "amSupportRewardStatus", textContent: ui.status })
-        )
-      );
+      if (remMs > 0) {
+        const timeText = recipeAccessApi ? recipeAccessApi.formatTimer(remMs) : "0:00";
+        children.push(
+          make("div", { className: "am-support-timer-row" },
+            make("span", {
+              className: "am-tab-timer",
+              textContent: `🟢 ${timeText} ad-free remaining`,
+            })
+          ),
+          make("p", { className: "am-pro-note", textContent: "Ad-free time active. Optional short ads add 5 more minutes at a time (up to 60m)." })
+        );
+      } else {
+        children.push(
+          make("p", { className: "am-pro-note", textContent: "Recipes stay open. Optional short ads add 5 more ad-free minutes at a time." })
+        );
+      }
+      const actions = [
+        (() => {
+          const b = make("button", {
+            type: "button",
+            id: "amSupportRewardBtn",
+            className: "add-btn",
+            textContent: ui.label,
+            ariaLabel: ui.label,
+            disabled: ui.disabled,
+            onclick: () => {
+              const latest = readMonState();
+              const latestRem = (recipeAccessApi && recipeAccessState) ? Number(recipeAccessState.remainingMs) || 0 : 0;
+              const latestUi = getRewardedUiState(latest, latestRem);
+              if (latestUi.mode === "error" || latestUi.mode === "offline") {
+                preloadRewardedAd(true);
+                renderSupportCard();
+                return;
+              }
+              if (latest.native && !latest.rewardedReady) {
+                preloadRewardedAd(true);
+                renderSupportCard();
+                return;
+              }
+              startRewardAdNow();
+            },
+          });
+          return b;
+        })(),
+      ];
+      if (ui.status) {
+        actions.push(make("p", { className: "am-pro-status", id: "amSupportRewardStatus", textContent: ui.status }));
+      }
+      children.push(make("div", { className: "am-support-actions" }, ...actions));
     }
     const rateLink = make("a", {
       href: "https://play.google.com/store/apps/details?id=app.aisleagent.shopping",
@@ -12783,6 +12839,217 @@
     };
   }
 
+  function serveOneTeaSuggestion({ openModalIfClosed = true, adFree = false, origFallback = null } = {}) {
+    const ctrl = window._amTeaController;
+    if (ctrl && typeof ctrl.pickNext === "function") {
+      const res = ctrl.pickNext();
+      if (!adFree && res && res.isGenuinelyNew && recipeAccessApi) {
+        const nextStep = recipeAccessApi.consumeTeaCreditOnNewSuggestion(
+          recipeAccessApi.loadTeaState(),
+          { adFree: false, isGenuinelyNew: true }
+        );
+        recipeAccessApi.saveTeaState(nextStep.state);
+      }
+      if (openModalIfClosed && typeof ctrl.openDialog === "function") {
+        ctrl.openDialog();
+      }
+      return res;
+    }
+    if (typeof origFallback === "function") {
+      origFallback();
+    }
+    return { ok: true, isGenuinelyNew: true };
+  }
+
+  function grantTeaCreditsAndServe(amount = 3) {
+    if (recipeAccessApi) {
+      const granted = recipeAccessApi.grantTeaTopUp(recipeAccessApi.loadTeaState(), amount);
+      recipeAccessApi.saveTeaState(granted.state);
+    }
+    const st = readMonState();
+    serveOneTeaSuggestion({ openModalIfClosed: true, adFree: Boolean(st.adFree) });
+    renderAdFreeCard();
+  }
+
+  function tryGrantTeaNoFillOnce(statusEl = null) {
+    if (!navigator.onLine || !recipeAccessApi) return false;
+    const res = recipeAccessApi.grantTeaNoFillOnce(
+      recipeAccessApi.loadTeaState(),
+      Date.now(),
+      recipeAccessApi.TEA_TOP_UP_AMOUNT
+    );
+    if (!res.granted) return false;
+    recipeAccessApi.saveTeaState(res.state);
+    dismissTeaGateDialog();
+    toast("No advert available right now — added 3 suggestions for today.");
+    const st = readMonState();
+    serveOneTeaSuggestion({ openModalIfClosed: true, adFree: Boolean(st.adFree) });
+    renderAdFreeCard();
+    if (statusEl) statusEl.textContent = "";
+    return true;
+  }
+
+  function dismissTeaGateDialog() {
+    document.querySelectorAll("dialog.am-tea-gate-dialog").forEach((el) => {
+      try { if (el.open) el.close(); } catch {}
+      el.remove();
+    });
+    syncAdBanner();
+  }
+
+  function showTeaAdGate(onUnlock) {
+    const initialSt = readMonState();
+    if (initialSt.adFree) {
+      if (typeof onUnlock === "function") onUnlock();
+      return;
+    }
+    if (document.querySelector("dialog.am-tea-gate-dialog")) return;
+    if (initialSt.native && nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+      try { nativeMon.prepareRewardedAd(); } catch {}
+    }
+    const price = `${initialSt.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
+    const statusEl = make("p", {
+      className: "am-pro-status",
+      textContent: !navigator.onLine ? "You're offline — reconnect to watch a short advert for 3 more dinner suggestions." : "",
+    });
+    const gateDlg = make("dialog", {
+      id: "teaGateDialog",
+      className: "am-tea-gate-dialog",
+      ariaModal: "true",
+      ariaLabelledby: "teaGateTitle",
+    });
+    const card = make("div", { className: "am-interstitial-card" },
+      make("button", {
+        type: "button",
+        className: "am-popup-close",
+        ariaLabel: "Not now",
+        textContent: "✕",
+        onclick: dismissTeaGateDialog,
+      }),
+      make("h3", { id: "teaGateTitle", className: "am-interstitial-title", textContent: "Want 3 more suggestions?" }),
+      make("p", {
+        className: "am-interstitial-desc",
+        textContent: "Watch a short advert and we'll add 3 more dinner suggestions.",
+      }),
+      statusEl,
+      make("div", { className: "am-interstitial-actions" },
+        make("button", {
+          type: "button",
+          className: "am-interstitial-btn",
+          textContent: "Watch advert",
+          onclick: () => {
+            const st = readMonState();
+            if (st.adFree) {
+              dismissTeaGateDialog();
+              if (typeof onUnlock === "function") onUnlock();
+              return;
+            }
+            if (!navigator.onLine) {
+              statusEl.textContent = "You're offline — reconnect to watch a short advert for 3 more dinner suggestions.";
+              return;
+            }
+            if (st.native) {
+              if (!st.rewardedReady) {
+                if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+                  try { nativeMon.prepareRewardedAd(); } catch {}
+                }
+                if (st.rewardedError || !st.rewardedLoading) {
+                  if (tryGrantTeaNoFillOnce(statusEl)) return;
+                  statusEl.textContent = "No advert available right now — please try again shortly.";
+                } else {
+                  statusEl.textContent = "Advert is still loading — please try again in a moment.";
+                }
+                return;
+              }
+              if (st.fullScreenShowing) {
+                statusEl.textContent = "Another advert is currently showing — please try again in a moment.";
+                return;
+              }
+              pendingTeaStartEarnCount = st.rewardEarnCount || 0;
+              pendingTeaUnlock = onUnlock;
+              awaitingTeaReward = true;
+              dismissTeaGateDialog();
+              try {
+                const started = Boolean(nativeMon.showRewardedAdForFeature());
+                if (!started) {
+                  awaitingTeaReward = false;
+                  pendingTeaUnlock = null;
+                  if (st.rewardedError && tryGrantTeaNoFillOnce()) return;
+                  toast("No advert available right now — please try again shortly.");
+                }
+              } catch {
+                awaitingTeaReward = false;
+                pendingTeaUnlock = null;
+                toast("No advert available right now — please try again shortly.");
+              }
+              return;
+            }
+            // Web preview simulation (no AdMob SDK in browser)
+            dismissTeaGateDialog();
+            if (typeof onUnlock === "function") onUnlock();
+          },
+        }),
+        make("button", {
+          type: "button",
+          className: "am-interstitial-subscribe",
+          textContent: `Remove all ads · ${price}`,
+          onclick: () => startAdFreeSubscriptionFromOverlay({
+            closeOverlay: dismissTeaGateDialog,
+            statusEl,
+          }),
+        }),
+        makeSubscriptionDisclosure(price),
+        make("button", {
+          type: "button",
+          className: "am-interstitial-skip",
+          textContent: "Not now",
+          onclick: dismissTeaGateDialog,
+        })
+      )
+    );
+    gateDlg.append(card);
+    gateDlg.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      dismissTeaGateDialog();
+    });
+    gateDlg.addEventListener("click", (e) => {
+      if (e.target === gateDlg) dismissTeaGateDialog();
+    });
+    document.body.append(gateDlg);
+    if (typeof gateDlg.showModal === "function") gateDlg.showModal();
+    else gateDlg.setAttribute("open", "");
+    syncAdBanner();
+  }
+
+  function runTeaPickWithGate(origFallback, { openModalIfClosed = true } = {}) {
+    const st = readMonState();
+    if (st.adFree) {
+      serveOneTeaSuggestion({ openModalIfClosed, adFree: true, origFallback });
+      return;
+    }
+    const teaState = recipeAccessApi ? recipeAccessApi.loadTeaState() : { credits: 3, noFillGrantDay: "" };
+    if (recipeAccessApi && recipeAccessApi.shouldShowTeaPopup(teaState, false)) {
+      showTeaAdGate(() => grantTeaCreditsAndServe(recipeAccessApi.TEA_TOP_UP_AMOUNT));
+      return;
+    }
+    serveOneTeaSuggestion({ openModalIfClosed, adFree: false, origFallback });
+  }
+
+  const whatsForTeaBtn = document.getElementById("whatsForTea");
+  if (whatsForTeaBtn) {
+    const origTeaBtnClick = whatsForTeaBtn.onclick;
+    whatsForTeaBtn.onclick = () => runTeaPickWithGate(() => {
+      if (typeof origTeaBtnClick === "function") origTeaBtnClick.call(whatsForTeaBtn);
+    }, { openModalIfClosed: true });
+  }
+  const teaSpinBtn = document.getElementById("teaSpin");
+  if (teaSpinBtn) {
+    const origTeaSpinClick = teaSpinBtn.onclick;
+    teaSpinBtn.onclick = () => runTeaPickWithGate(() => {
+      if (typeof origTeaSpinClick === "function") origTeaSpinClick.call(teaSpinBtn);
+    }, { openModalIfClosed: true });
+  }
+
   window.AisleMateShowUpgrade = () => triggerInterstitial(true);
   window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
   window.AisleMateShowRewardOffer = (force = true) => showRewardOffer(Boolean(force));
@@ -12804,7 +13071,6 @@
       }
       if (prevTab === "recipes" && nextTab !== "recipes") {
         tickRecipeAccessForeground(false, { offerIfExpired: false });
-        stopRecipeAccessTicker();
         if (recipeAccessApi && recipeAccessState) {
           saveRecipeAccessState(recipeAccessApi.leaveRecipesState(recipeAccessState, Date.now()));
         }
@@ -12826,7 +13092,6 @@
         if (recipeAccessApi && recipeAccessState) {
           saveRecipeAccessState(recipeAccessApi.enterRecipes(recipeAccessState, Date.now()));
         }
-        startRecipeAccessTicker();
         renderRecipeAccessChip();
         preloadInterstitialAd();
         preloadRewardedAd(false);
@@ -12838,21 +13103,21 @@
       }
     };
   }
-  if (currentMonTab === "recipes") {
-    const monSt = readMonState();
-    if (!monSt.adFree && navigator.onLine && !document.hidden && recipeAccessApi && recipeAccessState
-        && recipeAccessApi.shouldOfferRewarded(recipeAccessState, Date.now(), { adFree: monSt.adFree, online: navigator.onLine })) {
-      goBackFromLockedRecipes();
-      pendingEnterRecipesAfterReward = true;
-      preloadRewardedAd(false);
-      showRewardOffer(false, "recipes");
-    } else {
-      if (recipeAccessApi && recipeAccessState) {
+  if (recipeAccessApi && recipeAccessState) {
+    if (currentMonTab === "recipes") {
+      const monSt = readMonState();
+      if (!monSt.adFree && navigator.onLine && !document.hidden
+          && recipeAccessApi.shouldOfferRewarded(recipeAccessState, Date.now(), { adFree: monSt.adFree, online: navigator.onLine })) {
+        goBackFromLockedRecipes();
+        pendingEnterRecipesAfterReward = true;
+        preloadRewardedAd(false);
+        showRewardOffer(false, "recipes");
+      } else {
         saveRecipeAccessState(recipeAccessApi.enterRecipes(recipeAccessState, Date.now()));
       }
-      startRecipeAccessTicker();
-      renderRecipeAccessChip();
     }
+    startRecipeAccessTicker();
+    renderRecipeAccessChip();
   }
   if (typeof addMealToList === "function") {
     const baseAddMealToList = addMealToList;
@@ -12919,10 +13184,12 @@
       renderSupportCard();
       syncAdBanner();
       preloadRewardedAd(false);
+      startRecipeAccessTicker();
       if (currentMonTab === "recipes") {
-        startRecipeAccessTicker();
         preloadInterstitialAd();
         tickRecipeAccessForeground(false, { offerIfExpired: true });
+      } else {
+        tickRecipeAccessForeground(false, { offerIfExpired: false });
       }
       tickRewardScheduler();
     }
