@@ -46,21 +46,24 @@
       .am-ap-status{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4;min-height:0}
       .am-ap-status:empty{display:none!important}
       .am-ap-retry{min-height:48px;justify-self:start;padding:.4rem .85rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-weight:700;cursor:pointer}
-      .am-ap-results{display:grid;gap:.45rem;min-width:0;max-width:100%}
+      .am-ap-results{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;min-width:0;max-width:100%;width:100%}
       .am-ap-results[hidden]{display:none!important}
-      .am-ap-list{display:grid;gap:0;padding:0;min-width:0;max-height:none;overflow:visible;border-top:1px solid var(--line)}
+      .am-ap-list{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;min-width:0;width:100%;max-width:100%;max-height:none;overflow:visible;border-top:1px solid var(--line)}
       .am-ap-list:empty{display:none}
       .am-ap-show-all{width:100%;min-height:48px;justify-self:stretch;margin-top:.75rem;padding:.75rem .85rem;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--ink);font-weight:650;cursor:pointer;text-align:center}
-      .am-ap-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:.75rem;padding:.75rem 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);min-width:0}
+      .am-ap-row{display:grid;grid-template-columns:52px minmax(0,1fr) 48px;align-items:center;gap:.75rem;padding:.75rem 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+      .am-ap-row>.am-ap-thumb{grid-column:1}
+      .am-ap-row>.am-ap-copy{grid-column:2;min-width:0;width:100%}
+      .am-ap-row>.am-ap-plus-btn{grid-column:3;justify-self:end}
       .am-ap-row.is-added{border-color:var(--line)}
       .am-ap-thumb{width:52px;height:52px;border-radius:12px;object-fit:contain;background:var(--card);display:grid;place-items:center;color:var(--muted);font-size:1.45rem;flex:none;overflow:hidden}
       .am-ap-thumb.own{background:var(--mint)}
       .am-ap-thumb img{width:100%;height:100%;object-fit:contain;display:block}
-      .am-ap-copy{min-width:0;display:grid;gap:.15rem}
-      .am-ap-name{font-weight:650;font-size:.97rem;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}
+      .am-ap-copy{min-width:0;width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:.15rem;justify-items:start}
+      .am-ap-name{font-weight:650;font-size:.97rem;line-height:1.25;color:var(--ink);overflow-wrap:break-word;word-break:normal;min-width:0;max-width:100%}
       .am-ap-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:.28rem .45rem;min-width:0}
-      .am-ap-cat{display:inline-flex;align-items:center;margin-top:.15rem;padding:.18rem .5rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.72rem;font-weight:650;line-height:1.3;white-space:normal;max-width:100%;overflow:visible;overflow-wrap:anywhere}
-      .am-ap-meta{font-size:.78rem;color:var(--muted);line-height:1.3;overflow-wrap:anywhere}
+      .am-ap-cat{display:inline-flex;align-items:center;margin-top:.15rem;padding:.18rem .5rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.72rem;font-weight:650;line-height:1.3;white-space:normal;max-width:100%;overflow:visible;overflow-wrap:break-word;justify-self:start}
+      .am-ap-meta{font-size:.78rem;color:var(--muted);line-height:1.3;overflow-wrap:break-word;min-width:0}
       .am-ap-copy .price{display:block;margin-top:.1rem;font-size:.84rem;font-weight:650;color:var(--ink)}
       .am-ap-plus-btn{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:999px;background:var(--primary-btn);color:var(--primary-btn-fg);font-weight:800;font-size:1.35rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none;transition:transform .12s ease,opacity .14s ease}
       .am-ap-plus-btn:active{transform:scale(.95)}
