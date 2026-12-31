@@ -3,12 +3,12 @@
 Everything inside this repo is ready to build, sign, and submit for **Google Play** (`app.aisleagent.shopping`).
 
 ## Already done in this repo
-- **Package ID / target SDK:** `app.aisleagent.shopping`, `minSdk 24`, `targetSdk 36`, `versionCode 11`, `versionName 1.5` (`shopguide-android/app/build.gradle`)
+- **Package ID / target SDK:** `app.aisleagent.shopping`, `minSdk 24`, `targetSdk 36`, `versionCode > 38` (auto-bumped by GitHub AAB workflow; never reuse ≤38) (`shopguide-android/app/build.gradle`)
 - **Signed APK + AAB builds:** `build-apk.sh` (`.github/workflows/build-apk.yml`) for device QA APKs, and `build-aab.sh` (`.github/workflows/build-aab.yml`) for the Google Play Console `.aab` bundle.
 - **Privacy Policy & Terms:** `privacy-policy.html` and `terms-of-service.html` (ready for GitHub Pages and also bundled offline inside the app)
 - **AdMob authorized sellers:** `app-ads.txt` (`pub-7997044317239968`)
 - **AdMob + UMP consent + Play Billing 9.2.1:** Configured in `monetization-config.js` and `shopguide-android/app/build.gradle` (`ad_free_monthly` / base plan `monthly`, £1.49/month auto-renewing)
-- **Tests, lint, build:** Service worker cache bumped (`aislemate-v129`)
+- **Tests, lint, build:** Service worker cache bumped (`aislemate-v135`)
 
 ---
 
@@ -105,7 +105,8 @@ Contact & support: matthewvize@gmail.com
    - **App activity → App interactions:** Collected & Shared · Used for *Advertising or marketing*, *Analytics*, *Fraud prevention* (Google AdMob).
    - **App info and performance → Crash logs / Diagnostics:** Collected & Shared · Used for *Analytics* & *App functionality* (Google AdMob / Play Billing).
    - **Financial info → Purchase history:** Collected · Used for *App functionality* (Google Play Billing auto-renewing `ad_free_monthly` subscription).
-   - **Anonymous product/shop contributions (optional):** When signed in with scan sharing enabled in Settings, anonymous barcode scan logs, optional actual till totals, and anonymous feedback notes (no account ID, email, or list contents) are stored in Firestore for app improvement.
-5. **Permissions note:** Camera, Microphone, and optional Location are processed on-device/ephemerally only for user-triggered features (barcode scan, OCR, voice entry) and are not stored on AisleAgent servers.
-6. **Ads declaration:** **Yes, my app contains ads.**
+   - **Anonymous product/shop contributions (optional):** When signed in with scan sharing enabled in Settings (`More → App choices → Share anonymous scan data`, default ON), anonymous barcode scan logs (incl. aisle & store chain only), optional actual till totals, and anonymous feedback notes (no account ID, email, or list contents) are stored in Firestore. These anonymous records are undeletable by design.
+   - **Location (optional, Overpass API):** Only sent to OpenStreetMap/Overpass when the user uses the nearby supermarket finder.
+5. **Permissions note:** Camera and Microphone are processed on-device/ephemerally only for user-triggered features (barcode scan, OCR, voice entry) and are not stored on AisleAgent servers.
+6. **Ads declaration:** **Yes, my app contains ads.** (Banner, voluntary rewarded, and Recipes-exit interstitial with warning first; never during Shop/List.)
 7. **Target audience:** **18+** (or 13+ — general grocery utility, not directed at children under 13).

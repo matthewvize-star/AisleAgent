@@ -24,10 +24,18 @@
     ["Chocolate biscuits","chocolate-biscuits","200g"],["Digestive biscuits","biscuits","400g"],["Salted crisps","crisps","6 pack"],["Milk chocolate","chocolates","180g"],
     ["Orange juice","fruit-juices","1L"],["Apple juice","fruit-juices","1L"],["Sparkling water","waters","6x500ml"],["Cola","sodas","6x330ml"],
     ["Frozen peas","frozen-foods","900g"],["Frozen oven chips","frozen-foods","1kg"],["Fish fingers","frozen-foods","10 pack"],["Pepperoni pizza","pizzas","350g"],["Vanilla ice cream","ice-creams","900ml"],
-    ["Washing up liquid","cleaning-products","500ml"],["Toilet roll","toilet-papers","9 pack"],["Kitchen roll","paper-towels","2 pack"],["Laundry capsules","laundry-detergents","30 pack"],["Bin liners","household","20 pack"],["Toothpaste","toothpastes","75ml"]
-  ].map(([name,category,quantity],index)=>({
-    code:`offline-${index+1}`,product_name:name,brands:"UK staple",quantity,
-    categories_tags:[`en:${category}`],stores_tags:[],image_front_small_url:"",offlineExample:true
+    ["Washing up liquid","cleaning-products","500ml"],["Toilet roll","toilet-papers","9 pack"],["Kitchen roll","paper-towels","2 pack"],["Laundry capsules","laundry-detergents","30 pack"],["Bin liners","household","20 pack"],["Toothpaste","toothpastes","75ml"],
+    ["Cow & Gate First Infant Milk","infant-formula","Medium","Cow & Gate","baby",11],
+    ["Cow & Gate baby formula","infant-formula","Large","Cow & Gate","baby",13.7],
+    ["Aptamil First Infant Milk","infant-formula","Medium","Aptamil","baby",13.5],
+    ["SMA First Infant Milk","infant-formula","Medium","SMA","baby",11],
+    ["Baby formula","infant-formula","Medium","UK staple","baby",12],
+    ["Follow-on milk","infant-formula","Medium","UK staple","baby",12]
+  ].map(([name,category,quantity,brand,aisleId,estPrice],index)=>({
+    code:`offline-${index+1}`,product_name:name,brands:brand||"UK staple",quantity,
+    categories_tags:[`en:${category}`],stores_tags:[],image_front_small_url:"",offlineExample:true,
+    ...(aisleId?{aisleId}:{}),
+    ...(typeof estPrice==="number"?{_estPrice:estPrice}:{})
   }));
   return{fallbackProducts}
 });

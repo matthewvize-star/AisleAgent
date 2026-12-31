@@ -19,6 +19,7 @@ const ALLOWED_FILES = new Set([
   "/index.html",
   "/c.js",
   "/live-scan.js",
+  "/recipe-access.js",
   "/aislemate-features.js",
   "/weekly-nudges.js",
   "/shopping-core.js",

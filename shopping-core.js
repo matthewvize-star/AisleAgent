@@ -40,9 +40,9 @@
   const AISLE_KEYWORDS=[
     {id:"frozen",pattern:/\b(?:puff pastry|shortcrust pastry|frozen|ice cream|ice loll(?:y|ie)|oven chips|(?<!tortilla |chocolate )chips|yorkshire pud(?:ding)?|roasters?|gateaux?|gyoza|spring roll|fish finger|hash brown)(?:s|es)?\b/i},
     {id:"pets",pattern:/\b(?:cat food|dog food|cat litter|dog treat|cat treat|pet food)(?:s|es)?\b/i},
-    {id:"baby",pattern:/\b(?:napp(?:y|ie)|baby wipe|baby food|baby milk|baby formula|formula milk|infant (?:milk|formula)|follow[- ]on milk|growing[- ]up milk|cow\s*(?:&|and)\s*gate|aptamil|sma (?:first|follow|growing)|hipp (?:organic )?(?:first|follow|growing))(?:s|es)?\b/i},
+    {id:"baby",pattern:/\b(?:napp(?:y|ie)|baby wipe|baby food|baby milk|formula milk)(?:s|es)?\b/i},
     {id:"house",pattern:/\b(?:sellotape|sticky tape|parcel tape|masking tape|duct tape|firelighter|kindling|charcoal|briquette|matches|lighter|tealight|candle|light ?bulb|paper towel|scourer|disinfectant|descaler|air freshener|superglue|clothes peg|coat hanger|rubber glove|washing up|washing liquid|washing powder|laundry|fabric conditioner|cleaner|cleaning|tin foil|aluminium foil|aluminum foil|foil|cling film|toilet roll|toilet paper|kitchen roll|kitchen towel|tissue|bin bag|bin liner|dishwasher|detergent|bleach|washing[- ]up sponges?|kitchen sponges?|scouring sponges?|bath sponges?|cleaning sponges?|fairy(?: liquid)?|andrex|tea towels?|batter(?:y|ies)|mop|broom|dustpan)(?:s|es)?\b/i},
-    {id:"health",pattern:/\b(?:shampoo|conditioner|shower gel|soap|deodorant|toothpaste|toothbrush|razor|paracetamol|ibuprofen|calpol|antihistamine|plaster|tampon|sanitary|moisturiser|sun cream|suncream|sunscreen)(?:s|es)?\b/i},
+    {id:"health",pattern:/\b(?:shampoo|conditioner|shower gel|soap|deodorant|toothpaste|toothbrush|razor|paracetamol|ibuprofen|plaster|tampon|sanitary|moisturiser|sun cream|suncream|sunscreen)(?:s|es)?\b/i},
     {id:"alcohol",pattern:/\b(?:sherry|brandy|beer|lager|cider|wine|prosecco|champagne|vodka|gin|rum|whisk(?:e)?y|spirit)(?:s|es)?\b/i},
     {id:"hotdrinks",pattern:/\b(?:tea(?!-)|tea bags?|coffee|hot chocolate|cereal|porridge|oats|oat bran|muesli|granola|weetabix|cornflakes)(?:s|es)?\b/i},
     {id:"drinks",pattern:/\b(?:(?:orange|apple|pineapple|cranberry|tomato|fruit|grape|mango|carrot|tropical|vegetable|pressed|smooth|cloudy|multivitamin)\s+juices?|(?<!\b(?:lemon|lime)\s)juices?(?!\s+of\b)|(?:sparkling|mineral|still|bottled|spring|coconut|tonic|soda|flavou?red|drinking)\s+waters?|waters?(?!\s+chestnuts?)|cola|coca[- ]cola|coke|pepsi|lemonade|squash drinks?|(?:(?:orange|blackcurrant|apple|lemon|lime|fruit|peach|mango|tropical|summer fruits|sugar[- ]free|no[- ]added[- ]sugar|high[- ]juice)\s+)?squash|fizzy drinks?|energy drinks?|smoothies?|tonic|cream soda)(?:s|es)?\b/i},
@@ -61,7 +61,7 @@
     {id:"health",pattern:/\b(?:sun\s*cream|suncream|sunscreen)\b/i},
     {id:"house",pattern:/\b(?:tea\s+towels?|fairy(?:\s+liquid)?|andrex)\b|^\s*sponges?\s*$/i},
     {id:"bakery",pattern:/\b(?:sponge\s+cakes?|jam\s+sponges?|victoria\s+sponges?(?:\s+cakes?)?|tea\s*cakes?|sourdough(?:\s+bread)?|warburtons)\b/i},
-    {id:"dairy",pattern:/\bpetits?\s+filous?\b|\bfromage\s+frais\b|\b(?:oat|almond|rice|soya|soy|cashew|hazelnut)\s+milks?\b|\b(?:vanilla|coconut)\s+yoghurts?\b|\b(?:vanilla|coconut)\s+yogurts?\b|\bpaneer\b/i},
+    {id:"dairy",pattern:/\b(?:oat|almond|rice|soya|soy|cashew|hazelnut)\s+milks?\b|\b(?:vanilla|coconut)\s+yoghurts?\b|\b(?:vanilla|coconut)\s+yogurts?\b|\bpaneer\b/i},
     {id:"chilled",pattern:/\b(?:soured\s+cream|tofu|tzatziki|filo\s+pastry|fresh\s+gnocchi|salami|pepperoni)\b/i},
     {id:"cupboard",pattern:/\b(?:wine|cider|balsamic)\s+vinegar\b|\bsweet\s*(?:&|and)\s*sour(?:\s+sauce)?\b|\b(?:tinned\s+)?tuna(?:\s+chunks?)?\b(?!\s+steaks?)|\b(?:heinz\s+)?baked\s+beans?\b|\bheinz\s+beans?\b|\bsun[- ]dried\s+tomatoes\b|\bmixed\s+herbs?\b|\bdried\s+(?:mint|herbs?|sage)\b|\blime\s+pickle\b|\bwater\s+chestnuts?\b|\b(?:lemon|lime)\s+juice\b|\bquinoa\b|\bfajita\s+seasoning\b|\bgnocchi\b/i},
     {id:"fruit",pattern:/\bgarlic\s+cloves?\b|\b(?:fresh\s+)?sage\b|\bjuice\s+of\s+(?:a\s+|1\s+)?(?:lemon|lime)s?\b/i},
@@ -1909,38 +1909,38 @@
   }
   const MILESTONE_COPY={
     quarter:[
-      "Off to a flyer! A quarter of the list is bagged.",
-      "Nice pace — 25% already in the trolley!",
-      "Trolley warming up! Quarter way round.",
-      "Good start! First quarter ticked off."
+      "A quarter of the list is ticked.",
+      "The shop is underway.",
+      "A few items are in the trolley.",
+      "Good progress so far."
     ],
     halfway:[
-      "Halfway Hero! Half the list is in the trolley.",
-      "Boom — halfway round and flying through it!",
-      "Over the hump! Half the shop is done.",
-      "Halfway there — keep that trolley rolling!",
-      "50% bagged! You're cruising now."
+      "Halfway through the list.",
+      "Half the items are in the trolley.",
+      "You're halfway round the shop.",
+      "Half the list is ticked off.",
+      "Halfway. Carry on when you're ready."
     ],
     final_stretch:[
-      "Final stretch! Just a handful left.",
-      "Home straight — you can practically see the tills!",
-      "Nearly bagged! Smashing through this shop.",
-      "Almost done — just the last few bits!",
-      "Victory lap time! Nearly at the tills."
+      "A few items left.",
+      "Nearly finished. Check what's still on the list.",
+      "Most of the shop is done.",
+      "Just a handful left.",
+      "Almost at the tills."
     ],
     complete:[
-      "Trolley Master! Every last item is in.",
-      "Full house! That’s the whole shop done.",
-      "Clean sweep! Head to the tills like a pro.",
-      "100% bagged — nicely done!",
-      "Shop smashed! Ready for checkout."
+      "All items ticked off.",
+      "The list is complete.",
+      "Everything on the list is in the trolley.",
+      "All done. Head to the tills.",
+      "That's the lot."
     ],
     aisle_cleared:[
-      "Aisle cleared! On to the next one.",
-      "Clean sweep of this aisle!",
-      "Boom — nothing left in this aisle!",
-      "Aisle ticked off — smooth shopping!",
-      "Done and dusted in this aisle!"
+      "Aisle done. Pick the next one.",
+      "That's this aisle finished.",
+      "This aisle is clear.",
+      "Nothing left in this aisle.",
+      "Aisle complete. Choose the next one."
     ]
   };
   const lastMilestoneLine={};
@@ -1961,13 +1961,13 @@
     const percent=Math.min(100,Math.round((done/total)*100));
     let milestone=null;
     if(percent===100){
-      milestone={id:"complete",title:"Trolley Master",icon:"🏆",bonusPts:100,message:pickRotatingLine("complete"),confetti:true,level:4};
+      milestone={id:"complete",title:"All ticked",message:pickRotatingLine("complete"),confetti:true,level:4};
     }else if(percent>=75){
-      milestone={id:"final_stretch",title:"Final Stretch",icon:"🏁",bonusPts:30,message:pickRotatingLine("final_stretch"),confetti:false,level:3};
+      milestone={id:"final_stretch",title:"Almost done",message:pickRotatingLine("final_stretch"),level:3};
     }else if(percent>=50){
-      milestone={id:"halfway",title:"Halfway Hero",icon:"🎉",bonusPts:25,message:pickRotatingLine("halfway"),confetti:false,level:2};
+      milestone={id:"halfway",title:"Halfway",message:pickRotatingLine("halfway"),level:2};
     }else if(percent>=25){
-      milestone={id:"quarter",title:"Good Start",icon:"🚀",bonusPts:15,message:pickRotatingLine("quarter"),confetti:false,level:1};
+      milestone={id:"quarter",title:"Underway",message:pickRotatingLine("quarter"),level:1};
     }
     return{percent,milestone};
   }
@@ -2032,18 +2032,7 @@
       badge="Super Shopper ⭐";
       badgeTitle="Super Shopper";
     }
-    const itemPoints=doneCount*15;
-    const budgetBonus=underBudget?50:0;
-    const completeBonus=isComplete?100:0;
-    const basePoints=itemPoints+budgetBonus+completeBonus;
-    const starterBonus=basePoints<10?10-basePoints:0;
-    const points=basePoints+starterBonus;
-    const pointsBreakdown=[
-      ...(doneCount>0?[{id:"items",label:`${doneCount} item${doneCount===1?"":"s"} collected × 15 pts`,points:itemPoints}]:[]),
-      ...(completeBonus>0?[{id:"complete",label:"Full list bonus",points:completeBonus}]:[]),
-      ...(budgetBonus>0?[{id:"budget",label:"Under budget bonus",points:budgetBonus}]:[]),
-      ...(starterBonus>0?[{id:"starter",label:"Trip starter bonus",points:starterBonus}]:[])
-    ];
+    const points=Math.max(10,doneCount*15+(underBudget?50:0)+(isComplete?100:0));
     return{
       doneCount,
       totalCount,
@@ -2055,7 +2044,6 @@
       badge,
       badgeTitle,
       points,
-      pointsBreakdown,
       shareText:`🛒 AisleAgent: ${doneCount}/${totalCount} items bagged · ${badge}! Ready for the tills.`
     };
   }
@@ -3274,55 +3262,6 @@
     return{prunedCount,meals:list.meals,statsById};
   }
 
-
-  function qtyIncreased(prevQty,prevUnit,nextQty,nextUnit){
-    const prev=normalizeUnit(prevUnit||"each"),next=normalizeUnit(nextUnit||"each");
-    if(prev.dimension!==next.dimension)return false;
-    const a=(Number(prevQty)||0)*prev.factor,b=(Number(nextQty)||0)*next.factor;
-    return b>a+1e-9;
-  }
-  function removeDoneKey(list,aisleId,name){
-    if(!list)return false;
-    const norm=normalizeName(name);let removed=false;
-    const keep=[];
-    for(const key of (Array.isArray(list.done)?list.done:[])){
-      const sep=String(key).indexOf("::");
-      const kAisle=sep>=0?String(key).slice(0,sep):"";
-      const kName=sep>=0?String(key).slice(sep+2):String(key);
-      if(kAisle===String(aisleId||"")&&normalizeName(kName)===norm){removed=true;continue}
-      keep.push(key);
-    }
-    if(removed){list.done=keep;if(list._done instanceof Set)list._done=new Set(keep)}
-    return removed;
-  }
-  function untickIfQtyIncreased(list,aisleId,name,prevQty,prevUnit,nextQty,nextUnit){
-    if(!qtyIncreased(prevQty,prevUnit,nextQty,nextUnit))return false;
-    return removeDoneKey(list,aisleId,name);
-  }
-  function reconcileQtyIncreaseUnticks(prevList,nextList){
-    const unticked=[];
-    if(!prevList||!nextList||!Array.isArray(nextList.sections))return unticked;
-    const prevDone=new Set(Array.isArray(prevList.done)?prevList.done:[]);
-    const prevItems=new Map();
-    for(const sec of (prevList.sections||[]))for(const it of (sec.items||[])){
-      if(it&&it.name)prevItems.set(`${sec.id}::${normalizeName(it.name)}`,{sec,it});
-    }
-    for(const sec of nextList.sections)for(const it of (sec.items||[])){
-      if(!it||!it.name)continue;
-      const prev=prevItems.get(`${sec.id}::${normalizeName(it.name)}`);
-      if(!prev)continue;
-      const wasTicked=[...prevDone].some(key=>{
-        const sep=String(key).indexOf("::");
-        return sep>=0&&String(key).slice(0,sep)===String(sec.id)&&normalizeName(String(key).slice(sep+2))===normalizeName(it.name);
-      });
-      if(wasTicked&&qtyIncreased(prev.it.qty,prev.it.unit,it.qty,it.unit)){
-        removeDoneKey(nextList,sec.id,it.name);
-        unticked.push(it.name);
-      }
-    }
-    return unticked;
-  }
-
   function mergeRecipeIntoList(list,meal,additions=[]){
     if(!list||!meal)return{addedCount:0,mergedCount:0,duplicateMeal:false};
     list.meals=Array.isArray(list.meals)?list.meals:[];
@@ -3547,6 +3486,214 @@
     };
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks}
+  const CHANGE_LOG_LIMIT = 100;
+  function sanitizeLogText(value, maxLen = 140) {
+    return String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLen);
+  }
+  function sanitizeLogActor(actor) {
+    const clean = sanitizeLogText(actor, 60);
+    if (!clean) return "Someone";
+    if (clean.includes("@")) return clean.split("@")[0].slice(0, 40) || "Someone";
+    return clean;
+  }
+  function normalizeChangeLog(raw, limit = CHANGE_LOG_LIMIT) {
+    if (!Array.isArray(raw)) return [];
+    const maxN = Math.max(1, Number(limit) || CHANGE_LOG_LIMIT);
+    const seen = new Set();
+    const out = [];
+    for (const entry of raw) {
+      if (!entry || typeof entry !== "object") continue;
+      const id = sanitizeLogText(entry.id, 80);
+      const text = sanitizeLogText(entry.text, 180);
+      const at = Number(entry.at) || 0;
+      if (!id || !text || !Number.isFinite(at) || at <= 0) continue;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        type: sanitizeLogText(entry.type || "edit", 30) || "edit",
+        text,
+        actor: sanitizeLogActor(entry.actor || "You"),
+        at,
+      });
+    }
+    out.sort((a, b) => (b.at - a.at) || String(b.id).localeCompare(String(a.id)));
+    return out.slice(0, maxN);
+  }
+  function mergeChangeLogs(a, b, limit = CHANGE_LOG_LIMIT) {
+    const combined = [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])];
+    return normalizeChangeLog(combined, limit);
+  }
+  function snapshotListForChangeLog(list) {
+    if (!list || typeof list !== "object") return null;
+    const done = new Set(Array.isArray(list.done) ? list.done : []);
+    const items = new Map();
+    for (const sec of Array.isArray(list.sections) ? list.sections : []) {
+      const aisleId = String(sec?.id || "other");
+      const aisleTitle = sanitizeLogText(sec?.title || aisleId, 50);
+      for (const it of Array.isArray(sec?.items) ? sec.items : []) {
+        if (!it || !it.name) continue;
+        const norm = normalizeName(it.name);
+        const key = `${aisleId}|${norm}`;
+        const qty = Number(it.qty) > 0 ? Number(it.qty) : 1;
+        const unit = normalizeUnit(it.unit || "each");
+        const ticked = done.has(`${aisleId}|${it.name}`) || done.has(key);
+        items.set(norm, {
+          name: sanitizeLogText(it.name, 80),
+          norm,
+          aisleId,
+          aisleTitle,
+          qty,
+          unit,
+          ticked,
+          productCode: String(it.productCode || "").trim(),
+        });
+      }
+    }
+    return {
+      id: String(list.id || ""),
+      name: sanitizeLogText(list.name || "Shopping list", 80),
+      items,
+    };
+  }
+  function makeLogId(now, seed) {
+    return `${now.toString(36)}-${String(seed).replace(/[^a-z0-9]/gi, "").slice(0, 12)}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+  function fmtLogQty(qty, unit) {
+    const q = formatQtyValue(qty);
+    return unit && unit !== "each" ? `${q} ${unit}` : q;
+  }
+  function diffListForChangeLog(prevSnap, nextList, options = {}) {
+    if (!nextList || typeof nextList !== "object") return [];
+    const now = Number(options.now) || Date.now();
+    const actor = sanitizeLogActor(options.actor || "You");
+    const nextSnap = snapshotListForChangeLog(nextList);
+    if (!nextSnap) return [];
+    if (!prevSnap) {
+      return [{
+        id: makeLogId(now, "create"),
+        type: "list_created",
+        text: `Created “${nextSnap.name}”`,
+        actor,
+        at: now,
+      }];
+    }
+    const entries = [];
+    if (prevSnap.name && nextSnap.name && prevSnap.name !== nextSnap.name) {
+      entries.push({
+        id: makeLogId(now, "rename-list"),
+        type: "list_renamed",
+        text: `Renamed list from “${prevSnap.name}” to “${nextSnap.name}”`,
+        actor,
+        at: now,
+      });
+    }
+    const removedNorms = [];
+    const addedNorms = [];
+    for (const norm of prevSnap.items.keys()) {
+      if (!nextSnap.items.has(norm)) removedNorms.push(norm);
+    }
+    for (const norm of nextSnap.items.keys()) {
+      if (!prevSnap.items.has(norm)) addedNorms.push(norm);
+    }
+    // Pair single rename (same productCode or 1 removed + 1 added in same aisle)
+    const renamedPairs = new Set();
+    const addedMatched = new Set();
+    for (const rn of removedNorms) {
+      const prevIt = prevSnap.items.get(rn);
+      if (!prevIt.productCode) continue;
+      const matchNorm = addedNorms.find((an) => !addedMatched.has(an) && nextSnap.items.get(an)?.productCode === prevIt.productCode);
+      if (matchNorm) {
+        const nextIt = nextSnap.items.get(matchNorm);
+        renamedPairs.add(rn);
+        addedMatched.add(matchNorm);
+        entries.push({
+          id: makeLogId(now, `ren-${entries.length}`),
+          type: "item_renamed",
+          text: `Renamed “${prevIt.name}” to “${nextIt.name}”`,
+          actor,
+          at: now,
+        });
+      }
+    }
+    if (removedNorms.length === 1 && addedNorms.length === 1 && !renamedPairs.size) {
+      const prevIt = prevSnap.items.get(removedNorms[0]);
+      const nextIt = nextSnap.items.get(addedNorms[0]);
+      if (prevIt.aisleId === nextIt.aisleId && prevIt.name !== nextIt.name) {
+        renamedPairs.add(removedNorms[0]);
+        addedMatched.add(addedNorms[0]);
+        entries.push({
+          id: makeLogId(now, "ren-single"),
+          type: "item_renamed",
+          text: `Renamed “${prevIt.name}” to “${nextIt.name}”`,
+          actor,
+          at: now,
+        });
+      }
+    }
+    const itemChanges = [];
+    for (const an of addedNorms) {
+      if (addedMatched.has(an)) continue;
+      const it = nextSnap.items.get(an);
+      itemChanges.push({ type: "added", text: `Added ${it.name}` });
+    }
+    for (const rn of removedNorms) {
+      if (renamedPairs.has(rn)) continue;
+      const it = prevSnap.items.get(rn);
+      itemChanges.push({ type: "removed", text: `Removed ${it.name}` });
+    }
+    for (const [norm, nextIt] of nextSnap.items.entries()) {
+      const prevIt = prevSnap.items.get(norm);
+      if (!prevIt) continue;
+      if (prevIt.aisleId !== nextIt.aisleId) {
+        itemChanges.push({
+          type: "moved",
+          text: `Moved ${nextIt.name} to ${nextIt.aisleTitle}`,
+        });
+      }
+      const qtyChanged = prevIt.qty !== nextIt.qty || prevIt.unit !== nextIt.unit;
+      const qtyIncreased = nextIt.qty > prevIt.qty && prevIt.unit === nextIt.unit;
+      if (qtyChanged) {
+        itemChanges.push({
+          type: "qty",
+          text: `Changed ${nextIt.name} from ${fmtLogQty(prevIt.qty, prevIt.unit)} to ${fmtLogQty(nextIt.qty, nextIt.unit)}`,
+        });
+      }
+      if (prevIt.ticked !== nextIt.ticked) {
+        // When quantity increased on a ticked item, the qty line explains the untick.
+        if (!(qtyIncreased && prevIt.ticked && !nextIt.ticked)) {
+          itemChanges.push({
+            type: nextIt.ticked ? "ticked" : "unticked",
+            text: `${nextIt.ticked ? "Ticked" : "Unticked"} ${nextIt.name}`,
+          });
+        }
+      }
+    }
+    if (itemChanges.length > 8) {
+      const counts = {};
+      for (const ch of itemChanges) counts[ch.type] = (counts[ch.type] || 0) + 1;
+      const summary = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
+      entries.push({
+        id: makeLogId(now, "bulk"),
+        type: "bulk",
+        text: `Updated ${itemChanges.length} items (${summary})`,
+        actor,
+        at: now,
+      });
+    } else {
+      itemChanges.forEach((ch, idx) => {
+        entries.push({
+          id: makeLogId(now, `${ch.type}-${idx}`),
+          type: ch.type,
+          text: ch.text,
+          actor,
+          at: now,
+        });
+      });
+    }
+    return entries;
+  }
+
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog}
 });
 

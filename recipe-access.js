@@ -1,84 +1,382 @@
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
-  if (root) root.RecipeAccess = api;
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.RecipeAccess = factory();
+  }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  // Recipes access: first 10 minutes from first app open are free; after that a
-  // rewarded ad grants +10 minutes (stacking). List/Shop/scanner/Settings are
-  // never gated. Offline is generous: cached recipes stay browsable.
-  const FREE_MS = 10 * 60 * 1000;
-  const REWARD_MS = 10 * 60 * 1000;
+
   const STORAGE_KEY = "aislemate-recipe-access-v1";
+  const WINDOW_MS = 5 * 60 * 1000;
+  const REWARD_MS = 5 * 60 * 1000;
+  const GRACE_MS = 20 * 1000;
+  const DAILY_CAP = 0; // 0 = no daily cap (owner confirmed)
+  const MIN_GAP_MS = 5 * 60 * 1000;
+  const FULLSCREEN_GAP_MS = 5 * 60 * 1000;
+  const AUTO_GRANT_COOLDOWN_MS = 0; // No repeat free auto-grant after the first window
+  const OFFER_SUPPRESS_MS = 0; // No decline suppression; offer again on next Recipes visit when expired
+  const MAX_SINGLE_TICK_MS = 2 * 60 * 1000;
+  const MAX_BANK_MS = 60 * 60 * 1000;
 
-  function num(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; }
+  function localDayKey(ts) {
+    const d = new Date(Number.isFinite(ts) ? ts : Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
 
-  function normalize(raw) {
-    const src = raw && typeof raw === "object" ? raw : {};
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    if (n < min) return min;
+    if (n > max) return max;
+    return n;
+  }
+
+  function defaultState(now = Date.now()) {
     return {
-      firstOpenAt: num(src.firstOpenAt),
-      accessUntil: num(src.accessUntil),
-      lastSeenAt: num(src.lastSeenAt),
-      nudgeDismissed: Boolean(src.nudgeDismissed),
-      recipesVisited: Boolean(src.recipesVisited),
+      version: 1,
+      firstOpenedAt: 0,
+      isFirstSession: false,
+      migrationGracePending: false,
+      remainingMs: 0,
+      bankedMs: 0,
+      inRecipes: false,
+      entryAt: 0,
+      entryElapsedMs: 0,
+      debtArmed: false,
+      shownForExpiry: false,
+      lastExpiryAt: 0,
+      lastAutoGrantAt: 0,
+      lastInterstitialAt: 0,
+      lastFullScreenAdAt: 0,
+      interstitialDay: localDayKey(now),
+      interstitialsToday: 0,
+      rewardedDeclinedAt: 0,
+      firstRecipeAddUsed: false,
+      lastForgiveReason: "",
+      lastClockSeenAt: now,
     };
   }
 
-  // Clock-rollback guard: never let a backwards clock extend access.
-  function effectiveNow(state, now) {
-    return Math.max(num(now) || Date.now(), state.lastSeenAt || 0, state.firstOpenAt || 0);
+  function normalizeState(raw, now = Date.now()) {
+    const base = defaultState(now);
+    if (!raw || typeof raw !== "object") return base;
+    const dayNow = localDayKey(now);
+    const sameDay = raw.interstitialDay === dayNow;
+    const safeNow = Math.max(0, Number(now) || Date.now());
+    const clampPast = (v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return n > safeNow ? safeNow : n;
+    };
+    return {
+      version: 1,
+      firstOpenedAt: clampPast(raw.firstOpenedAt),
+      isFirstSession: Boolean(raw.isFirstSession),
+      migrationGracePending: Boolean(raw.migrationGracePending),
+      remainingMs: clampNum(raw.remainingMs, 0, MAX_BANK_MS, 0),
+      bankedMs: clampNum(raw.bankedMs, 0, MAX_BANK_MS, 0),
+      inRecipes: Boolean(raw.inRecipes),
+      entryAt: clampPast(raw.entryAt),
+      entryElapsedMs: clampNum(raw.entryElapsedMs, 0, MAX_BANK_MS, 0),
+      debtArmed: Boolean(raw.debtArmed),
+      shownForExpiry: Boolean(raw.shownForExpiry),
+      lastExpiryAt: clampPast(raw.lastExpiryAt),
+      lastAutoGrantAt: clampPast(raw.lastAutoGrantAt),
+      lastInterstitialAt: clampPast(raw.lastInterstitialAt),
+      lastFullScreenAdAt: clampPast(raw.lastFullScreenAdAt),
+      interstitialDay: dayNow,
+      interstitialsToday: sameDay ? Math.floor(clampNum(raw.interstitialsToday, 0, 100, 0)) : 0,
+      rewardedDeclinedAt: clampPast(raw.rewardedDeclinedAt),
+      firstRecipeAddUsed: Boolean(raw.firstRecipeAddUsed),
+      lastForgiveReason: typeof raw.lastForgiveReason === "string" ? raw.lastForgiveReason.slice(0, 64) : "",
+      lastClockSeenAt: safeNow,
+    };
   }
 
-  function ensureFirstOpen(raw, now) {
-    const state = normalize(raw);
-    const eff = effectiveNow(state, now);
-    if (!state.firstOpenAt) {
-      state.firstOpenAt = eff;
-      state.accessUntil = Math.max(state.accessUntil, eff + FREE_MS);
+  function safeStorage(storage) {
+    if (storage && typeof storage.getItem === "function" && typeof storage.setItem === "function") {
+      return storage;
     }
-    state.lastSeenAt = Math.max(state.lastSeenAt, eff);
-    return state;
+    try {
+      if (typeof localStorage !== "undefined" && localStorage) return localStorage;
+    } catch {}
+    return null;
   }
 
-  function grant(raw, now, grantMs) {
-    const state = ensureFirstOpen(raw, now);
-    const eff = effectiveNow(state, now);
-    const add = num(grantMs) || REWARD_MS;
-    state.accessUntil = Math.max(state.accessUntil, eff) + add; // stacks
-    state.lastSeenAt = Math.max(state.lastSeenAt, eff);
-    return state;
+  function load(storage, now = Date.now()) {
+    const store = safeStorage(storage);
+    if (!store) return defaultState(now);
+    try {
+      const text = store.getItem(STORAGE_KEY);
+      if (!text) return defaultState(now);
+      return normalizeState(JSON.parse(text), now);
+    } catch {
+      return defaultState(now);
+    }
   }
 
-  function adoptExternalUntil(raw, externalUntil, now) {
-    const state = ensureFirstOpen(raw, now);
-    // Native rewarded grant is authoritative when later (it stacks natively).
-    if (num(externalUntil) > state.accessUntil) state.accessUntil = num(externalUntil);
-    state.lastSeenAt = Math.max(state.lastSeenAt, effectiveNow(state, now));
-    return state;
+  function save(state, storage, now = Date.now()) {
+    const norm = normalizeState(state, now);
+    const store = safeStorage(storage);
+    if (store) {
+      try {
+        store.setItem(STORAGE_KEY, JSON.stringify(norm));
+      } catch {}
+    }
+    return norm;
   }
 
-  function status(raw, now, opts) {
-    const o = opts || {};
-    const state = ensureFirstOpen(raw, now);
-    const eff = effectiveNow(state, now);
-    const remainingMs = Math.max(0, state.accessUntil - eff);
-    const inFreeWindow = eff < state.firstOpenAt + FREE_MS;
-    const allowed = Boolean(o.adFree) || remainingMs > 0 || o.online === false;
+  function ensureDay(state, now) {
+    const dayNow = localDayKey(now);
+    if (state.interstitialDay !== dayNow) {
+      state.interstitialDay = dayNow;
+      state.interstitialsToday = 0;
+    }
+  }
+
+  function ensureFirstOpen(state, now = Date.now(), opts = {}) {
+    const s = normalizeState(state, now);
+    const isExistingUser = Boolean(opts && opts.existingUser);
+    if (!s.firstOpenedAt) {
+      s.firstOpenedAt = now;
+      s.isFirstSession = !isExistingUser;
+      s.migrationGracePending = isExistingUser;
+      s.remainingMs = Math.max(s.remainingMs, WINDOW_MS);
+      s.lastAutoGrantAt = now;
+      s.debtArmed = false;
+      s.shownForExpiry = false;
+    }
+    return s;
+  }
+
+  function clearDebtOnLaunch(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    s.inRecipes = false;
+    s.entryAt = 0;
+    s.entryElapsedMs = 0;
+    // Carry debtArmed across restarts so force-closing does not dodge an owed Recipes-exit ad.
+    s.isFirstSession = false;
+    return s;
+  }
+
+  function grant(state, ms, now = Date.now(), opts = {}) {
+    const s = normalizeState(state, now);
+    const amount = clampNum(ms, 0, MAX_BANK_MS, 0);
+    if (amount <= 0) return s;
+    const bankOnly = Boolean(opts && opts.bankOnly);
+    if (bankOnly || !s.inRecipes) {
+      s.bankedMs = clampNum(s.bankedMs + amount, 0, MAX_BANK_MS, s.bankedMs);
+    } else {
+      s.remainingMs = clampNum(s.remainingMs + amount, 0, MAX_BANK_MS, s.remainingMs);
+    }
+    // A newly granted window clears any stale debt so it can expire cleanly once.
+    s.debtArmed = false;
+    s.shownForExpiry = false;
+    return s;
+  }
+
+  function enterRecipes(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    ensureDay(s, now);
+    s.inRecipes = true;
+    s.entryAt = now;
+    s.entryElapsedMs = 0;
+
+    // Activate any banked quiet period on entry (never burns while shopping).
+    // No repeat free auto-grant after the initial window (plus one-time first-recipe-add bonus).
+    if (s.bankedMs > 0) {
+      s.remainingMs = clampNum(s.remainingMs + s.bankedMs, 0, MAX_BANK_MS, s.remainingMs);
+      s.bankedMs = 0;
+      s.debtArmed = false;
+      s.shownForExpiry = false;
+    }
+    return s;
+  }
+
+  function leaveRecipesState(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    s.inRecipes = false;
+    s.entryAt = 0;
+    s.entryElapsedMs = 0;
+    return s;
+  }
+
+  function forgive(state, reason = "skipped", now = Date.now()) {
+    const s = normalizeState(state, now);
+    s.debtArmed = false;
+    s.shownForExpiry = true;
+    s.lastForgiveReason = String(reason || "skipped").slice(0, 64);
+    if (reason === "migration_grace") {
+      s.migrationGracePending = false;
+    }
+    return s;
+  }
+
+  function advance(state, elapsedMs, now = Date.now(), opts = {}) {
+    const s = normalizeState(state, now);
+    const foreground = opts.foreground !== false;
+    const adFree = Boolean(opts.adFree);
+    if (!s.inRecipes || !foreground || adFree) return s;
+
+    const rawElapsed = Number(elapsedMs);
+    if (!Number.isFinite(rawElapsed) || rawElapsed <= 0) {
+      // Clock rollback or zero tick: never advance negatively, never invent debt.
+      return s;
+    }
+    if (rawElapsed > MAX_SINGLE_TICK_MS) {
+      // Absurd elapsed jump (device sleep / clock skip / DST): forgive instead of punishing.
+      s.lastForgiveReason = "clock_jump";
+      return s;
+    }
+
+    s.entryElapsedMs = clampNum(s.entryElapsedMs + rawElapsed, 0, MAX_BANK_MS, s.entryElapsedMs);
+
+    if (s.remainingMs > 0) {
+      s.remainingMs = Math.max(0, s.remainingMs - rawElapsed);
+      if (s.remainingMs === 0) {
+        s.debtArmed = true;
+        s.shownForExpiry = false;
+        s.lastExpiryAt = now;
+      }
+    }
+    return s;
+  }
+
+  function decideLeave(state, opts = {}, now = Date.now()) {
+    const s = normalizeState(state, now);
+    ensureDay(s, now);
+
+    const adFree = Boolean(opts.adFree);
+    const killSwitchOn = opts.recipesInterstitialEnabled !== false;
+    const online = opts.online !== false;
+    const preloaded = Boolean(opts.preloaded);
+    const deliberateTabTap = opts.deliberateTabTap !== false;
+    const destination = String(opts.destination || "");
+    const isGraceHop = s.entryElapsedMs < GRACE_MS;
+
+    const skip = (reason, shouldForgive = true) => ({
+      show: false,
+      forgive: shouldForgive,
+      reason,
+      destination,
+    });
+
+    if (adFree) return skip("ad_free", true);
+    if (!killSwitchOn) return skip("kill_switch_off", true);
+    if (!deliberateTabTap) return skip("non_deliberate_nav", false);
+    if (s.remainingMs > 0) return skip("window_remaining", false);
+    if (!s.debtArmed) return skip("no_debt", false);
+    if (s.shownForExpiry) return skip("already_shown_for_expiry", false);
+    if (s.isFirstSession) return skip("first_session", true);
+    if (s.migrationGracePending) return skip("migration_grace", true);
+    // Temporary skips keep debtArmed so accidental hops / offline / cooldowns don't wipe an owed exit ad.
+    if (isGraceHop) return skip("grace_hop", false);
+    if (DAILY_CAP > 0 && s.interstitialsToday >= DAILY_CAP) return skip("daily_cap", true);
+    if (s.lastInterstitialAt > 0 && (now - s.lastInterstitialAt) < MIN_GAP_MS) {
+      return skip("min_gap", false);
+    }
+    if (s.lastFullScreenAdAt > 0 && (now - s.lastFullScreenAdAt) < FULLSCREEN_GAP_MS) {
+      return skip("fullscreen_gap", false);
+    }
+    if (!online || !preloaded) return skip("not_ready_or_offline", false);
+
     return {
-      state, effectiveNow: eff, remainingMs, inFreeWindow, allowed,
-      expired: !o.adFree && remainingMs <= 0,
-      offlineGrace: !o.adFree && remainingMs <= 0 && o.online === false,
+      show: true,
+      forgive: false,
+      reason: "expired_leave",
+      destination,
     };
   }
 
-  function formatRemaining(ms) {
-    const totalSec = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    if (m >= 60) return `${Math.floor(m / 60)}h ${m % 60}m left`;
-    if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s left`;
-    return `${s}s left`;
+  function recordInterstitialShown(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    ensureDay(s, now);
+    s.interstitialsToday += 1;
+    s.lastInterstitialAt = now;
+    s.lastFullScreenAdAt = now;
+    s.debtArmed = false;
+    s.shownForExpiry = true;
+    s.inRecipes = false;
+    s.entryAt = 0;
+    s.entryElapsedMs = 0;
+    s.migrationGracePending = false;
+    // Internal quiet period starts on the next Recipes entry (never promised as a reward).
+    s.bankedMs = Math.max(s.bankedMs, WINDOW_MS);
+    return s;
   }
 
-  return { FREE_MS, REWARD_MS, STORAGE_KEY, normalize, effectiveNow, ensureFirstOpen, grant, adoptExternalUntil, status, formatRemaining };
+  function recordFullScreenAd(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    s.lastFullScreenAdAt = now;
+    return s;
+  }
+
+  function shouldOfferRewarded(state, now = Date.now(), opts = {}) {
+    const s = normalizeState(state, now);
+    if (opts.adFree) return false;
+    if (opts.online === false) return false;
+    if (s.remainingMs > 0 || s.bankedMs > 0) return false;
+    if (s.isFirstSession || s.migrationGracePending) return false;
+    if (OFFER_SUPPRESS_MS > 0 && s.rewardedDeclinedAt > 0 && (now - s.rewardedDeclinedAt) < OFFER_SUPPRESS_MS) {
+      return false;
+    }
+    return true;
+  }
+
+  function markRewardedDeclined(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    s.rewardedDeclinedAt = now;
+    return s;
+  }
+
+  function recordFirstRecipeAdd(state, now = Date.now()) {
+    const s = normalizeState(state, now);
+    if (s.firstRecipeAddUsed) {
+      return { state: s, granted: false };
+    }
+    s.firstRecipeAddUsed = true;
+    const next = grant(s, WINDOW_MS, now, { bankOnly: !s.inRecipes });
+    return { state: next, granted: true };
+  }
+
+  function formatMinutesLeft(remainingMs) {
+    const ms = Math.max(0, Number(remainingMs) || 0);
+    if (ms <= 0) return 0;
+    return Math.max(1, Math.ceil(ms / 60000));
+  }
+
+  return {
+    STORAGE_KEY,
+    WINDOW_MS,
+    REWARD_MS,
+    GRACE_MS,
+    DAILY_CAP,
+    MIN_GAP_MS,
+    FULLSCREEN_GAP_MS,
+    AUTO_GRANT_COOLDOWN_MS,
+    OFFER_SUPPRESS_MS,
+    localDayKey,
+    defaultState,
+    normalizeState,
+    load,
+    save,
+    ensureFirstOpen,
+    clearDebtOnLaunch,
+    enterRecipes,
+    leaveRecipesState,
+    advance,
+    grant,
+    forgive,
+    decideLeave,
+    recordInterstitialShown,
+    recordFullScreenAd,
+    shouldOfferRewarded,
+    markRewardedDeclined,
+    recordFirstRecipeAdd,
+    formatMinutesLeft,
+  };
 });

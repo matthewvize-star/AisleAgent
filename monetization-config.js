@@ -5,13 +5,17 @@ window.AisleMateMonetizationConfig = {
   // Show discreet banner ads on every view except "tour" (Shop aisle walk).
   quietTabs: ["list", "recipes", "lists"],
 
-  // Ad model (owner decision 30 Dec 2026): NO plain interstitials, ever.
-  // Recipes: first 10 minutes from first app open are free; after that a rewarded
-  // ad grants +10 minutes (stacking). List/Shop/scanner/More are always free.
-  // "Plan 5 dinners for me" stays watch-to-unlock (and also adds 10 min Recipes).
-  interstitialsEnabled: false,
-  recipesFreeMs: 10 * 60 * 1000,
-  rewardFreeDurationMs: 10 * 60 * 1000,    // +10 minutes Recipes per rewarded ad
+  // Recipes never locks. Users get a 5-minute foreground ad-free window; when it expires,
+  // leaving Recipes via a deliberate tab tap shows a warning before one interstitial ad
+  // (5-min interstitial & full-screen gap, 20s hop grace, once-per-expiry, no daily cap).
+  // Shop, List, Add, Scanner, end-of-shop, open, exit, and Back never trigger ads.
+  interstitialsEnabled: true,
+  recipesInterstitialEnabled: true,        // Kill switch: false stops Recipes-exit interstitial
+  recipesFreeMs: 5 * 60 * 1000,            // 5-minute foreground ad-free Recipes window
+  interstitialCooldownMs: 5 * 60 * 1000,   // Minimum 5 minutes between interstitials
+  rewardIntervalMs: 5 * 60 * 1000,         // Legacy setting (kept for compatibility)
+  rewardFreeDurationMs: 5 * 60 * 1000,     // 5-minute ad-free Recipes window per rewarded ad
+  rewardIntroSeconds: 5,                   // Legacy setting (kept for compatibility)
 
   // Label shown on the subtle test preview bar when running outside Google Play / before live AdSense IDs are set.
   showWebPreviewBanner: true,

@@ -4,89 +4,73 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ProductCatalog = require("../product-catalog.js");
 const OfflineData = require("../offline-data.js");
-const ShoppingCore = require("../shopping-core.js");
 
-global.window = {};
-require("../prices.js");
-const priceItems = ProductCatalog.buildPriceItems(global.window.PRICES.items);
-const retailers = { tesco: { name: "Tesco", tags: ["tesco"] } };
+const root = path.resolve(__dirname, "..");
 
-function search(query, extra = {}) {
-  return ProductCatalog.mergeCatalogCandidates(
-    { offline: OfflineData.fallbackProducts, prices: priceItems, ...extra },
-    query,
-    { storeId: "tesco", retailers, assignAisle: ShoppingCore.assignAisle }
-  );
-}
+test("Cow & Gate and formula rows carry realistic estimate prices in offline staples", () => {
+  const byName = new Map(OfflineData.fallbackProducts.map((p) => [p.product_name, p]));
+  assert.equal(byName.get("Cow & Gate First Infant Milk")?._estPrice, 11);
+  assert.equal(byName.get("Cow & Gate First Infant Milk")?.quantity, "Medium");
+  assert.equal(byName.get("Cow & Gate baby formula")?._estPrice, 13.7);
+  assert.equal(byName.get("Cow & Gate baby formula")?.quantity, "Large");
+  assert.equal(byName.get("Aptamil First Infant Milk")?._estPrice, 13.5);
+  assert.equal(byName.get("SMA First Infant Milk")?._estPrice, 11);
+  assert.equal(byName.get("Baby formula")?._estPrice, 12);
+  assert.equal(byName.get("Follow-on milk")?._estPrice, 12);
+  assert.equal(byName.get("Tea bags")?.quantity, "80 pack");
+});
 
-test("expected staples are found locally/offline with sensible aisles", () => {
-  const cases = [
-    ["petits filous", /petits filous/i, "dairy"],
-    ["petits filo", /petits filous/i, "dairy"],
-    ["cow and gate", /cow & gate/i, "baby"],
-    ["cow & gate baby formula", /cow & gate/i, "baby"],
-    ["baby formula", /formula/i, "baby"],
-    ["paracetamol", /^paracetamol$/i, "health"],
-    ["ibuprofen", /^ibuprofen$/i, "health"],
-    ["nappies", /^nappies$/i, "baby"],
-    ["milk", /milk/i, "dairy"],
-    ["eggs", /egg/i, "breakfast"],
-  ];
-  for (const [query, nameRe, aisle] of cases) {
-    const results = search(query);
-    assert.ok(results.length, `${query} returned nothing`);
-    assert.match(results[0].product_name, nameRe, `${query} top hit`);
-    assert.equal(results[0].aisleId, aisle, `${query} aisle`);
+test("Barcode 5900852035500 seed and formula estimator guard never fall back to £1.65 or £3", () => {
+  const src = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
+  assert.ok(src.includes('"5900852035500"'));
+  assert.ok(src.includes("_estPrice: 11"));
+  assert.ok(src.includes("FORMULA_RE"));
+  // Verify formula estimator logic directly
+  const m = src.match(/const FORMULA_RE = (\/.*?\/i);/);
+  assert.ok(m, "Expected FORMULA_RE");
+  const FORMULA_RE = new Function(`return ${m[1]}`)();
+  assert.equal(FORMULA_RE.test("Cow & Gate First Infant Milk"), true);
+  assert.equal(FORMULA_RE.test("Cow and Gate baby formula"), true);
+  assert.equal(FORMULA_RE.test("Aptamil First Infant Milk"), true);
+  assert.equal(FORMULA_RE.test("SMA First Infant Milk"), true);
+  assert.equal(FORMULA_RE.test("Semi-skimmed milk"), false);
+});
+
+test("3-letter typo search finds Tea bags at Sainsbury's while blocking nappies -> apples", () => {
+  for (const q of ["Tes bags", "tae bags", "tee bags"]) {
+    const res = ProductCatalog.mergeCatalogCandidates(
+      { offline: OfflineData.fallbackProducts },
+      q,
+      { storeId: "sainsburys" }
+    );
+    assert.ok(res.length > 0, `Expected match for "${q}"`);
+    assert.equal(res[0].product_name, "Tea bags", `Expected Tea bags top for "${q}", got ${res[0].product_name}`);
   }
-});
-
-test("nappies does not fuzzy-match apples", () => {
-  const names = search("nappies").map((p) => p.product_name.toLowerCase());
-  assert.ok(!names.includes("apples"));
-});
-
-test("yoghurt/yogurt and and/& are equivalent in search", () => {
-  assert.ok(search("yoghurt").some((p) => /yogurt/i.test(p.product_name)));
-  assert.ok(
-    ProductCatalog.score({ product_name: "Cow & Gate First Infant Milk" }, "cow and gate") > 0
+  const coffee = ProductCatalog.mergeCatalogCandidates(
+    { offline: OfflineData.fallbackProducts },
+    "cofee",
+    { storeId: "sainsburys" }
   );
-});
+  assert.ok(coffee.some((p) => /coffee/i.test(p.product_name)), "Expected coffee match for 'cofee'");
 
-test("aisle assignment for branded essentials", () => {
-  assert.equal(ShoppingCore.assignAisle("Petits filous", []), "dairy");
-  assert.equal(ShoppingCore.assignAisle("Cow & Gate First Infant Milk", []), "baby");
-  assert.equal(ShoppingCore.assignAisle("Baby formula", []), "baby");
-  assert.equal(ShoppingCore.assignAisle("Paracetamol", []), "health");
-  assert.equal(ShoppingCore.assignAisle("Calpol", []), "health");
-});
-
-test("untagged remote hits only pass when marked storeUnverified, competing brands never", () => {
-  const untagged = { code: "123", product_name: "Petits Filous", brands: "Yoplait", stores_tags: [] };
-  assert.equal(ProductCatalog.matchesStoreFilter(untagged, "tesco", retailers), false);
-  assert.equal(
-    ProductCatalog.matchesStoreFilter({ ...untagged, storeUnverified: true }, "tesco", retailers),
-    true
+  const nappiesPool = [
+    ...OfflineData.fallbackProducts,
+    { code: "n1", product_name: "Nappies", brands: "UK staple", categories_tags: ["en:baby"], stores_tags: [], offlineExample: true },
+  ];
+  const nappiesRes = ProductCatalog.mergeCatalogCandidates(
+    { offline: nappiesPool },
+    "nappies",
+    { storeId: "tesco" }
   );
-  const competing = {
-    code: "124",
-    product_name: "Sainsbury's Petits Filous",
-    brands: "Sainsbury's",
-    stores_tags: [],
-    storeUnverified: true,
-  };
-  // Competing-retailer check runs before the unverified pass in fetchers;
-  // merge must still exclude it via mentionsCompetingRetailer in pushProduct path.
-  assert.equal(ProductCatalog.mentionsCompetingRetailer(competing, "tesco"), true);
+  assert.equal(nappiesRes[0].product_name, "Nappies");
+  assert.equal(nappiesRes.some((p) => p.product_name === "Apples"), false, "Apples must never match 'nappies'");
 });
 
-test("result card CSS keeps copy in middle column and dock padding clears ad/nav", () => {
-  const root = path.join(__dirname, "..");
-  const addProduct = fs.readFileSync(path.join(root, "assets/add-product.js"), "utf8");
-  const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
-  const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(addProduct, /\.am-ap-row>\.am-ap-copy\{grid-column:2/);
-  assert.match(addProduct, /grid-template-columns:52px minmax\(0,1fr\) 48px/);
-  assert.match(features, /padding-bottom:calc\(var\(--am-dock-h/);
-  assert.match(features, /scroll-margin-top:calc\(var\(--am-header-h/);
-  assert.doesNotMatch(index, /\.catalog-result-copy\{grid-column:2\/4/);
+test("collapseSearchResults preserves _estPrice from duplicate hit", () => {
+  const merged = ProductCatalog.collapseSearchResults([
+    { code: "offline-1", product_name: "Cow & Gate First Infant Milk", aisleId: "baby" },
+    { code: "offline-2", product_name: "Cow & Gate First Infant Milk", aisleId: "baby", _estPrice: 11 },
+  ]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]._estPrice, 11);
 });

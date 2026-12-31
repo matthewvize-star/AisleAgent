@@ -1189,9 +1189,22 @@ async function pushChanges() {
       if (!l || !l.id) continue;
       const loc = parseListLocation(l.id, uid);
       presentListIds.add(l.id);
-      const cleanPayload = sanitizeForFirestore(Object.assign({}, l, { id: loc.listId }));
-      const fp = canonicalStringify(cleanPayload);
+      let payloadObj = Object.assign({}, l, { id: loc.listId });
+      if (Array.isArray(payloadObj.changeLog) && window.ShoppingCore?.normalizeChangeLog) {
+        payloadObj.changeLog = window.ShoppingCore.normalizeChangeLog(payloadObj.changeLog, 100);
+      }
+      let cleanPayload = sanitizeForFirestore(payloadObj);
+      let fp = canonicalStringify(cleanPayload);
       if (seenLists.get(l.id) === fp) continue;
+      // Trim oldest changeLog entries first (halve repeatedly) before giving up on size
+      while (fp.length > MAX_DOC_BYTES && Array.isArray(cleanPayload.changeLog) && cleanPayload.changeLog.length > 0) {
+        const nextLen = Math.floor(cleanPayload.changeLog.length / 2);
+        cleanPayload = Object.assign({}, cleanPayload, {
+          changeLog: nextLen > 0 ? cleanPayload.changeLog.slice(0, nextLen) : [],
+        });
+        fp = canonicalStringify(cleanPayload);
+        l.changeLog = cleanPayload.changeLog.slice();
+      }
       if (fp.length > MAX_DOC_BYTES) {
         oversizedError = '“' + clampText(l.name, 40, 'A list') + '” is too large to sync. Remove old items and try again.';
         setStatus('error', oversizedError);
@@ -1357,9 +1370,9 @@ function attachSpaceListsListener(ownerUid) {
     if (!s) return;
     const isInitialSnap = !initializedListSpaces.has(ownerUid);
     let changed = false;
-    let needsCorrectionPush = false;
     const pendingAlerts = [];
     applyingRemote = true;
+    window._amApplyingRemote = true;
     try {
       snapshot.docChanges().forEach((change) => {
         if (change.doc.metadata.hasPendingWrites) return;
@@ -1395,11 +1408,28 @@ function attachSpaceListsListener(ownerUid) {
         if (!Array.isArray(nextList.sections)) nextList.sections = [];
         if (!Array.isArray(nextList.done)) nextList.done = [];
         if (!Array.isArray(nextList.meals)) nextList.meals = [];
-        // Qty increased remotely on a ticked item = another one needed: untick,
-        // even if the sending (older) build left it ticked. Correction pushes back below.
-        if (prevList && window.ShoppingCore?.reconcileQtyIncreaseUnticks) {
-          if (window.ShoppingCore.reconcileQtyIncreaseUnticks(prevList, nextList).length) needsCorrectionPush = true;
+        const localLog = prevList && Array.isArray(prevList.changeLog) ? prevList.changeLog : [];
+        const remoteLog = Array.isArray(nextList.changeLog) ? nextList.changeLog : [];
+        let mergedLog = window.ShoppingCore?.mergeChangeLogs
+          ? window.ShoppingCore.mergeChangeLogs(localLog, remoteLog, 100)
+          : remoteLog.concat(localLog).slice(0, 100);
+        let needPushBack = false;
+        if (!isInitialSnap && data.updatedBy && data.updatedBy !== uid && remoteLog.length === 0) {
+          const actorName = getOwnerDisplayName(data.updatedBy);
+          const summary = summarizeListChange(prevList, nextList, change.type === 'added' && idx < 0);
+          const synEntry = {
+            id: 'syn-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+            type: 'edit',
+            text: summary.body || ('Updated ' + summary.listName),
+            actor: actorName,
+            at: Date.now(),
+          };
+          mergedLog = window.ShoppingCore?.mergeChangeLogs
+            ? window.ShoppingCore.mergeChangeLogs([synEntry], mergedLog, 100)
+            : [synEntry, ...mergedLog].slice(0, 100);
+          needPushBack = true;
         }
+        nextList.changeLog = mergedLog;
         if (idx >= 0) {
           s.lists[idx] = nextList;
         } else {
@@ -1410,6 +1440,7 @@ function attachSpaceListsListener(ownerUid) {
           }
         }
         changed = true;
+        if (needPushBack) schedulePush(900);
 
         // Queue alert only for remote edits made by someone else after initial load
         if (!isInitialSnap && data.updatedBy && data.updatedBy !== uid) {
@@ -1428,6 +1459,7 @@ function attachSpaceListsListener(ownerUid) {
       if (changed) {
         cfg.lastSyncAt = Date.now();
         saveCfg();
+        if (typeof window._amResyncAllChangeLogBaselines === 'function') window._amResyncAllChangeLogBaselines();
         redrawApp();
       }
       if (pendingOpenListId) {
@@ -1435,8 +1467,8 @@ function attachSpaceListsListener(ownerUid) {
       }
     } finally {
       applyingRemote = false;
+      window._amApplyingRemote = false;
     }
-    if (needsCorrectionPush) schedulePush(600);
     for (let i = 0; i < pendingAlerts.length; i++) {
       const a = pendingAlerts[i];
       sendChangeNotification(a.title, a.body, a.localId);
@@ -2158,34 +2190,8 @@ async function joinHousehold(rawCode, rawName) {
   const memberName = clampText(rawName || getDisplayName(currentUser), 60, 'Household member');
   const invOwnerName = clampText(invData.ownerName, 60, 'Household');
 
-  // Only short-circuit when BOTH directions exist on Firestore.
-  // After a one-way leave or remove, one doc remains and the other is missing;
-  // continuing lets the atomic batch recreate the missing side and rotate the
-  // existing side's code to the new single-use invite.
-  let theirSideExists = false;
-  let mySideExists = false;
-  try {
-    const [theirSnap, mySnap] = await Promise.all([
-      getDoc(doc(db, 'spaces', owner, 'members', uid)),
-      getDoc(doc(db, 'spaces', uid, 'members', owner)),
-    ]);
-    theirSideExists = theirSnap.exists();
-    mySideExists = mySnap.exists();
-  } catch (err) {
-    throw handleFirestoreError(err, OperationType.GET, 'spaces/' + owner + '/members/' + uid);
-  }
-  if (theirSideExists && mySideExists) {
-    if (!cfg.ownerNames || typeof cfg.ownerNames !== 'object') cfg.ownerNames = {};
-    cfg.ownerNames[owner] = invOwnerName;
-    if (cfg.leftOwners && cfg.leftOwners[owner]) delete cfg.leftOwners[owner];
-    if (cfg.joinedOwners.indexOf(owner) === -1) {
-      cfg.joinedOwners = cfg.joinedOwners.concat([owner]).slice(0, 20);
-      saveCfg();
-      attachSpaceListsListener(owner);
-      await pushChanges();
-      redrawApp();
-      renderCard();
-    }
+  // Already connected — don't fail on Firestore member update ban
+  if (cfg.joinedOwners.indexOf(owner) !== -1 || cachedMembers.some((m) => m && m.memberId === owner)) {
     return { owner, ownerName: invOwnerName, alreadyConnected: true };
   }
 
@@ -2439,8 +2445,15 @@ function ensureCardMounted() {
     card.className = 'am-cloud-sync-card';
   }
   const viewListsEl = document.getElementById('viewLists');
-  if (viewListsEl && (card.parentElement !== viewListsEl || viewListsEl.firstElementChild !== card)) {
-    viewListsEl.prepend(card);
+  if (viewListsEl) {
+    const supportEl = document.getElementById('amSupportCard');
+    if (supportEl && supportEl.parentElement === viewListsEl) {
+      if (supportEl.nextElementSibling !== card) {
+        supportEl.after(card);
+      }
+    } else if (card.parentElement !== viewListsEl || viewListsEl.firstElementChild !== card) {
+      viewListsEl.prepend(card);
+    }
   }
   return card;
 }
@@ -3352,16 +3365,11 @@ function enqueueScanLog(input){
   const productName=sanitiseScanField(input&&input.productName, 120);
   const brand=sanitiseScanField(input&&input.brand, 80);
   const category=sanitiseScanField(input&&input.category, 80);
-  // Aisle the user picked it up from (app aisle id, e.g. "dairy") and the
-  // supermarket chain slug (e.g. "tesco") — never branch/location/PII.
-  const aisle=sanitiseScanField(input&&input.aisle, 40).toLowerCase().replace(/[^a-z0-9_-]/g,"");
-  const store=sanitiseScanField(input&&input.store, 40).toLowerCase().replace(/[^a-z0-9_-]/g,"");
   if(!barcode||!productName)return;
   if(seenThisShop.has(barcode))return;
   seenThisShop.add(barcode);
   if(scanQueue.length>=SCAN_Q_MAX)scanQueue.shift();
-  scanQueue.push({barcode, productName, brand, category,
-    ...(aisle?{aisle}:{}), ...(store?{store}:{})});
+  scanQueue.push({barcode, productName, brand, category});
   if(scanQueue.length>=SCAN_FLUSH_N)flushScanLog();
   else if(!scanTimer)scanTimer=setTimeout(flushScanLog, SCAN_FLUSH_MS);
 }
@@ -3371,26 +3379,15 @@ function flushScanLog(){
   if(!scanQueue.length)return;
   if(!scanLogGate()){scanQueue=[];return;}
   const docs=scanQueue.splice(0,scanQueue.length);
-  const writeDocs=(list,includeAisleStore)=>{
-    const batch=writeBatch(db);
-    list.forEach(d=>batch.set(doc(collection(db,"scans")),{
-      barcode:d.barcode,
-      productName:d.productName,
-      brand:d.brand,
-      category:d.category,
-      ...(includeAisleStore&&d.aisle?{aisle:d.aisle}:{}),
-      ...(includeAisleStore&&d.store?{store:d.store}:{}),
-      scannedAt:serverTimestamp()
-    }));
-    return batch.commit();
-  };
-  writeDocs(docs,true).then(()=>{scanRetried=false;}).catch(err=>{
-    // Rules not yet re-published for aisle/store: retry once without the
-    // optional fields so scan logs are not lost in the meantime.
-    if(err?.code==="permission-denied"&&docs.some(d=>d.aisle||d.store)){
-      writeDocs(docs,false).then(()=>{scanRetried=false;}).catch(()=>{});
-      return;
-    }
+  const batch=writeBatch(db);
+  docs.forEach(d=>batch.set(doc(collection(db,"scans")),{
+    barcode:d.barcode,
+    productName:d.productName,
+    brand:d.brand,
+    category:d.category,
+    scannedAt:serverTimestamp()
+  }));
+  batch.commit().then(()=>{scanRetried=false;}).catch(err=>{
     console.warn("scan-log", err?.code==="permission-denied"
       ?"permission-denied":err?.code==="unavailable"
       ?"unavailable":"other");
@@ -3464,8 +3461,7 @@ async function logAnonymousFeedback(input) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const message = clampText(input && input.message, 600, '');
     if (message.length < 3) return false;
-    const rawContext = clampText(input && input.context, 40, 'end_of_shop').toLowerCase();
-    const context = rawContext.replace(/[^a-z0-9_-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'end_of_shop';
+    const context = clampText(input && input.context, 40, 'end_of_shop');
     await addDoc(collection(db, 'feedback'), {
       message,
       context,
@@ -3498,6 +3494,7 @@ window.AisleHouseholdSync = {
   getPendingInviteCode,
   joinHousehold,
   acceptInviteCode,
+  getMyDisplayName: () => (currentUser ? getDisplayName(currentUser) : ''),
   removeMember,
   leaveHousehold,
   confirmRemoveMember,

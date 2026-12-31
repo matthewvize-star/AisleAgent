@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
@@ -51,9 +53,8 @@ import java.util.List;
 /**
  * Coordinates Google UMP UK/GDPR consent, compact 50dp AdMob banner positioned above the
  * bottom navigation bar (on List, Recipes, More — never on Shop/tour), AdMob rewarded
- * interstitial ads (Recipes: first 10 minutes free in JS, then rewarded +10 minutes
- * stacking; also Plan 5 dinners), and Google Play Billing monthly subscription.
- * Plain interstitials are OFF (owner decision 30 Dec 2026): never loaded or shown.
+ * interstitial ads (for 5 more ad-free minutes in Recipes and Plan 5 dinners),
+ * respectful 5-min native backstop cooldown interstitials on Recipes exit, and Google Play Billing monthly subscription.
  */
 final class MonetizationManager implements PurchasesUpdatedListener {
     static final String TAG = "AisleAgentAds";
@@ -65,14 +66,16 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private static final String KEY_REWARD_FREE_UNTIL = "reward_free_until";
     private static final String KEY_REWARDED_AD_EARNED = "rewarded_ad_earned";
 
+    static final boolean INTERSTITIALS_ENABLED = true;
     static final long INTERSTITIAL_EXPIRY_MS = 60L * 60L * 1000L;
     static final long REWARDED_EXPIRY_MS = 60L * 60L * 1000L;
-    static final long INTERSTITIAL_COOLDOWN_MS = 2L * 60L * 1000L;
-    static final long REWARD_FREE_DURATION_MS = 10L * 60L * 1000L;
-    static final boolean INTERSTITIALS_ENABLED = false;
+    static final long INTERSTITIAL_COOLDOWN_MS = 5L * 60L * 1000L;
+    static final long REWARD_FREE_DURATION_MS = 5L * 60L * 1000L;
     static final long SUB_OFFLINE_GRACE_MS = 7L * 24L * 60L * 60L * 1000L;
     static final String SUB_BASE_PLAN_ID = "monthly";
     private static final long BANNER_RETRY_BACKOFF_MS = 30L * 1000L;
+    private static final long AD_LOAD_WATCHDOG_MS = 30L * 1000L;
+    private static final long[] AD_RETRY_BACKOFF_MS = {5_000L, 15_000L, 30_000L, 60_000L};
     private static final String DEFAULT_SUB_PRICE_LABEL = "£1.49";
 
     interface Listener {
@@ -109,6 +112,9 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private volatile long lastBannerFailAtMs = 0L;
     private volatile String bannerError = "";
 
+    // Main-thread handler for load watchdogs and retry backoff
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
     // Interstitial state
     private InterstitialAd interstitialAd;
     private volatile boolean interstitialLoading = false;
@@ -116,6 +122,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private volatile long interstitialLoadedAtMs = 0L;
     private volatile long lastInterstitialShownAtMs = 0L;
     private volatile String interstitialError = "";
+    private int interstitialLoadGen = 0;
+    private int interstitialRetryAttempt = 0;
+    private Runnable interstitialWatchdog;
+    private Runnable interstitialRetryRunnable;
 
     // Rewarded interstitial state
     private RewardedInterstitialAd rewardedAd;
@@ -126,6 +136,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     private volatile boolean rewardedAdEarned = false;
     private volatile int rewardEarnCount = 0;
     private volatile String rewardedError = "";
+    private int rewardedLoadGen = 0;
+    private int rewardedRetryAttempt = 0;
+    private Runnable rewardedWatchdog;
+    private Runnable rewardedRetryRunnable;
 
     // Shared guard so two full-screen formats can never overlap
     private volatile boolean fullScreenShowing = false;
@@ -215,11 +229,8 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 if (bannerAllowed && !bannerLoaded && !bannerLoading) {
                     ensureAdViewLoaded(true);
                 }
-                if (!hasFreshInterstitial()) {
-                    loadInterstitialAd();
-                }
                 if (!hasFreshRewarded()) {
-                    loadRewardedInterstitialAd();
+                    prepareRewardedAd();
                 }
             }
             syncBannerVisibility();
@@ -229,17 +240,47 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     void prepareRewardedAd() {
         runOnUi(() -> {
-            if (adFree) return;
+            if (adFree || destroyed) return;
+            cancelRewardedRetry();
+            rewardedRetryAttempt = 0;
             if (consentInfo == null || consentUpdateFailed) {
                 requestConsentAndInitAds();
+                scheduleRewardedRetry("consent_not_ready");
                 return;
             }
-            if (!canShowAds()) return;
+            if (!canShowAds()) {
+                scheduleRewardedRetry("consent_pending");
+                return;
+            }
             if (!mobileAdsInitialized) {
                 initMobileAdsOnce();
+                scheduleRewardedRetry("sdk_initializing");
                 return;
             }
             loadRewardedInterstitialAd();
+        });
+    }
+
+    void prepareInterstitialAd() {
+        runOnUi(() -> {
+            if (adFree || destroyed || !INTERSTITIALS_ENABLED) return;
+            cancelInterstitialRetry();
+            interstitialRetryAttempt = 0;
+            if (consentInfo == null || consentUpdateFailed) {
+                requestConsentAndInitAds();
+                scheduleInterstitialRetry("consent_not_ready");
+                return;
+            }
+            if (!canShowAds()) {
+                scheduleInterstitialRetry("consent_pending");
+                return;
+            }
+            if (!mobileAdsInitialized) {
+                initMobileAdsOnce();
+                scheduleInterstitialRetry("sdk_initializing");
+                return;
+            }
+            loadInterstitialAd();
         });
     }
 
@@ -249,19 +290,14 @@ final class MonetizationManager implements PurchasesUpdatedListener {
      * whether a show attempt was dispatched on the UI thread.
      */
     boolean showInterstitialAd() {
-        if (!INTERSTITIALS_ENABLED) return false; // interstitials off, always
         final long now = System.currentTimeMillis();
-        if (destroyed || adFree) return false;
+        if (destroyed || adFree || !INTERSTITIALS_ENABLED) return false;
         if (!canShowAds() || !mobileAdsInitialized) {
             Log.d(TAG, "showInterstitialAd skipped: consent/init not ready");
             return false;
         }
         if (fullScreenShowing) {
             Log.d(TAG, "showInterstitialAd skipped: another full-screen ad is showing");
-            return false;
-        }
-        if (rewardFreeUntilMs > 0L && now < rewardFreeUntilMs) {
-            Log.d(TAG, "showInterstitialAd skipped: post-reward grace period active");
             return false;
         }
         if (INTERSTITIAL_COOLDOWN_MS > 0L
@@ -271,7 +307,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             return false;
         }
         if (!hasFreshInterstitial()) {
-            Log.d(TAG, "showInterstitialAd skipped: no fresh ad loaded; triggering preload");
+            Log.d(TAG, "showInterstitialAd skipped: no fresh ad loaded");
             runOnUi(() -> {
                 if (interstitialAd != null && isInterstitialExpired(System.currentTimeMillis())) {
                     Log.i(TAG, "Clearing expired interstitial (>1h)");
@@ -280,19 +316,15 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     interstitialLoadedAtMs = 0L;
                     notifyListener();
                 }
-                loadInterstitialAd();
             });
             return false;
         }
         runOnUi(() -> {
-            if (!isActivityUsable() || !activityResumed || adFree || !canShowAds() || fullScreenShowing) {
+            if (!isActivityUsable() || !activityResumed || adFree || !INTERSTITIALS_ENABLED || !canShowAds() || fullScreenShowing) {
                 Log.d(TAG, "showInterstitialAd aborted on UI thread (lifecycle/guard)");
                 return;
             }
             long uiNow = System.currentTimeMillis();
-            if (rewardFreeUntilMs > 0L && uiNow < rewardFreeUntilMs) {
-                return;
-            }
             if (INTERSTITIAL_COOLDOWN_MS > 0L
                 && lastInterstitialShownAtMs > 0L
                 && (uiNow - lastInterstitialShownAtMs) < INTERSTITIAL_COOLDOWN_MS) {
@@ -324,7 +356,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         lastInterstitialShownAtMs = System.currentTimeMillis();
                         prefs.edit().putLong(KEY_LAST_INTERSTITIAL_SHOWN_AT, lastInterstitialShownAtMs).apply();
                         interstitialError = "";
-                        Log.i(TAG, "Interstitial showed (2 min cooldown started)");
+                        Log.i(TAG, "Interstitial showed (5 min cooldown started)");
                         notifyListener();
                     });
                 }
@@ -341,7 +373,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         fullScreenShowing = false;
                         syncBannerVisibility();
                         notifyListener();
-                        loadInterstitialAd();
                     });
                 }
 
@@ -354,7 +385,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                         fullScreenShowing = false;
                         syncBannerVisibility();
                         notifyListener();
-                        loadInterstitialAd();
                     });
                 }
             });
@@ -368,7 +398,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 fullScreenShowing = false;
                 syncBannerVisibility();
                 notifyListener();
-                loadInterstitialAd();
             }
         });
         return true;
@@ -376,7 +405,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     /**
      * Attempts to show a loaded, non-expired rewarded interstitial ad that grants
-     * a stacking 10-minute Recipes unlock window.
+     * a 5-minute ad-free Recipes window.
      */
     boolean showRewardedAd() {
         return showRewardedAdInternal(true);
@@ -384,7 +413,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     /**
      * Attempts to show a loaded, non-expired rewarded interstitial ad for a single
-     * feature unlock (e.g. Plan 5 dinners) while stacking the 10-minute Recipes window.
+     * feature unlock (e.g. Plan 5 dinners) without altering the 5-minute Recipes window.
      */
     boolean showRewardedAdForFeature() {
         return showRewardedAdInternal(false);
@@ -482,7 +511,7 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             try {
                 ad.show(activity, rewardItem -> runOnUi(() -> {
                     rewardEarnCount += 1;
-                    long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis()) + REWARD_FREE_DURATION_MS; // stacks +10 min
+                    long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis() + REWARD_FREE_DURATION_MS);
                     rewardFreeUntilMs = graceUntil;
                     if (grantTabWindow) {
                         rewardedAdEarned = true;
@@ -539,8 +568,10 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             obj.put("bannerHeightDp", computeVisibleBannerHeightDp());
             obj.put("bannerError", bannerError);
             obj.put("interstitialReady", hasFreshInterstitial());
+            obj.put("interstitialLoading", interstitialLoading);
             obj.put("interstitialError", interstitialError);
             obj.put("rewardedReady", hasFreshRewarded());
+            obj.put("rewardedLoading", rewardedLoading);
             obj.put("rewardedError", rewardedError);
             obj.put("fullScreenShowing", fullScreenShowing);
             obj.put("lastInterstitialShownAt", lastInterstitialShownAtMs);
@@ -716,7 +747,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     if (bannerAllowed && !bannerLoaded && !bannerLoading) {
                         ensureAdViewLoaded(false);
                     }
-                    if (!hasFreshInterstitial()) loadInterstitialAd();
                     if (!hasFreshRewarded()) loadRewardedInterstitialAd();
                 }
             }
@@ -885,7 +915,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                     if (bannerAllowed) {
                         ensureAdViewLoaded(false);
                     }
-                    loadInterstitialAd();
                     loadRewardedInterstitialAd();
                     syncBannerVisibility();
                     notifyListener();
@@ -898,10 +927,79 @@ final class MonetizationManager implements PurchasesUpdatedListener {
         }).start();
     }
 
+    private void cancelInterstitialWatchdog() {
+        if (interstitialWatchdog != null) {
+            mainHandler.removeCallbacks(interstitialWatchdog);
+            interstitialWatchdog = null;
+        }
+    }
+
+    private void cancelInterstitialRetry() {
+        if (interstitialRetryRunnable != null) {
+            mainHandler.removeCallbacks(interstitialRetryRunnable);
+            interstitialRetryRunnable = null;
+        }
+    }
+
+    private void scheduleInterstitialRetry(String reason) {
+        if (destroyed || adFree || !INTERSTITIALS_ENABLED) return;
+        if (interstitialRetryRunnable != null) return;
+        int idx = Math.min(interstitialRetryAttempt, AD_RETRY_BACKOFF_MS.length - 1);
+        long delayMs = AD_RETRY_BACKOFF_MS[idx];
+        interstitialRetryAttempt = Math.min(interstitialRetryAttempt + 1, AD_RETRY_BACKOFF_MS.length - 1);
+        Log.d(TAG, "Scheduling interstitial retry in " + (delayMs / 1000L) + "s (" + reason + ")");
+        interstitialRetryRunnable = () -> {
+            interstitialRetryRunnable = null;
+            if (destroyed || adFree || !INTERSTITIALS_ENABLED) return;
+            if (canShowAds() && mobileAdsInitialized) {
+                loadInterstitialAd();
+            } else {
+                scheduleInterstitialRetry("still_not_ready");
+            }
+        };
+        mainHandler.postDelayed(interstitialRetryRunnable, delayMs);
+    }
+
+    private void cancelRewardedWatchdog() {
+        if (rewardedWatchdog != null) {
+            mainHandler.removeCallbacks(rewardedWatchdog);
+            rewardedWatchdog = null;
+        }
+    }
+
+    private void cancelRewardedRetry() {
+        if (rewardedRetryRunnable != null) {
+            mainHandler.removeCallbacks(rewardedRetryRunnable);
+            rewardedRetryRunnable = null;
+        }
+    }
+
+    private void scheduleRewardedRetry(String reason) {
+        if (destroyed || adFree) return;
+        if (rewardedRetryRunnable != null) return;
+        int idx = Math.min(rewardedRetryAttempt, AD_RETRY_BACKOFF_MS.length - 1);
+        long delayMs = AD_RETRY_BACKOFF_MS[idx];
+        rewardedRetryAttempt = Math.min(rewardedRetryAttempt + 1, AD_RETRY_BACKOFF_MS.length - 1);
+        Log.d(TAG, "Scheduling rewarded retry in " + (delayMs / 1000L) + "s (" + reason + ")");
+        rewardedRetryRunnable = () -> {
+            rewardedRetryRunnable = null;
+            if (destroyed || adFree) return;
+            if (canShowAds() && mobileAdsInitialized) {
+                loadRewardedInterstitialAd();
+            } else {
+                scheduleRewardedRetry("still_not_ready");
+            }
+        };
+        mainHandler.postDelayed(rewardedRetryRunnable, delayMs);
+    }
+
     void loadInterstitialAd() {
-        if (!INTERSTITIALS_ENABLED) return; // interstitials off: never load
         runOnUi(() -> {
-            if (adFree || !mobileAdsInitialized || !canShowAds() || interstitialLoading) return;
+            if (destroyed || adFree || !INTERSTITIALS_ENABLED || interstitialLoading) return;
+            if (!mobileAdsInitialized || !canShowAds()) {
+                scheduleInterstitialRetry("init_or_consent_not_ready");
+                return;
+            }
             long now = System.currentTimeMillis();
             if (interstitialAd != null && !isInterstitialExpired(now)) return;
             if (interstitialAd != null) {
@@ -913,55 +1011,95 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             if (BuildConfig.INTERSTITIAL_AD_UNIT_ID == null || BuildConfig.INTERSTITIAL_AD_UNIT_ID.isEmpty()) {
                 interstitialError = "missing_unit_id";
                 Log.w(TAG, "Interstitial unit ID is empty");
+                notifyListener();
                 return;
             }
+            cancelInterstitialRetry();
+            cancelInterstitialWatchdog();
+            final int gen = ++interstitialLoadGen;
             interstitialLoading = true;
-            Log.d(TAG, "Loading interstitial " + BuildConfig.INTERSTITIAL_AD_UNIT_ID);
-            InterstitialAd.load(
-                appContext,
-                BuildConfig.INTERSTITIAL_AD_UNIT_ID,
-                new AdRequest.Builder().build(),
-                new InterstitialAdLoadCallback() {
-                    @Override
-                    public void onAdLoaded(@NonNull InterstitialAd ad) {
-                        runOnUi(() -> {
-                            interstitialLoading = false;
-                            if (adFree) {
+            interstitialWatchdog = () -> {
+                interstitialWatchdog = null;
+                if (destroyed || adFree || gen != interstitialLoadGen || !interstitialLoading) return;
+                Log.w(TAG, "Interstitial load watchdog fired after 30s (gen=" + gen + ")");
+                interstitialLoadGen += 1;
+                interstitialLoading = false;
+                interstitialError = "timeout";
+                notifyListener();
+                scheduleInterstitialRetry("watchdog_timeout");
+            };
+            mainHandler.postDelayed(interstitialWatchdog, AD_LOAD_WATCHDOG_MS);
+            notifyListener();
+            Log.d(TAG, "Loading interstitial " + BuildConfig.INTERSTITIAL_AD_UNIT_ID + " (gen=" + gen + ")");
+            try {
+                InterstitialAd.load(
+                    appContext,
+                    BuildConfig.INTERSTITIAL_AD_UNIT_ID,
+                    new AdRequest.Builder().build(),
+                    new InterstitialAdLoadCallback() {
+                        @Override
+                        public void onAdLoaded(@NonNull InterstitialAd ad) {
+                            runOnUi(() -> {
+                                if (gen != interstitialLoadGen) return;
+                                cancelInterstitialWatchdog();
+                                cancelInterstitialRetry();
+                                interstitialLoading = false;
+                                interstitialRetryAttempt = 0;
+                                if (adFree || !INTERSTITIALS_ENABLED) {
+                                    interstitialAd = null;
+                                    interstitialReady = false;
+                                    interstitialLoadedAtMs = 0L;
+                                    notifyListener();
+                                    return;
+                                }
+                                interstitialAd = ad;
+                                interstitialReady = true;
+                                interstitialLoadedAtMs = System.currentTimeMillis();
+                                interstitialError = "";
+                                Log.i(TAG, "Interstitial loaded");
+                                notifyListener();
+                            });
+                        }
+
+                        @Override
+                        public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                            final String msg = formatAdError(loadAdError);
+                            Log.w(TAG, "Interstitial failed to load: " + msg);
+                            runOnUi(() -> {
+                                if (gen != interstitialLoadGen) return;
+                                cancelInterstitialWatchdog();
                                 interstitialAd = null;
                                 interstitialReady = false;
                                 interstitialLoadedAtMs = 0L;
-                                return;
-                            }
-                            interstitialAd = ad;
-                            interstitialReady = true;
-                            interstitialLoadedAtMs = System.currentTimeMillis();
-                            interstitialError = "";
-                            Log.i(TAG, "Interstitial loaded");
-                            notifyListener();
-                        });
+                                interstitialLoading = false;
+                                interstitialError = msg;
+                                notifyListener();
+                                scheduleInterstitialRetry("load_failed");
+                            });
+                        }
                     }
-
-                    @Override
-                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                        final String msg = formatAdError(loadAdError);
-                        Log.w(TAG, "Interstitial failed to load: " + msg);
-                        runOnUi(() -> {
-                            interstitialAd = null;
-                            interstitialReady = false;
-                            interstitialLoadedAtMs = 0L;
-                            interstitialLoading = false;
-                            interstitialError = msg;
-                            notifyListener();
-                        });
-                    }
-                }
-            );
+                );
+            } catch (Exception e) {
+                cancelInterstitialWatchdog();
+                interstitialLoading = false;
+                interstitialAd = null;
+                interstitialReady = false;
+                interstitialLoadedAtMs = 0L;
+                interstitialError = "exception=" + e.getClass().getSimpleName() + " msg=" + e.getMessage();
+                Log.e(TAG, "InterstitialAd.load threw: " + interstitialError);
+                notifyListener();
+                scheduleInterstitialRetry("load_exception");
+            }
         });
     }
 
     void loadRewardedInterstitialAd() {
         runOnUi(() -> {
-            if (adFree || !mobileAdsInitialized || !canShowAds() || rewardedLoading) return;
+            if (destroyed || adFree || rewardedLoading) return;
+            if (!mobileAdsInitialized || !canShowAds()) {
+                scheduleRewardedRetry("init_or_consent_not_ready");
+                return;
+            }
             long now = System.currentTimeMillis();
             if (rewardedAd != null && !isRewardedExpired(now)) return;
             if (rewardedAd != null) {
@@ -974,49 +1112,85 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 || BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID.isEmpty()) {
                 rewardedError = "missing_unit_id";
                 Log.w(TAG, "Rewarded interstitial unit ID is empty");
+                notifyListener();
                 return;
             }
+            cancelRewardedRetry();
+            cancelRewardedWatchdog();
+            final int gen = ++rewardedLoadGen;
             rewardedLoading = true;
-            Log.d(TAG, "Loading rewarded interstitial " + BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID);
-            RewardedInterstitialAd.load(
-                appContext,
-                BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID,
-                new AdRequest.Builder().build(),
-                new RewardedInterstitialAdLoadCallback() {
-                    @Override
-                    public void onAdLoaded(@NonNull RewardedInterstitialAd ad) {
-                        runOnUi(() -> {
-                            rewardedLoading = false;
-                            if (adFree) {
+            rewardedWatchdog = () -> {
+                rewardedWatchdog = null;
+                if (destroyed || adFree || gen != rewardedLoadGen || !rewardedLoading) return;
+                Log.w(TAG, "Rewarded load watchdog fired after 30s (gen=" + gen + ")");
+                rewardedLoadGen += 1;
+                rewardedLoading = false;
+                rewardedError = "timeout";
+                notifyListener();
+                scheduleRewardedRetry("watchdog_timeout");
+            };
+            mainHandler.postDelayed(rewardedWatchdog, AD_LOAD_WATCHDOG_MS);
+            notifyListener();
+            Log.d(TAG, "Loading rewarded interstitial " + BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID + " (gen=" + gen + ")");
+            try {
+                RewardedInterstitialAd.load(
+                    appContext,
+                    BuildConfig.REWARDED_INTERSTITIAL_AD_UNIT_ID,
+                    new AdRequest.Builder().build(),
+                    new RewardedInterstitialAdLoadCallback() {
+                        @Override
+                        public void onAdLoaded(@NonNull RewardedInterstitialAd ad) {
+                            runOnUi(() -> {
+                                if (gen != rewardedLoadGen) return;
+                                cancelRewardedWatchdog();
+                                cancelRewardedRetry();
+                                rewardedLoading = false;
+                                rewardedRetryAttempt = 0;
+                                if (adFree) {
+                                    rewardedAd = null;
+                                    rewardedReady = false;
+                                    rewardedLoadedAtMs = 0L;
+                                    notifyListener();
+                                    return;
+                                }
+                                rewardedAd = ad;
+                                rewardedReady = true;
+                                rewardedLoadedAtMs = System.currentTimeMillis();
+                                rewardedError = "";
+                                Log.i(TAG, "Rewarded interstitial loaded");
+                                notifyListener();
+                            });
+                        }
+
+                        @Override
+                        public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                            final String msg = formatAdError(loadAdError);
+                            Log.w(TAG, "Rewarded interstitial failed to load: " + msg);
+                            runOnUi(() -> {
+                                if (gen != rewardedLoadGen) return;
+                                cancelRewardedWatchdog();
                                 rewardedAd = null;
                                 rewardedReady = false;
                                 rewardedLoadedAtMs = 0L;
-                                return;
-                            }
-                            rewardedAd = ad;
-                            rewardedReady = true;
-                            rewardedLoadedAtMs = System.currentTimeMillis();
-                            rewardedError = "";
-                            Log.i(TAG, "Rewarded interstitial loaded");
-                            notifyListener();
-                        });
+                                rewardedLoading = false;
+                                rewardedError = msg;
+                                notifyListener();
+                                scheduleRewardedRetry("load_failed");
+                            });
+                        }
                     }
-
-                    @Override
-                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                        final String msg = formatAdError(loadAdError);
-                        Log.w(TAG, "Rewarded interstitial failed to load: " + msg);
-                        runOnUi(() -> {
-                            rewardedAd = null;
-                            rewardedReady = false;
-                            rewardedLoadedAtMs = 0L;
-                            rewardedLoading = false;
-                            rewardedError = msg;
-                            notifyListener();
-                        });
-                    }
-                }
-            );
+                );
+            } catch (Exception e) {
+                cancelRewardedWatchdog();
+                rewardedLoading = false;
+                rewardedAd = null;
+                rewardedReady = false;
+                rewardedLoadedAtMs = 0L;
+                rewardedError = "exception=" + e.getClass().getSimpleName() + " msg=" + e.getMessage();
+                Log.e(TAG, "RewardedInterstitialAd.load threw: " + rewardedError);
+                notifyListener();
+                scheduleRewardedRetry("load_exception");
+            }
         });
     }
 
@@ -1161,6 +1335,14 @@ final class MonetizationManager implements PurchasesUpdatedListener {
     }
 
     private void clearFullScreenAds() {
+        cancelInterstitialWatchdog();
+        cancelInterstitialRetry();
+        cancelRewardedWatchdog();
+        cancelRewardedRetry();
+        interstitialLoadGen += 1;
+        rewardedLoadGen += 1;
+        interstitialRetryAttempt = 0;
+        rewardedRetryAttempt = 0;
         interstitialAd = null;
         interstitialReady = false;
         interstitialLoading = false;
@@ -1384,7 +1566,6 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 initMobileAdsOnce();
                 if (mobileAdsInitialized) {
                     if (bannerAllowed) ensureAdViewLoaded(false);
-                    loadInterstitialAd();
                     loadRewardedInterstitialAd();
                 }
             }

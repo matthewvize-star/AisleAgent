@@ -199,9 +199,43 @@ function syncListMealsWithSections(targetList){
   if(!targetList||targetList._isPlaceholder||typeof ShoppingCore?.syncPlannedMealsWithList!=="function")return null;
   return ShoppingCore.syncPlannedMealsWithList(targetList);
 }
+const _amChangeLogBaselines = new Map();
+function _amResyncChangeLogBaseline(targetList) {
+  if (!targetList || !targetList.id || typeof ShoppingCore?.snapshotListForChangeLog !== "function") return;
+  _amChangeLogBaselines.set(targetList.id, ShoppingCore.snapshotListForChangeLog(targetList));
+}
+function _amResyncAllChangeLogBaselines() {
+  _amChangeLogBaselines.clear();
+  if (!Array.isArray(store?.lists)) return;
+  for (const l of store.lists) _amResyncChangeLogBaseline(l);
+}
+window._amResyncChangeLogBaseline = _amResyncChangeLogBaseline;
+window._amResyncAllChangeLogBaselines = _amResyncAllChangeLogBaselines;
+function _amActorLabel() {
+  try {
+    const nm = window.AisleHouseholdSync?.getMyDisplayName?.();
+    if (nm && String(nm).trim()) return String(nm).trim();
+  } catch {}
+  return "You";
+}
 function saveStore(){
   if(Array.isArray(store?.lists)){
     for(const l of store.lists)syncListMealsWithSections(l);
+    if(!window._amApplyingRemote&&typeof ShoppingCore?.diffListForChangeLog==="function"&&typeof ShoppingCore?.mergeChangeLogs==="function"){
+      for(const l of store.lists){
+        if(!l||!l.id||l._isPlaceholder)continue;
+        if(!_amChangeLogBaselines.has(l.id)){
+          _amResyncChangeLogBaseline(l);
+          continue;
+        }
+        const prevSnap=_amChangeLogBaselines.get(l.id);
+        const diffs=ShoppingCore.diffListForChangeLog(prevSnap,l,{actor:_amActorLabel(),now:Date.now()});
+        if(diffs.length){
+          l.changeLog=ShoppingCore.mergeChangeLogs(l.changeLog,diffs,ShoppingCore.CHANGE_LOG_LIMIT||100);
+        }
+        _amResyncChangeLogBaseline(l);
+      }
+    }
   }
   try{localStorage.setItem(STORE_KEY,JSON.stringify(store,(k,v)=>(k&&k.charAt(0)==="_"?undefined:v)))}catch(e){}
   if(!canSaveAndShare()){
@@ -222,6 +256,7 @@ window.ensureRecipeCatalog=function(){
   return window._amCatalogPromise;
 };
 let store=loadStore(),aisleIndex=-1,cameraStream=null;
+_amResyncAllChangeLogBaselines();
 store.preferences=store.preferences&&typeof store.preferences==="object"?store.preferences:{ingredients:{},cuisines:{},methods:{}};
 store.preferences.ingredients=store.preferences.ingredients&&typeof store.preferences.ingredients==="object"?store.preferences.ingredients:{};
 store.preferences.cuisines=store.preferences.cuisines&&typeof store.preferences.cuisines==="object"?store.preferences.cuisines:{};
@@ -401,7 +436,7 @@ function writeQueryCache(key,query,items){
 function itemKey(sid,name){return sid+"::"+name}
 function totalItems(){return sections().reduce((n,sec)=>n+sec.items.length,0)}
 function doneCount(){let n=0;const done=doneSet();for(const sec of sections())for(const it of sec.items)if(done.has(itemKey(sec.id,it.name)))n++;return n}
-function remainingIn(sec){const done=doneSet();return sec.items.filter(it=>!done.has(itemKey(sec.id,it.name)))}
+function remainingIn(sec){const done=doneSet();const miss=new Set(Array.isArray(activeList()?.missing)?activeList().missing:[]);return sec.items.filter(it=>!done.has(itemKey(sec.id,it.name))&&!miss.has(itemKey(sec.id,it.name)))}
 function getSharedOwnerInfo(listId) {
   if (window.AisleHouseholdSync && typeof window.AisleHouseholdSync.getListOwnerInfo === "function") {
     return window.AisleHouseholdSync.getListOwnerInfo(listId);
@@ -440,6 +475,7 @@ function updateHeader(){
   progBar.style.width=pct+"%";
   if(progRowEl)progRowEl.hidden=total===0;
   syncHeaderShareBtn();
+  if(window._amSyncListLogBtn)window._amSyncListLogBtn(list,ownerInfo);
   // Single source of truth: header, sticky bar and budget card all
   // derive from totalItems()/doneCount()/basketTotal() on the same
   // active list; refresh sticky on every header update so counts
@@ -4412,7 +4448,6 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     <p class="catalog-note" id="amAppShareNote" style="margin:0 0 .65rem">Help friends stop zig-zagging across supermarkets. 100% free, privacy-focused & offline.</p>
     <div style="display:flex;gap:.55rem;flex-wrap:wrap">
       <button type="button" class="add-btn" id="amBtnShareApp" style="min-height:48px;padding:.45rem 1rem;font-size:.86rem">📲 Share AisleAgent</button>
-      <a href="https://play.google.com/store/apps/details?id=app.aisleagent.shopping" target="_blank" rel="noopener" class="list-btn" style="min-height:48px;padding:.45rem 1rem;font-size:.86rem;text-decoration:none;display:inline-flex;align-items:center;gap:.35rem">⭐ Rate on Play Store</a>
     </div>
   `);
   viewLists.append(data, appSharePanel, $("#voiceSettings"), $("#btnVoice"));
@@ -4424,7 +4459,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     if (shareAppNote) {
       shareAppNote.textContent = allowShare
         ? "Help friends stop zig-zagging across supermarkets. 100% free, privacy-focused & offline."
-        : "Sign in with Google to share AisleAgent, or leave a Play Store rating anytime.";
+        : "Sign in with Google to share AisleAgent with friends.";
     }
   }
   syncAppSharePanel();
@@ -4480,7 +4515,14 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   };
   for(const [id,label] of [["tour","Shop"],["list","List"],["recipes","Recipes"],["lists","More"]]){
     const b=document.createElement("button");b.type="button";b.textContent=label;b.dataset.view=id;
-    b.onclick=()=>showView(id);nav.append(b)
+    b.onclick=()=>{
+      if(typeof window._amBeforeTabLeave==="function"&&window._amBeforeTabLeave(view,id,{deliberateTabTap:true})===false){
+        return;
+      }
+      window._amDeliberateTabNav=true;
+      try{showView(id)}finally{window._amDeliberateTabNav=false}
+    };
+    nav.append(b)
   }
   window.appBack=()=>{
     const open=document.querySelector("dialog[open]");

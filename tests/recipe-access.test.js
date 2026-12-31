@@ -1,56 +1,237 @@
-const assert = require('node:assert/strict');
-const { readFile } = require('node:fs/promises');
-const path = require('node:path');
-const test = require('node:test');
-const RA = require('../recipe-access.js');
-const root = path.resolve(__dirname, '..');
-const T0 = 1_700_000_000_000;
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const RecipeAccess = require("../recipe-access.js");
 
-test('first 10 minutes from first open are free, then expired', () => {
-  const s = RA.ensureFirstOpen({}, T0);
-  assert.equal(s.firstOpenAt, T0);
-  assert.equal(s.accessUntil, T0 + 10 * 60 * 1000);
-  assert.equal(RA.status(s, T0 + 9 * 60 * 1000, { online: true }).allowed, true);
-  assert.equal(RA.status(s, T0 + 9 * 60 * 1000, { online: true }).inFreeWindow, true);
-  const after = RA.status(s, T0 + 10 * 60 * 1000 + 1, { online: true });
-  assert.equal(after.allowed, false);
-  assert.equal(after.expired, true);
+const root = path.resolve(__dirname, "..");
+
+test("recipe-access.js is included in index.html, server.js, sw.js, build.gradle, and MainActivity.java", () => {
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('src="recipe-access.js"'));
+  assert.ok(fs.readFileSync(path.join(root, "server.js"), "utf8").includes('"/recipe-access.js"'));
+  assert.ok(fs.readFileSync(path.join(root, "sw.js"), "utf8").includes('"./recipe-access.js"'));
+  assert.ok(fs.readFileSync(path.join(root, "shopguide-android/app/build.gradle"), "utf8").includes("'recipe-access.js'"));
+  assert.ok(
+    fs.readFileSync(
+      path.join(root, "shopguide-android/app/src/main/java/app/aisleagent/shopping/MainActivity.java"),
+      "utf8"
+    ).includes('"recipe-access.js"')
+  );
 });
 
-test('rewarded grant adds 10 minutes and stacks', () => {
-  let s = RA.ensureFirstOpen({}, T0);
-  s = RA.grant(s, T0 + 5 * 60 * 1000); // 5 left + 10 = until T0+20m
-  assert.equal(s.accessUntil, T0 + 20 * 60 * 1000);
-  s = RA.grant(s, T0 + 30 * 60 * 1000); // expired: from now +10
-  assert.equal(s.accessUntil, T0 + 40 * 60 * 1000);
+function makeMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    _map: map,
+  };
+}
+
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+const BASE = Date.UTC(2026, 11, 31, 10, 0, 0);
+
+test("constants and storage persistence match confirmed owner rules", () => {
+  assert.equal(RecipeAccess.STORAGE_KEY, "aislemate-recipe-access-v1");
+  assert.equal(RecipeAccess.WINDOW_MS, 5 * MIN);
+  assert.equal(RecipeAccess.REWARD_MS, 5 * MIN);
+  assert.equal(RecipeAccess.GRACE_MS, 20 * 1000);
+  assert.equal(RecipeAccess.DAILY_CAP, 0);
+  assert.equal(RecipeAccess.MIN_GAP_MS, 5 * MIN);
+  assert.equal(RecipeAccess.FULLSCREEN_GAP_MS, 5 * MIN);
+  assert.equal(RecipeAccess.AUTO_GRANT_COOLDOWN_MS, 0);
+  assert.equal(RecipeAccess.OFFER_SUPPRESS_MS, 0);
+
+  const store = makeMemoryStorage();
+  const s = RecipeAccess.ensureFirstOpen(RecipeAccess.load(store, BASE), BASE);
+  RecipeAccess.save(s, store, BASE);
+  const reloaded = RecipeAccess.load(store, BASE);
+  assert.equal(reloaded.remainingMs, 5 * MIN);
+  assert.equal(reloaded.isFirstSession, true);
 });
 
-test('ad-free unlimited and offline grace; clock rollback cannot extend', () => {
-  const s = RA.ensureFirstOpen({}, T0);
-  const late = T0 + 60 * 60 * 1000;
-  assert.equal(RA.status(s, late, { online: true, adFree: true }).allowed, true);
-  const off = RA.status(s, late, { online: false });
-  assert.equal(off.allowed, true);
-  assert.equal(off.offlineGrace, true);
-  const seen = { ...s, lastSeenAt: late };
-  assert.equal(RA.status(seen, T0, { online: true }).allowed, false);
-  assert.equal(RA.formatRemaining(10 * 60 * 1000), '10m 00s left');
+test("first session and existing-user migration grace never show an interstitial", () => {
+  let first = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: false });
+  first = RecipeAccess.enterRecipes(first, BASE);
+  first = RecipeAccess.advance(first, 2 * MIN, BASE + 2 * MIN);
+  first = RecipeAccess.advance(first, 2 * MIN, BASE + 4 * MIN);
+  first = RecipeAccess.advance(first, 2 * MIN, BASE + 6 * MIN);
+  assert.equal(first.debtArmed, true);
+  assert.equal(
+    RecipeAccess.decideLeave(first, { preloaded: true, online: true, destination: "list" }, BASE + 6 * MIN).show,
+    false
+  );
+
+  let existing = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: true });
+  existing = RecipeAccess.enterRecipes(existing, BASE);
+  existing = RecipeAccess.advance(existing, 2 * MIN, BASE + 2 * MIN);
+  existing = RecipeAccess.advance(existing, 2 * MIN, BASE + 4 * MIN);
+  existing = RecipeAccess.advance(existing, 2 * MIN, BASE + 6 * MIN);
+  const migDec = RecipeAccess.decideLeave(existing, { preloaded: true, online: true, destination: "list" }, BASE + 6 * MIN);
+  assert.equal(migDec.show, false);
+  assert.equal(migDec.reason, "migration_grace");
 });
 
-test('interstitials disabled in JS, config and native; banner/rewarded remain', async () => {
-  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
-  const cfg = await readFile(path.join(root, 'monetization-config.js'), 'utf8');
-  const java = await readFile(path.join(root, 'shopguide-android/app/src/main/java/app/aisleagent/shopping/MonetizationManager.java'), 'utf8');
-  assert.ok(js.includes('const INTERSTITIALS_ENABLED = false;'));
-  assert.ok(!js.includes('nativeMon.showInterstitialAd'));
-  assert.ok(!js.includes('Test interstitial'));
-  assert.ok(cfg.includes('interstitialsEnabled: false'));
-  assert.ok(java.includes('static final boolean INTERSTITIALS_ENABLED = false;'));
-  assert.ok(java.includes('if (!INTERSTITIALS_ENABLED) return false;'));
-  assert.ok(java.includes('if (!INTERSTITIALS_ENABLED) return;'));
-  assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*10L \* 60L \* 1000L/);
-  assert.ok(js.includes('Recipes are free for your first 10 minutes'));
-  assert.ok(js.includes('syncRecipesNudge'));
-  // No 15-minute grant/copy anywhere in ads code/config/docs (owner: 10+10).
-  for (const src of [js, cfg, java]) assert.doesNotMatch(src, /15\s*(min|minute)|fifteen minutes|15L \* 60L|15 \* 60 \* 1000/);
+test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscreen gap, no daily cap, and kill switch", () => {
+  let s = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: false });
+  // Second launch clears first-session exemption.
+  s = RecipeAccess.clearDebtOnLaunch(s, BASE + MIN);
+  s = RecipeAccess.enterRecipes(s, BASE + MIN);
+
+  // Foreground time stops advancing in background or when ad-free.
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN, { foreground: false });
+  assert.equal(s.remainingMs, 5 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN, { adFree: true });
+  assert.equal(s.remainingMs, 5 * MIN);
+
+  // Expire 5 minutes across valid ticks.
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 5 * MIN);
+  s = RecipeAccess.advance(s, 1 * MIN, BASE + 6 * MIN);
+  assert.equal(s.remainingMs, 0);
+  assert.equal(s.debtArmed, true);
+
+  // Kill switch off blocks interstitial cleanly.
+  const killed = RecipeAccess.decideLeave(
+    s,
+    { preloaded: true, online: true, recipesInterstitialEnabled: false, destination: "list" },
+    BASE + 6 * MIN
+  );
+  assert.equal(killed.show, false);
+  assert.equal(killed.reason, "kill_switch_off");
+
+  // Not preloaded / offline skips without wiping owed debt.
+  const notReady = RecipeAccess.decideLeave(s, { preloaded: false, online: true, destination: "list" }, BASE + 6 * MIN);
+  assert.equal(notReady.reason, "not_ready_or_offline");
+  assert.equal(notReady.forgive, false);
+  const offline = RecipeAccess.decideLeave(s, { preloaded: true, online: false, destination: "list" }, BASE + 6 * MIN);
+  assert.equal(offline.reason, "not_ready_or_offline");
+  assert.equal(offline.forgive, false);
+
+  // Ready & deliberate tap -> show #1!
+  const dec1 = RecipeAccess.decideLeave(s, { preloaded: true, online: true, deliberateTabTap: true, destination: "list" }, BASE + 6 * MIN);
+  assert.equal(dec1.show, true);
+  assert.equal(dec1.reason, "expired_leave");
+
+  // Record shown #1 -> banks 5m quiet period without burning outside Recipes.
+  s = RecipeAccess.recordInterstitialShown(s, BASE + 6 * MIN);
+  assert.equal(s.interstitialsToday, 1);
+  assert.equal(s.debtArmed, false);
+  assert.equal(s.bankedMs, 5 * MIN);
+
+  // Immediate re-decide is blocked (already shown / no debt).
+  assert.equal(
+    RecipeAccess.decideLeave(s, { preloaded: true, online: true, destination: "list" }, BASE + 6 * MIN).show,
+    false
+  );
+
+  // Re-enter Recipes immediately -> banked +5 activates.
+  const t2 = BASE + 6 * MIN;
+  s = RecipeAccess.enterRecipes(s, t2);
+  assert.equal(s.bankedMs, 0);
+  assert.equal(s.remainingMs, 5 * MIN);
+
+  // Armed debt only 4m after interstitial #1 -> blocked by 5m min_gap without forgiving debt.
+  const debtAt4m = { ...s, remainingMs: 0, debtArmed: true, shownForExpiry: false, entryElapsedMs: 25 * 1000 };
+  const gapDec = RecipeAccess.decideLeave(debtAt4m, { preloaded: true, online: true, destination: "list" }, t2 + 4 * MIN);
+  assert.equal(gapDec.reason, "min_gap");
+  assert.equal(gapDec.forgive, false);
+
+  // After 5m elapses, interstitial #2 is allowed immediately (5m fullscreen gap matches 5m interstitial gap).
+  s = RecipeAccess.advance(s, 2 * MIN, t2 + 2 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, t2 + 4 * MIN);
+  s = RecipeAccess.advance(s, 1 * MIN, t2 + 5 * MIN);
+  const dec2 = RecipeAccess.decideLeave(s, { preloaded: true, online: true, destination: "list" }, t2 + 5 * MIN);
+  assert.equal(dec2.show, true);
+  s = RecipeAccess.recordInterstitialShown(s, t2 + 5 * MIN);
+  assert.equal(s.interstitialsToday, 2);
+
+  // Hopping out in < 20s skips temporarily (grace_hop) without wiping debtArmed.
+  const t3 = t2 + 12 * MIN;
+  s = RecipeAccess.enterRecipes(s, t3);
+  s = RecipeAccess.advance(s, 2 * MIN, t3 + 2 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, t3 + 4 * MIN);
+  s = RecipeAccess.advance(s, 1 * MIN, t3 + 5 * MIN);
+  s = RecipeAccess.leaveRecipesState(s, t3 + 5 * MIN);
+  s = RecipeAccess.enterRecipes(s, t3 + 6 * MIN);
+  s = RecipeAccess.advance(s, 10 * 1000, t3 + 6 * MIN + 10 * 1000);
+  const hop = RecipeAccess.decideLeave(s, { preloaded: true, online: true, destination: "list" }, t3 + 6 * MIN + 10 * 1000);
+  assert.equal(hop.reason, "grace_hop");
+  assert.equal(hop.forgive, false);
+
+  // Recent full-screen ad within 5m blocks interstitial without wiping debt.
+  s = RecipeAccess.recordFullScreenAd(s, t3 + 3 * MIN);
+  s = RecipeAccess.advance(s, 15 * 1000, t3 + 6 * MIN + 25 * 1000);
+  const fsGap = RecipeAccess.decideLeave(s, { preloaded: true, online: true, destination: "list" }, t3 + 6 * MIN + 25 * 1000);
+  assert.equal(fsGap.reason, "fullscreen_gap");
+  assert.equal(fsGap.forgive, false);
+
+  // After 5m fullscreen gap passes, interstitial #3 is allowed (no 2/day cap).
+  const t4 = t3 + 8 * MIN + 1000;
+  const dec3 = RecipeAccess.decideLeave(s, { preloaded: true, online: true, destination: "list" }, t4);
+  assert.equal(dec3.show, true);
+  s = RecipeAccess.recordInterstitialShown(s, t4);
+  assert.equal(s.interstitialsToday, 3);
+});
+
+test("banked reward starts on next Recipes entry and does not burn while shopping", () => {
+  let s = RecipeAccess.defaultState(BASE);
+  s = RecipeAccess.grant(s, 5 * MIN, BASE, { bankOnly: true });
+  assert.equal(s.bankedMs, 5 * MIN);
+  assert.equal(s.remainingMs, 0);
+
+  // Time spent outside Recipes never consumes banked time.
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 2 * MIN);
+  assert.equal(s.bankedMs, 5 * MIN);
+
+  // Entering Recipes activates banked time.
+  s = RecipeAccess.enterRecipes(s, BASE + 30 * MIN);
+  assert.equal(s.bankedMs, 0);
+  assert.equal(s.remainingMs, 5 * MIN);
+});
+
+test("no repeat free auto-grant, permanent debt across restarts, no 12h decline suppress, first add bonus, and clock safety", () => {
+  let s = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: false });
+  s = RecipeAccess.clearDebtOnLaunch(s, BASE + MIN);
+  s = RecipeAccess.enterRecipes(s, BASE + MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 5 * MIN);
+  s = RecipeAccess.advance(s, 1 * MIN, BASE + 6 * MIN);
+  assert.equal(s.debtArmed, true);
+  assert.equal(RecipeAccess.shouldOfferRewarded(s, BASE + 6 * MIN, { online: true }), true);
+
+  // Declining does NOT suppress the offer on subsequent Recipes visits.
+  s = RecipeAccess.markRewardedDeclined(s, BASE + 6 * MIN);
+  assert.equal(RecipeAccess.shouldOfferRewarded(s, BASE + 7 * MIN, { online: true }), true);
+
+  // Force-close / restart carries debtArmed forward and grants no new free window even 24h later.
+  s = RecipeAccess.clearDebtOnLaunch(s, BASE + 24 * HOUR);
+  assert.equal(s.debtArmed, true);
+  assert.equal(s.remainingMs, 0);
+  s = RecipeAccess.enterRecipes(s, BASE + 24 * HOUR);
+  assert.equal(s.remainingMs, 0);
+  assert.equal(s.debtArmed, true);
+
+  // No free auto-grant even with debtArmed = false and 48h elapsed.
+  const noDebt = { ...s, debtArmed: false, shownForExpiry: true, remainingMs: 0, bankedMs: 0 };
+  const afterReenter = RecipeAccess.enterRecipes(noDebt, BASE + 48 * HOUR);
+  assert.equal(afterReenter.remainingMs, 0);
+
+  // First recipe add grants +5m once only.
+  const r1 = RecipeAccess.recordFirstRecipeAdd(s, BASE + 24 * HOUR + MIN);
+  assert.equal(r1.granted, true);
+  assert.equal(r1.state.remainingMs, 5 * MIN);
+  const r2 = RecipeAccess.recordFirstRecipeAdd(r1.state, BASE + 24 * HOUR + 2 * MIN);
+  assert.equal(r2.granted, false);
+
+  // Negative tick (clock rollback) does not corrupt remainingMs.
+  const afterBack = RecipeAccess.advance(r2.state, -3 * MIN, BASE + 24 * HOUR);
+  assert.equal(afterBack.remainingMs, 5 * MIN);
+
+  // Absurd jump (>2m single tick) forgives instead of draining window.
+  const afterJump = RecipeAccess.advance(r2.state, 10 * MIN, BASE + 24 * HOUR + 20 * MIN);
+  assert.equal(afterJump.remainingMs, 5 * MIN);
+  assert.equal(afterJump.lastForgiveReason, "clock_jump");
 });

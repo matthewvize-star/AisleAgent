@@ -11,12 +11,13 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   new Function('window', src)(ctx.window);
   const cfg = ctx.window.AisleMateMonetizationConfig;
 
-  assert.equal(cfg.interstitialsEnabled, false);
-  assert.equal(cfg.recipesFreeMs, 10 * 60 * 1000);
-  assert.equal(cfg.rewardFreeDurationMs, 10 * 60 * 1000);
-  assert.equal(cfg.interstitialCooldownMs, undefined);
-  assert.equal(cfg.rewardIntervalMs, undefined);
-  assert.equal(cfg.rewardIntroSeconds, undefined);
+  assert.equal(cfg.interstitialsEnabled, true);
+  assert.equal(cfg.recipesInterstitialEnabled, true);
+  assert.equal(cfg.recipesFreeMs, 5 * 60 * 1000);
+  assert.equal(cfg.interstitialCooldownMs, 5 * 60 * 1000);
+  assert.equal(cfg.rewardIntervalMs, 5 * 60 * 1000);
+  assert.equal(cfg.rewardFreeDurationMs, 5 * 60 * 1000);
+  assert.equal(cfg.rewardIntroSeconds, 5);
   assert.equal(cfg.removeAdsProductId, undefined);
   assert.equal(cfg.adFreePriceLabel, undefined);
   assert.equal(cfg.adFreeSubscriptionProductId, 'ad_free_monthly');
@@ -62,7 +63,6 @@ test('build.gradle uses API 36, minSdk 24, AGP 8.13.2, upgraded SDKs, app.aislea
     "'IS_TEST_ADS'",
     "versionCode",
     "proguard-rules.pro",
-    "'recipe-access.js'",
   ]) {
     assert.ok(gradle.includes(needle), `Missing ${needle} in app/build.gradle`);
   }
@@ -114,17 +114,21 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.ok(java.includes('adContainer.setPadding(0, bannerPadV, 0, bannerPadV);'));
   assert.match(java, /return consentInfo != null && consentInfo\.canRequestAds\(\);/);
   assert.doesNotMatch(java, /consentInfo == null \|\| consentInfo\.canRequestAds/);
+  assert.match(java, /INTERSTITIALS_ENABLED\s*=\s*true;/);
   assert.match(java, /INTERSTITIAL_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
   assert.match(java, /REWARDED_EXPIRY_MS\s*=\s*60L \* 60L \* 1000L/);
-  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*2L \* 60L \* 1000L/);
-  assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*10L \* 60L \* 1000L/);
-  assert.match(java, /INTERSTITIALS_ENABLED\s*=\s*false/);
+  assert.match(java, /INTERSTITIAL_COOLDOWN_MS\s*=\s*5L \* 60L \* 1000L/);
+  assert.match(java, /REWARD_FREE_DURATION_MS\s*=\s*5L \* 60L \* 1000L/);
   assert.match(java, /private volatile boolean fullScreenShowing\s*=\s*false;/);
   assert.match(java, /RewardedInterstitialAd\.load/);
   assert.match(java, /KEY_LAST_INTERSTITIAL_SHOWN_AT/);
   assert.match(java, /KEY_REWARD_FREE_UNTIL/);
   assert.match(java, /KEY_REWARDED_AD_EARNED/);
-  assert.ok(java.includes('now < rewardFreeUntilMs'));
+  // JS RecipeAccess owns the foreground window — native showInterstitialAd must not block on wall-clock rewardFreeUntilMs.
+  assert.ok(!java.includes('now < rewardFreeUntilMs'));
+  assert.ok(java.includes('void prepareInterstitialAd()'));
+  assert.ok(java.includes('void prepareRewardedAd()'));
+  assert.ok(java.includes('clearFullScreenAds()'));
   assert.match(java, /Log\.e\(TAG, "Interstitial failed to show:/);
   assert.match(java, /Log\.e\(TAG, "Rewarded interstitial failed to show:/);
   assert.match(java, /pendingUserRestore/);
@@ -135,7 +139,8 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
     'billingBusy', 'statusMessage',
     'privacyOptionsRequired', 'consentStatus', 'canRequestAds',
     'mobileAdsInitialized', 'isTestAds', 'bannerLoaded', 'bannerHeightDp', 'bannerError',
-    'interstitialReady', 'interstitialError', 'rewardedReady', 'rewardedError',
+    'interstitialReady', 'interstitialLoading', 'interstitialError',
+    'rewardedReady', 'rewardedLoading', 'rewardedError',
     'fullScreenShowing', 'lastInterstitialShownAt', 'rewardFreeUntil', 'rewardedAdEarned', 'rewardEarnCount',
   ]) {
     assert.ok(java.includes(`obj.put("${key}"`), `Missing ${key} in getStateJson()`);
@@ -151,49 +156,37 @@ test('MonetizationManager enforces Billing 9.2.1, Ads 25.6.0, collapsed banner, 
   assert.ok(!java.includes('£2.99'));
 });
 
-test('aislemate-features.js disables interstitials, gates Recipes on RecipeAccess (+10 min), keeps Support card, and locks Plan 5 dinners behind an ad', async () => {
+test('aislemate-features.js uses open Recipes 5-min window, warn-on-leave, Support card first, single Rate entry, and neutral copy', async () => {
   const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
-  assert.ok(js.includes('const INTERSTITIALS_ENABLED = false;'));
-  assert.ok(js.includes('window.RecipeAccess || null'));
-  assert.ok(js.includes('RecipeAccessApi.ensureFirstOpen'));
-  assert.ok(js.includes('RecipeAccessApi.status('));
-  assert.ok(js.includes('if (nextTab === "recipes")'));
-  assert.ok(js.includes('if (!monSt.adFree && !access.allowed)'));
-  assert.ok(js.includes('showRewardOffer(false, "recipes");'));
-  assert.ok(js.includes('function skipRewardOffer()'));
-  assert.ok(js.includes('function goBackFromLockedRecipes()'));
-  assert.ok(js.includes('awaitingRecipesRewardDismiss'));
+  const cjs = await readFile(path.join(root, 'c.js'), 'utf8');
+  assert.ok(js.includes('window.RecipeAccess'));
+  assert.ok(js.includes('recipesInterstitialEnabled: RECIPES_INTERSTITIAL_ENABLED'));
+  assert.ok(js.includes('window._amBeforeTabLeave ='));
+  assert.ok(js.includes('function openRecipeLeaveWarning('));
+  assert.ok(js.includes('Leave Recipes'));
+  assert.ok(js.includes('Stay browsing'));
+  assert.ok(js.includes('Your list is ready. A short ad follows before going to ${destLabel}.'));
+  assert.ok(js.includes('Watch a short ad for 5 more ad-free minutes in Recipes, or carry on — recipes stay open either way.'));
+  assert.ok(js.includes('function willShowExitAdNow('));
+  assert.ok(js.includes('RECIPE_SAVE_INTERVAL_MS = 10000'));
+  assert.ok(js.includes('amFirstRecipeAddDialog'));
+  assert.ok(js.includes("First one's on us — ingredients added to your list — no ad this time."));
+  assert.ok(js.includes('function preloadRewardedAd('));
+  assert.ok(js.includes('function preloadInterstitialAd('));
   assert.ok(js.includes('function showDinnerPlanAdGate(onUnlock)'));
   assert.ok(js.includes('nativeMon.showRewardedAdForFeature()'));
   assert.ok(js.includes('awaitingDinnerPlanReward'));
-  assert.ok(js.includes('id: "amSupportCard"'));
-  assert.ok(js.includes('startSupportRewardAd'));
-  assert.ok(js.includes('suppressNextTabAd = true;'));
   assert.ok(js.includes('rewardEarnCount: Number(parsed.rewardEarnCount) || 0'));
-});
-
-test('constant Support AisleAgent rewarded option in More/Settings', async () => {
-  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+  assert.ok(js.includes('rewardedLoading: Boolean(parsed.rewardedLoading)'));
+  assert.ok(js.includes('interstitialLoading: Boolean(parsed.interstitialLoading)'));
   assert.ok(js.includes('id: "amSupportCard"'));
-  assert.ok(js.includes('Support AisleAgent — watch a short ad'));
-  assert.ok(js.includes('helping keep AisleAgent free'));
-  assert.ok(js.includes('function ensureSupportCardVisible()'));
-  assert.ok(js.includes('host.insertBefore(supportCard, adFreeDetails)'));
-  assert.ok(js.includes('if (nextTab === "lists") ensureSupportCardVisible();'));
-  assert.ok(js.includes('supportCard.hidden = false;'));
-  // inserted immediately after creation, not only at end of More assembly
-  assert.ok(js.indexOf('ensureSupportCardVisible();') < js.indexOf('// Assemble More tab'));
-  assert.ok(js.includes('function startSupportRewardAd()'));
-  assert.ok(js.includes('awaitingSupportReward'));
-  assert.ok(js.includes("You're ad-free — thank you."));
-  assert.ok(js.includes('supportBtn.hidden = true;'));
-  assert.ok(js.includes("You're offline, so no ad can load"));
-  assert.ok(js.includes("That ad didn't finish, so no time was added"));
-  assert.ok(js.includes('ariaLabel: "Support AisleAgent by watching a short rewarded ad, adds 10 minutes of Recipes"'));
-  assert.ok(js.includes('.am-support-card .am-support-btn{min-height:48px'));
-  // Interstitials remain off; support is voluntary rewarded only.
-  assert.ok(js.includes('const INTERSTITIALS_ENABLED = false;'));
-  assert.ok(!js.includes('nativeMon.showInterstitialAd'));
+  assert.ok(js.includes('context: "more_support"'));
+  assert.ok(js.includes('Watch a short ad for 5 more ad-free minutes in Recipes'));
+  assert.ok(!/support us|helping keep AisleAgent free/i.test(js));
+  assert.equal((js.match(/Rate on Play Store/g) || []).length, 1);
+  assert.ok(!cjs.includes('Rate on Play Store'));
+  const syncJs = await readFile(path.join(root, 'household-sync.js'), 'utf8');
+  assert.ok(syncJs.includes("supportEl.after(card)"));
 });
 
 test('Manifest, ProGuard, PhotoProvider, app.json, CI workflow, build script, and MONETIZATION.md are aligned to AisleAgent', async () => {

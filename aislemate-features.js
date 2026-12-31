@@ -161,88 +161,6 @@
 
   let autoSkipTimer = null;
   let lastSummaryListKey = "";
-  let endOfShopStep = 1;
-  let endOfShopStepListId = "";
-  let endOfShopFocusStep = false;
-  let allowBrowseFinishedAisles = false;
-  const POST_COOK_STORAGE_KEY = "aislemate-post-cook-meals-v1";
-  const BOUGHT_COOK_STORAGE_KEY = "aislemate-bought-meals-v1";
-  const POST_COOK_TTL_MS = 24 * 60 * 60 * 1000;
-  const BOUGHT_COOK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-  function compactCookMeal(m) {
-    if (!m || typeof m !== "object" || !m.name) return null;
-    return {
-      id: m.id || m.recipeId || "",
-      recipeId: m.recipeId || m.id || "",
-      name: String(m.name),
-      cuisine: m.cuisine || "",
-      servings: m.servings || 4,
-      prepTimeMins: m.prepTimeMins || 0,
-      cookTimeMins: m.cookTimeMins || 0,
-      totalTimeMins: m.totalTimeMins || 0,
-      thumbnail: m.thumbnail || "",
-      ingredients: Array.isArray(m.ingredients) ? m.ingredients.slice(0, 60) : [],
-      instructions: String(m.instructions || ""),
-    };
-  }
-  function mealIdentityKeys(m) {
-    const out = [];
-    if (m?.id) out.push(`id:${String(m.id)}`);
-    if (m?.recipeId) out.push(`rid:${String(m.recipeId)}`);
-    if (m?.name) out.push(`name:${String(m.name).trim().toLowerCase()}`);
-    return out;
-  }
-  function sameCookMeal(a, b) {
-    if (!a || !b) return false;
-    const ka = mealIdentityKeys(a);
-    const kb = new Set(mealIdentityKeys(b));
-    return ka.some((k) => kb.has(k));
-  }
-  function readStoredCookMeals(key, ttlMs) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.meals)) return [];
-      if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > ttlMs) {
-        localStorage.removeItem(key);
-        return [];
-      }
-      return parsed.meals.map(compactCookMeal).filter(Boolean);
-    } catch { return []; }
-  }
-  function writeStoredCookMeals(key, meals) {
-    try {
-      const clean = (Array.isArray(meals) ? meals : []).map(compactCookMeal).filter(Boolean);
-      if (!clean.length) {
-        localStorage.removeItem(key);
-        return;
-      }
-      localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), meals: clean }));
-    } catch {}
-  }
-  let postShopCookMeals = [];
-  postShopCookMeals = readStoredCookMeals(POST_COOK_STORAGE_KEY, POST_COOK_TTL_MS);
-  let boughtCookMeals = readStoredCookMeals(BOUGHT_COOK_STORAGE_KEY, BOUGHT_COOK_TTL_MS);
-  function setPostShopCookMeals(meals) {
-    postShopCookMeals = (Array.isArray(meals) ? meals : []).map(compactCookMeal).filter(Boolean);
-    writeStoredCookMeals(POST_COOK_STORAGE_KEY, postShopCookMeals);
-  }
-  function mergeIntoBoughtCookMeals(meals) {
-    const incoming = (Array.isArray(meals) ? meals : []).map(compactCookMeal).filter(Boolean);
-    if (!incoming.length) return;
-    const next = [...boughtCookMeals];
-    incoming.forEach((m) => {
-      if (!next.some((x) => sameCookMeal(x, m))) next.push(m);
-    });
-    boughtCookMeals = next;
-    writeStoredCookMeals(BOUGHT_COOK_STORAGE_KEY, boughtCookMeals);
-  }
-  function removeBoughtCookMeal(meal) {
-    if (!meal) return;
-    boughtCookMeals = boughtCookMeals.filter((m) => !sameCookMeal(m, meal));
-    writeStoredCookMeals(BOUGHT_COOK_STORAGE_KEY, boughtCookMeals);
-  }
   const tickSeqByList = new Map();
   function clearAutoSkip() {
     if (autoSkipTimer) { clearTimeout(autoSkipTimer); autoSkipTimer = null; }
@@ -567,14 +485,12 @@
   window._amSyncKeepAwake=syncKeepAwake;
   document.addEventListener("visibilitychange",()=>syncKeepAwake());
   const _amLastScan={code:"",at:0};
-  function enqueueScanOutcome(cleanCode, found, productName, aisleId){
+  function enqueueScanOutcome(cleanCode, found, productName){
     window.AisleScanLog?.enqueue({
       barcode:cleanCode,
       productName:productName||found?.name||"",
       brand:found?.brand||"",
-      category:found?.categories?.[0]||"",
-      aisle:aisleId||found?.aisleId||"",
-      store:typeof activeStoreId==="function"?activeStoreId():""
+      category:found?.categories?.[0]||""
     });
   }
 
@@ -665,14 +581,23 @@
     hotdrinks: 2.5, treats: 2, drinks: 1.6, alcohol: 9, frozen: 2.5, chilled: 2.5,
     house: 2, health: 2.5, baby: 3, pets: 3, other: 1.5,
   };
+  const FORMULA_RE = /(?:infant[\s-]*formula|baby[\s-]*formula|follow[\s-]*on[\s-]*milk|cow\s*(?:&|and)\s*gate|aptamil|\bsma\s+(?:first|pro|follow|little))/i;
   function estimatePrice(item) {
     if (typeof item.price === "number" && Number.isFinite(item.price) && item.price >= 0) {
       return { unit: item.price, source: "custom" };
     }
+    if (typeof item._estPrice === "number" && Number.isFinite(item._estPrice) && item._estPrice >= 0) {
+      return { unit: item._estPrice, source: "estimate" };
+    }
+    const low = String(item.name || "").toLowerCase();
+    const cats = Array.isArray(item.categories) ? item.categories.join(" ").toLowerCase() : String(item.category || "").toLowerCase();
+    if (FORMULA_RE.test(low) || FORMULA_RE.test(cats)) {
+      const large = /\blarge\b|\bbig\b|1\.?2\s*kg/i.test(`${low} ${item.note || ""} ${item.quantity || ""}`);
+      return { unit: large ? 13.7 : 11, source: "estimate" };
+    }
     const key = ShoppingCore.normalizeName(item.name);
     const rep = REPORTED_PRICES[key];
     if (rep && rep.count >= 2) return { unit: rep.price, source: "reported" };
-    const low = String(item.name || "").toLowerCase();
     const hit = PRICE_GUESS.find(([rx]) => rx.test(low));
     const fallback = hit ? hit[1] : AISLE_PRICE_DEFAULT[item.aisleId || ShoppingCore.assignAisle(item.name)] || 1.5;
     return { unit: fallback, source: "estimate" };
@@ -689,35 +614,14 @@
     const p = estimatePrice(item);
     return { total: p.unit * packCount(item), source: p.source };
   }
-  function missingSet(list = activeList()) {
-    if (!list) return new Set();
-    if (!(list._missing instanceof Set)) list._missing = new Set(list.missing || []);
-    return list._missing;
-  }
-  function persistMissing(list = activeList()) {
-    if (!list || list._isPlaceholder) return;
-    list.missing = [...missingSet(list)];
-    saveStore();
-  }
-  function isItemMissing(sec, it, list = activeList()) {
-    if (!sec || !it || !list) return false;
-    return missingSet(list).has(itemKey(sec.id, it.name));
-  }
-  function getMissingEntries(list = activeList()) {
-    if (!list) return [];
-    const done = list._done instanceof Set ? list._done : new Set(list.done || []);
-    const missing = missingSet(list);
-    const out = [];
-    for (const sec of (list.sections || [])) {
-      for (const it of (sec.items || [])) {
-        const key = itemKey(sec.id, it.name);
-        if (missing.has(key) && !done.has(key)) out.push({ sec, it, key });
-      }
-    }
-    return out;
+  function isItemMissing(list, aisleId, name) {
+    if (!list || !Array.isArray(list.missing) || !list.missing.length) return false;
+    return list.missing.includes(itemKey(aisleId, name));
   }
   function basketTotal() {
-    return sections().flatMap((s) => s.items.filter((it) => !isItemMissing(s, it)).map((it) => ({ ...it, aisleId: s.id })))
+    const list = activeList();
+    return sections().flatMap((s) => s.items.map((it) => ({ ...it, aisleId: s.id })))
+      .filter((it) => !isItemMissing(list, it.aisleId, it.name))
       .reduce((sum, it) => sum + itemTotalCost(it).total, 0);
   }
   function isAisleVerified(itemName, storeId = activeStoreId()) {
@@ -827,14 +731,9 @@
   function isAddDrawerVisible() {
     return !store.noListSelected && store.lists.length > 0;
   }
-  let activeListSubtab = "list";
-  try {
-    const savedListSub = sessionStorage.getItem("aislemate-active-list-subtab-v1");
-    if (savedListSub === "list" || savedListSub === "add") activeListSubtab = savedListSub;
-  } catch {}
   function syncAddDrawer() {
     if (!addDrawer) return;
-    addDrawer.hidden = activeListSubtab !== "add" || !isAddDrawerVisible();
+    addDrawer.hidden = !isAddDrawerVisible();
   }
   function addSmartItems(entries) {
     const list = activeList();
@@ -961,9 +860,7 @@
           `“${firstDup.item.name}” is already on your list.`,
           "Add another",
           () => {
-            const prevQty = firstDup.item.qty;
             firstDup.item.qty = (Number(firstDup.item.qty) || 1) + 1;
-            ShoppingCore.untickIfQtyIncreased?.(activeList(), firstDup.sec.id, firstDup.item.name, prevQty, firstDup.item.unit, firstDup.item.qty, firstDup.item.unit);
             persistDone();
             redrawAll();
           }
@@ -1082,15 +979,21 @@
     try { localStorage.setItem("aislemate-recent-items-v1", JSON.stringify(arr)); } catch {}
     renderRecentItemsRow();
   }
-  function getRecentItemsList() {
+  function renderRecentItemsRow() {
+    let host = document.getElementById("amRecentItems");
+    const mount = document.getElementById("amAddHub") || document.querySelector("[data-am-add-product]");
+    if (!host) {
+      host = make("div", { id: "amRecentItems", role: "region", ariaLabel: "Recently added items" });
+      if (mount?.parentElement) mount.parentElement.insertBefore(host, mount);
+    }
     let arr = [];
     try { arr = JSON.parse(localStorage.getItem("aislemate-recent-items-v1") || "[]"); } catch { arr = []; }
-    return Array.isArray(arr) ? arr.filter((n) => typeof n === "string" && n.trim()) : [];
-  }
-  function renderRecentItemsRow() {
-    const stale = document.getElementById("amRecentItems");
-    if (stale) { stale.hidden = true; stale.replaceChildren(); }
-    if (typeof renderUsualsCard === "function") renderUsualsCard({ force: true });
+    if (!Array.isArray(arr) || !arr.length) { host.hidden = true; host.replaceChildren(); return; }
+    host.hidden = false;
+    host.replaceChildren(
+      make("span", { textContent: "Recent" }),
+      ...arr.map((name) => btn(name, () => addCustomOrParsedToList(name), "list-btn"))
+    );
   }
   function redrawAll() {
     saveStore();
@@ -1138,32 +1041,52 @@
       [hidden]{display:none!important}
       html{height:auto!important;min-height:100%!important;overflow-x:clip!important;scroll-padding-top:calc(var(--am-header-h,132px) + .65rem);scroll-padding-bottom:calc(var(--am-dock-h,4.45rem) + 1.25rem)}
       html body{height:auto!important;min-height:100dvh!important;display:flex!important;flex-direction:column!important;overflow-x:clip!important;padding-bottom:0!important;background:var(--bg)!important;color:var(--ink)!important;font-family:Figtree,system-ui,-apple-system,sans-serif}
-      #app{flex:1 0 auto!important;width:100%!important;padding-bottom:calc(var(--am-dock-h,4.45rem) + 1.5rem)!important;box-sizing:border-box}
+      #app{flex:1 0 auto!important;width:100%!important;padding-bottom:1.5rem!important}
       #amBottomDock{position:sticky;bottom:0;left:0;right:0;width:100%;margin-top:auto;flex:none;display:flex;flex-direction:column;z-index:30;background:transparent}
       #amBottomDock>:is(#amStickyTotal,.am-ad-slot,#tabs){position:static!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;z-index:auto!important}
-      header{position:sticky!important;top:0!important;z-index:26!important;padding:.5rem 1rem .48rem!important;background:color-mix(in srgb,var(--bg) 92%,var(--card))!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--ink)!important;border-bottom:1px solid color-mix(in srgb,var(--line) 75%,transparent)!important}
-      @media(max-width:420px){header{padding:.48rem .75rem .44rem!important}}
-      header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.1rem .55rem!important;max-width:34rem!important;margin:0 auto!important}
-      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.5rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:nowrap!important}
-      header .header-brand{display:flex!important;align-items:center!important;gap:.38rem!important;min-width:0!important;flex:0 1 auto!important}
-      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;color:var(--muted)!important;font-size:.82rem!important;font-weight:750!important;letter-spacing:-.01em!important;line-height:1.15!important}
-      header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-direction:row!important;align-items:baseline!important;justify-content:space-between!important;gap:.55rem!important}
-      header .header-meta-row{order:2!important;margin-left:auto!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:.4rem!important;min-width:0!important;flex:0 1 auto!important}
-      header .header-list-label{flex:0 1 auto!important;min-width:0!important;color:var(--muted)!important;font-size:.7rem!important;font-weight:700!important;white-space:nowrap!important}
-      header .header-list-label:not(.shared){display:none!important}
+      header{position:sticky!important;top:0!important;z-index:26!important;background:var(--bg)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
+      header .header-inner{display:flex;flex-wrap:wrap!important;align-items:center;justify-content:space-between;gap:.5rem .75rem}
+      header .header-top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;flex:1 1 100%!important;min-width:0!important;flex-wrap:wrap!important}
+      header .header-brand{display:flex!important;align-items:center!important;gap:.55rem!important;min-width:0!important;flex:1 1 auto!important}
+      header h1{margin:0!important;flex:0 1 auto!important;min-width:0!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;color:var(--ink)!important;font-size:1.22rem!important;line-height:1.15!important}
+      header .header-copy{flex:1 1 100%!important;min-width:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:.3rem!important}
+      header .header-meta-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;min-width:0!important}
+      header .header-list-label{flex:1 1 auto!important;min-width:0!important;color:var(--muted)!important;font-size:.76rem!important;font-weight:650!important;letter-spacing:-.005em!important;white-space:normal!important;overflow-wrap:anywhere!important}
       header .header-progress{flex:0 1 auto!important;min-width:0!important;max-width:none!important}
-      header #count{text-align:right!important;font-size:.76rem!important;font-weight:700!important;color:var(--muted)!important;line-height:1.2!important;white-space:nowrap!important;font-variant-numeric:tabular-nums}
-      #listName,.list-switch{order:1!important;position:relative!important;width:auto!important;max-width:100%!important;flex:0 1 auto!important;display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;gap:.4rem!important;min-width:0!important;background:transparent!important;border:0!important;border-radius:10px!important;padding:.12rem .38rem .12rem .28rem!important;margin:0 0 0 -.28rem!important;color:var(--ink)!important;font-size:1.18rem!important;font-weight:800!important;letter-spacing:-.025em!important;line-height:1.18!important;box-shadow:none!important;min-height:34px!important;height:auto!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important}
-      #listName::before,.list-switch::before{content:""!important;display:block!important;flex:none!important;width:.98rem!important;height:.98rem!important;background:var(--primary)!important;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'/%3E%3C/svg%3E") center/contain no-repeat!important;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'/%3E%3C/svg%3E") center/contain no-repeat!important}
-      #listName::after,.list-switch::after{background:var(--muted)!important;width:.84rem!important;height:.84rem!important}
-      .list-switch.shared{padding:.12rem .55rem!important;margin-left:0!important;background:var(--amber-soft)!important;color:var(--on-amber-soft)!important}
-      .list-switch.shared::before,.list-switch.shared::after{background:var(--on-amber-soft)!important}
-      .list-switch:hover,.list-switch:focus-visible{color:var(--primary)!important;background:color-mix(in srgb,var(--mint) 48%,transparent)!important}
-      @media(max-width:420px){header h1{font-size:.8rem!important}#listName,.list-switch{font-size:1.12rem!important}}
-      header .progress-row{position:absolute!important;left:0!important;right:0!important;bottom:-1px!important;display:flex!important;align-items:center!important;margin:0!important;padding:0!important;pointer-events:none!important}
+      @media(max-width:420px){header h1{font-size:1.16rem!important}}
+      header #count{text-align:right!important;line-height:1.2!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+      .am-list-switch-row{display:flex!important;align-items:center!important;gap:.45rem!important;width:100%!important;min-width:0!important}
+      #listName,.list-switch{width:100%!important;flex:1 1 auto!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;background:var(--card)!important;border:1px solid var(--line)!important;border-radius:13px!important;padding:.45rem .9rem!important;color:var(--ink)!important;font-size:.94rem!important;font-weight:700!important;box-shadow:0 1px 3px rgba(17,30,23,.04)!important;min-height:46px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere!important}
+      #amListLogBtn{flex:none!important;width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important;border-radius:13px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--primary)!important;font:800 1.05rem/1 Inter,system-ui,sans-serif!important;display:grid!important;place-items:center!important;cursor:pointer!important;box-shadow:0 1px 3px rgba(17,30,23,.04)!important;padding:0!important}
+      #amListLogBtn[hidden]{display:none!important}
+      #amListLogBtn:hover,#amListLogBtn:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line))!important;background:var(--mint)!important;color:var(--on-mint)!important}
+      .am-log-list{display:flex;flex-direction:column;gap:.45rem;max-height:58vh;overflow-y:auto;padding:.2rem 0 calc(var(--am-dock-h,4.45rem) + 1rem);margin:.5rem 0}
+      .am-log-row{padding:.55rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);display:grid;gap:.16rem}
+      .am-log-text{font-size:.88rem;font-weight:650;color:var(--ink);line-height:1.35}
+      .am-log-meta{font-size:.76rem;color:var(--muted)}
+      .am-missing-badge{display:inline-block;margin-left:.35rem;font-size:.76rem;font-weight:700;color:var(--amber)}
+      label.item,.am-dialog,.am-dialog button,.am-dialog h3{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+      .am-dialog input,.am-dialog textarea,.am-dialog select{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
+      #amItemActionDialog .am-actions button,#amItemActionDialog .am-item-action-list button{min-height:48px!important;width:100%!important}
+      #amSupportCard{display:block!important}
+      #amSupportCard[hidden]{display:block!important}
+      #amSupportCard .am-support-row a{text-decoration:none!important;white-space:nowrap!important}
+      .am-support-card{margin:0 0 .9rem;padding:1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow);display:grid;gap:.65rem}
+      .am-support-card h3{margin:0;font-size:1.02rem;font-weight:800;color:var(--ink)}
+      .am-support-card .am-pro-note{margin:0}
+      .am-support-actions{display:flex;flex-direction:column;gap:.5rem}
+      .am-support-actions .add-btn,.am-support-actions .list-btn{width:100%;min-height:48px;justify-content:center;text-decoration:none}
+      .am-support-row{display:flex;gap:.5rem;flex-wrap:wrap}
+      .am-support-row .list-btn{flex:1 1 8.5rem;width:auto}
+      .am-recipe-access-chip{display:inline-flex;align-items:center;gap:.35rem;margin:.2rem 0 .6rem;padding:.35rem .7rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--muted);font-size:.78rem;font-weight:650;line-height:1.25}
+      .am-recipe-access-chip[hidden]{display:none!important}
+      .am-recipe-leave-actions{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin-top:.75rem}
+      .am-recipe-leave-actions button{min-height:48px!important;border-radius:12px!important;font-weight:750!important}
+      .list-switch:hover,.list-switch:focus-visible{border-color:color-mix(in srgb,var(--primary) 55%,var(--line))!important;background:color-mix(in srgb,var(--mint) 38%,var(--card))!important;color:var(--ink)!important}
+      header .progress-row{display:flex!important;align-items:center!important;gap:.55rem!important;margin-top:.1rem!important}
       header .progress-row[hidden]{display:none!important}
-      header .progress{flex:1 1 auto!important;height:2.5px!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important}
-      header .progress>*{background:var(--primary)!important;border-radius:0 999px 999px 0!important}
+      header .progress{flex:1 1 auto!important;height:6px!important;margin:0!important;background:var(--paper)!important;border:1px solid var(--line)!important;border-radius:999px!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)!important;overflow:hidden!important}
+      header .progress>*{background:var(--primary)!important;border-radius:999px!important}
 
       #app :is(.add-panel,.section-card,.lists-panel){background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important}
       #app :is(input:not([type=checkbox]),select,textarea){background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
@@ -1216,7 +1139,7 @@
       @media(prefers-reduced-motion:reduce){#app .meal-card,#app .meal-card-media img{transition:none!important}}
       .catalog-result{display:grid;grid-template-columns:3.25rem minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:.38rem .72rem;padding:.75rem;border-radius:14px}
       .catalog-result>img,.catalog-result>.catalog-image-placeholder{grid-column:1;grid-row:1/3;align-self:center;width:3.25rem;height:3.25rem;border-radius:10px;object-fit:contain}
-      .catalog-result-copy{grid-column:2;grid-row:1;min-width:0;width:100%}
+      .catalog-result-copy{grid-column:2/4;grid-row:1;min-width:0}
       .catalog-result-name,.preference-category summary,.preference-ingredient label{color:var(--ink)!important}
       .catalog-result-meta{color:var(--muted)!important}
       .catalog-result>.add-btn{grid-column:3;grid-row:2;justify-self:end;margin-left:0}
@@ -1330,11 +1253,6 @@
       #route .am-no-list-card .am-no-list-alts button{width:100%!important;min-width:0!important;padding:.5rem .75rem!important;margin:0!important}
       .am-no-list-actions{display:flex;flex-direction:column;gap:.55rem;max-width:22rem;margin:0 auto}
       #route .am-no-list-card .am-no-list-actions button{width:100%!important}
-      #route .am-post-cook-card .am-ready-cook{max-width:22rem;margin:.85rem auto .55rem;gap:.55rem}
-      #route .am-post-cook-card .am-ready-cook-kicker{display:none}
-      #route .am-post-cook-card .am-ready-cook button{width:100%!important;font-weight:750!important;font-size:.88rem!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important}
-      #route .am-post-cook-card .am-ready-cook button.primary{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:transparent!important}
-      #route .am-post-cook-card .am-no-list-actions .ghost-btn{background:transparent!important;color:var(--muted)!important;border:1px solid var(--line)!important}
       .am-no-list-existing .list-choice,#route .am-no-list-existing .list-choice{width:100%!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem!important;min-height:52px!important;padding:.7rem .95rem!important;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--paper)!important;color:var(--ink)!important;text-align:left!important;font:650 .92rem Inter,system-ui,sans-serif!important;margin:0!important}
       body:not(.in-aisle) #route{margin-bottom:.8rem!important}
       body:not(.in-aisle) #viewTour .nav-row{position:static!important;bottom:auto!important;margin:.25rem 0 .25rem!important;box-shadow:none!important}
@@ -1371,7 +1289,7 @@
       #route .am-route-hint{margin:0!important;font-size:.74rem!important;color:var(--muted)!important;line-height:1.35!important}
       @keyframes amGentleIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
       .am-fsd-shell:not([hidden]),body.in-aisle #viewTour .section-card{animation:amGentleIn .18s cubic-bezier(.16,1,.3,1)}
-      @media(prefers-reduced-motion:reduce){.am-fsd-shell:not([hidden]),body.in-aisle #viewTour .section-card,.am-achievement-banner{animation:none!important}#route>button,#route>button:hover,#route>button:active,.am-item-popped,label.item,.am-capture-btn,.am-photo-option{transform:none!important;transition:none!important}.am-budget-bar>i,.am-voice-switch::before,.am-voice-switch::after{transition:none!important}}
+      @media(prefers-reduced-motion:reduce){.am-fsd-shell:not([hidden]),body.in-aisle #viewTour .section-card{animation:none!important}#route>button,#route>button:hover,#route>button:active,.am-item-popped,label.item,.am-capture-btn,.am-photo-option{transform:none!important;transition:none!important}.am-budget-bar>i,.am-voice-switch::before,.am-voice-switch::after{transition:none!important}}
 
       #route .am-route-body button,#route .am-fsd-shell button{position:relative!important;width:auto!important;flex:none!important;justify-content:center!important;text-align:center!important}
       #route .am-route-body button::after,#route .am-fsd-shell button::after{display:none!important;content:none!important}
@@ -1381,49 +1299,32 @@
       #route .am-route-top button{padding:.35rem .9rem;min-height:48px;border-radius:999px;border:1px solid var(--line);background:var(--mint);color:var(--on-mint);font-size:.78rem;font-weight:750;cursor:pointer;white-space:nowrap;transition:transform .14s ease,filter .14s ease}
       #route .am-route-top button:active{transform:scale(.97)}
 
-      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:.5rem .85rem;margin-bottom:.55rem;display:grid;gap:.35rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
-      .am-hero-top{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:nowrap;width:100%}
-      .am-hero-top strong{font-size:.98rem;letter-spacing:-.015em;color:var(--ink);white-space:nowrap}
-      .am-hero-top small{color:var(--muted);font-size:.72rem;display:inline-block;margin-left:.35rem}
-      .am-price-row{display:flex;align-items:center;gap:.18rem;min-width:0;flex:1 1 auto}
-      .am-budget-money-icon{font-size:.95rem;margin-right:.25rem;flex:none;line-height:1}
-      .am-budget-cost-label{font-size:.82rem;font-weight:700;color:var(--muted);white-space:nowrap;margin-right:.2rem}
-      .am-info-btn{width:24px;height:24px;min-height:24px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--primary);font-weight:800;font-size:.75rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none}
-      .am-info-btn.sm{width:24px;height:24px;min-height:24px;font-size:.75rem;margin:0 0 0 .25rem}
-      .am-budget-actions{display:flex;align-items:center;gap:.45rem;flex:none}
-      .am-budget-status{font-size:.75rem;color:var(--muted);font-weight:650;white-space:nowrap}
-      .am-budget-pill{font-size:.74rem;font-weight:750;color:var(--muted);padding:.12rem .45rem;border-radius:999px;background:var(--paper);white-space:nowrap}
-      .am-budget-pill.over{color:var(--on-amber-soft);background:var(--amber-soft)}
+      .am-hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:1rem 1.1rem;margin-bottom:.8rem;display:grid;gap:.45rem;box-shadow:var(--shadow);font-variant-numeric:tabular-nums}
+      .am-hero-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+      .am-hero-top strong{font-size:1.12rem;letter-spacing:-.015em;color:var(--ink)}
+      .am-hero-top small{color:var(--muted);font-size:.76rem;display:block;margin-top:.06rem}
+      .am-price-row{display:flex;align-items:center;gap:.18rem}
+      .am-info-btn{width:48px;height:48px;min-height:48px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--primary);font-weight:800;font-size:.9rem;line-height:1;display:inline-grid;place-content:center;cursor:pointer;flex:none}
+      .am-info-btn.sm{width:48px;height:48px;min-height:48px;font-size:.82rem;margin:-10px 0 -10px .15rem}
       .am-hero-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
-      .am-budget-bar{height:4px;border-radius:999px;background:var(--paper);overflow:hidden;margin-top:.05rem}
+      .am-budget-bar{height:6px;border-radius:999px;background:var(--paper);overflow:hidden}
       .am-budget-bar>i{display:block;height:100%;background:var(--primary);transition:width .25s}
       .am-budget-bar.over>i{background:var(--amber)}
-      .am-budget-meta{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.76rem;color:var(--muted)}
-      .am-link-btn{background:none;border:0;color:var(--primary);font-weight:750;font-size:.8rem;min-height:34px;padding:.15rem .35rem;cursor:pointer;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+      .am-budget-meta{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
+      .am-link-btn{background:none;border:0;color:var(--primary);font-weight:750;font-size:.84rem;min-height:48px;padding:.2rem .35rem;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-budget-edit{display:flex;gap:.4rem;align-items:center;margin-top:.1rem}
-      .am-budget-edit input{flex:1;max-width:8.5rem;min-height:40px;padding:.35rem .65rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)!important}
-      .am-budget-edit button{min-height:40px;padding:0 .85rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.8rem;cursor:pointer}
+      .am-budget-edit input{flex:1;max-width:8.5rem;min-height:48px;padding:.45rem .75rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)!important}
+      .am-budget-edit button{min-height:48px;padding:0 .95rem;border-radius:999px;border:0;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.82rem;cursor:pointer}
       .am-budget-edit button.ghost{background:var(--paper);color:var(--ink)}
 
-      .am-add-drawer{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;margin-bottom:.65rem;min-width:0;max-width:100%}
+      .am-add-drawer{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;margin-bottom:.8rem;min-width:0;max-width:100%}
       .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important;min-width:0;max-width:100%}
-      .am-fav-empty{padding:.05rem .15rem;margin:0;text-align:left}
-      .am-fav-empty .catalog-note{margin:0;font-size:.74rem;color:var(--muted)}
+      .am-fav-empty{padding:.1rem .25rem;margin:0;text-align:center}
+      .am-fav-empty .catalog-note{margin:0;font-size:.76rem;color:var(--muted)}
       .am-add-hub,.section-card,.am-search-row,#amBrowseWrap,.am-filter-row{scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
       .am-add-hub{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.05rem 1.1rem;margin-bottom:.8rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;box-shadow:var(--shadow);min-width:0;max-width:100%}
       .am-add-hub-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .65rem;min-width:0}
       .am-add-hub-head h3{margin:0!important;font-size:1.02rem!important;font-weight:800;color:var(--ink)}
-      #amBrowseWrap{border:2px solid var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent),var(--shadow)}
-      #amBrowseWrap .am-add-hub-head h3{font-size:1.25rem!important}
-      .am-add-search-row{display:flex;align-items:stretch;gap:.5rem;min-width:0;margin-top:.1rem}
-      .am-add-search-icon{flex:none;width:56px;min-height:56px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--primary-btn);color:#fff}
-      .am-add-search-icon svg{width:24px;height:24px}
-      .am-add-first-hint{display:flex;gap:.75rem;align-items:center;justify-content:space-between;flex-wrap:nowrap;margin:0 0 .9rem;padding:.75rem .9rem;border-radius:14px;background:var(--mint);color:var(--on-mint);font-size:.88rem;line-height:1.35;font-weight:700;overflow-wrap:break-word}
-      .am-add-first-hint>span{flex:1 1 auto;min-width:0}
-      .am-add-first-hint[hidden]{display:none!important}
-      .am-add-first-hint button{min-height:48px;padding:.35rem .95rem;border:0;border-radius:999px;background:var(--primary-btn);color:#fff;font-weight:800;font-size:.86rem;cursor:pointer;flex:none;white-space:nowrap}
-      .am-empty-add-cta{width:100%;min-height:60px;font-size:1.05rem!important}
-      @media (prefers-reduced-motion:reduce){#amBrowseWrap{box-shadow:var(--shadow)}}
       .am-details-toggle{display:inline-flex;align-items:center;gap:.3rem;min-height:48px;padding:.25rem .55rem;margin:-.35rem -.45rem -.35rem 0;border:0;border-radius:10px;background:transparent;color:var(--primary);font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap;flex:none;transition:background-color .16s ease,color .16s ease}
       .am-details-toggle:hover,.am-details-toggle:focus-visible{background:color-mix(in srgb,var(--mint) 65%,transparent);outline:none}
       .am-details-toggle svg{width:.95rem;height:.95rem;transition:transform .2s cubic-bezier(.16,1,.3,1)}
@@ -1434,10 +1335,9 @@
       .am-quick-add button:active{transform:scale(.97)}
       .am-typo-hint{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.35rem .75rem;border-radius:12px;border:1px solid var(--amber);background:var(--amber-soft);color:var(--on-amber-soft);font-size:.84rem;font-weight:650}
       .am-typo-hint[hidden]{display:none!important}
-      .am-capture-caption{font-size:.76rem;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:.85rem 0 .4rem}
-      .am-capture-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.25rem 0 .75rem}
-      .am-capture-btn{min-height:2.6rem;padding:.4rem .65rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.75rem;line-height:1.1;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.28rem;transition:transform .14s ease,background-color .16s ease,border-color .16s ease;white-space:nowrap}
-      .am-capture-btn svg{width:1.15rem;height:1.15rem;flex:none;color:var(--primary)}
+      .am-capture-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:0}
+      .am-capture-btn{min-height:3.3rem;padding:.5rem .45rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font-weight:700;font-size:.76rem;line-height:1.1;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.28rem;transition:transform .14s ease,background-color .16s ease,border-color .16s ease;white-space:nowrap}
+      .am-capture-btn svg{width:1.3rem;height:1.3rem;flex:none;color:var(--primary)}
       .am-capture-btn:hover,.am-capture-btn:focus-visible{border-color:color-mix(in srgb,var(--primary) 45%,var(--line));background:color-mix(in srgb,var(--mint) 38%,var(--paper));outline:none}
       .am-capture-btn:active{transform:scale(.96)}
       .am-capture-btn.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
@@ -1448,12 +1348,10 @@
       .am-toolbar button.primary{background:var(--mint);color:var(--on-mint);border-color:transparent}
       .am-toolbar button.active{border-color:var(--primary);background:var(--mint);color:var(--on-mint)}
       #app .catalog-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;align-items:center;margin-bottom:.3rem}
-      #app #productSearch{grid-column:1/-1;flex:1;min-width:0;width:100%;min-height:56px!important;padding:.7rem .95rem;font-size:1rem!important;font-weight:650;border:2px solid var(--primary)!important;border-radius:14px!important;background:var(--paper)!important;color:var(--ink)!important;outline:none!important;scroll-margin-top:calc(var(--am-header-h,132px) + .65rem);scroll-margin-bottom:calc(var(--am-dock-h,4.45rem) + 1rem);transition:box-shadow .16s ease}
-      #app #productSearch:focus,#app #productSearch:focus-visible{outline:none!important;border-color:var(--primary)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 26%,transparent)!important}
+      #app #productSearch{grid-column:1/-1;width:100%;min-height:48px!important;padding:.55rem .85rem;font-size:.94rem}
       #app #supermarketSelect{grid-column:1/-1;width:100%;min-height:48px!important;padding:.45rem .75rem;font-size:.86rem}
-      #app .am-unified-add .am-capture-bar{grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.25rem 0 .8rem}
-      #app .am-unified-add .am-capture-btn{min-height:38px;flex-direction:row;padding:.4rem .65rem;border-radius:999px;font-size:.74rem;gap:.35rem}
-      #app .am-unified-add .am-capture-btn svg{width:1.05rem;height:1.05rem}
+      #app .am-unified-add .am-capture-bar{grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+      #app .am-unified-add .am-capture-btn{min-height:48px;flex-direction:row;padding:.35rem .45rem;border-radius:999px;font-size:.74rem}
       #app .am-unified-add>.add-panel,#app .am-unified-add-panel{margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
       #app .am-unified-add,#app .am-unified-add>#amBrowseWrap,#app .am-unified-add-panel,#app .am-unified-add #productResults,#app .am-unified-add .am-ap-results,#app .am-unified-add .am-ap-list,#app .am-unified-add .am-ap-copy{min-width:0!important;max-width:100%!important}
       #app .am-unified-add #productResults,#app .am-unified-add .am-ap-results,#app .am-unified-add .am-ap-list,#app .am-unified-add .am-ap-results>*{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;max-height:none;overflow:visible}
@@ -1461,14 +1359,6 @@
       #app .am-unified-add .am-ap-cat{white-space:normal;overflow:visible;text-overflow:unset}
       #app .am-unified-add .am-ap-row,#app .am-unified-add .catalog-result{max-width:100%;min-width:0;display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-template-rows:auto;align-items:center;gap:.75rem;padding:.75rem 2px;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
       #app .am-unified-add .am-ap-thumb{width:52px;height:52px;border-radius:12px}
-      #app .am-unified-add .am-ap-row>.am-ap-thumb{grid-column:1}
-      #app .am-unified-add .am-ap-row>.am-ap-copy{grid-column:2;min-width:0;width:100%;justify-items:start}
-      #app .am-unified-add .am-ap-row>.am-ap-plus-btn{grid-column:3;justify-self:end}
-      #app .am-unified-add .am-ap-name{overflow-wrap:break-word;word-break:normal;min-width:0;max-width:100%}
-      #app .am-unified-add .am-ap-cat{justify-self:start;max-width:100%}
-      #app .am-unified-add .am-ap-meta{overflow-wrap:break-word;min-width:0}
-      #app .am-capture-bar,#app .catalog-controls,#app #productSearch,#app .am-ap-results{scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
-      #amRecentItems{scroll-margin-bottom:calc(var(--am-dock-h,4.45rem) + 1rem)}
       #app .am-unified-add .am-ap-plus-btn{width:48px;height:48px;min-width:48px;min-height:48px}
       #app .am-unified-add .catalog-note{text-align:center;margin:.65rem 0 .75rem}
       #app .am-unified-add .am-ap-copy .price{grid-column:auto;justify-self:start}
@@ -1500,18 +1390,20 @@
       #route .am-route-empty-actions button::after{display:none!important;content:none!important}
       .am-route-empty-actions button.primary,#route .am-route-empty-actions button.primary{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:transparent!important}
 
-      .am-usuals-card{background:transparent;border:0;border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:0;padding:.65rem 0 .05rem;margin:.2rem 0 0;display:grid;gap:.35rem;box-shadow:none;min-width:0;overflow:hidden}
+      .am-usuals-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:.7rem .85rem;margin-bottom:.8rem;display:grid;gap:.4rem;box-shadow:var(--shadow);min-width:0}
       .am-usuals-card[hidden]{display:none}
-      .am-usuals-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:24px}
-      .am-usuals-head h3{margin:0!important;font-size:.74rem!important;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-      .am-usuals-head .am-link-btn{min-height:32px;font-size:.78rem;padding:.1rem .25rem}
-      .am-usual-chips{display:flex;flex-wrap:nowrap;gap:.42rem;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;margin:0;padding:.08rem 0 .12rem;scroll-padding-inline:.25rem;scrollbar-width:none;-ms-overflow-style:none}
-      .am-usual-chips::-webkit-scrollbar{display:none}
-      .am-usual-chip{flex:0 0 auto;min-height:38px;padding:.22rem .78rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.8rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:.3rem}
+      .am-usuals-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+      .am-usuals-head h3{margin:0!important;font-size:.86rem!important;font-weight:800;color:var(--ink)}
+      .am-usual-chips{display:flex;flex-wrap:nowrap;gap:.42rem;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding-bottom:.1rem;scrollbar-width:thin}
+      .am-usual-chip{flex:0 0 auto}
+      .am-usual-chip{min-height:48px;padding:.35rem .85rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.82rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:.32rem}
       .am-usual-chip.due{border-color:color-mix(in srgb,var(--amber) 55%,var(--line));background:var(--amber-soft);color:var(--on-amber-soft)}
-      .am-usual-low{font-size:.66rem;font-weight:800;color:var(--amber);text-transform:uppercase;letter-spacing:.04em}
+      .am-usual-low{font-size:.68rem;font-weight:800;color:var(--amber);text-transform:uppercase;letter-spacing:.04em}
       .am-usual-chip.due .am-usual-low{color:var(--on-amber-soft);opacity:.88}
-      #amRecentItems{display:none!important}
+      #amRecentItems{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:.55rem .85rem;margin-bottom:.8rem;display:flex;align-items:center;gap:.45rem;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;box-shadow:var(--shadow);min-width:0;max-width:100%;scrollbar-width:thin}
+      #amRecentItems[hidden]{display:none!important}
+      #amRecentItems>span{flex:none;font-size:.8rem;font-weight:800;color:var(--muted);padding-right:.15rem}
+      #amRecentItems>button.list-btn{flex:0 0 auto;min-height:48px!important;padding:.35rem .9rem!important;border-radius:999px!important;font-size:.82rem!important;font-weight:700!important;white-space:nowrap}
 
       .am-order-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.15rem 0 .45rem;font-size:.78rem;color:var(--muted)}
       .am-order-bar button{background:none;border:0;color:var(--primary);font-weight:750;font-size:.8rem;min-height:48px;padding:.2rem 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
@@ -1525,37 +1417,9 @@
       .am-summary-stat.over strong{color:var(--amber)}
       .am-summary-leftovers{display:grid;gap:.35rem;border-top:1px solid var(--line);padding-top:.65rem}
       .am-summary-leftovers h4{margin:0;font-size:.86rem;font-weight:750;color:var(--ink)}
-      .am-summary-missing{display:grid;gap:.5rem;padding:.8rem .9rem;border-radius:16px;border:1px solid color-mix(in srgb,var(--amber) 45%,var(--line));background:color-mix(in srgb,var(--amber-soft) 55%,var(--card))}
-      .am-summary-missing h4{margin:0;font-size:.88rem;font-weight:800;color:var(--on-amber-soft)}
-      .am-summary-missing-note{margin:0;font-size:.8rem;line-height:1.35;color:var(--muted)}
-      .am-missing-list{display:grid;gap:.35rem}
-      .am-missing-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.35rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
-      .am-missing-row:last-child{border-bottom:0}
-      .am-missing-copy{min-width:0;display:grid;gap:.05rem}
-      .am-missing-copy strong{font-size:.88rem;font-weight:700;color:var(--ink);overflow-wrap:break-word}
-      .am-missing-copy small{font-size:.75rem;color:var(--muted)}
-      .am-missing-chip-btn{flex:none;min-height:48px;padding:.3rem .72rem;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--muted);font-size:.76rem;font-weight:750;cursor:pointer;white-space:nowrap}
-      .am-missing-chip-btn:hover,.am-missing-chip-btn:focus-visible{border-color:var(--amber);color:var(--on-amber-soft);background:var(--amber-soft);outline:none}
-      .am-missing-chip-btn.is-active{border-color:color-mix(in srgb,var(--amber) 55%,var(--line));background:var(--amber-soft);color:var(--on-amber-soft)}
-      label.item.am-item-missing .item-name{opacity:.68}
-      label.item.am-item-missing .item-body{color:var(--muted)}
-      .am-missing-badge{display:inline-block;margin-left:.4rem;font-size:.72rem;font-weight:800;color:var(--amber)}
-      .am-lr-row.is-missing .am-lr-name{opacity:.65}
-      .am-finish-missing{padding:.75rem .85rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--amber) 45%,var(--line));background:color-mix(in srgb,var(--amber-soft) 50%,var(--card));display:grid;gap:.45rem;margin-top:.55rem}
-      .am-finish-missing h4{margin:0;font-size:.88rem;font-weight:800;color:var(--on-amber-soft)}
-      .am-finish-missing p{margin:0;font-size:.8rem;line-height:1.35;color:var(--ink)}
       .am-summary-actions{display:flex;gap:.5rem;flex-wrap:wrap;padding-top:.35rem}
-      .am-summary-actions.is-final{flex-direction:column;gap:.55rem;padding-top:.2rem}
       .am-summary-actions button{flex:1;min-height:48px;min-width:8.5rem;padding:.5rem 1rem;border-radius:999px;font-weight:750;font-size:.86rem;cursor:pointer;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;text-align:center}
-      .am-summary-actions.is-final>button{flex:none;width:100%}
       .am-summary-actions button.primary{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:transparent}
-      .am-summary-actions button.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent);background:transparent}
-      .am-summary-actions button.am-summary-back{background:transparent;color:var(--muted)}
-      .am-summary{animation:amSummaryFlow .18s ease-out}
-      @keyframes amSummaryFlow{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-      @media (prefers-reduced-motion:reduce){.am-summary{animation:none}}
-      .am-summary-prompt:focus-visible{outline:3px solid var(--primary);outline-offset:3px;border-radius:6px}
-      .am-summary-actions,.am-review-trigger-card,.am-loyalty-card{scroll-margin-bottom:calc(var(--am-dock-h,4.45rem) + 1rem)}
 
       .am-forgot-tools{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:.55rem 0}
       .am-forgot-tools button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:750;font-size:.88rem;cursor:pointer}
@@ -1563,43 +1427,32 @@
       .am-forgot-usuals{margin-top:.6rem;display:grid;gap:.38rem}
       .am-forgot-usuals small{font-size:.75rem;font-weight:700;color:var(--muted)}
 
-      .am-search-row{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;margin-bottom:.75rem;min-width:0;max-width:100%}
-      .am-search-subrow{display:flex;align-items:center;gap:.45rem;width:100%;min-width:0}
-      .am-search-wrap{position:relative;width:100%;min-width:0;flex:1 1 auto;display:flex;align-items:center}
+      .am-search-row{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin-bottom:.8rem;min-width:0;max-width:100%}
+      .am-search-wrap{position:relative;width:100%;min-width:0;display:flex;align-items:center}
       .am-search-wrap[hidden]{display:none!important}
-      .am-filter-search-btn{display:none!important;flex:0 0 auto;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+      .am-filter-search-btn{flex:0 0 auto;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:inline-grid;place-content:center;cursor:pointer}
       .am-filter-search-btn.active{background:var(--mint);color:var(--on-mint);border-color:color-mix(in srgb,var(--primary) 35%,transparent)}
-      .am-search-wrap input{width:100%;min-width:0;min-height:42px!important;height:42px;padding:.4rem 2.4rem .4rem .9rem;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-size:.88rem!important}
-      .am-search-clear{position:absolute;right:0;width:38px;height:42px;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.15rem;line-height:1;display:grid;place-content:center;cursor:pointer;padding:0!important}
-      .am-filter-row{display:flex;align-items:center;width:100%;min-width:0}
-      .am-filter-seg{display:flex;width:100%;flex:1 1 100%;align-items:center;gap:3px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--line) 42%,var(--paper));border:1px solid var(--line);box-sizing:border-box}
-      #app .am-filter-seg>button.am-seg-btn{position:relative;appearance:none;border:1px solid transparent!important;background:transparent!important;color:var(--muted)!important;min-height:42px!important;height:42px;flex:1 1 50%;padding:0 .55rem!important;border-radius:999px!important;font-weight:700!important;font-size:.82rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease;box-shadow:none!important}
+      .am-search-wrap input{width:100%;min-width:0;min-height:48px;padding:.5rem 3.1rem .5rem .9rem;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;font-size:.9rem!important}
+      .am-search-clear{position:absolute;right:0;width:48px;height:48px;border:0!important;background:transparent!important;color:var(--muted)!important;font-size:1.15rem;line-height:1;display:grid;place-content:center;cursor:pointer;padding:0!important}
+      .am-filter-row{display:flex;align-items:center;justify-content:flex-start;gap:.35rem;width:100%;min-width:0;flex-wrap:wrap}
+      .am-filter-seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--line) 42%,var(--paper));border:1px solid var(--line);flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box}
+      #app .am-filter-seg>button.am-seg-btn{position:relative;appearance:none;border:1px solid transparent!important;background:transparent!important;color:var(--muted)!important;min-height:44px!important;height:44px;padding:0 .55rem!important;border-radius:999px!important;font-weight:700!important;font-size:.81rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.28rem;transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease;box-shadow:none!important}
       #app .am-filter-seg>button.am-seg-btn::after{content:"";position:absolute;inset:-4px -2px}
       #app .am-filter-seg>button.am-seg-btn:hover:not(.active){color:var(--ink)!important}
       #app .am-filter-seg>button.am-seg-btn.active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:color-mix(in srgb,var(--primary) 35%,transparent)!important;box-shadow:0 1px 2px rgba(9,54,34,.08)!important}
       .am-seg-count{font-variant-numeric:tabular-nums;font-size:.72rem;font-weight:750;opacity:.75;padding:.1rem .36rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent);line-height:1.1}
       #app .am-filter-seg>button.am-seg-btn.active .am-seg-count{opacity:.95;background:color-mix(in srgb,var(--on-mint) 12%,transparent)}
-      #app button.am-aisles-btn{flex:0 0 auto;min-height:42px!important;height:42px;padding:0 .75rem!important;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-weight:700!important;font-size:.78rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.32rem;box-shadow:none!important}
+      #app button.am-aisles-btn{flex:0 0 auto;margin-left:0;min-height:48px!important;height:48px;padding:0 .65rem!important;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;font-weight:700!important;font-size:.79rem!important;line-height:1!important;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.32rem;box-shadow:none!important}
       #app button.am-aisles-btn.active{background:var(--mint)!important;color:var(--on-mint)!important;border-color:color-mix(in srgb,var(--primary) 35%,transparent)!important}
       #app button.am-aisles-btn[hidden]{display:none!important}
       #app button.am-aisles-btn:hover:not(.active){border-color:var(--primary)!important;color:var(--primary)!important}
       #app :is(.am-seg-btn,.am-aisles-btn):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
       @media(max-width:380px){#app .am-filter-seg>button.am-seg-btn{padding:0 .42rem!important;font-size:.76rem!important}#app button.am-aisles-btn{padding:0 .5rem!important;font-size:.74rem!important}}
       .am-list-footer{display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0 0}
-      .am-list-subtabs{margin:0 0 .7rem!important}
-      .am-list-subtabs .am-subtab-btn{font-size:.84rem!important;padding:.35rem .6rem!important}
-      .am-list-undo{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.55rem .8rem;margin-bottom:.7rem;border-radius:14px;background:var(--mint);color:var(--on-mint);font-size:.84rem;font-weight:650}
+      .am-list-undo{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.55rem .85rem;margin-bottom:.65rem;border-radius:14px;background:var(--mint);color:var(--on-mint);font-size:.84rem;font-weight:650}
       .am-list-undo[hidden]{display:none!important}
-      .am-list-undo>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .am-list-undo-actions{display:inline-flex;align-items:center;gap:.35rem;flex:none}
-      .am-list-undo button{flex:none;border:0;border-radius:999px;padding:.45rem .85rem;background:var(--card);color:var(--ink);font-weight:750;font-size:.81rem;cursor:pointer;min-height:44px;white-space:nowrap}
-      .am-list-undo button.am-undo-confirm-btn{background:var(--primary-btn);color:var(--primary-btn-fg)}
-      #app .am-empty-list-card{text-align:center;padding:1.35rem 1.15rem!important;margin:0!important;display:grid;gap:.75rem;justify-items:stretch}
-      #app .am-empty-list-card>h3{margin:0!important;font-size:1.08rem!important;font-weight:800;color:var(--ink);line-height:1.25!important}
-      .am-empty-list-card .catalog-status{margin:0!important;font-size:.88rem;line-height:1.45;color:var(--muted)}
-      .am-empty-list-card .am-empty-add-cta{width:100%;min-height:52px!important;border-radius:14px!important;font-size:.96rem!important;margin:0}
-      .am-empty-list-card .am-route-empty-actions{margin:0!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
-      #app .am-empty-list-card .am-route-empty-actions>button{width:100%!important;min-height:48px!important;border-radius:12px!important;margin:0!important;padding:0 .65rem!important;font-size:.84rem!important}
+      .am-list-undo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .am-list-undo button{flex:none;border:0;border-radius:999px;padding:.45rem .9rem;background:var(--card);color:var(--primary);font-weight:750;font-size:.82rem;cursor:pointer;min-height:48px}
       .am-lr-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.3rem .4rem;align-items:center;padding:.38rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 75%,transparent);min-width:0;max-width:100%}
       .am-lr-row:last-child{border-bottom:0}
       #app .am-lr-row input.am-lr-check{margin:-4px -6px -4px -12px!important;cursor:pointer;flex:none}
@@ -1960,32 +1813,7 @@
       .am-trophy-chip{display:inline-flex;align-items:center;padding:.35rem .7rem;border-radius:10px;background:var(--paper);font-size:.82rem;font-weight:700;color:var(--ink)}
       .am-trophy-chip.under{background:var(--mint);color:var(--on-mint)}
       .am-trophy-chip.over{background:var(--danger-bg);color:var(--red)}
-      .am-trophy-breakdown{border-radius:14px;border:1px solid var(--line);background:var(--paper);overflow:hidden}
-      .am-trophy-breakdown summary{list-style:none;min-height:48px;padding:.55rem .85rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.84rem;font-weight:750;color:var(--ink);cursor:pointer}
-      .am-trophy-breakdown summary::-webkit-details-marker{display:none}
-      .am-trophy-breakdown summary::after{content:"▾";font-size:.85rem;color:var(--muted);transition:transform .16s ease}
-      .am-trophy-breakdown[open] summary::after{transform:rotate(180deg)}
-      .am-trophy-break-list{padding:0 .85rem .75rem;border-top:1px solid var(--line);display:grid;gap:.38rem;padding-top:.65rem;font-variant-numeric:tabular-nums}
-      .am-trophy-break-row{display:flex;align-items:center;justify-content:space-between;gap:.65rem;font-size:.82rem;color:var(--ink)}
-      .am-trophy-break-row strong{font-weight:800;color:var(--primary);white-space:nowrap}
-      .am-trophy-break-total{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding-top:.42rem;margin-top:.12rem;border-top:1px dashed var(--line);font-size:.84rem;font-weight:800;color:var(--ink)}
-      .am-trophy-break-tip{margin:.15rem 0 0;font-size:.76rem;color:var(--muted)}
       .am-trophy-share{min-height:48px;padding:.5rem 1rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:750;cursor:pointer;width:100%}
-
-      @keyframes amAchIn{0%{opacity:0;transform:translate(-50%,-14px) scale(.95)}100%{opacity:1;transform:translate(-50%,0) scale(1)}}
-      @keyframes amAchOut{0%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-10px) scale(.96)}}
-      .am-achievement-banner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 5.2rem);left:50%;transform:translate(-50%,0);z-index:9998;width:min(calc(100vw - 1.5rem),25rem);display:flex;align-items:center;gap:.75rem;padding:.78rem .95rem;border-radius:16px;border:1.5px solid var(--primary);background:var(--card);color:var(--ink);box-shadow:0 12px 30px rgba(17,30,23,.18);cursor:pointer;animation:amAchIn .28s cubic-bezier(.16,1,.3,1) both}
-      .am-achievement-banner.tone-gold{border-color:var(--amber);background:linear-gradient(135deg,var(--card),var(--amber-soft))}
-      .am-achievement-banner.is-leaving{animation:amAchOut .22s ease forwards}
-      .am-achievement-icon{flex:none;width:2.55rem;height:2.55rem;border-radius:13px;display:grid;place-content:center;font-size:1.45rem;background:var(--mint);color:var(--on-mint)}
-      .am-achievement-banner.tone-gold .am-achievement-icon{background:var(--amber-soft);color:var(--on-amber-soft)}
-      .am-achievement-copy{flex:1;min-width:0;display:grid;gap:.08rem}
-      .am-achievement-kicker{font-size:.66rem;font-weight:850;letter-spacing:.08em;text-transform:uppercase;color:var(--primary)}
-      .am-achievement-banner.tone-gold .am-achievement-kicker{color:var(--on-amber-soft)}
-      .am-achievement-title{font-size:.98rem;font-weight:850;line-height:1.18;color:var(--ink)}
-      .am-achievement-msg{font-size:.8rem;font-weight:600;line-height:1.3;color:var(--muted)}
-      .am-achievement-pts{flex:none;padding:.24rem .55rem;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.74rem;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
-      .am-achievement-banner.tone-gold .am-achievement-pts{background:var(--amber);color:#fff}
 
       /* Optional Map & Item Finder Drawer (collapsed by default so shopping list stays first) */
       .am-fsd-shell{margin:.5rem 1.1rem .75rem;padding:.85rem;border-radius:16px;border:1px solid var(--line);background:var(--paper);display:grid;gap:.6rem}
@@ -2055,10 +1883,6 @@
       .am-pro-actions{display:flex;flex-wrap:wrap;gap:.6rem}
       .am-pro-actions .add-btn,.am-pro-actions .list-btn{min-height:48px!important;padding:.5rem 1rem!important;font-size:.85rem!important;white-space:normal;min-width:0;flex:1 1 11rem;text-align:center}
       .am-pro-actions .add-btn:disabled{opacity:.55;cursor:not-allowed}
-      .am-support-card{display:grid;margin:.65rem 0;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);display:grid;gap:.65rem;scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
-      .am-support-card h3{margin:0;font-size:.98rem;font-weight:750;line-height:1.25}
-      .am-support-card .am-support-btn{min-height:48px;width:100%}
-      .am-support-card[hidden]{display:grid!important}
       .am-pro-privacy{display:inline-flex;align-items:center;min-height:48px;padding:.2rem 0;border:0;background:none;color:var(--primary);font-size:.82rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .am-pro-privacy[hidden]{display:none!important}
       .am-interstitial-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(8px);display:grid;place-items:center;padding:1.25rem;animation:amFadeIn .18s ease-out}
@@ -2075,13 +1899,6 @@
       .am-interstitial-disclosure{margin:.1rem 0 0;font-size:.73rem;line-height:1.38;color:var(--muted)}
       .am-interstitial-disclosure a,.am-interstitial-disclosure button{color:var(--primary);text-decoration:underline;text-underline-offset:2px;background:none;border:0;padding:0;font:inherit;cursor:pointer}
       .am-interstitial-skip{background:none;border:0;color:var(--muted);font-size:.84rem;font-weight:700;cursor:pointer;min-height:48px;padding:.4rem .8rem}
-      .am-recipes-nudge{display:flex;gap:.6rem;align-items:center;margin:.6rem 0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:.88rem;line-height:1.4}
-      .am-recipes-nudge p{margin:0;flex:1}
-      .am-recipes-nudge button{min-height:48px;min-width:48px;border-radius:12px;cursor:pointer;font-weight:800}
-      .am-recipes-nudge .am-nudge-go{background:var(--primary);color:var(--primary-ink);border:0;padding:.5rem .9rem}
-      .am-recipes-nudge .am-nudge-x{background:none;border:0;color:var(--muted);font-size:1rem}
-      .am-recipe-time{justify-self:center;font-size:.82rem;font-weight:800;font-variant-numeric:tabular-nums;padding:.24rem .7rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
-      @media (prefers-reduced-motion:reduce){.am-interstitial-overlay{animation:none!important}}
       .am-reward-countdown{justify-self:center;font-size:.82rem;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;padding:.24rem .7rem;border-radius:999px;background:var(--mint);color:var(--on-mint)}
       .am-pro-errors{margin:0;font-size:.74rem;line-height:1.4;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word}
       .am-pro-errors:empty{display:none}
@@ -2093,23 +1910,9 @@
       .am-onb-lead,.am-onb-label,.am-onb-sub{margin:0;font-size:13px;line-height:1.4;color:var(--ink)}
       .am-onb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
       .am-onb-stat{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:.55rem;text-align:center;color:var(--ink);font-size:13px}
-      .am-onb-chips{display:flex;flex-wrap:wrap;gap:.45rem}
-      .am-onb-hh{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem}
-      .am-onb-hh .am-onb-chip{width:100%;justify-content:center;text-align:center;padding:9px 6px}
+      .am-onb-chips{display:flex;flex-wrap:wrap;gap:.4rem}
       .am-onb-chip{min-height:48px;border-radius:999px;padding:9px 13px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
       .am-onb-chip.on{background:var(--primary-btn);color:var(--primary-btn-fg);border-color:var(--primary-btn)}
-      .am-onb-group{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:.55rem}
-      .am-onb-group .am-onb-label{font-weight:750;font-size:13px;color:var(--ink)}
-      .am-onb-fold{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-      .am-onb-fold>summary{list-style:none;min-height:52px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:.65rem;cursor:pointer;color:var(--ink);font-size:14px;font-weight:750}
-      .am-onb-fold>summary::-webkit-details-marker{display:none}
-      .am-onb-fold-copy{display:grid;gap:.12rem;min-width:0}
-      .am-onb-fold-title{font-size:14px;font-weight:750;color:var(--ink)}
-      .am-onb-fold-meta{font-size:12px;font-weight:600;color:var(--muted)}
-      .am-onb-fold-meta.has-count{color:var(--primary)}
-      .am-onb-chev{flex:none;width:18px;height:18px;color:var(--muted);transition:transform .18s ease}
-      .am-onb-fold[open]>summary .am-onb-chev{transform:rotate(180deg);color:var(--primary)}
-      .am-onb-fold-body{padding:0 14px 14px;display:grid;gap:.55rem}
       .am-onb-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--ink);text-align:left}
       .am-onb-switch{width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none}
       .am-onb-switch.on{background:var(--primary-btn)}
@@ -2500,21 +2303,31 @@
     }
   }
 
+  const BARCODE_SEEDS = {
+    "5900852035500": {
+      code: "5900852035500",
+      name: "Cow & Gate Milk",
+      brand: "Cow & Gate",
+      quantity: "Medium",
+      aisleId: "baby",
+      categories: ["en:infant-formula"],
+      _estPrice: 11,
+      source: "seed",
+    },
+  };
   async function lookupBarcodeProduct(rawCode) {
     const code = String(rawCode || "").replace(/\s+/g, "");
     if (!code) return null;
     const cached = store.barcodes[code];
     if (cached && typeof cached === "object" && cached.name) {
-      return { ...cached, code, fromCache: true };
+      const seed = BARCODE_SEEDS[code];
+      return { ...(seed ? { _estPrice: seed._estPrice, quantity: cached.quantity || seed.quantity, aisleId: cached.aisleId || seed.aisleId } : {}), ...cached, code, fromCache: true };
     }
     if (typeof cached === "string" && cached.trim()) {
       return { code, name: cached.trim(), brand: "", quantity: "", fromCache: true };
     }
-    const localProd = window.ProductCatalog?.findByCode?.(code);
-    if (localProd?.product_name) {
-      return { code: localProd.code, name: localProd.product_name, brand: localProd.brands || "",
-        quantity: localProd.quantity || "", categories: localProd.categories_tags || [],
-        aisleId: localProd.aisleId || "", source: "scanned-catalog", fromCache: true };
+    if (BARCODE_SEEDS[code]) {
+      return { ...BARCODE_SEEDS[code], fromCache: true };
     }
     const endpoints = [
       `/off-product/${encodeURIComponent(code)}`,
@@ -2641,7 +2454,7 @@
   function finishScanTickFeedback(entry, code, found, wasCode) {
     const tickName = entry.it?.name || entry.name;
     playScanSound("success");
-    enqueueScanOutcome(code, found, tickName, entry.sec?.id||entry.aisleId||"");
+    enqueueScanOutcome(code, found, tickName);
     toast(`✓ In the trolley — ${tickName}`, () => {
       if (!entry?.it || !entry?.sec) return;
       doneSet().delete(itemKey(entry.sec.id, entry.it.name));
@@ -2699,7 +2512,7 @@
     persistDone();
     redrawAll();
     playScanSound("new");
-    enqueueScanOutcome(cleanCode, found, scannedItem, cand.sec?.id||"");
+    enqueueScanOutcome(cleanCode, found, scannedItem);
     toast(`🔁 Swapped — ${scannedItem} (was ${listItem})`, () => {
       Object.keys(it).forEach((k) => { if (!(k in original)) delete it[k]; });
       Object.assign(it, original);
@@ -2790,7 +2603,7 @@
           () => {
             it.qty=prevQty+1; persistDone(); redrawAll();
             playScanSound("alert");
-            enqueueScanOutcome(cleanCode, found, it.name, matchRes.match.sec?.id||matchRes.match.aisleId||"");
+            enqueueScanOutcome(cleanCode, found, it.name);
             toast(`Added another ${it.name}. Now ×${it.qty}.`,
               ()=>{it.qty=prevQty;persistDone();redrawAll();});
           },
@@ -2851,10 +2664,10 @@
         ? { aisleId: found.aisleId, verified: Boolean(found.source === "manual" || isAisleVerified(found.name, sid)) }
         : resolveAisle(found.name, found.categories || [], sid);
       barcodeStatus.textContent = `Add ${found.name} to your list?`;
-      const est = estimatePrice({ name: found.name, aisleId: resolved.aisleId });
+      const est = estimatePrice({ name: found.name, aisleId: resolved.aisleId, quantity: found.quantity, categories: found.categories, _estPrice: found._estPrice });
       const priceText = livePrice?.found
         ? `Live price: £${livePrice.latestPrice.toFixed(2)} · ${formatLiveSource(livePrice)}`
-        : `Estimated UK price: ~£${est.unit.toFixed(2)}`;
+        : `Estimated UK price: ~£${est.unit.toFixed(2)} est.`;
       barcodeResultBox.replaceChildren(
         make("div", { className: "add-panel", style: "margin:.5rem 0 0;border:1px solid var(--line)" },
           make("strong", { textContent: found.name }),
@@ -2879,7 +2692,9 @@
                 aisleId: resolved.aisleId,
                 verified: resolved.verified,
                 note: found.quantity || "",
-                ...(livePrice?.found ? { price: livePrice.latestPrice } : {}),
+                ...(livePrice?.found
+                  ? { price: livePrice.latestPrice }
+                  : (typeof found._estPrice === "number" ? { _estPrice: found._estPrice } : {})),
               }]);
               rememberBarcodeLink(code, found.name);
               const list = activeList();
@@ -2893,7 +2708,7 @@
               persistDone();
               redrawAll();
               playScanSound("new");
-              enqueueScanOutcome(code, found, found.name, resolved.aisleId);
+              enqueueScanOutcome(code, found, found.name);
               closeBarcodeScanner();
               toast(`✨ New one! Added & ticked — ${found.name}`, () => {
                 if (!added || !addedSec) return;
@@ -2941,7 +2756,7 @@
               store.aisleOverrides[sid][ShoppingCore.normalizeName(nm)] = aisleSel.value;
               rememberBarcodeLink(code, nm);
             }
-            enqueueScanOutcome(code, { brand, categories: [aisleSel.value || ""] }, nm, aisleSel.value || "");
+            enqueueScanOutcome(code, { brand, categories: [aisleSel.value || ""] }, nm);
             addSmartItems([{ name: nm, qty: 1, unit: "each", productCode: code, aisleId: aisleSel.value, verified: allowSave, note: sizeInput.value.trim() }]);
             const list = activeList();
             const norm = ShoppingCore.normalizeName(nm);
@@ -4244,113 +4059,37 @@
     );
   }
 
-  function capturePostShopCookMeals(list) {
-    const meals = readyCookMeals(list);
-    const clean = Array.isArray(meals) && meals.length ? meals.map((m) => ({ ...m })) : [];
-    setPostShopCookMeals(clean);
-    mergeIntoBoughtCookMeals(clean);
-  }
-
-  function makePostShopReadyCookCard(meals) {
-    const listMeals = Array.isArray(meals) ? meals : [];
-    const tonight = ShoppingCore.suggestTonightMeal ? ShoppingCore.suggestTonightMeal(listMeals) : listMeals[0];
-    const extraMeals = listMeals.filter((m) => m !== tonight && !sameCookMeal(m, tonight));
-    const extraCount = extraMeals.length;
-    const sub = tonight
-      ? `You’ve got everything for ${tonight.name}${extraCount ? ` and ${extraCount} more meal${extraCount === 1 ? "" : "s"}` : ""}.`
-      : "Your ingredients are packed and ready in the kitchen.";
-    const mealButtons = [];
-    if (tonight) {
-      mealButtons.push(btn(`Cook ${tonight.name}`, () => openReadyMeal(tonight, true), "primary"));
-    }
-    extraMeals.forEach((m) => {
-      mealButtons.push(btn(`Cook ${m.name}`, () => openReadyMeal(m, true), "list-btn"));
-    });
-    return make("div", {
-      className: "am-no-list-card am-post-cook-card",
-    },
-      make("div", { style: "font-size:2rem;margin-bottom:.35rem;", textContent: "🍽️", ariaHidden: "true" }),
-      make("h2", { style: "margin:.15rem 0 .35rem;font-size:1.25rem;color:var(--ink);", textContent: "Ready to cook!" }),
-      make("p", {
-        className: "catalog-note",
-        style: "margin:0 0 .25rem;",
-        textContent: sub,
-      }),
-      make("div", { className: "am-ready-cook" },
-        make("p", { className: "am-ready-cook-kicker", textContent: "Ready to cook" }),
-        ...mealButtons
-      ),
-      make("div", { className: "am-no-list-actions" },
-        btn(store.noListSelected ? "All done — back to my lists" : "Back to aisles", () => {
-          setPostShopCookMeals([]);
-          aisleIndex = -1;
-          refreshCurrent();
-        }, "ghost-btn")
-      )
-    );
-  }
-
-  window._amOnMealCooked = (meal) => {
-    if (!meal) return;
-    removeBoughtCookMeal(meal);
-    const beforeLen = postShopCookMeals.length;
-    if (beforeLen) {
-      const remaining = postShopCookMeals.filter((m) => !sameCookMeal(m, meal));
-      setPostShopCookMeals(remaining);
-      if (remaining.length !== beforeLen && aisleIndex < 0) {
-        refreshCurrent();
-      }
-    }
-    renderReadyToCookStrip();
-    window._amRenderRecipesReadyCard?.();
-  };
-
   function renderBudgetBar() {
-    if (activeListSubtab !== "list" || store.noListSelected || !store.lists.length) {
-      budgetBox.hidden = true;
-      return;
-    }
-    const list = activeList();
-    const total = basketTotal();
-    const count = totalItems();
-    const budget = Number(store.budgets?.[list.id]) || 0;
-    if (count === 0 && budget === 0 && !budgetEditing) {
+    if (store.noListSelected || !store.lists.length) {
       budgetBox.hidden = true;
       return;
     }
     budgetBox.hidden = false;
+    const list = activeList();
+    const total = basketTotal();
+    const count = totalItems();
     const customCount = sections().flatMap((s) => s.items).filter((it) => typeof it.price === "number").length;
+    const budget = Number(store.budgets?.[list.id]) || 0;
     const pct = budget > 0 ? Math.min(100, Math.round((total / budget) * 100)) : 0;
     const over = budget > 0 && total > budget;
     const subtitle = customCount > 0 ? `${customCount} custom price${customCount === 1 ? "" : "s"}` : "";
 
-    const rightActions = budgetEditing ? null : make("div", { className: "am-budget-actions" },
-      ...(budget > 0 ? [
-        make("span", {
-          className: `am-budget-pill${over ? " over" : ""}`,
-          textContent: over ? `£${(total - budget).toFixed(2)} over budget` : `£${(budget - total).toFixed(2)} left to spend`,
-        })
-      ] : []),
-      btn(budget > 0 ? "Edit spend budget" : "+ Set spend budget", () => { budgetEditing = true; renderBudgetBar(); }, "am-link-btn")
-    );
-
     const parts = [
       make("div", { className: "am-hero-top" },
-        make("div", { className: "am-price-row" },
-          make("span", { className: "am-budget-money-icon", ariaHidden: "true", textContent: "💷" }),
-          make("span", { className: "am-budget-cost-label", textContent: "Est. cost:" }),
-          make("strong", { textContent: `£${total.toFixed(2)}${budget > 0 ? ` of £${budget.toFixed(2)} budget` : ""}` }),
-          make("button", {
-            type: "button",
-            className: "am-info-btn sm",
-            textContent: "i",
-            ariaLabel: "How UK grocery prices work",
-            title: "How UK grocery prices work",
-            onclick: openPriceInfo,
-          }),
-          ...(subtitle ? [make("small", { textContent: `· ${subtitle}` })] : [])
-        ),
-        ...(rightActions ? [rightActions] : [])
+        make("div", {},
+          make("div", { className: "am-price-row" },
+            make("strong", { textContent: `Est. £${total.toFixed(2)}${budget > 0 ? ` / £${budget.toFixed(2)}` : ""}` }),
+            make("button", {
+              type: "button",
+              className: "am-info-btn sm",
+              textContent: "i",
+              ariaLabel: "How UK prices work",
+              title: "How UK prices work",
+              onclick: openPriceInfo,
+            })
+          ),
+          ...(subtitle ? [make("small", { textContent: subtitle })] : [])
+        )
       ),
     ];
     if (budget > 0) {
@@ -4361,7 +4100,7 @@
     if (budgetEditing) {
       const budgetInput = make("input", {
         type: "number", min: 0, step: "1",
-        value: budget || "", placeholder: "e.g. 60", ariaLabel: "Spending budget limit in GBP (£)",
+        value: budget || "", placeholder: "e.g. 60", ariaLabel: "List budget in GBP",
       });
       const saveBudget = () => {
         const val = Number(budgetInput.value);
@@ -4377,13 +4116,23 @@
       });
       parts.push(
         make("div", { className: "am-budget-edit" },
-          make("span", { style: "font-weight:750;font-size:.82rem;color:var(--muted);white-space:nowrap", textContent: "Budget: £" }),
           budgetInput,
-          btn("Save budget", saveBudget, ""),
+          btn("Save £", saveBudget, ""),
           btn("Cancel", () => { budgetEditing = false; renderBudgetBar(); }, "ghost")
         )
       );
       setTimeout(() => budgetInput.focus(), 20);
+    } else if (budget > 0 || count > 0) {
+      parts.push(
+        make("div", { className: "am-budget-meta" },
+          make("span", {
+            textContent: budget > 0
+              ? (over ? `£${(total - budget).toFixed(2)} over budget` : `£${(budget - total).toFixed(2)} remaining`)
+              : "No budget set",
+          }),
+          btn(budget > 0 ? "Edit budget" : "Set budget", () => { budgetEditing = true; renderBudgetBar(); }, "am-link-btn")
+        )
+      );
     }
     budgetBox.replaceChildren(...parts);
   }
@@ -4509,7 +4258,9 @@
       searchInput.value = "";
       listFilterQuery = "";
       searchClearBtn.hidden = true;
-      searchWrap.hidden = false;
+      searchWrap.hidden = true;
+      filterSearchBtn.classList.remove("active");
+      filterSearchBtn.setAttribute("aria-expanded", "false");
       renderFullList();
     },
   });
@@ -4588,34 +4339,36 @@
     className: "am-filter-search-btn",
     ariaLabel: "Filter list",
     title: "Filter list",
-    hidden: true,
     onclick: () => {
-      searchInput.focus();
+      const open = searchWrap.hidden;
+      searchWrap.hidden = !open && !searchInput.value.trim();
+      filterSearchBtn.classList.toggle("active", !searchWrap.hidden);
+      filterSearchBtn.setAttribute("aria-expanded", String(!searchWrap.hidden));
+      if (!searchWrap.hidden) searchInput.focus();
     },
   });
   filterSearchBtn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
   filterSearchBtn.setAttribute("aria-expanded", "false");
-  searchWrap.hidden = true; // backward-compat: keep searchWrap.hidden = true for tests
-  searchWrap.hidden = false; // Persistent search bar underneath All & Remaining
+  searchWrap.hidden = true;
   const searchBar = make("div", { className: "am-search-row" },
+    searchWrap,
     make("div", { className: "am-filter-row" },
       make("div", { className: "am-filter-seg", role: "group", ariaLabel: "Filter items by status" },
         filterAllBtn,
         filterRemBtn
-      )
-    ),
-    make("div", { className: "am-search-subrow" },
-      searchWrap,
+      ),
+      filterSearchBtn,
       hideAislesBtn
-    ),
-    filterSearchBtn
+    )
   );
   syncRemainingBtn();
   syncHideAislesBtn();
   searchInput.addEventListener("input", () => {
     listFilterQuery = searchInput.value.trim().toLowerCase();
     searchClearBtn.hidden = !searchInput.value.length;
-    searchWrap.hidden = false;
+    searchWrap.hidden = !searchInput.value.trim() && searchWrap.hidden;
+    if (searchInput.value.trim()) searchWrap.hidden = false;
+    filterSearchBtn.classList.toggle("active", !searchWrap.hidden || Boolean(searchInput.value.trim()));
     renderFullList();
   });
 
@@ -4625,8 +4378,8 @@
     const favs = (store.favourites || []).filter((f) => f && f.name && !on.has(ShoppingCore.normalizeName(f.name)));
     favBox.hidden = false;
     if (!favs.length) {
-      favBox.hidden = true;
-      favBox.replaceChildren();
+      favBox.className = "am-fav-empty";
+      favBox.replaceChildren(make("p", { className: "catalog-note", textContent: "Star an item to pin it here" }));
       return;
     }
     favBox.className = "add-panel";
@@ -4737,24 +4490,13 @@
     const learned = getRankedUsuals(8);
     const repeatItems = getRepeatLastShopItems();
     const onList = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
-    const recentRaw = getRecentItemsList()
-      .filter((name) => !onList.has(ShoppingCore.normalizeName(name)))
-      .map((name) => ({ name, due: false, recent: true }));
-    const baseUsuals = (!learned.length && !repeatItems.length)
+    const usingStarter = !learned.length && !repeatItems.length;
+    const items = usingStarter
       ? STARTER_USUALS
         .filter((name) => !onList.has(ShoppingCore.normalizeName(name)))
         .slice(0, 8)
         .map((name) => ({ name, due: false, starter: true }))
       : learned;
-    const seenKeys = new Set();
-    const items = [];
-    for (const u of [...baseUsuals.filter((i) => i.due), ...recentRaw, ...baseUsuals.filter((i) => !i.due)]) {
-      const k = ShoppingCore.normalizeName(u.name);
-      if (!k || onList.has(k) || seenKeys.has(k)) continue;
-      seenKeys.add(k);
-      items.push(u);
-      if (items.length >= 10) break;
-    }
     const hasDue = items.some((i) => i.due);
     if (!items.length && !repeatItems.length) {
       usualsCard.hidden = true;
@@ -4764,7 +4506,7 @@
     usualsCard.hidden = searching;
     if (searching) return;
     const head = make("div", { className: "am-usuals-head" },
-      make("h3", { textContent: hasDue ? "Quick add · Running low" : "Recents & Favourites" }),
+      make("h3", { textContent: hasDue ? "Running low & usuals" : "Usuals" }),
       ...(repeatItems.length ? [btn(`Repeat last (${repeatItems.length})`, () => {
         if (!addSmartItems(repeatItems.map((it) => ({
           name: it.name,
@@ -5050,7 +4792,7 @@
     clearTickedBtn.hidden = doneN === 0;
     if (doneN > 0) clearTickedBtn.textContent = `Clear ticked (${doneN})`;
     safeResetBtn.hidden = totalN === 0;
-    listFooterActions.hidden = activeListSubtab !== "list" || totalN === 0;
+    listFooterActions.hidden = totalN === 0;
   }
 
   const jumpToManualAdd = (prefill = "") => {
@@ -5079,40 +4821,15 @@
       );
     }
     const addHead = make("div", { className: "am-add-hub-head" },
-      make("h3", { textContent: "＋ Add items" }),
+      make("h3", { textContent: "Add items" }),
       detailsToggleBtn
     );
     browsePanel.prepend(addHead);
-    // First-time coach hint: dismissible, remembered, never blocks the field.
-    let addHintSeen = false;
-    try { addHintSeen = localStorage.getItem("aislemate-add-items-hint-v1") === "1"; } catch {}
-    const addHint = make("div", { className: "am-add-first-hint", hidden: addHintSeen, role: "note" },
-      make("span", { textContent: "👋 New here? This is where you add things — type “milk”, “eggs”, anything you need." }),
-      btn("Got it", () => {
-        addHint.hidden = true;
-        try { localStorage.setItem("aislemate-add-items-hint-v1", "1"); } catch {}
-        productSearch?.focus();
-      }, "")
-    );
-    addHead.after(addHint);
-    if (productSearch) {
-      productSearch.placeholder = "Search or add an item…";
-      productSearch.setAttribute("aria-label", "Search or add an item");
-      productSearch.setAttribute("enterkeyhint", "search");
-      productSearch.autocomplete = "off";
-      const searchRow = make("div", { className: "am-add-search-row" });
-      const searchIcon = make("span", { className: "am-add-search-icon", ariaHidden: "true" });
-      searchIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
-      productSearch.before(searchRow);
-      searchRow.append(searchIcon, productSearch);
-      productSearch.addEventListener("focus", () => {
-        setTimeout(() => productSearch.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
-      });
-    }
     const catalogNoteEl = browsePanel.querySelector(".catalog-note");
-    if (catalogNoteEl) catalogNoteEl.remove();
-    const captureCaption = make("div", { className: "am-capture-caption", textContent: "Quick capture (Voice, Photo, Barcode)" });
-    browsePanel.append(captureCaption, quickToolbar, usualsCard);
+    const resultsHost = browsePanel.querySelector(".am-ap-results") || productResults;
+    if (catalogNoteEl && resultsHost) resultsHost.after(catalogNoteEl);
+    if (catalogNoteEl) catalogNoteEl.textContent = "Open Food Facts · shop matches first";
+    browsePanel.append(quickToolbar);
     if (hubDetails) browsePanel.append(hubDetails);
     productSearch?.addEventListener("input", () => {
       renderUsualsCard({ force: true });
@@ -5125,7 +4842,7 @@
   addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
     ...(browseWrap ? [browseWrap] : []),
     addHub,
-    ...(!browsePanel ? [usualsCard] : []),
+    usualsCard,
     favBox
   );
   syncAddDrawer();
@@ -5160,112 +4877,43 @@
         if (lastListRemoved === removal) clearListUndo();
       }, 8000);
     }
-    listUndoBanner.hidden = activeListSubtab !== "list";
-    const itemName = lastListRemoved.item.name;
-    const undoBtn = btn("Undo", () => {
-      if (!lastListRemoved) return;
-      const curList = activeList();
-      const sec = curList.sections.find((s) => s.id === lastListRemoved.secId) || curList.sections[0];
-      if (sec) {
-        const at = Math.min(Math.max(0, lastListRemoved.idx), sec.items.length);
-        sec.items.splice(at, 0, lastListRemoved.item);
-        if (Array.isArray(lastListRemoved.prevMeals)) {
-          curList.meals = Array.isArray(curList.meals) ? curList.meals : [];
-          for (const pm of lastListRemoved.prevMeals) {
-            if (pm && !curList.meals.some((m) => m.id === pm.id)) curList.meals.push(pm);
-          }
-        }
-        if (lastListRemoved.wasDone) doneSet().add(itemKey(sec.id, lastListRemoved.item.name));
-        persistDone();
-        saveStore();
-        redrawAll();
-      }
-      clearListUndo();
-    }, "am-undo-back-btn");
-    undoBtn.setAttribute("aria-label", `Undo removing ${itemName}`);
-    const confirmBtn = btn("✓ Confirm", () => clearListUndo(), "am-undo-confirm-btn");
-    confirmBtn.setAttribute("aria-label", "Dismiss");
+    listUndoBanner.hidden = false;
+    const dismissBtn = btn("✕", () => clearListUndo(), "");
+    dismissBtn.setAttribute("aria-label", "Dismiss");
     listUndoBanner.replaceChildren(
-      make("span", { textContent: `🗑 Removed — ${itemName}` }),
-      make("div", { className: "am-list-undo-actions" }, undoBtn, confirmBtn)
+      make("span", { textContent: `🗑 Removed — ${lastListRemoved.item.name}` }),
+      btn("Undo", () => {
+        if (!lastListRemoved) return;
+        const curList = activeList();
+        const sec = curList.sections.find((s) => s.id === lastListRemoved.secId) || curList.sections[0];
+        if (sec) {
+          const at = Math.min(Math.max(0, lastListRemoved.idx), sec.items.length);
+          sec.items.splice(at, 0, lastListRemoved.item);
+          if (Array.isArray(lastListRemoved.prevMeals)) {
+            curList.meals = Array.isArray(curList.meals) ? curList.meals : [];
+            for (const pm of lastListRemoved.prevMeals) {
+              if (pm && !curList.meals.some((m) => m.id === pm.id)) curList.meals.push(pm);
+            }
+          }
+          if (lastListRemoved.wasDone) doneSet().add(itemKey(sec.id, lastListRemoved.item.name));
+          persistDone();
+          saveStore();
+          redrawAll();
+        }
+        clearListUndo();
+      }, ""),
+      dismissBtn
     );
   }
-  const listFullSubBtn = make("button", {
-    type: "button",
-    className: "am-subtab-btn active",
-    textContent: "📋 Full list",
-  });
-  listFullSubBtn.dataset.listSub = "list";
-  const listAddSubBtn = make("button", {
-    type: "button",
-    className: "am-subtab-btn",
-    textContent: "＋ Add items",
-  });
-  listAddSubBtn.dataset.listSub = "add";
-  const listSubtabsBar = make("div", { className: "am-recipe-subtabs am-list-subtabs", role: "tablist", ariaLabel: "List view sections" },
-    listFullSubBtn,
-    listAddSubBtn
-  );
-  const listForgotBtn = btn("+ Forgot to add something?", () => {
-    switchListSubtab("add", { focusSearch: true });
-  }, "am-forgot-btn", { id: "amListForgotBtn" });
-  const listForgotBar = make("div", { className: "am-list-forgot-bar", id: "amListForgotBar", hidden: true },
-    listForgotBtn
-  );
-  const listAddEmptyCard = make("div", { className: "add-panel", id: "amListAddEmpty", hidden: true },
-    make("p", { className: "catalog-status", style: "margin:0 0 .65rem", textContent: "Create or select a shopping list first before adding items." }),
-    btn("Go to Full list", () => switchListSubtab("list"), "list-btn")
-  );
-  function syncListSubtabUI() {
-    const count = totalItems();
-    const hasList = isAddDrawerVisible();
-    listFullSubBtn.textContent = count > 0 ? `📋 Full list (${count})` : "📋 Full list";
-    listFullSubBtn.classList.toggle("active", activeListSubtab === "list");
-    listAddSubBtn.classList.toggle("active", activeListSubtab === "add");
-    listFullSubBtn.setAttribute("aria-selected", String(activeListSubtab === "list"));
-    listAddSubBtn.setAttribute("aria-selected", String(activeListSubtab === "add"));
-
-    syncAddDrawer();
-    listAddEmptyCard.hidden = activeListSubtab !== "add" || hasList;
-    listForgotBar.hidden = activeListSubtab !== "list" || !hasList || count === 0;
-    searchBar.hidden = activeListSubtab !== "list" || count === 0;
-    fullList.hidden = activeListSubtab !== "list";
-    listUndoBanner.hidden = activeListSubtab !== "list" || !lastListRemoved;
-    renderBudgetBar();
-    syncListFooterActions();
-  }
-  function switchListSubtab(tab, { focusSearch = false } = {}) {
-    activeListSubtab = tab === "add" ? "add" : "list";
-    try { sessionStorage.setItem("aislemate-active-list-subtab-v1", activeListSubtab); } catch {}
-    syncListSubtabUI();
-    if (activeListSubtab === "add") {
-      renderUsualsCard({ force: true });
-      renderFavouritesBar();
-      if (focusSearch) {
-        try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
-        setTimeout(() => (productSearch || quickAddWidget?.input)?.focus(), 120);
-      }
-    }
-  }
-  listSubtabsBar.onclick = (e) => {
-    const target = e.target.closest(".am-subtab-btn");
-    if (target?.dataset?.listSub) switchListSubtab(target.dataset.listSub);
-  };
-  window._amSwitchListSubtab = switchListSubtab;
-
-  // Mount in clean subtabs: segmented bar -> Add items drawer -> Full list summary, filter, undo, list, forgot button, footer
+  // Mount in clean, list-first order: summary card -> Add items panel -> filter bar -> undo -> list -> footer
   viewList.append(
-    listSubtabsBar,
-    addDrawer,
-    listAddEmptyCard,
     budgetBox,
+    addDrawer,
     searchBar,
     listUndoBanner,
     fullList,
-    listForgotBar,
     listFooterActions
   );
-  syncListSubtabUI();
 
   // Refresh budget/favourites/footer (and apply any chosen live price) when manualForm is submitted
   const manualForm = $("#manualForm");
@@ -5415,12 +5063,8 @@
           }, "Undo");
           return;
         }
-        const prevQty = latest.item.qty;
-        const prevUnit = latest.item.unit;
         latest.item.qty = nextQty;
         latest.item.unit = nextUnit;
-        // More needed than ticked off = back on the list (unit switch alone won't untick)
-        ShoppingCore.untickIfQtyIncreased?.(activeList(), latest.sec.id, latest.item.name, prevQty, prevUnit, nextQty, nextUnit);
         if (Array.isArray(latest.item.sources) && latest.item.sources.length) {
           if (isUnitSwitch) {
             latest.item.sources = latest.item.sources.map((s) =>
@@ -5499,12 +5143,19 @@
           syncAllProductCardControls();
           return false;
         }
-        if (typeof product?._livePrice === "number" && Number.isFinite(product._livePrice)) {
+        const passPrice = typeof product?._livePrice === "number" && Number.isFinite(product._livePrice)
+          ? product._livePrice
+          : null;
+        const passEstPrice = typeof product?._estPrice === "number" && Number.isFinite(product._estPrice)
+          ? product._estPrice
+          : null;
+        if (passPrice !== null || passEstPrice !== null) {
           const norm = ShoppingCore.normalizeName(name);
           for (const sec of activeList().sections) {
             const it = sec.items.find((x) => ShoppingCore.normalizeName(x.name) === norm && (!product.code || x.productCode === String(product.code)));
             if (it) {
-              it.price = product._livePrice;
+              if (passPrice !== null) it.price = passPrice;
+              else if (typeof it._estPrice !== "number") it._estPrice = passEstPrice;
               saveStore();
               renderFullList();
               break;
@@ -5551,7 +5202,7 @@
         }
         let pr = card.querySelector(".price");
         if (!pr) {
-          const est = estimatePrice({ name: pName, aisleId: prod.aisleId || productAisleId(prod) });
+          const est = estimatePrice({ name: pName, aisleId: prod.aisleId || productAisleId(prod), quantity: prod.quantity, categories: prod.categories_tags, _estPrice: prod._estPrice });
           pr = make("small", {
             className: "price",
             textContent: `~£${est.unit.toFixed(2)} est.`,
@@ -5614,8 +5265,79 @@
         });
 
         document.querySelectorAll(".am-unified-add .am-live-strip, .am-ap-results .am-live-strip").forEach((el) => el.remove());
-        if (liveCards > 0 && statusEl && !statusEl.textContent.includes("live ")) {
-          statusEl.textContent += ` · ${liveCards} live ${activeStoreName(sid)} price${liveCards === 1 ? "" : "s"} found.`;
+        const extraMatches = (liveMatches || []).filter((m) => {
+          if (ProductCatalog.mentionsCompetingRetailer && ProductCatalog.mentionsCompetingRetailer(m, sid)) return false;
+          if (BASE_STORE_IDS.has(sid) && !m.shopMatched) return false;
+          return !m.code || !shownCodes.has(m.code) || !prices[m.code];
+        });
+        if ((extraMatches.length && targetList.children.length > 0) || (extraMatches.length && q === productSearch?.value?.trim())) {
+          const strip = make("div", { className: "am-live-strip" },
+            make("div", { className: "am-live-strip-head" },
+              make("span", { textContent: `Live ${activeStoreName(sid)} prices reported for “${q}”` }),
+              ...(summary ? [make("small", { textContent: `Median £${summary.medianPrice.toFixed(2)} · Open Prices` })] : [])
+            ),
+            ...extraMatches.slice(0, 5).map((m) => {
+              const aisleId = resolveAisle(m.name, [], sid).aisleId;
+              const liveProd = { code: m.code || "", product_name: m.name, aisleId, categories_tags: [] };
+              let rowEl = null;
+              const addBtn = make("button", {
+                type: "button",
+                className: "am-ap-plus-btn",
+                textContent: "+",
+                ariaLabel: `Add ${m.name} (${aisleTitleFor(aisleId, sid)}) at £${m.price.toFixed(2)}`,
+                onclick: () => {
+                  const dup = findDuplicateOnActiveList(m.name, m.code);
+                  if (dup) {
+                    toast(`“${dup.item.name}” is already in ${dup.sec.title}.`);
+                    return;
+                  }
+                  if (!addSmartItems([{
+                    name: m.name,
+                    qty: 1,
+                    unit: "each",
+                    aisleId,
+                    productCode: m.code || "",
+                    price: m.price,
+                    note: [m.quantity, m.store].filter(Boolean).join(" · "),
+                  }])) return;
+                  window._amBrowseAddWidget?.clear(`Added “${m.name}” to ${aisleTitleFor(aisleId, sid)}.`);
+                  syncAllProductCardControls();
+                  toast(`Added ${m.name} (£${m.price.toFixed(2)} · ${m.store})`);
+                },
+              });
+              rowEl = make("div", { className: "am-live-row" },
+                make("div", { className: "am-live-row-copy" },
+                  make("strong", { textContent: m.name + (m.quantity ? ` (${m.quantity})` : "") }),
+                  make("small", { textContent: `${formatLiveSource(m)} · ${aisleTitleFor(aisleId, sid)}` })
+                ),
+                make("span", { className: "am-live-price", textContent: `£${m.price.toFixed(2)}` }),
+                addBtn
+              );
+              const syncLiveFn = () => syncProductCardControl(rowEl, liveProd, m.name);
+              cardSyncFns.add(syncLiveFn);
+              syncLiveFn();
+              return rowEl;
+            })
+          );
+          const resultsHost = targetList.closest(".am-ap-results") || targetList;
+          const captureBar = document.querySelector(".am-unified-add .am-capture-bar");
+          const note = document.querySelector(".am-unified-add .catalog-note");
+          if (captureBar) captureBar.after(strip);
+          else if (note) note.after(strip);
+          else {
+            const showAll = resultsHost.querySelector(".am-ap-show-all");
+            if (showAll) showAll.after(strip);
+            else resultsHost.append(strip);
+          }
+        }
+
+        const totalLive = liveCards + extraMatches.length;
+        if (totalLive > 0 && statusEl) {
+          if (!shown.length || statusEl.textContent.startsWith("No ")) {
+            statusEl.textContent = `${totalLive} live ${activeStoreName(sid)} shelf price${totalLive === 1 ? "" : "s"} found for “${q}”.`;
+          } else if (!statusEl.textContent.includes("live ")) {
+            statusEl.textContent += ` · ${totalLive} live ${activeStoreName(sid)} price${totalLive === 1 ? "" : "s"} found.`;
+          }
         }
       });
     };
@@ -5728,17 +5450,10 @@
     return store.showCelebrations !== false;
   }
 
-  function launchConfetti(opts = {}) {
+  function launchConfetti() {
     if (!isCelebrationsEnabled() || prefersReducedMotion()) return;
     try {
-      const existing = $(".am-confetti-canvas");
-      if (existing) {
-        if (opts.force) existing.remove();
-        else return;
-      }
-      const isMini = opts.spread === "mini";
-      const count = Number(opts.count) || (isMini ? 28 : 84);
-      const duration = isMini ? 1650 : 2700;
+      if ($(".am-confetti-canvas")) return;
       const canvas = document.createElement("canvas");
       canvas.className = "am-confetti-canvas";
       canvas.style.cssText = "position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;";
@@ -5748,15 +5463,15 @@
       const width = (canvas.width = window.innerWidth);
       const height = (canvas.height = window.innerHeight);
       const colors = ["#146B46", "#7BD8AB", "#D2ECD9", "#B86800", "#F2B463", "#FFD700", "#FFFFFF"];
-      const particles = Array.from({ length: count }, () => ({
-        x: isMini ? width * (0.2 + Math.random() * 0.6) : Math.random() * width,
-        y: isMini ? -8 - Math.random() * 20 : -10 - Math.random() * 50,
-        w: (isMini ? 5 : 6) + Math.random() * 7,
-        h: (isMini ? 7 : 8) + Math.random() * 10,
-        vx: (Math.random() - 0.5) * (isMini ? 4.5 : 4.2),
-        vy: (isMini ? 2.8 : 2.3) + Math.random() * 3.4,
+      const particles = Array.from({ length: 48 }, () => ({
+        x: Math.random() * width,
+        y: -10 - Math.random() * 40,
+        w: 6 + Math.random() * 7,
+        h: 8 + Math.random() * 10,
+        vx: (Math.random() - 0.5) * 3.5,
+        vy: 2.2 + Math.random() * 3.2,
         rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.22,
+        vrot: (Math.random() - 0.5) * 0.18,
         color: colors[Math.floor(Math.random() * colors.length)],
         opacity: 1,
       }));
@@ -5769,8 +5484,7 @@
           p.x += p.vx;
           p.y += p.vy;
           p.rot += p.vrot;
-          const fadeStart = duration * 0.62;
-          if (elapsed > fadeStart) p.opacity = Math.max(0, 1 - (elapsed - fadeStart) / (duration - fadeStart));
+          if (elapsed > 1600) p.opacity = Math.max(0, 1 - (elapsed - 1600) / 800);
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(p.rot);
@@ -5779,7 +5493,7 @@
           ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
           ctx.restore();
         }
-        if (elapsed < duration) {
+        if (elapsed < 2400) {
           requestAnimationFrame(step);
         } else {
           canvas.remove();
@@ -5789,302 +5503,38 @@
     } catch {}
   }
 
-  let achievementTimer = null;
-  function showAchievementBanner({ icon = "🏅", kicker = "Achievement unlocked", title = "", message = "", points = 0, tone = "mint" } = {}) {
-    if (!isCelebrationsEnabled() || !title) return;
-    try {
-      clearTimeout(achievementTimer);
-      $(".am-achievement-banner")?.remove();
-      const banner = make("div", {
-        className: `am-achievement-banner${tone === "gold" ? " tone-gold" : ""}`,
-        role: "status",
-        ariaLive: "polite",
-        onclick: () => banner.remove(),
-      },
-        make("span", { className: "am-achievement-icon", textContent: icon, ariaHidden: "true" }),
-        make("div", { className: "am-achievement-copy" },
-          make("span", { className: "am-achievement-kicker", textContent: kicker }),
-          make("strong", { className: "am-achievement-title", textContent: title }),
-          message ? make("span", { className: "am-achievement-msg", textContent: message }) : null
-        ),
-        points > 0 ? make("span", { className: "am-achievement-pts", textContent: `+${points} pts` }) : null
-      );
-      document.body.append(banner);
-      achievementTimer = setTimeout(() => {
-        if (!banner.isConnected) return;
-        banner.classList.add("is-leaving");
-        setTimeout(() => banner.remove(), 240);
-      }, 2800);
-    } catch {}
-  }
-
   const seenMilestonesByList = new Map();
-  const tickStreakByList = new Map();
-  function recordTickMomentum(listId, doneCount, totalCount) {
-    if (!listId || !isCelebrationsEnabled()) return false;
-    const now = Date.now();
-    const prev = tickStreakByList.get(listId) || { count: 0, lastAt: 0 };
-    const nextCount = now - prev.lastAt <= 25000 ? prev.count + 1 : 1;
-    tickStreakByList.set(listId, { count: nextCount, lastAt: now });
-    let seen = seenMilestonesByList.get(listId);
-    if (!seen) { seen = new Set(); seenMilestonesByList.set(listId, seen); }
-    if (nextCount === 5 && totalCount >= 6 && !seen.has(`${listId}:streak_5`)) {
-      seen.add(`${listId}:streak_5`);
-      playTrolleyTone("aisle_clear");
-      hapticTick("aisle_clear");
-      showAchievementBanner({
-        icon: "⚡",
-        kicker: "Streak unlocked",
-        title: "Unstoppable!",
-        message: "5 items bagged back-to-back.",
-        points: 20,
-        tone: "gold",
-      });
-      return true;
-    }
-    if (nextCount === 3 && totalCount >= 4 && doneCount < totalCount && !seen.has(`${listId}:streak_3`)) {
-      seen.add(`${listId}:streak_3`);
-      hapticTick("aisle_clear");
-      showAchievementBanner({
-        icon: "🔥",
-        kicker: "Streak unlocked",
-        title: "On a roll!",
-        message: "3 items ticked in a row.",
-        points: 10,
-      });
-      return true;
-    }
-    return false;
-  }
-
-  function celebrateAisleCleared(listId, aisleTitle, hasRemainingElsewhere) {
-    if (!isCelebrationsEnabled()) return;
-    const line = window.ShoppingCore?.pickRotatingLine?.("aisle_cleared") || "Aisle cleared! On to the next one.";
-    if (hasRemainingElsewhere) {
-      launchConfetti({ count: 26, spread: "mini" });
-      showAchievementBanner({
-        icon: "🧹",
-        kicker: "Aisle cleared",
-        title: `${aisleTitle || "Aisle"} done!`,
-        message: line,
-        points: 15,
-      });
-    }
-  }
-
   function checkMilestone(listId, doneCount, totalCount) {
-    if (!totalCount || doneCount <= 0) return false;
+    if (!totalCount || doneCount <= 0) return;
     const core = window.ShoppingCore;
-    if (!core || typeof core.trolleyMilestone !== "function") return false;
+    if (!core || typeof core.trolleyMilestone !== "function") return;
+    const res = core.trolleyMilestone(doneCount, totalCount);
+    if (!res || !res.milestone) return;
+    const key = `${listId}:${res.milestone.id}`;
     let seen = seenMilestonesByList.get(listId);
     if (!seen) { seen = new Set(); seenMilestonesByList.set(listId, seen); }
-
-    const res = core.trolleyMilestone(doneCount, totalCount);
-    if (!res || !res.milestone) {
-      if (doneCount === 1 && totalCount >= 4 && !seen.has(`${listId}:first_item`)) {
-        seen.add(`${listId}:first_item`);
-        if (isCelebrationsEnabled()) {
-          showAchievementBanner({
-            icon: "🛒",
-            kicker: "First pick",
-            title: "Off the mark!",
-            message: "First item in the trolley — nice start.",
-            points: 5,
-          });
-          return true;
-        }
-      }
-      return false;
-    }
-
-    const key = `${listId}:${res.milestone.id}`;
-    if (seen.has(key)) return false;
+    if (seen.has(key)) return;
     seen.add(key);
 
     if (!isCelebrationsEnabled()) {
       if (res.milestone.id === "complete") toast("All items ticked off.");
-      return true;
+      return;
     }
 
     if (res.milestone.id === "complete") {
       playTrolleyTone("fanfare");
       hapticTick("fanfare");
-      launchConfetti({ count: 84, spread: "full", force: true });
-      const stats = core.calculateShoppingRunStats?.({
-        doneCount,
-        totalCount,
-        estimatedTotal: basketTotal(),
-        budget: Number(store.budgets?.[listId]) || 0,
-      });
-      const isBudgetAce = stats?.badgeTitle === "Budget & Trolley Ace";
-      showAchievementBanner({
-        icon: isBudgetAce ? "🎯" : "🏆",
-        kicker: "Shop complete",
-        title: isBudgetAce ? "Budget & Trolley Ace!" : "Trolley Master!",
-        message: res.milestone.message,
-        points: res.milestone.bonusPts || 100,
-        tone: "gold",
-      });
-    } else if (res.milestone.id === "final_stretch") {
-      playTrolleyTone("aisle_clear");
-      hapticTick("aisle_clear");
-      launchConfetti({ count: 30, spread: "mini" });
-      showAchievementBanner({
-        icon: res.milestone.icon || "🏁",
-        kicker: `${res.percent}% done`,
-        title: res.milestone.title || "Final Stretch",
-        message: res.milestone.message,
-        points: res.milestone.bonusPts || 30,
-        tone: "gold",
-      });
-    } else if (res.milestone.id === "halfway") {
-      playTrolleyTone("aisle_clear");
-      hapticTick("aisle_clear");
-      launchConfetti({ count: 28, spread: "mini" });
-      showAchievementBanner({
-        icon: res.milestone.icon || "🎉",
-        kicker: `${res.percent}% done`,
-        title: res.milestone.title || "Halfway Hero",
-        message: res.milestone.message,
-        points: res.milestone.bonusPts || 25,
-      });
+      launchConfetti();
+      toast(res.milestone.message);
     } else {
-      playTrolleyTone("aisle_clear");
-      hapticTick("tick");
-      showAchievementBanner({
-        icon: res.milestone.icon || "🚀",
-        kicker: `${res.percent}% done`,
-        title: res.milestone.title || "Good Start",
-        message: res.milestone.message,
-        points: res.milestone.bonusPts || 15,
-      });
+      toast(res.milestone.message);
     }
-    return true;
   }
 
   // Long-press action sheet (Edit / Delete) shared by both List and Shop (tour) views
   const itemActionDialog = make("dialog", { id: "amItemActionDialog", className: "am-dialog" });
   itemActionDialog.setAttribute("aria-labelledby", "amItemActionTitle");
   document.body.append(itemActionDialog);
-
-  const baseRemainingIn = remainingIn;
-  remainingIn = (sec) => baseRemainingIn(sec).filter((it) => !isItemMissing(sec, it));
-
-  function toggleItemMissing(sec, it, { onChanged, autoAdvance = true } = {}) {
-    const list = activeList();
-    if (!list || list._isPlaceholder || !sec || !it) return;
-    const key = itemKey(sec.id, it.name);
-    const miss = missingSet(list);
-    const done = doneSet();
-    const wasMissing = miss.has(key);
-    const wasDone = done.has(key);
-    if (wasMissing) {
-      miss.delete(key);
-      persistMissing(list);
-      redrawAll();
-      onChanged?.(false);
-      toast(`↩ Back on the list — ${it.name}`, () => {
-        missingSet(list).add(key);
-        persistMissing(list);
-        redrawAll();
-      });
-      return;
-    }
-    miss.add(key);
-    if (wasDone) {
-      done.delete(key);
-      persistDone();
-    }
-    persistMissing(list);
-    redrawAll();
-    onChanged?.(true);
-    toast(`Didn't have — ${it.name} (saved for later)`, () => {
-      missingSet(list).delete(key);
-      if (wasDone) {
-        doneSet().add(key);
-        persistDone();
-      }
-      persistMissing(list);
-      redrawAll();
-    });
-    if (autoAdvance && !viewTour.hidden && aisleIndex >= 0) {
-      const secs = sections();
-      const curSec = secs[aisleIndex];
-      if (curSec && curSec.id === sec.id && remainingIn(curSec).length === 0) {
-        clearAutoSkip();
-        autoSkipTimer = setTimeout(() => {
-          autoSkipTimer = null;
-          if (viewTour.hidden) return;
-          const latestSecs = sections();
-          const cur = latestSecs[aisleIndex];
-          if (!cur || remainingIn(cur).length > 0) return;
-          returnToMapOrFinish(latestSecs, cur.id, false);
-        }, 380);
-      }
-    }
-  }
-
-  function createListFromMissing(sourceList, { finishSource = false, switchToNew = false } = {}) {
-    const entries = getMissingEntries(sourceList);
-    if (!entries.length) {
-      toast("No out-of-stock items to move");
-      return null;
-    }
-    const baseName = `Still to get — ${sourceList.name || "Shop"}`.slice(0, 72);
-    const existingNames = new Set((store.lists || []).map((l) => String(l.name || "").toLowerCase()));
-    let nextName = baseName;
-    let n = 2;
-    while (existingNames.has(nextName.toLowerCase())) {
-      nextName = `${baseName.slice(0, 66)} (${n++})`;
-    }
-    const bySec = new Map();
-    for (const { sec, it } of entries) {
-      if (!bySec.has(sec.id)) {
-        bySec.set(sec.id, { id: sec.id, title: sec.title, items: [] });
-      }
-      bySec.get(sec.id).items.push(JSON.parse(JSON.stringify(it)));
-    }
-    const newId = `l-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const newList = {
-      id: newId,
-      name: nextName,
-      storeId: sourceList.storeId || activeStoreId(),
-      meals: [],
-      sections: [...bySec.values()],
-      done: [],
-      missing: [],
-      aisleVersion: sourceList.aisleVersion || (typeof AISLE_VERSION !== "undefined" ? AISLE_VERSION : 1),
-    };
-    store.lists.push(newList);
-    const movedKeys = new Set(entries.map((e) => e.key));
-    const srcMiss = missingSet(sourceList);
-    for (const k of movedKeys) srcMiss.delete(k);
-    sourceList.missing = [...srcMiss];
-    sourceList._missing = srcMiss;
-    if (finishSource) {
-      capturePostShopCookMeals(sourceList);
-      store.noListSelected = true;
-      lastSummaryListKey = "";
-      endOfShopStep = 1;
-      aisleIndex = -1;
-      window.AisleAnalytics?.track?.("shop_finished");
-      window._amOnFirstShopFinished?.();
-    } else if (switchToNew) {
-      setPostShopCookMeals([]);
-      store.activeId = newId;
-      store.noListSelected = false;
-      lastSummaryListKey = "";
-      endOfShopStep = 1;
-      aisleIndex = -1;
-    }
-    saveStore();
-    syncStoreSelects();
-    syncAisleDropdowns();
-    renderListsManager();
-    redrawAll();
-    toast(`Added ${entries.length} item${entries.length === 1 ? "" : "s"} to “${nextName}”`);
-    return newList;
-  }
 
   function confirmDeleteItem(sec, it, { onDeleted } = {}) {
     const qtyText = it.qty > 1 || (it.unit && it.unit !== "each")
@@ -6100,15 +5550,12 @@
         const idx = sec.items.indexOf(it);
         if (idx >= 0) sec.items.splice(idx, 1);
         doneSet().delete(itemKey(sec.id, it.name));
-        missingSet(list).delete(itemKey(sec.id, it.name));
-        persistMissing(list);
         persistDone();
         redrawAll();
         onDeleted?.();
         toast(`Removed ${it.name}`, () => {
           Object.assign(list, JSON.parse(before));
           list._done = null;
-          list._missing = null;
           persistDone();
           redrawAll();
         });
@@ -6117,34 +5564,195 @@
     );
   }
 
+  // ---------- 5a-extra. SHARED-LIST CHANGE LOG BUTTON & MODAL ----------
+  const listLogDialog = make("dialog", { id: "amListLogDialog", className: "am-dialog" });
+  listLogDialog.setAttribute("aria-labelledby", "amListLogTitle");
+  listLogDialog.addEventListener("click", (e) => {
+    if (e.target === listLogDialog) listLogDialog.close();
+  });
+  document.body.append(listLogDialog);
+
+  function formatChangeLogWhen(ts) {
+    const t = Number(ts) || 0;
+    if (!t) return "";
+    const diffMs = Date.now() - t;
+    if (diffMs < 60000) return "Just now";
+    if (diffMs < 3600000) return `${Math.max(1, Math.floor(diffMs / 60000))}m ago`;
+    const d = new Date(t);
+    const today = new Date();
+    const hhmm = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === today.toDateString()) return `Today ${hhmm}`;
+    return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${hhmm}`;
+  }
+
+  function openListChangeLogDialog() {
+    const list = activeList();
+    if (!list) return;
+    const rawLog = Array.isArray(list.changeLog) ? list.changeLog : [];
+    const entries = (window.ShoppingCore?.normalizeChangeLog?.(rawLog) || rawLog.slice())
+      .slice()
+      .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    const myName = String(window.AisleHouseholdSync?.getMyDisplayName?.() || "").trim().toLowerCase();
+    const closeBtn = btn("Close", () => listLogDialog.close(), "list-btn");
+    closeBtn.style.minHeight = "48px";
+    const body = make("div", { className: "am-log-list" });
+    if (!entries.length) {
+      body.append(make("p", { className: "catalog-status", textContent: "No changes yet" }));
+    } else {
+      for (const entry of entries) {
+        const rawActor = String(entry.actor || "You").trim();
+        const isMe = !rawActor || rawActor.toLowerCase() === "you" || (myName && rawActor.toLowerCase() === myName);
+        const actorLabel = isMe ? "You" : rawActor.replace(/@.*/, "");
+        body.append(
+          make("div", { className: "am-log-row" },
+            make("div", { className: "am-log-text", textContent: String(entry.text || "Updated list") }),
+            make("div", { className: "am-log-meta", textContent: `${actorLabel}${entry.at ? ` · ${formatChangeLogWhen(entry.at)}` : ""}` })
+          )
+        );
+      }
+    }
+    listLogDialog.replaceChildren(
+      make("h3", { id: "amListLogTitle", textContent: `${list.name} · Changes` }),
+      body,
+      make("div", { className: "am-actions", style: "margin-top:.55rem" }, closeBtn)
+    );
+    if (!listLogDialog.open) listLogDialog.showModal();
+    setTimeout(() => { try { closeBtn.focus(); } catch {} }, 10);
+  }
+
+  let listLogBtn = document.getElementById("amListLogBtn");
+  if (!listLogBtn) {
+    const listNameBtn = document.getElementById("listName");
+    if (listNameBtn && listNameBtn.parentElement) {
+      const wrap = make("div", { className: "am-list-switch-row" });
+      listNameBtn.parentElement.insertBefore(wrap, listNameBtn);
+      wrap.append(listNameBtn);
+      listLogBtn = make("button", {
+        type: "button",
+        id: "amListLogBtn",
+        ariaLabel: "View list change log",
+        title: "View list change log",
+        hidden: true,
+        onclick: openListChangeLogDialog,
+      });
+      {
+        const NS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("width", "20");
+        svg.setAttribute("height", "20");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+        const p1 = document.createElementNS(NS, "path");
+        p1.setAttribute("d", "M3 12a9 9 0 1 0 3-6.7L3 8");
+        const p2 = document.createElementNS(NS, "path");
+        p2.setAttribute("d", "M3 3v5h5");
+        const p3 = document.createElementNS(NS, "path");
+        p3.setAttribute("d", "M12 7v5l3 2");
+        svg.append(p1, p2, p3);
+        listLogBtn.append(svg);
+      }
+      wrap.append(listLogBtn);
+    }
+  }
+  window._amSyncListLogBtn = (list, ownerInfo) => {
+    if (!listLogBtn) return;
+    const show = Boolean(list && !list._isPlaceholder && ownerInfo?.isShared);
+    listLogBtn.hidden = !show;
+  };
+  {
+    const curList = activeList?.();
+    const curOwner = curList && window.AisleHouseholdSync?.getListOwnerInfo?.(curList.id);
+    if (curList && !curList._isPlaceholder) window._amSyncListLogBtn(curList, curOwner);
+  }
+
+  // ---------- 5b. DIDN'T-HAVE MODAL-ONLY LOGIC & TEXT-SELECTION GUARD ----------
+  function clearTextSelection() {
+    try { window.getSelection?.()?.removeAllRanges?.(); } catch {}
+  }
+
+  function toggleItemMissing(sec, it, opts = {}) {
+    const list = activeList();
+    if (!list || !sec || !it) return false;
+    if (!Array.isArray(list.missing)) list.missing = [];
+    const key = itemKey(sec.id, it.name);
+    const wasMissing = list.missing.includes(key);
+    const makeMissing = typeof opts.force === "boolean" ? opts.force : !wasMissing;
+    if (makeMissing) {
+      if (!wasMissing) list.missing.push(key);
+      // Untick if ticked when marking Didn't have.
+      doneSet().delete(key);
+    } else {
+      list.missing = list.missing.filter((k) => k !== key);
+    }
+    persistDone();
+    saveStore();
+    redrawAll();
+    if (!opts.silent) {
+      if (makeMissing) {
+        toast(`Didn't have — ${it.name} (saved for later)`, () => {
+          toggleItemMissing(sec, it, { force: false, silent: true });
+        });
+      } else {
+        toast(`Put back — ${it.name}`);
+      }
+    }
+    const inTour = !viewTour.hidden && aisleIndex >= 0;
+    const secs = sections();
+    const curSec = secs[aisleIndex];
+    if (makeMissing && inTour && curSec && curSec.id === sec.id && remainingIn(curSec).length === 0) {
+      clearAutoSkip();
+      autoSkipTimer = setTimeout(() => {
+        autoSkipTimer = null;
+        if (viewTour.hidden) return;
+        const latestSecs = sections();
+        const cur = latestSecs[aisleIndex];
+        if (!cur || remainingIn(cur).length > 0) return;
+        returnToMapOrFinish(latestSecs, cur.id, true);
+      }, 420);
+    }
+    return makeMissing;
+  }
+  window._amToggleItemMissing = toggleItemMissing;
+
   function openItemActionMenu(sec, it) {
+    clearTextSelection();
     try { navigator.vibrate?.(14); } catch {}
-    const missing = isItemMissing(sec, it);
+    const onShop = !viewTour.hidden && !document.body.classList.contains("in-end-of-shop");
+    const missing = isItemMissing(activeList(), sec.id, it.name);
+    const actionBtns = [];
+    if (onShop) {
+      actionBtns.push(btn(missing ? "Put back" : "Didn't have it", () => {
+        itemActionDialog.close();
+        toggleItemMissing(sec, it);
+      }, "list-btn"));
+    }
+    const editBtn = btn("Edit", () => {
+      itemActionDialog.close();
+      openEnhancedEdit(sec, it);
+    }, "add-btn");
+    actionBtns.push(editBtn);
+    actionBtns.push(btn("Delete", () => {
+      itemActionDialog.close();
+      confirmDeleteItem(sec, it);
+    }, "list-btn danger"));
+    const cancelBtn = btn("Cancel", () => itemActionDialog.close(), "list-btn");
+    cancelBtn.style.minHeight = "48px";
     itemActionDialog.replaceChildren(
       make("h3", { id: "amItemActionTitle", textContent: it.name }),
       make("p", {
         className: "catalog-status",
         textContent: sec.title + (it.qty > 1 || (it.unit && it.unit !== "each") ? ` · ${it.unit && it.unit !== "each" ? `${it.qty}${it.unit}` : `×${it.qty}`}` : ""),
       }),
-      make("div", { className: "am-item-action-list" },
-        btn(missing ? "Put back on list" : "Didn't have it", () => {
-          itemActionDialog.close();
-          toggleItemMissing(sec, it);
-        }, missing ? "add-btn" : "list-btn"),
-        btn("Edit", () => {
-          itemActionDialog.close();
-          openEnhancedEdit(sec, it);
-        }, "list-btn"),
-        btn("Delete", () => {
-          itemActionDialog.close();
-          confirmDeleteItem(sec, it);
-        }, "list-btn danger")
-      ),
-      make("div", { className: "am-actions", style: "margin-top:.55rem" },
-        btn("Cancel", () => itemActionDialog.close(), "list-btn")
-      )
+      make("div", { className: "am-item-action-list" }, ...actionBtns),
+      make("div", { className: "am-actions", style: "margin-top:.55rem" }, cancelBtn)
     );
     itemActionDialog.showModal();
+    setTimeout(() => { try { (actionBtns[0] || cancelBtn).focus(); } catch {} }, 10);
   }
 
   function attachItemLongPress(row, sec, it) {
@@ -6226,22 +5834,36 @@
   renderItemRow = (sec, it, opts) => {
     const row = baseRenderItemRow(sec, it, opts);
     attachItemLongPress(row, sec, it);
+    row.addEventListener("selectstart", (e) => {
+      if (e.target.closest("input[type=text], input[type=number], textarea")) return;
+      e.preventDefault();
+    });
+    const onShopRow = !viewTour.hidden && !document.body.classList.contains("in-end-of-shop");
+    if (onShopRow && isItemMissing(activeList(), sec.id, it.name)) {
+      const nameEl = row.querySelector(".item-name");
+      if (nameEl && !nameEl.querySelector(".am-missing-badge")) {
+        nameEl.append(make("span", { className: "am-missing-badge", textContent: "· didn't have" }));
+      }
+    }
     const cb = row.querySelector("input[type=checkbox]");
-    const itemIsMissing = isItemMissing(sec, it);
-    if (itemIsMissing) row.classList.add("am-item-missing");
     if (cb) {
       cb.addEventListener("change", () => {
         if (cb.dataset.qtyConfirm === "1") return;
-        if (cb.checked && isItemMissing(sec, it)) {
-          missingSet().delete(itemKey(sec.id, it.name));
-          persistMissing();
-          row.classList.remove("am-item-missing");
+        if (cb.checked) {
+          const curList = activeList();
+          const key = itemKey(sec.id, it.name);
+          if (curList && Array.isArray(curList.missing) && curList.missing.includes(key)) {
+            curList.missing = curList.missing.filter((k) => k !== key);
+            saveStore();
+          }
         }
         trackTickOrder(sec, it.name, cb.checked);
         const cardEl = row.closest(".section-card");
         if (cardEl) {
+          const curDone = doneSet();
+          const curMiss = new Set(Array.isArray(activeList()?.missing) ? activeList().missing : []);
           const secTotal = sec.items.length;
-          const secRem = remainingIn(sec).length;
+          const secRem = sec.items.filter((i) => !curDone.has(itemKey(sec.id, i.name)) && !curMiss.has(itemKey(sec.id, i.name))).length;
           const secCleared = secRem === 0 && secTotal > 0;
           cardEl.classList.toggle("am-sec-cleared", secCleared);
           const metaEl = cardEl.querySelector(".am-aisle-head-meta");
@@ -6281,19 +5903,16 @@
         const done = doneSet();
         const total = allItems.length;
         const ticked = allItems.filter((i) => done.has(itemKey(i.aisleId || sec.id, i.name)) || (i.name === it.name && (i.aisleId || sec.id) === sec.id)).length;
-        const listId = activeList().id;
-        const firedMilestone = checkMilestone(listId, ticked, total);
-        if (!firedMilestone) recordTickMomentum(listId, ticked, total);
+        checkMilestone(activeList().id, ticked, total);
 
         if (inTour && curSec && curSec.id === sec.id && remainingIn(curSec).length === 0) {
           recordAisleOrder(curSec, activeStoreId());
           playTrolleyTone("aisle_clear");
           hapticTick("aisle_clear");
           const hasRemainingElsewhere = secs.some((s) => s.id !== curSec.id && remainingIn(s).length > 0);
-          if (!firedMilestone) celebrateAisleCleared(listId, curSec.title, hasRemainingElsewhere);
           setGuide(hasRemainingElsewhere
-            ? (ShoppingCore.pickRotatingLine?.("aisle_cleared") || "Aisle cleared! On to the next one.")
-            : (ShoppingCore.pickRotatingLine?.("complete") || "Trolley Master! Every last item is in."));
+            ? (ShoppingCore.pickRotatingLine?.("aisle_cleared") || "Aisle done. Pick the next one.")
+            : (ShoppingCore.pickRotatingLine?.("complete") || "All items ticked off."));
           clearAutoSkip();
           autoSkipTimer = setTimeout(() => {
             autoSkipTimer = null;
@@ -6307,8 +5926,6 @@
           recordAisleOrder(sec, activeStoreId());
           playTrolleyTone("aisle_clear");
           hapticTick("aisle_clear");
-          const hasRemainingElsewhere = secs.some((s) => s.id !== sec.id && remainingIn(s).length > 0);
-          if (!firedMilestone) celebrateAisleCleared(listId, sec.title, hasRemainingElsewhere);
         }
       });
     }
@@ -6357,26 +5974,6 @@
         });
         row.querySelector(".item-body")?.append(pills);
       }
-      if (itemIsMissing) {
-        nameEl.append(make("span", {
-          className: "am-missing-badge",
-          textContent: "· didn't have",
-        }));
-      }
-    }
-    if (cb && !cb.checked && !activeList()._isPlaceholder) {
-      const missBtn = make("button", {
-        type: "button",
-        className: `am-missing-chip-btn${itemIsMissing ? " is-active" : ""}`,
-        textContent: itemIsMissing ? "Put back" : "Didn't have",
-        ariaLabel: itemIsMissing ? `Put ${it.name} back on list` : `Mark ${it.name} as didn't have`,
-        onclick: (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          toggleItemMissing(sec, it, { onChanged: () => opts?.onChange?.() });
-        },
-      });
-      row.append(missBtn);
     }
     return row;
   };
@@ -6512,15 +6109,9 @@
       b.append(make("span", { textContent: src.name }));
       return b;
     });
-    const itemIsMissing = isItemMissing(sec, it);
-    const missingBadgeEl = make("span", {
-      className: "am-missing-badge",
-      textContent: "· didn't have",
-      hidden: !itemIsMissing || isTicked,
-    });
-    const metaEl = make("div", { className: "am-lr-meta" }, subEl, missingBadgeEl, ...recipeBtns);
+    const metaEl = make("div", { className: "am-lr-meta" }, subEl, ...recipeBtns);
 
-    const row = make("div", { className: `am-lr-row${isTicked ? " is-done" : ""}${itemIsMissing && !isTicked ? " is-missing" : ""}` });
+    const row = make("div", { className: `am-lr-row${isTicked ? " is-done" : ""}` });
 
     cb.addEventListener("change", () => {
       const qty = Number(it.qty) || 1;
@@ -6541,26 +6132,17 @@
       }
       delete cb.dataset.qtyOk;
       const curDone = doneSet();
-      if (cb.checked) {
-        curDone.add(key);
-        if (missingSet().has(key)) {
-          missingSet().delete(key);
-          persistMissing();
-        }
-      } else {
-        curDone.delete(key);
-      }
+      if (cb.checked) curDone.add(key);
+      else curDone.delete(key);
       persistDone();
       updateHeader();
       row.classList.toggle("is-done", cb.checked);
-      row.classList.remove("is-missing");
-      missingBadgeEl.hidden = true;
       tagEl.hidden = !cb.checked;
       trackTickOrder(sec, it.name, cb.checked);
       const cardEl = row.closest(".section-card");
       if (cardEl) {
         const secTotal = sec.items.length;
-        const secRem = remainingIn(sec).length;
+        const secRem = sec.items.filter((i) => !curDone.has(itemKey(sec.id, i.name))).length;
         const secCleared = secRem === 0 && secTotal > 0;
         cardEl.classList.toggle("am-sec-cleared", secCleared);
         const metaElHead = cardEl.querySelector(".am-aisle-head-meta");
@@ -6590,20 +6172,10 @@
       hapticTick("tick");
       row.classList.add("am-item-popped");
       setTimeout(() => row.classList.remove("am-item-popped"), 240);
-      const listSecs = sections();
-      const allListItems = listSecs.flatMap((s) => s.items);
-      const doneNow = doneSet();
-      const listTotal = allListItems.length;
-      const listTicked = allListItems.filter((i) => doneNow.has(itemKey(i.aisleId || sec.id, i.name)) || (i.name === it.name && (i.aisleId || sec.id) === sec.id)).length;
-      const activeId = activeList().id;
-      const firedMilestone = checkMilestone(activeId, listTicked, listTotal);
-      if (!firedMilestone) recordTickMomentum(activeId, listTicked, listTotal);
       if (remainingIn(sec).length === 0) {
         recordAisleOrder(sec, activeStoreId());
         playTrolleyTone("aisle_clear");
         hapticTick("aisle_clear");
-        const hasRemainingElsewhere = listSecs.some((s) => s.id !== sec.id && remainingIn(s).length > 0);
-        if (!firedMilestone) celebrateAisleCleared(activeId, sec.title, hasRemainingElsewhere);
       }
     });
 
@@ -6640,15 +6212,13 @@
       textContent: "+",
       ariaLabel: `Increase ${it.name} by ${stepCfg.step}`,
       onclick: () => {
-        const prevQty = it.qty;
         it.qty = ShoppingCore.stepItemQty
           ? ShoppingCore.stepItemQty(it.qty, it.unit || "each", 1)
           : (Number(it.qty) || 1) + 1;
-        ShoppingCore.untickIfQtyIncreased?.(activeList(), sec.id, it.name, prevQty, it.unit, it.qty, it.unit);
         if (Array.isArray(it.sources) && ShoppingCore?.syncSources) {
           it.sources = ShoppingCore.syncSources(it).sources;
         }
-        persistDone();
+        saveStore();
         redrawAll();
       },
     });
@@ -6736,14 +6306,12 @@
     const totalCount = totalItems();
     searchBar.hidden = totalCount === 0;
     if (!shownCount) {
-      const isTrulyEmpty = !listFilterQuery && totalCount === 0;
       const msg = listFilterQuery
         ? `No items on your list match “${listFilterQuery}”.`
         : (showOnlyRemaining && totalCount > 0)
           ? "Everything on this list is ticked off."
-          : "Switch to Add items to search for groceries, or pick a recipe or template.";
-      const emptyBox = make("div", { className: `add-panel${isTrulyEmpty ? " am-empty-list-card" : ""}` },
-        ...(isTrulyEmpty ? [make("h3", { textContent: "Your list is empty" })] : []),
+          : "This list is blank. Search products above, add items manually below, or pick a template.";
+      const emptyBox = make("div", { className: "add-panel" },
         make("p", { className: "catalog-status", textContent: msg }),
         ...(showOnlyRemaining && totalCount > 0 ? [
           btn("Show all items", () => {
@@ -6751,11 +6319,8 @@
             syncRemainingBtn();
             renderFullList();
           }, "list-btn"),
-        ] : (isTrulyEmpty ? [
-          btn("＋ Add items to list", () => {
-            switchListSubtab("add", { focusSearch: true });
-          }, "list-btn primary am-empty-add-cta"),
-          make("div", { className: "am-route-empty-actions" },
+        ] : (!listFilterQuery && totalCount === 0 ? [
+          make("div", { className: "am-route-empty-actions", style: "margin-top:.65rem" },
             btn("Pick a recipe", () => showView("recipes"), "list-btn"),
             btn("List templates", () => openTemplatesDialog(), "list-btn")
           ),
@@ -6769,7 +6334,9 @@
         make("div", { className: "am-list-search-bridge" },
           make("span", { textContent: `Search UK shops & live prices for “${rawFilter}”?` }),
           btn("Look up live price", () => {
-            switchListSubtab("add");
+            addPanelOpen = true;
+            syncAddDrawer();
+            renderBudgetBar();
             if ("open" in browseWrap) browseWrap.open = true;
             productSearch.value = rawFilter;
             if (window._amBrowseAddWidget) window._amBrowseAddWidget.search(true);
@@ -6779,9 +6346,11 @@
         )
       );
     }
-    syncListSubtabUI();
+    syncAddDrawer();
     syncRemainingBtn();
     syncHideAislesBtn();
+    syncListFooterActions();
+    renderBudgetBar();
     renderUsualsCard();
     renderFavouritesBar();
   };
@@ -6870,213 +6439,76 @@
   }
 
   function readyCookMeals(list) {
-    const fromList = typeof window._amReadyToCookMeals === "function" ? (window._amReadyToCookMeals(list) || []) : [];
-    const merged = [...fromList];
-    boughtCookMeals.forEach((m) => {
-      if (!merged.some((x) => sameCookMeal(x, m))) merged.push(m);
-    });
-    return merged;
+    if (typeof window._amReadyToCookMeals === "function") return window._amReadyToCookMeals(list) || [];
+    return [];
   }
-  window._amAllReadyToCookMeals = readyCookMeals;
-  window._amIsBoughtCookMeal = (meal) => boughtCookMeals.some((m) => sameCookMeal(m, meal));
-  window._amDismissBoughtCookMeal = (meal) => {
-    removeBoughtCookMeal(meal);
-    window._amMarkMealCooked?.(meal);
-    const remaining = postShopCookMeals.filter((m) => !sameCookMeal(m, meal));
-    if (remaining.length !== postShopCookMeals.length) setPostShopCookMeals(remaining);
-    renderReadyToCookStrip();
-    window._amRenderRecipesReadyCard?.();
-  };
   function openReadyMeal(meal, cook) {
     const matched = (typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).find((x) => x.id === meal.recipeId || x.name === meal.name);
     const target = matched || { ...meal, id: meal.recipeId || meal.id };
     if (cook && typeof window._amStartCookMode === "function") {
-      window._amStartCookMode(target);
+      if (typeof openRecipe === "function") openRecipe(target, { cook: true });
+      else window._amStartCookMode(target);
       return;
     }
     if (typeof openRecipe === "function") openRecipe(target);
   }
-  let readyCookDialog = null;
-  function openReadyCookChooser(mealsOverride = null) {
-    const meals = Array.isArray(mealsOverride) ? mealsOverride : readyCookMeals(activeList());
-    if (!meals.length) return;
-    if (!readyCookDialog) {
-      readyCookDialog = make("dialog", { id: "amReadyCookDialog", className: "am-dialog" });
-      readyCookDialog.addEventListener("click", (e) => {
-        if (e.target === readyCookDialog) readyCookDialog.close();
-      });
-      document.body.append(readyCookDialog);
-    }
-    const drawDialog = () => {
-      const current = readyCookMeals(activeList());
-      if (!current.length) {
-        if (readyCookDialog.open) readyCookDialog.close();
-        return;
-      }
-      readyCookDialog.replaceChildren(
-        make("h3", { style: "margin:0 0 .25rem", textContent: `🍽️ Ready to cook (${current.length})` }),
-        make("p", { className: "catalog-note", style: "margin:0 0 .75rem", textContent: "Meals with bought ingredients — pick one to start cooking." }),
-        make("div", { className: "am-recipes-ready-list", style: "margin-top:0;margin-bottom:.85rem" },
-          ...current.map((m) =>
-            make("div", { className: "am-recipes-ready-row" },
-              make("div", { className: "am-recipes-ready-info" },
-                make("strong", { textContent: m.name }),
-                make("span", { textContent: m.totalTimeMins ? `${m.totalTimeMins} mins` : (m.cuisine || "Ready in your kitchen") })
-              ),
-              make("div", { className: "am-recipes-ready-btns" },
-                btn("Cook →", () => { readyCookDialog.close(); openReadyMeal(m, true); }, "add-btn"),
-                make("button", {
-                  type: "button",
-                  className: "am-recipes-ready-dismiss",
-                  ariaLabel: `Remove ${m.name}`,
-                  textContent: "×",
-                  onclick: () => {
-                    showConfirm(
-                      `Remove ${m.name}?`,
-                      `“${m.name}” is saved to your recipes! Check this meal out under your Recipes tab whenever you're ready to cook.`,
-                      "Save to Recipes",
-                      () => {
-                        if (typeof window.isRecipeBookmarked === "function" && typeof window.toggleRecipeBookmark === "function") {
-                          if (!window.isRecipeBookmarked(m)) window.toggleRecipeBookmark(m);
-                        }
-                        window._amDismissBoughtCookMeal?.(m);
-                        drawDialog();
-                        toast(`Saved ${m.name} to Recipes! Check it out in the Recipes tab.`);
-                      }
-                    );
-                  },
-                })
-              )
-            )
-          )
-        ),
-        make("div", { className: "am-actions" },
-          btn("Close", () => readyCookDialog.close(), "list-btn")
-        )
-      );
-    };
-    drawDialog();
-    readyCookDialog.showModal();
-  }
-  function readyCookActions(list, { primary = true, mealsOverride = null } = {}) {
-    const meals = Array.isArray(mealsOverride) ? mealsOverride : readyCookMeals(list);
+  function readyCookActions(list) {
+    const meals = readyCookMeals(list);
     if (!meals.length) return [];
     const tonight = ShoppingCore.suggestTonightMeal ? ShoppingCore.suggestTonightMeal(meals) : meals[0];
     const wrap = make("div", { className: "am-ready-cook" });
     wrap.append(make("p", { className: "am-ready-cook-kicker", textContent: "Ready to cook" }));
     if (tonight) {
-      wrap.append(btn(`Cook ${tonight.name}`, () => openReadyMeal(tonight, true), primary ? "primary" : ""));
+      wrap.append(btn(`Cook ${tonight.name}`, () => openReadyMeal(tonight, true), "primary"));
     }
     if (meals.length > 1) {
-      wrap.append(btn(`All ready meals (${meals.length})`, () => openReadyCookChooser(meals), ""));
+      wrap.append(btn(`This week's meals (${meals.length})`, () => {
+        if (typeof showView === "function") showView("recipes");
+        window._amSwitchRecipeSubtab?.("planner");
+      }, ""));
     }
     return [wrap];
   }
   function renderReadyToCookStrip() {
     let strip = document.getElementById("amReadyToCookStrip");
-    const app = document.getElementById("app");
-    const guide = document.getElementById("guide");
     if (!strip) {
       strip = make("div", { id: "amReadyToCookStrip", className: "am-ready-strip", hidden: true });
+      const app = document.getElementById("app");
+      app?.parentElement?.insertBefore(strip, app);
     }
-    if (app && strip.parentElement !== app) {
-      if (guide && guide.parentElement === app) app.insertBefore(strip, guide);
-      else app.prepend(strip);
-    }
-    const tourEl = document.getElementById("viewTour");
-    const tourVisible = Boolean(tourEl && !tourEl.hidden);
-    const inEndOfShop = Boolean(tourVisible && document.body.classList.contains("in-end-of-shop"));
-    const inPostCook = Boolean(tourVisible && postShopCookMeals.length > 0 && aisleIndex < 0);
-    const meals = (inEndOfShop || inPostCook) ? [] : readyCookMeals(activeList());
+    const meals = readyCookMeals(activeList());
     strip.hidden = meals.length === 0;
     strip.replaceChildren();
     if (!meals.length) return;
     const tonight = ShoppingCore.suggestTonightMeal ? ShoppingCore.suggestTonightMeal(meals) : meals[0];
-    const copy = make("div", {
-      className: "am-ready-strip-copy",
-      onclick: () => openReadyCookChooser(meals),
-    },
-      make("span", { className: "am-ready-strip-kicker", textContent: `Ready to cook (${meals.length})` }),
-      ...(tonight ? [make("span", { className: "am-ready-strip-hint", textContent: tonight.name })] : [])
-    );
-    const label = make("button", {
-      type: "button",
-      className: "am-ready-strip-btn",
-      ariaLabel: tonight ? `Cook ${tonight.name}` : `Ready to cook (${meals.length})`,
-    });
-    label.textContent = "Cook →";
+    const label = make("button", { type: "button", className: "am-ready-strip-btn" });
+    label.textContent = `Ready to cook (${meals.length})`;
     label.onclick = () => openReadyMeal(tonight, true);
-    const actions = make("div", { className: "am-ready-strip-actions" });
-    if (meals.length > 1) {
-      const allBtn = make("button", {
-        type: "button",
-        className: "am-ready-strip-all",
-        textContent: `All (${meals.length})`,
-        ariaLabel: `Choose from ${meals.length} ready to cook meals`,
-      });
-      allBtn.onclick = () => openReadyCookChooser(meals);
-      actions.append(allBtn);
+    strip.append(label);
+    if (tonight) {
+      const hint = make("span", { className: "am-ready-strip-hint", textContent: tonight.name });
+      strip.append(hint);
     }
-    const dismissStripBtn = make("button", {
-      type: "button",
-      className: "am-ready-strip-dismiss",
-      textContent: "×",
-      ariaLabel: "Dismiss Ready to cook banner",
-    });
-    dismissStripBtn.onclick = () => {
-      showConfirm(
-        "Clear Ready to cook?",
-        "These meals have been saved to your recipes! Check them out anytime under your Recipes tab whenever you want to cook them.",
-        "Save to Recipes",
-        () => {
-          meals.forEach((m) => {
-            if (typeof window.isRecipeBookmarked === "function" && typeof window.toggleRecipeBookmark === "function") {
-              if (!window.isRecipeBookmarked(m)) window.toggleRecipeBookmark(m);
-            }
-            window._amDismissBoughtCookMeal?.(m);
-          });
-          setPostShopCookMeals([]);
-          renderReadyToCookStrip();
-          refreshCurrent();
-          toast("Check these meals out under your Recipes tab!");
-        }
-      );
-    };
-    actions.append(label, dismissStripBtn);
-    strip.append(copy, actions);
   }
   window._amRenderReadyToCookStrip = renderReadyToCookStrip;
 
   // ---------- 5d. END-OF-SHOP SUMMARY, TOUR FORGOT BUTTON & LEARNED ORDER ----------
   function renderEndOfShopSummary(secs) {
     const list = activeList();
-    if (endOfShopStepListId !== list.id) { endOfShopStepListId = list.id; endOfShopStep = 1; }
-    if (!(endOfShopStep >= 1 && endOfShopStep <= 3)) endOfShopStep = 1;
-    const goEndOfShopStep = (step) => {
-      endOfShopStep = Math.min(3, Math.max(1, step));
-      endOfShopFocusStep = true;
-      renderEndOfShopSummary(secs);
-      try { scrollTo(0, 0); } catch {}
-    };
     const total = basketTotal();
     const budget = Number(store.budgets?.[list.id]) || 0;
     const over = budget > 0 && total > budget;
     const allItems = secs.flatMap((s) => s.items.map((it) => ({ sec: s, it })));
     const done = doneSet();
+    const missingSet = new Set(Array.isArray(list.missing) ? list.missing : []);
     const tickedCount = allItems.filter(({ sec, it }) => done.has(itemKey(sec.id, it.name))).length;
-    const missingEntries = getMissingEntries(list);
-    const missingKeys = new Set(missingEntries.map((e) => e.key));
-    const leftovers = allItems.filter(({ sec, it }) => {
-      const k = itemKey(sec.id, it.name);
-      return !done.has(k) && !missingKeys.has(k);
-    });
+    const missingItems = allItems.filter(({ sec, it }) => missingSet.has(itemKey(sec.id, it.name)));
+    const leftovers = allItems.filter(({ sec, it }) => !done.has(itemKey(sec.id, it.name)) && !missingSet.has(itemKey(sec.id, it.name)));
 
     secTitle.textContent = "Before the tills";
     secMeta.textContent = leftovers.length
       ? `${leftovers.length} item${leftovers.length === 1 ? "" : "s"} still unchecked across the shop.`
-      : missingEntries.length
-        ? `${tickedCount} in the trolley · ${missingEntries.length} didn't have (ready to pay).`
-        : `All ${allItems.length} items ticked off.`;
+      : `All ${allItems.length} items ticked off.`;
     btnPrev.disabled = secs.length === 0;
     btnNext.textContent = "Done";
     btnNext.disabled = true;
@@ -7099,57 +6531,62 @@
       }
       leftoverNodes.push(box);
     }
-
-    const missingNodes = [];
-    if (missingEntries.length) {
-      const mBox = make("div", { className: "am-summary-missing" },
-        make("h4", { textContent: `Didn't have (${missingEntries.length})` }),
-        make("p", {
-          className: "am-summary-missing-note",
-          textContent: "These won't hold up paying. Save them to a new list whenever you're ready.",
-        }),
-        make("div", { className: "am-missing-list" },
-          ...missingEntries.map(({ sec, it }) =>
-            make("div", { className: "am-missing-row" },
-              make("div", { className: "am-missing-copy" },
-                make("strong", { textContent: it.name }),
-                make("small", { textContent: sec.title })
-              ),
-              make("button", {
-                type: "button",
-                className: "am-missing-chip-btn is-active",
-                textContent: "Put back",
-                onclick: () => toggleItemMissing(sec, it, { autoAdvance: false, onChanged: () => refreshCurrent() }),
-              })
-            )
-          )
-        ),
-        btn(`Add ${missingEntries.length} to a new list`, () => {
-          createListFromMissing(list, { finishSource: false, switchToNew: false });
-        }, "add-btn")
+    if (missingItems.length) {
+      const missBox = make("div", { className: "am-summary-leftovers am-summary-missing", id: "amMissingSummary" },
+        make("h4", { textContent: `Didn't have (${missingItems.length})` })
       );
-      missingNodes.push(mBox);
+      for (const { sec, it } of missingItems) {
+        missBox.append(
+          make("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-top:1px solid var(--line)" },
+            make("span", { style: "font-weight:650;font-size:.9rem;min-width:0;flex:1", textContent: it.name }),
+            btn("Put back", () => {
+              toggleItemMissing(sec, it, { force: false });
+            }, "list-btn")
+          )
+        );
+      }
+      missBox.append(
+        make("div", { className: "am-actions", style: "margin-top:.55rem" },
+          btn("Add to new list", () => {
+            const newName = `${list.name} — missed items`;
+            const target = createShoppingList(newName, list.storeId || selectedSupermarket || "tesco");
+            if (target) {
+              const additions = missingItems.map(({ sec, it }) => ({ ...it, aisleId: sec.id }));
+              mergeIntoList(target, additions);
+              saveStore();
+              toast(`Added ${missingItems.length} item${missingItems.length === 1 ? "" : "s"} to “${target.name}”`);
+            }
+          }, "list-btn")
+        )
+      );
+      leftoverNodes.push(missBox);
     }
 
-    const jumpToRemainingBtn = () => btn("Jump to remaining", () => {
-      const nextIdx = secs.findIndex((s) => remainingIn(s).length > 0);
-      if (nextIdx >= 0) { endOfShopStep = 1; aisleIndex = nextIdx; refreshCurrent(); }
-    }, "");
-    // Step 1: I'm done first (forgotten / till total are above this).
     const actions = make("div", { className: "am-summary-actions" },
-      btn("I'm done ✓", () => goEndOfShopStep(2), "primary"),
-      ...(leftovers.length ? [jumpToRemainingBtn()] : []),
-      btn("Forgot something?", openForgotDialog, "")
-    );
-    // Step 2 navigation (review + Clubcard cards sit between these in the summary).
-    const tillActions = make("div", { className: "am-summary-actions" },
-      btn("← Back", () => goEndOfShopStep(1), ""),
-      btn("Continue", () => goEndOfShopStep(3), "primary")
-    );
-    // Step 3: show list actions directly inline (no extra Finish this shop modal hop).
-    const listActions = make("div", { className: "am-summary-actions is-final" },
-      ...buildFinishListOptionNodes(list),
-      ...(leftovers.length ? [jumpToRemainingBtn()] : [])
+      btn("I'm done ✓", () => openFinishShopDialog(list), "primary"),
+      ...readyCookActions(list),
+      ...(leftovers.length ? [btn("Jump to remaining", () => {
+        const nextIdx = secs.findIndex((s) => remainingIn(s).length > 0);
+        if (nextIdx >= 0) { aisleIndex = nextIdx; refreshCurrent(); }
+      }, "")] : []),
+      btn("Forgot something?", openForgotDialog, ""),
+      btn("Back to route", () => { aisleIndex = -1; refreshCurrent(); }, ""),
+      btn("Start fresh", () => {
+        showConfirm(
+          "Clear all ticks?",
+          `This unticks everything on “${list.name}” so it’s ready for your next shop.`,
+          "Clear ticks",
+          () => {
+            list.done = [];
+            list._done = new Set();
+            lastSummaryListKey = "";
+            aisleIndex = -1;
+            persistDone();
+            redrawAll();
+            toast("List reset for your next shop");
+          }
+        );
+      }, "")
     );
 
     const runStats = window.ShoppingCore?.calculateShoppingRunStats?.({
@@ -7189,29 +6626,6 @@
             } catch {}
             toast(runStats.shareText);
           }, "am-trophy-share");
-          const breakdownParts = Array.isArray(runStats.pointsBreakdown) && runStats.pointsBreakdown.length
-            ? runStats.pointsBreakdown
-            : [{ label: `${runStats.doneCount} item${runStats.doneCount === 1 ? "" : "s"} collected × 15 pts`, points: runStats.points }];
-          const breakdownNode = make("details", { className: "am-trophy-breakdown" },
-            make("summary", {},
-              make("span", { textContent: "Score breakdown" })
-            ),
-            make("div", { className: "am-trophy-break-list" },
-              ...breakdownParts.map((part) =>
-                make("div", { className: "am-trophy-break-row" },
-                  make("span", { textContent: part.label }),
-                  make("strong", { textContent: `+${part.points} pts` })
-                )
-              ),
-              make("div", { className: "am-trophy-break-total" },
-                make("span", { textContent: "Total score" }),
-                make("span", { textContent: `${runStats.points} pts` })
-              ),
-              ...(budget <= 0
-                ? [make("p", { className: "am-trophy-break-tip", textContent: "Set a budget to earn a +50 pts bonus." })]
-                : [])
-            )
-          );
           return make("div", { className: "am-trophy-card", id: "amTrophyCard" },
             make("div", { className: "am-trophy-head" },
               make("span", { className: "am-trophy-icon", textContent: icon, ariaHidden: "true" }),
@@ -7221,7 +6635,6 @@
               )
             ),
             make("div", { className: "am-trophy-stats" }, ...chips),
-            breakdownNode,
             shareBtn
           );
         })()
@@ -7512,70 +6925,33 @@
       tillFeedback
     );
 
-    const topBackBtn = document.querySelector("#viewTour .am-tour-toprow > button[data-am-top-back]");
-    const navRow = btnPrev?.closest(".nav-row");
-    const stepPrompt = endOfShopStep === 2
-      ? "At the till"
-      : "";
-    if (endOfShopStep === 2) secMeta.textContent = "Leave a review, then open your loyalty card to pay.";
-    if (endOfShopStep === 3) {
-      const allowSave = canSaveAndShare();
-      secTitle.textContent = "Another shop down!";
-      secMeta.textContent = allowSave
-        ? `“${list.name}” has ${allItems.length} item${allItems.length === 1 ? "" : "s"}. Choose what to do with this list:`
-        : `“${list.name}” has ${allItems.length} item${allItems.length === 1 ? "" : "s"}. Sign in with Google to save as a template.`;
-      if (topBackBtn) topBackBtn.textContent = "← Back";
-      if (navRow) navRow.hidden = true;
-    } else {
-      if (topBackBtn) topBackBtn.textContent = "← All aisles";
-      if (navRow) navRow.hidden = false;
-    }
-    const summaryHead = stepPrompt
-      ? [make("p", { className: "am-summary-prompt", id: "amEndOfShopPrompt", tabIndex: -1, textContent: stepPrompt })]
-      : [];
-    const summary = endOfShopStep === 1
-      ? make("div", { className: "am-summary" },
-          ...(trophyNode ? [trophyNode] : []),
-          make("div", { className: "am-summary-stats" },
-            make("div", { className: "am-summary-stat" },
-              make("small", { textContent: "In the trolley" }),
-              make("strong", { textContent: `${tickedCount} / ${allItems.length}` })
-            ),
-            make("div", { className: `am-summary-stat${over ? " over" : ""}` },
-              make("strong", { textContent: `Estimated total £${total.toFixed(2)}` }),
-              make("small", { textContent: spendSub })
-            )
-          ),
-          ...summaryHead,
-          ...leftoverNodes,
-          ...missingNodes,
-          tillCard,
-          actions
+    const summary = make("div", { className: "am-summary" },
+      ...(trophyNode ? [trophyNode] : []),
+      make("div", { className: "am-summary-stats" },
+        make("div", { className: "am-summary-stat" },
+          make("small", { textContent: "In the trolley" }),
+          make("strong", { textContent: `${tickedCount} / ${allItems.length}` })
+        ),
+        make("div", { className: `am-summary-stat${over ? " over" : ""}` },
+          make("strong", { textContent: `Estimated total £${total.toFixed(2)}` }),
+          make("small", { textContent: spendSub })
         )
-      : endOfShopStep === 2
-        ? make("div", { className: "am-summary" },
-            ...summaryHead,
-            ...(reviewTriggerNode ? [reviewTriggerNode] : []),
-            ...(loyaltyNode ? [loyaltyNode] : []),
-            tillActions
-          )
-        : make("div", { className: "am-summary" },
-            listActions
-          );
+      ),
+      make("p", { className: "am-summary-prompt", textContent: "Anything else before the tills?" }),
+      ...leftoverNodes,
+      tillCard,
+      actions,
+      ...(reviewTriggerNode ? [reviewTriggerNode] : []),
+      ...(loyaltyNode ? [loyaltyNode] : [])
+    );
     secItems.replaceChildren(summary);
-    if (endOfShopFocusStep) {
-      endOfShopFocusStep = false;
-      setTimeout(() => document.getElementById("amEndOfShopPrompt")?.focus?.({ preventScroll: true }), 30);
-    }
 
-    const spokenKey = `${list.id}:${leftovers.length}:${missingEntries.length}:${tickedCount}`;
+    const spokenKey = `${list.id}:${leftovers.length}:${tickedCount}`;
     const line = leftovers.length
-      ? `You still have ${leftovers.length} item${leftovers.length === 1 ? "" : "s"} left.`
-      : missingEntries.length
-        ? `Ready for the tills — ${missingEntries.length} item${missingEntries.length === 1 ? " wasn't" : "s weren't"} in stock. You can add them to a new list at the end.`
-        : "That’s the lot — ready when you are.";
+      ? `You still have ${leftovers.length} item${leftovers.length === 1 ? "" : "s"} left. Anything else before the tills?`
+      : "That’s the lot. Anything else before the tills?";
     setGuide(line, { gentle: leftovers.length > 0 });
-    if (endOfShopStep === 1 && lastSummaryListKey !== spokenKey) {
+    if (lastSummaryListKey !== spokenKey) {
       lastSummaryListKey = spokenKey;
       window.AisleMateVoice?.speakOnce(line);
     }
@@ -7589,7 +6965,6 @@
   document.body.append(finishShopDialog);
 
   function finishToNoList({ list, deleteList = false, saveTemplate = false, templateName = "" }) {
-    capturePostShopCookMeals(list);
     let savedName = "";
     const allowSave = canSaveAndShare();
     if (saveTemplate && allowSave && typeof window._amSaveListAsTemplate === "function") {
@@ -7624,128 +6999,6 @@
     }
   }
 
-  function buildFinishListOptionNodes(list, { onClose = null } = {}) {
-    const allowSave = canSaveAndShare();
-    const closeIfOpen = () => {
-      if (typeof onClose === "function") onClose();
-      else if (finishShopDialog.open) finishShopDialog.close();
-    };
-
-    const keepPrimaryBtn = btn("Just finish (keep list)", () => {
-      closeIfOpen();
-      finishToNoList({ list, saveTemplate: false, deleteList: false });
-    }, "primary");
-
-    const reuseListBtn = btn("Clear ticks & reuse list", () => {
-      capturePostShopCookMeals(list);
-      list.done = [];
-      list._done = new Set();
-      list.missing = [];
-      list._missing = new Set();
-      seenMilestonesByList.delete(list.id);
-      tickStreakByList.delete(list.id);
-      lastSummaryListKey = "";
-      endOfShopStep = 1;
-      aisleIndex = -1;
-      closeIfOpen();
-      persistDone();
-      redrawAll();
-      toast("List cleared & ready for your next shop");
-    }, "list-btn");
-
-    // Secondary expandable "Save as template…" flow (input revealed & focused only when expanded)
-    const tplInput = make("input", {
-      type: "text",
-      id: "amFinishTemplateName",
-      value: list.name || "",
-      placeholder: "Template name",
-      ariaLabel: "Template name",
-      style: "width:100%;box-sizing:border-box;padding:.55rem .75rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.92rem;margin:.25rem 0 .5rem;",
-    });
-    const deleteAfterCheck = make("input", {
-      type: "checkbox",
-      id: "amFinishDeleteAfter",
-    });
-    const tplPanel = make("div", {
-      hidden: true,
-      style: "padding:.75rem;border-radius:14px;border:1px solid var(--line);background:var(--paper);text-align:left;",
-    },
-      make("label", {
-        htmlFor: "amFinishTemplateName",
-        textContent: "Template name",
-        style: "display:block;font-size:.8rem;font-weight:700;color:var(--muted);",
-      }),
-      tplInput,
-      make("label", {
-        htmlFor: "amFinishDeleteAfter",
-        style: "display:flex;align-items:center;gap:.45rem;font-size:.84rem;color:var(--ink);margin-bottom:.6rem;cursor:pointer;",
-      },
-        deleteAfterCheck,
-        make("span", { textContent: "Delete the finished list too" })
-      ),
-      btn("Save template", () => {
-        closeIfOpen();
-        finishToNoList({
-          list,
-          saveTemplate: true,
-          deleteList: Boolean(deleteAfterCheck.checked),
-          templateName: tplInput.value.trim() || list.name,
-        });
-      }, "primary")
-    );
-    const saveTemplateToggleBtn = btn("Save as template…", () => {
-      const opening = tplPanel.hidden;
-      tplPanel.hidden = !opening;
-      if (opening) setTimeout(() => tplInput.focus(), 20);
-    }, "list-btn");
-
-    // Danger delete button with explicit confirmation naming the list
-    const deleteConfirmBox = make("div", {
-      hidden: true,
-      style: "padding:.75rem;border-radius:14px;border:1px solid var(--red);background:var(--paper);text-align:left;",
-    },
-      make("p", {
-        style: "margin:0 0 .55rem;font-size:.84rem;color:var(--ink);",
-        textContent: `Permanently delete “${list.name}”?`,
-      }),
-      make("div", { style: "display:flex;gap:.5rem;flex-wrap:wrap;" },
-        btn("Keep it", () => { deleteConfirmBox.hidden = true; deleteBtn.hidden = false; }, "list-btn"),
-        btn(`Delete “${list.name}”`, () => {
-          closeIfOpen();
-          finishToNoList({ list, saveTemplate: false, deleteList: true });
-        }, "list-btn danger")
-      )
-    );
-    const deleteBtn = btn("Delete list", () => {
-      deleteBtn.hidden = true;
-      deleteConfirmBox.hidden = false;
-    }, "list-btn danger");
-
-    const missingEntries = getMissingEntries(list);
-    const missingBanner = missingEntries.length
-      ? make("div", { className: "am-finish-missing" },
-          make("h4", { textContent: `${missingEntries.length} item${missingEntries.length === 1 ? "" : "s"} didn't have` }),
-          make("p", {
-            textContent: missingEntries.slice(0, 6).map((e) => e.it.name).join(", ")
-              + (missingEntries.length > 6 ? ` + ${missingEntries.length - 6} more` : ""),
-          }),
-          btn(`Finish & move ${missingEntries.length} to a new list`, () => {
-            closeIfOpen();
-            createListFromMissing(list, { finishSource: true });
-          }, "primary")
-        )
-      : null;
-
-    return [
-      ...(missingBanner ? [missingBanner] : []),
-      keepPrimaryBtn,
-      reuseListBtn,
-      ...(allowSave ? [saveTemplateToggleBtn, tplPanel] : []),
-      deleteBtn,
-      deleteConfirmBox,
-    ];
-  }
-
   function openFinishShopDialog(list) {
     if (!list || list._isPlaceholder) return;
     const allowSave = canSaveAndShare();
@@ -7764,17 +7017,87 @@
       })
     );
 
-    const optionNodes = buildFinishListOptionNodes(list, {
-      onClose: () => { if (finishShopDialog.open) finishShopDialog.close(); },
+    const keepPrimaryBtn = btn("Just finish (keep list)", () => {
+      finishToNoList({ list, saveTemplate: false, deleteList: false });
+    }, "add-btn primary");
+    keepPrimaryBtn.style.cssText = "width:100%;min-height:48px;font-weight:750;";
+
+    // Secondary expandable "Save as template…" flow (input revealed & focused only when expanded)
+    const tplInput = make("input", {
+      type: "text",
+      id: "amFinishTemplateName",
+      value: list.name || "",
+      placeholder: "Template name",
+      ariaLabel: "Template name",
+      style: "width:100%;box-sizing:border-box;padding:.55rem .75rem;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:.92rem;margin:.25rem 0 .5rem;",
     });
-    for (const node of optionNodes) {
-      if (node.tagName === "BUTTON") node.style.cssText = "width:100%;min-height:48px;";
-    }
+    const deleteAfterCheck = make("input", {
+      type: "checkbox",
+      id: "amFinishDeleteAfter",
+    });
+    const tplPanel = make("div", {
+      hidden: true,
+      style: "padding:.7rem;border-radius:12px;border:1px solid var(--line);background:var(--paper);",
+    },
+      make("label", {
+        htmlFor: "amFinishTemplateName",
+        textContent: "Template name",
+        style: "display:block;font-size:.8rem;font-weight:700;color:var(--muted);",
+      }),
+      tplInput,
+      make("label", {
+        htmlFor: "amFinishDeleteAfter",
+        style: "display:flex;align-items:center;gap:.45rem;font-size:.84rem;color:var(--ink);margin-bottom:.6rem;cursor:pointer;",
+      },
+        deleteAfterCheck,
+        make("span", { textContent: "Delete the finished list too" })
+      ),
+      btn("Save template", () => {
+        finishToNoList({
+          list,
+          saveTemplate: true,
+          deleteList: Boolean(deleteAfterCheck.checked),
+          templateName: tplInput.value.trim() || list.name,
+        });
+      }, "add-btn")
+    );
+    const saveTemplateToggleBtn = btn("Save as template…", () => {
+      const opening = tplPanel.hidden;
+      tplPanel.hidden = !opening;
+      if (opening) setTimeout(() => tplInput.focus(), 20);
+    }, "list-btn");
+    saveTemplateToggleBtn.style.cssText = "width:100%;min-height:48px;";
+
+    // Danger delete button with explicit confirmation naming the list
+    const deleteConfirmBox = make("div", {
+      hidden: true,
+      style: "padding:.7rem;border-radius:12px;border:1px solid var(--red);background:var(--paper);",
+    },
+      make("p", {
+        style: "margin:0 0 .55rem;font-size:.84rem;color:var(--ink);",
+        textContent: `Permanently delete “${list.name}”?`,
+      }),
+      make("div", { style: "display:flex;gap:.5rem;flex-wrap:wrap;" },
+        btn("Keep it", () => { deleteConfirmBox.hidden = true; deleteBtn.hidden = false; }, "list-btn"),
+        btn(`Delete “${list.name}”`, () => {
+          finishToNoList({ list, saveTemplate: false, deleteList: true });
+        }, "list-btn danger")
+      )
+    );
+    const deleteBtn = btn("Delete list", () => {
+      deleteBtn.hidden = true;
+      deleteConfirmBox.hidden = false;
+    }, "list-btn danger");
+    deleteBtn.style.cssText = "width:100%;min-height:48px;";
 
     const actionStack = make("div", {
-      className: "am-summary-actions is-final",
       style: "display:flex;flex-direction:column;gap:.55rem;margin-top:.75rem;",
-    }, ...optionNodes);
+    },
+      keepPrimaryBtn,
+      ...(allowSave ? [saveTemplateToggleBtn, tplPanel] : []),
+      deleteBtn,
+      deleteConfirmBox
+    );
 
     finishShopDialog.replaceChildren(
       headRow,
@@ -7792,34 +7115,14 @@
   // Enhance Tour (#route) hero + in-aisle Forgot something / Mark done / Learned order
   const baseRefreshCurrent = refreshCurrent;
   refreshCurrent = () => {
+    renderReadyToCookStrip();
     const forgotBar = $("#amForgotBar");
     const secs = sections();
     const route = $("#route");
-    const topBackBtn = document.querySelector("#viewTour .am-tour-toprow > button[data-am-top-back]");
-    const navRow = btnPrev?.closest(".nav-row");
-    if (topBackBtn) topBackBtn.textContent = "← All aisles";
-    if (navRow) navRow.hidden = false;
-    if (postShopCookMeals.length > 0 && aisleIndex < 0) {
-      lastSummaryListKey = "";
-      updateHeader();
-      document.body.classList.remove("in-aisle", "in-end-of-shop");
-      renderReadyToCookStrip();
-      if (forgotBar) forgotBar.hidden = true;
-      if (btnNext) btnNext.hidden = true;
-      if (btnPrev) btnPrev.disabled = true;
-      if (route) {
-        route.hidden = false;
-        route.replaceChildren(makePostShopReadyCookCard(postShopCookMeals));
-      }
-      setGuide("Everything’s packed away — pick a meal below to start cooking.", { gentle: false });
-      updateStickyTotalBar();
-      return;
-    }
     if (store.noListSelected || !store.lists.length) {
       lastSummaryListKey = "";
       updateHeader();
       document.body.classList.remove("in-aisle", "in-end-of-shop");
-      renderReadyToCookStrip();
       if (forgotBar) forgotBar.hidden = true;
       if (btnNext) btnNext.hidden = true;
       if (btnPrev) btnPrev.disabled = true;
@@ -7834,18 +7137,14 @@
     if (btnNext) btnNext.hidden = false;
     const remainingCount = secs.reduce((n, s) => n + remainingIn(s).length, 0);
     const itemCountNow = secs.reduce((n, s) => n + (s.items || []).length, 0);
-    // if (itemCountNow > 0 && remainingCount === 0 && aisleIndex < secs.length)
-    if (!allowBrowseFinishedAisles && itemCountNow > 0 && remainingCount === 0 && aisleIndex < secs.length) {
+    if (itemCountNow > 0 && remainingCount === 0 && aisleIndex < secs.length) {
       aisleIndex = secs.length;
     }
     if (aisleIndex >= secs.length && secs.length > 0) {
-      allowBrowseFinishedAisles = false;
-      setPostShopCookMeals([]);
       updateHeader();
       document.body.classList.add("in-aisle", "in-end-of-shop");
-      renderReadyToCookStrip();
       if (route) route.hidden = true;
-      btnPrev.textContent = "← Back to aisles";
+      btnPrev.textContent = "← Back to aisle";
       renderEndOfShopSummary(secs);
       if (forgotBar) forgotBar.hidden = true;
       if (canSaveAndShare()) {
@@ -7857,10 +7156,7 @@
     }
 
     lastSummaryListKey = "";
-    endOfShopStep = 1;
-    if (aisleIndex >= 0) setPostShopCookMeals([]);
     document.body.classList.remove("in-end-of-shop");
-    renderReadyToCookStrip();
     btnPrev.textContent = "← Back";
     baseRefreshCurrent();
 
@@ -7944,7 +7240,7 @@
         )
       );
       const emptyActions = !itemCount ? make("div", { className: "am-route-empty-actions" },
-        btn("＋ Add items", () => { showView("list"); setTimeout(() => { document.querySelector("#amBrowseWrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); productSearch?.focus(); }, 120); }, "primary"),
+        btn("Add items", () => showView("list"), "primary"),
         btn("Pick a recipe", () => showView("recipes"), ""),
         btn("List templates", () => openTemplatesDialog(), "")
       ) : (leftCount === 0 ? make("div", { className: "am-route-empty-actions" },
@@ -8500,8 +7796,7 @@
             Object.assign(next, ShoppingCore.syncSources(next));
           }
           to.items.push(next);
-          // Quantity increased in edit = another one needed, don't stay ticked
-          if (ticked && !ShoppingCore.qtyIncreased?.(it.qty, it.unit, nextQty, nextUnit)) doneSet().add(itemKey(to.id, next.name));
+          if (ticked) doneSet().add(itemKey(to.id, next.name));
           let alsoMoved = 0;
           if (allowSave && nextKw && similarCb?.checked) {
             alsoMoved = applyKeywordToMatchingItems(nextKw, to.id, sid);
@@ -10683,12 +9978,16 @@
   }
   syncBackupPanelVisibility();
 
-  // ---------- 7a. ADS (BANNER + REWARDED ONLY; INTERSTITIALS OFF) & MONTHLY SUBSCRIPTION ----------
+  // ---------- 7a. ADS (BANNER, INTERSTITIAL, REWARDED INTERSTITIAL) & MONTHLY SUBSCRIPTION ----------
   const monetizationCfg = window.AisleMateMonetizationConfig || {};
   const FALLBACK_SUB_PRICE_LABEL = String(monetizationCfg.adFreeSubscriptionPriceLabel || "£1.49");
-  // Interstitials are OFF (owner decision 30 Dec 2026): never load or show them.
-  const INTERSTITIALS_ENABLED = false;
-  const REWARD_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardFreeDurationMs) || 10 * 60 * 1000);
+  const INTERSTITIAL_COOLDOWN_MS = Math.max(0, Number(monetizationCfg.interstitialCooldownMs ?? 0) || 0);
+  const REWARD_INTERVAL_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardIntervalMs) || 5 * 60 * 1000);
+  const REWARD_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardFreeDurationMs) || 5 * 60 * 1000);
+  const RECIPES_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.recipesFreeMs) || 5 * 60 * 1000);
+  const RECIPES_INTERSTITIAL_ENABLED = monetizationCfg.recipesInterstitialEnabled !== false && monetizationCfg.interstitialsEnabled !== false;
+  const REWARD_BTN_LABEL = "Watch a short ad for 5 more ad-free minutes in Recipes";
+  const REWARD_INTRO_SECONDS = Math.max(1, Number(monetizationCfg.rewardIntroSeconds) || 5);
   const REWARD_PRELOAD_LEAD_MS = 2 * 60 * 1000;
   const MON_TIMERS_KEY = "aislemate_mon_timers_v1";
   const nativeMon = window.NativeMonetization || null;
@@ -10720,10 +10019,6 @@
   let pendingDinnerPlanUnlock = null;
   let pendingDinnerPlanStartEarnCount = 0;
   let awaitingDinnerPlanReward = false;
-  let awaitingSupportReward = false;
-  let pendingSupportStartEarnCount = 0;
-  let localSupportStatus = "";
-  let localSupportStatusAt = 0;
 
   function loadMonTimers() {
     try {
@@ -10746,25 +10041,6 @@
   }
 
   const monTimers = loadMonTimers();
-  // Recipes access timer: first 10 min from first open free, then rewarded +10 (stacking).
-  const RecipeAccessApi = window.RecipeAccess || null;
-  let recipeAccessState = (() => {
-    let raw = {};
-    try { raw = JSON.parse(localStorage.getItem(RecipeAccessApi?.STORAGE_KEY || "aislemate-recipe-access-v1") || "{}"); } catch {}
-    return RecipeAccessApi ? RecipeAccessApi.ensureFirstOpen(raw, Date.now()) : raw;
-  })();
-  function saveRecipeAccess() {
-    try { localStorage.setItem(RecipeAccessApi?.STORAGE_KEY || "aislemate-recipe-access-v1", JSON.stringify(recipeAccessState)); } catch {}
-  }
-  saveRecipeAccess(); // first-open clock starts now, persisted across restarts
-  function recipeAccessStatus(st) {
-    if (RecipeAccessApi && st?.native && st.rewardFreeUntil) {
-      recipeAccessState = RecipeAccessApi.adoptExternalUntil(recipeAccessState, st.rewardFreeUntil, Date.now());
-      saveRecipeAccess();
-    }
-    if (!RecipeAccessApi) return { allowed: true, remainingMs: 0, inFreeWindow: false, expired: false, offlineGrace: false, state: recipeAccessState };
-    return RecipeAccessApi.status(recipeAccessState, Date.now(), { adFree: Boolean(st?.adFree), online: navigator.onLine });
-  }
   if (!monTimers.lastRewardOfferAt) {
     monTimers.lastRewardOfferAt = Date.now();
     saveMonTimers(monTimers);
@@ -10795,8 +10071,10 @@
           bannerHeightDp: Math.max(0, Number(parsed.bannerHeightDp) || 0),
           bannerError: String(parsed.bannerError || ""),
           interstitialReady: Boolean(parsed.interstitialReady),
+          interstitialLoading: Boolean(parsed.interstitialLoading),
           interstitialError: String(parsed.interstitialError || ""),
           rewardedReady: Boolean(parsed.rewardedReady),
+          rewardedLoading: Boolean(parsed.rewardedLoading),
           rewardedError: String(parsed.rewardedError || ""),
           fullScreenShowing: Boolean(parsed.fullScreenShowing),
           lastInterstitialShownAt: Number(parsed.lastInterstitialShownAt) || 0,
@@ -10826,8 +10104,10 @@
       bannerHeightDp: 0,
       bannerError: "",
       interstitialReady: false,
+      interstitialLoading: false,
       interstitialError: "",
       rewardedReady: false,
+      rewardedLoading: false,
       rewardedError: "",
       fullScreenShowing: false,
       lastInterstitialShownAt: monTimers.lastInterstitialAt,
@@ -10845,8 +10125,8 @@
     return st.native ? (st.rewardFreeUntil || 0) : Math.max(monTimers.rewardFreeUntil || 0, st.rewardFreeUntil || 0);
   }
 
-  function isRewardFreeActive(st) {
-    return recipeAccessStatus(st).allowed;
+  function isRewardFreeActive(st, now = Date.now()) {
+    return effectiveRewardFreeUntil(st) > now;
   }
 
   function isBannerAllowedForTab(tab) {
@@ -10872,8 +10152,6 @@
     const authGate = document.getElementById("amAuthGate");
     if (authGate && !authGate.hidden) return true;
     if (document.querySelector("dialog[open]")) return true;
-    const cookOv = document.getElementById("amCookOverlay");
-    if (cookOv && !cookOv.hidden) return true;
     const photoDlg = $("#photoDialog");
     if (photoDlg && !photoDlg.hidden) return true;
     const shoutOv = document.querySelector(".am-shout-overlay");
@@ -11144,188 +10422,437 @@
     syncAdBanner();
   }
 
-  function startRewardAdNow() {
-    const fromTab = rewardOfferForTab;
-    cancelRewardOffer();
-    monTimers.lastRewardOfferAt = Date.now();
-    saveMonTimers(monTimers);
+  let lastRewardPreloadAt = 0;
+  let lastRewardEarnCountSeen = readMonState().rewardEarnCount || 0;
+  let supportFeedbackOpen = false;
+  let supportFeedbackSent = false;
+  let supportFeedbackMailHref = "";
+  let supportCardEl = null;
+
+  function preloadRewardedAd(force = false) {
     const st = readMonState();
-    if (st.adFree || document.hidden) return;
-    if (!navigator.onLine) {
-      // Offline is generous: cached recipes stay browsable, no lockout.
-      localMonStatus = "You're offline — recipes stay available from what's already on your phone.";
-      renderAdFreeCard();
-      return;
+    if (st.adFree || !navigator.onLine) return false;
+    const now = Date.now();
+    if (!force && (now - lastRewardPreloadAt) < 15000) return false;
+    if (!force && st.rewardedReady) return true;
+    lastRewardPreloadAt = now;
+    if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
+      try { nativeMon.prepareRewardedAd(); return true; } catch {}
     }
-    if (nativeMon && typeof nativeMon.showRewardedAd === "function") {
-      awaitingRecipesRewardDismiss = fromTab === "recipes";
-      try {
-        const started = Boolean(nativeMon.showRewardedAd());
-        if (!started) {
-          awaitingRecipesRewardDismiss = false;
-          localMonStatus = "That ad didn't load — no harm done. Try again in a moment; your list and shop are unaffected.";
-          if (nativeMon.prepareRewardedAd) { try { nativeMon.prepareRewardedAd(); } catch {} }
-          renderAdFreeCard();
-          if (fromTab === "recipes") showRewardOffer(false, "recipes");
-        }
-      } catch {
-        awaitingRecipesRewardDismiss = false;
-        if (fromTab === "recipes") showRewardOffer(false, "recipes");
-      }
-      return;
-    }
-    // Web preview simulation (no AdMob in browser): grant +10 minutes, stacking.
-    awaitingRecipesRewardDismiss = false;
-    if (RecipeAccessApi) {
-      recipeAccessState = RecipeAccessApi.grant(recipeAccessState, Date.now(), REWARD_FREE_MS);
-      saveRecipeAccess();
-    }
-    monTimers.rewardedAdEarned = true;
-    monTimers.rewardFreeUntil = recipeAccessState.accessUntil || (Date.now() + REWARD_FREE_MS);
-    saveMonTimers(monTimers);
-    localMonStatus = "Preview: +10 minutes of Recipes added.";
-    renderAdFreeCard();
-    syncRecipesNudge();
+    return false;
   }
+
+  function preloadInterstitialAd() {
+    const st = readMonState();
+    if (st.adFree || !RECIPES_INTERSTITIAL_ENABLED || !navigator.onLine) return false;
+    if (st.interstitialReady) return true;
+    if (nativeMon && typeof nativeMon.prepareInterstitialAd === "function") {
+      try { nativeMon.prepareInterstitialAd(); return true; } catch {}
+    }
+    return false;
+  }
+
+  function getRewardedUiState(st = readMonState()) {
+    if (st.adFree) return { mode: "adfree", disabled: true, label: "Ad-free active", status: "Thank you for subscribing — no ads are shown anywhere in AisleAgent." };
+    if (!navigator.onLine) return { mode: "offline", disabled: false, label: "Try again", status: "You're offline — reconnect to load a short ad." };
+    if (st.native) {
+      if (st.rewardedReady) return { mode: "ready", disabled: false, label: REWARD_BTN_LABEL, status: "Ad ready when you are." };
+      if (st.rewardedLoading) return { mode: "loading", disabled: true, label: "Loading ad…", status: "Loading ad…" };
+      if (st.rewardedError) return { mode: "error", disabled: false, label: "Try again", status: "Could not load an ad right now. Tap Try again." };
+      return { mode: "loading", disabled: true, label: "Loading ad…", status: "Loading ad…" };
+    }
+    return { mode: "ready", disabled: false, label: REWARD_BTN_LABEL, status: "Preview mode: tapping grants 5 more ad-free minutes in Recipes." };
+  }
+
+  const recipeAccessApi = window.RecipeAccess || null;
+  let recipeAccessState = recipeAccessApi
+    ? (() => {
+        const hasExistingLists = Array.isArray(store?.lists) && store.lists.some((l) => (l.sections || []).some((s) => (s.items || []).length > 0));
+        const loaded = recipeAccessApi.load();
+        const initialized = recipeAccessApi.ensureFirstOpen(loaded, Date.now(), { existingUser: hasExistingLists });
+        const cleared = recipeAccessApi.clearDebtOnLaunch(initialized, Date.now());
+        return recipeAccessApi.save(cleared);
+      })()
+    : null;
+  const RECIPE_SAVE_INTERVAL_MS = 10000;
+  let recipeLastSavedAt = 0;
+  let recipeLastTickAt = 0;
+  let recipeForegroundTimer = null;
+  let recipeReturnPollTimer = null;
+  let recipeLeaveDialogPendingDest = "";
+  let awaitingPendingLeaveInterstitial = false;
+  let pendingLeaveDest = "";
+  let pendingLeaveTimer = null;
+  let recipeAccessChipEl = null;
+
+  function saveRecipeAccessState(next, opts = {}) {
+    const prev = recipeAccessState;
+    recipeAccessState = next;
+    const now = Date.now();
+    const importantChange = !prev
+      || Boolean(opts.force)
+      || (prev.remainingMs > 0 && next.remainingMs === 0)
+      || prev.debtArmed !== next.debtArmed
+      || prev.bankedMs !== next.bankedMs
+      || prev.inRecipes !== next.inRecipes
+      || prev.interstitialsToday !== next.interstitialsToday
+      || prev.firstRecipeAddUsed !== next.firstRecipeAddUsed;
+    if (recipeAccessApi && (importantChange || (now - recipeLastSavedAt) >= RECIPE_SAVE_INTERVAL_MS)) {
+      recipeAccessState = recipeAccessApi.save(next, undefined, now);
+      recipeLastSavedAt = now;
+    }
+    renderRecipeAccessChip();
+    return recipeAccessState;
+  }
+
+  function ensureRecipeAccessChip() {
+    if (recipeAccessChipEl && recipeAccessChipEl.isConnected) return recipeAccessChipEl;
+    const recipesHost = document.querySelector(".meal-panel") || document.getElementById("recipes");
+    if (!recipesHost) return null;
+    recipeAccessChipEl = document.getElementById("amRecipeAccessChip");
+    if (!recipeAccessChipEl) {
+      recipeAccessChipEl = make("div", {
+        id: "amRecipeAccessChip",
+        className: "am-recipe-access-chip",
+        role: "status",
+        ariaLive: "polite",
+        hidden: true,
+      });
+      recipesHost.prepend(recipeAccessChipEl);
+    }
+    return recipeAccessChipEl;
+  }
+
+  function willShowExitAdNow(st, now = Date.now()) {
+    if (!recipeAccessApi || !recipeAccessState) return false;
+    if (st.adFree || !RECIPES_INTERSTITIAL_ENABLED || !navigator.onLine) return false;
+    if (st.native && !st.interstitialReady) return false;
+    if (recipeAccessState.remainingMs > 0 || !recipeAccessState.debtArmed || recipeAccessState.shownForExpiry) return false;
+    if (recipeAccessState.isFirstSession || recipeAccessState.migrationGracePending) return false;
+    if (recipeAccessState.lastInterstitialAt > 0 && (now - recipeAccessState.lastInterstitialAt) < recipeAccessApi.MIN_GAP_MS) return false;
+    if (recipeAccessState.lastFullScreenAdAt > 0 && (now - recipeAccessState.lastFullScreenAdAt) < recipeAccessApi.FULLSCREEN_GAP_MS) return false;
+    return true;
+  }
+
+  function renderRecipeAccessChip() {
+    const chip = ensureRecipeAccessChip();
+    if (!chip) return;
+    const st = readMonState();
+    if (st.adFree || !recipeAccessApi || !recipeAccessState) {
+      chip.hidden = true;
+      return;
+    }
+    chip.hidden = false;
+    let nextText = "Recipes still open";
+    if (recipeAccessState.remainingMs > 0) {
+      const mins = recipeAccessApi.formatMinutesLeft(recipeAccessState.remainingMs);
+      nextText = mins === 1
+        ? "Ad-free for about 1 more minute"
+        : `Ad-free for about ${mins} more minutes`;
+    } else if (willShowExitAdNow(st)) {
+      nextText = "Recipes still open · 1 ad when you leave";
+    }
+    if (chip.textContent !== nextText) chip.textContent = nextText;
+  }
+
+  function tickRecipeAccessForeground(forceSave = false) {
+    if (!recipeAccessApi || !recipeAccessState) return;
+    const st = readMonState();
+    const now = Date.now();
+    if (currentMonTab !== "recipes" || document.hidden || st.adFree) {
+      recipeLastTickAt = now;
+      if (forceSave) saveRecipeAccessState(recipeAccessState, { force: true });
+      else renderRecipeAccessChip();
+      return;
+    }
+    const elapsed = recipeLastTickAt > 0 ? (now - recipeLastTickAt) : 0;
+    recipeLastTickAt = now;
+    saveRecipeAccessState(recipeAccessApi.advance(recipeAccessState, elapsed, now, {
+      foreground: true,
+      adFree: st.adFree,
+    }), { force: Boolean(forceSave) });
+  }
+
+  function startRecipeAccessTicker() {
+    if (recipeForegroundTimer !== null) return;
+    recipeLastTickAt = Date.now();
+    recipeForegroundTimer = setInterval(tickRecipeAccessForeground, 1000);
+  }
+
+  function stopRecipeAccessTicker() {
+    if (recipeForegroundTimer !== null) {
+      clearInterval(recipeForegroundTimer);
+      recipeForegroundTimer = null;
+    }
+    recipeLastTickAt = 0;
+  }
+
+  const recipeLeaveDialog = make("dialog", { id: "amRecipeLeaveDialog", className: "am-dialog" });
+  recipeLeaveDialog.setAttribute("aria-labelledby", "amRecipeLeaveTitle");
+  recipeLeaveDialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    recipeLeaveDialogPendingDest = "";
+    recipeLeaveDialog.close();
+  });
+  document.body.append(recipeLeaveDialog);
+
+  const firstRecipeAddDialog = make("dialog", { id: "amFirstRecipeAddDialog", className: "am-dialog" });
+  firstRecipeAddDialog.setAttribute("aria-labelledby", "amFirstRecipeAddTitle");
+  firstRecipeAddDialog.addEventListener("click", (e) => {
+    if (e.target === firstRecipeAddDialog) firstRecipeAddDialog.close();
+  });
+  document.body.append(firstRecipeAddDialog);
+
+  function openFirstRecipeAddPopup() {
+    const keepBtn = btn("Keep browsing", () => firstRecipeAddDialog.close(), "list-btn");
+    const seeListBtn = btn("See my list", () => {
+      firstRecipeAddDialog.close();
+      suppressNextTabAd = true;
+      if (typeof showView === "function") showView("list");
+    }, "add-btn");
+    firstRecipeAddDialog.replaceChildren(
+      make("h3", { id: "amFirstRecipeAddTitle", textContent: "First one's on us" }),
+      make("p", {
+        className: "catalog-status",
+        textContent: "First one's on us — ingredients added to your list — no ad this time.",
+      }),
+      make("div", { className: "am-recipe-leave-actions" }, keepBtn, seeListBtn)
+    );
+    if (!firstRecipeAddDialog.open) firstRecipeAddDialog.showModal();
+  }
+
+  function destLabelForTab(tab) {
+    if (tab === "tour") return "Shop";
+    if (tab === "list") return "List";
+    if (tab === "lists") return "More";
+    return "Shop";
+  }
+
+  function completePendingLeave(dest) {
+    if (pendingLeaveTimer) { clearTimeout(pendingLeaveTimer); pendingLeaveTimer = null; }
+    awaitingPendingLeaveInterstitial = false;
+    pendingLeaveDest = "";
+    if (!dest) return;
+    suppressNextTabAd = true;
+    if (recipeAccessApi && recipeAccessState) {
+      saveRecipeAccessState(recipeAccessApi.leaveRecipesState(recipeAccessState, Date.now()));
+    }
+    if (typeof showView === "function") showView(dest);
+  }
+
+  function openRecipeLeaveWarning(destTab) {
+    const destLabel = destLabelForTab(destTab);
+    recipeLeaveDialogPendingDest = destTab;
+    const leaveBtn = btn("Leave Recipes", () => {
+      const target = recipeLeaveDialogPendingDest || destTab;
+      recipeLeaveDialogPendingDest = "";
+      recipeLeaveDialog.close();
+      const st = readMonState();
+      if (st.adFree || !navigator.onLine || !RECIPES_INTERSTITIAL_ENABLED) {
+        if (recipeAccessApi && recipeAccessState && (st.adFree || !RECIPES_INTERSTITIAL_ENABLED)) {
+          saveRecipeAccessState(recipeAccessApi.forgive(recipeAccessState, st.adFree ? "ad_free" : "kill_switch_off", Date.now()), { force: true });
+        }
+        completePendingLeave(target);
+        return;
+      }
+      if (st.native) {
+        if (!st.interstitialReady || st.fullScreenShowing || typeof nativeMon?.showInterstitialAd !== "function") {
+          completePendingLeave(target);
+          return;
+        }
+        try {
+          const started = Boolean(nativeMon.showInterstitialAd());
+          if (!started) {
+            completePendingLeave(target);
+            return;
+          }
+          if (recipeAccessApi && recipeAccessState) {
+            saveRecipeAccessState(recipeAccessApi.recordInterstitialShown(recipeAccessState, Date.now()), { force: true });
+          }
+          awaitingPendingLeaveInterstitial = true;
+          pendingLeaveDest = target;
+          if (pendingLeaveTimer) clearTimeout(pendingLeaveTimer);
+          pendingLeaveTimer = setTimeout(() => completePendingLeave(target), 16000);
+          return;
+        } catch {
+          completePendingLeave(target);
+          return;
+        }
+      }
+      // Web preview: record quiet period and navigate straight to destination.
+      if (recipeAccessApi && recipeAccessState) {
+        saveRecipeAccessState(recipeAccessApi.recordInterstitialShown(recipeAccessState, Date.now()), { force: true });
+      }
+      completePendingLeave(target);
+    }, "list-btn");
+    const stayBtn = btn("Stay browsing", () => {
+      recipeLeaveDialogPendingDest = "";
+      recipeLeaveDialog.close();
+    }, "list-btn");
+    recipeLeaveDialog.replaceChildren(
+      make("h3", { id: "amRecipeLeaveTitle", textContent: `Leaving Recipes for ${destLabel}?` }),
+      make("p", {
+        className: "catalog-status",
+        textContent: `Your list is ready. A short ad follows before going to ${destLabel}.`,
+      }),
+      make("div", { className: "am-recipe-leave-actions" }, leaveBtn, stayBtn)
+    );
+    if (!recipeLeaveDialog.open) recipeLeaveDialog.showModal();
+  }
+
+  window._amBeforeTabLeave = (fromTab, toTab, opts = {}) => {
+    if (fromTab !== "recipes" || toTab === "recipes") return true;
+    tickRecipeAccessForeground();
+    if (!recipeAccessApi || !recipeAccessState) return true;
+    const st = readMonState();
+    const preloaded = st.native ? Boolean(st.interstitialReady) : true;
+    const decision = recipeAccessApi.decideLeave(recipeAccessState, {
+      adFree: st.adFree,
+      recipesInterstitialEnabled: RECIPES_INTERSTITIAL_ENABLED,
+      online: navigator.onLine,
+      preloaded,
+      deliberateTabTap: Boolean(opts.deliberateTabTap),
+      destination: toTab,
+    }, Date.now());
+    if (!decision.show) {
+      if (decision.forgive) {
+        saveRecipeAccessState(recipeAccessApi.forgive(recipeAccessState, decision.reason, Date.now()));
+      }
+      return true;
+    }
+    openRecipeLeaveWarning(toTab);
+    return false;
+  };
 
   function showRewardOffer(force = false, targetTab = currentMonTab) {
     const st = readMonState();
+    const now = Date.now();
     if (st.adFree) return false;
-    if (document.hidden) return false;
+    if (!force && targetTab !== "recipes") return false;
+    if (document.hidden || !navigator.onLine) return false;
     if (st.fullScreenShowing || activeRewardOverlay || hasOpenBlockingDialog()) return false;
-    const access = recipeAccessStatus(st);
-    // Only gate Recipes, and only once free/rewarded time has run out (online).
-    if (!force && (targetTab !== "recipes" || access.allowed)) return false;
-    if (st.native && nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
-      try { nativeMon.prepareRewardedAd(); } catch {}
+    if (!force && recipeAccessApi && recipeAccessState && !recipeAccessApi.shouldOfferRewarded(recipeAccessState, now, { adFree: st.adFree, online: navigator.onLine })) {
+      return false;
     }
-    rewardOfferForTab = force ? "" : "recipes";
-    const lockRecipes = rewardOfferForTab === "recipes";
-    monTimers.lastRewardOfferAt = Date.now();
-    saveMonTimers(monTimers);
-    const subPrice = `${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
-    const notReady = st.native && !st.rewardedReady;
-    const rewardStatusEl = make("p", {
-      className: "am-pro-status",
-      role: "status",
-      hidden: !(notReady || localMonStatus),
-      textContent: notReady
-        ? "The ad is still loading. Tap Try again in a moment — or head back, your list is fine either way."
-        : (localMonStatus || ""),
+
+    preloadRewardedAd(force);
+    rewardOfferForTab = String(targetTab || "recipes");
+    const statusEl = make("p", { className: "am-pro-status" });
+    const watchBtn = make("button", { type: "button", className: "am-interstitial-btn" });
+    const declineBtn = make("button", {
+      type: "button",
+      className: "am-interstitial-skip",
+      textContent: "No thanks, carry on",
+      onclick: () => {
+        if (recipeAccessApi && recipeAccessState && !force) {
+          saveRecipeAccessState(recipeAccessApi.markRewardedDeclined(recipeAccessState, Date.now()));
+        }
+        cancelRewardOffer();
+      },
     });
+
+    const syncModalBtn = () => {
+      const latest = readMonState();
+      const ui = getRewardedUiState(latest);
+      watchBtn.disabled = ui.disabled;
+      watchBtn.textContent = ui.mode === "ready" ? "Watch ad" : ui.label;
+      watchBtn.setAttribute("aria-label", ui.mode === "ready" ? REWARD_BTN_LABEL : ui.label);
+      statusEl.textContent = ui.status;
+    };
+
+    watchBtn.onclick = () => {
+      const latest = readMonState();
+      const ui = getRewardedUiState(latest);
+      if (ui.mode === "error" || ui.mode === "offline") {
+        preloadRewardedAd(true);
+        syncModalBtn();
+        return;
+      }
+      if (latest.native) {
+        if (!latest.rewardedReady) {
+          preloadRewardedAd(true);
+          syncModalBtn();
+          return;
+        }
+        startRewardAdNow();
+        return;
+      }
+      startRewardAdNow();
+    };
+
     const overlay = make("div", {
       className: "am-interstitial-overlay am-reward-overlay",
       role: "dialog",
       ariaModal: "true",
-      ariaLabel: "Watch a rewarded ad for 10 more minutes of Recipes",
+      ariaLabel: "Optional rewarded ad for ad-free minutes in Recipes",
     },
       make("div", { className: "am-interstitial-card" },
         make("button", {
           type: "button",
           className: "am-popup-close",
-          ariaLabel: "Not now, go back",
+          ariaLabel: "No thanks, carry on",
           textContent: "✕",
-          onclick: skipRewardOffer,
+          onclick: () => declineBtn.click(),
         }),
-        make("span", { className: "am-interstitial-badge", textContent: "Rewarded ad" }),
-        make("h3", {
-          className: "am-interstitial-title",
-          textContent: "Your free Recipes time is up",
-        }),
+        make("h3", { className: "am-interstitial-title", textContent: "Want 5 more ad-free minutes?" }),
         make("p", {
           className: "am-interstitial-desc",
-          textContent: "Watch one short ad for 10 more minutes of Recipes. It stacks if you watch another. Your list, shop and scanner are always free, and anything already on your list stays put.",
+          textContent: "Watch a short ad for 5 more ad-free minutes in Recipes, or carry on — recipes stay open either way.",
         }),
-        make("span", { className: "am-recipe-time", textContent: "Recipes time: 0m 00s left" }),
-        rewardStatusEl,
-        make("div", { className: "am-interstitial-actions" },
-          make("button", {
-            type: "button",
-            className: "am-interstitial-btn",
-            textContent: notReady ? "Try again" : "Watch ad — 10 more minutes",
-            onclick: () => {
-              const nowSt = readMonState();
-              if (nowSt.native && !nowSt.rewardedReady) {
-                if (nativeMon?.prepareRewardedAd) { try { nativeMon.prepareRewardedAd(); } catch {} }
-                rewardStatusEl.hidden = false;
-                rewardStatusEl.textContent = "Still loading — give it a few seconds and tap Try again.";
-                return;
-              }
-              startRewardAdNow();
-            },
-          }),
-          make("button", {
-            type: "button",
-            className: "am-interstitial-subscribe",
-            textContent: `Remove all ads · ${subPrice}`,
-            onclick: () => startAdFreeSubscriptionFromOverlay({
-              closeOverlay: cancelRewardOffer,
-              statusEl: rewardStatusEl,
-            }),
-          }),
-          makeSubscriptionDisclosure(subPrice),
-          make("button", {
-            type: "button",
-            className: "am-interstitial-skip",
-            textContent: "Not now — back to my list",
-            onclick: skipRewardOffer,
-          })
-        )
+        statusEl,
+        make("div", { className: "am-interstitial-actions" }, watchBtn, declineBtn)
       )
     );
     activeRewardOverlay = overlay;
     document.body.append(overlay);
+    syncModalBtn();
+    if (recipeReturnPollTimer !== null) clearInterval(recipeReturnPollTimer);
+    recipeReturnPollTimer = setInterval(() => {
+      if (!activeRewardOverlay) {
+        clearInterval(recipeReturnPollTimer);
+        recipeReturnPollTimer = null;
+        return;
+      }
+      syncModalBtn();
+    }, 1000);
     syncAdBanner();
-    overlay.querySelector(".am-interstitial-btn")?.focus?.();
     return true;
   }
 
-  // Dismissible nudge during the free first 10 minutes + remaining-time chip on Recipes.
-  let recipesNudgeEl = null;
-  let recipeTimeEl = null;
-  function syncRecipesNudge() {
-    try {
-      const st = readMonState();
-      const access = recipeAccessStatus(st);
-      const showNudge = !st.adFree && access.inFreeWindow && access.remainingMs > 0
-        && !recipeAccessState.nudgeDismissed && !recipeAccessState.recipesVisited
-        && currentMonTab !== "recipes" && currentMonTab !== "tour";
-      if (showNudge) {
-        if (!recipesNudgeEl) {
-          recipesNudgeEl = make("div", { className: "am-recipes-nudge", role: "note" },
-            make("p", {}, make("strong", { textContent: "Recipes are free for your first 10 minutes. " }),
-              document.createTextNode("Worth a look now — Garry would. After that, one short ad adds 10 more minutes.")),
-            make("button", { type: "button", className: "am-nudge-go", textContent: "See Recipes",
-              onclick: () => { if (typeof showView === "function") showView("recipes"); } }),
-            make("button", { type: "button", className: "am-nudge-x", ariaLabel: "Dismiss Recipes suggestion", textContent: "✕",
-              onclick: () => { recipeAccessState.nudgeDismissed = true; saveRecipeAccess(); syncRecipesNudge(); } })
-          );
-          const host = document.getElementById("viewList") || document.getElementById("app");
-          if (host) host.prepend(recipesNudgeEl);
+  function startRewardAdNow() {
+    cancelRewardOffer();
+    monTimers.lastRewardOfferAt = Date.now();
+    saveMonTimers(monTimers);
+    const st = readMonState();
+    if (st.adFree || document.hidden || !navigator.onLine) return;
+    if (nativeMon && typeof nativeMon.showRewardedAd === "function") {
+      try {
+        const started = Boolean(nativeMon.showRewardedAd());
+        if (!started) {
+          preloadRewardedAd(true);
+          localMonStatus = st.rewardedError
+            ? "Could not load an ad right now. Tap Try again."
+            : "Loading ad…";
+          renderAdFreeCard();
         }
-        recipesNudgeEl.hidden = false;
-      } else if (recipesNudgeEl) {
-        recipesNudgeEl.hidden = true;
-      }
-      if (currentMonTab === "recipes") {
-        if (!recipeTimeEl) {
-          recipeTimeEl = make("p", { className: "am-recipe-time", role: "status", ariaLive: "off" });
-          const panel = document.querySelector(".meal-panel");
-          if (panel) panel.prepend(recipeTimeEl);
-        }
-        recipeTimeEl.hidden = Boolean(st.adFree);
-        recipeTimeEl.textContent = st.adFree ? ""
-          : access.offlineGrace ? "Offline — recipes available from your phone"
-          : `Recipes: ${RecipeAccessApi ? RecipeAccessApi.formatRemaining(access.remainingMs) : ""}${access.inFreeWindow ? " (free first 10 minutes)" : ""}`;
-      } else if (recipeTimeEl) {
-        recipeTimeEl.hidden = true;
-      }
-    } catch {}
+      } catch {}
+      return;
+    }
+    // Web preview simulation (no AdMob in browser): grant +5 min Recipes window.
+    monTimers.rewardedAdEarned = true;
+    monTimers.rewardFreeUntil = Date.now() + REWARD_FREE_MS;
+    saveMonTimers(monTimers);
+    if (recipeAccessApi && recipeAccessState) {
+      const next = recipeAccessApi.grant(recipeAccessState, REWARD_FREE_MS, Date.now(), { bankOnly: currentMonTab !== "recipes" });
+      saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(next, Date.now()));
+    }
+    localMonStatus = "Preview: added 5 ad-free minutes in Recipes.";
+    renderAdFreeCard();
+    renderSupportCard();
   }
-  setInterval(() => { if (!document.hidden) { syncRecipesNudge(); if (currentMonTab === "lists") renderSupportCard(); } }, 1000);
 
   function tickRewardScheduler() {
-    // Rewarded offer triggers only when entering Recipes after the free/rewarded timer expires.
+    // Rewarded interstitial now triggers on pressing Recipes or More/Settings until earned.
   }
 
   function startRewardScheduler() {
@@ -11349,7 +10876,8 @@
   const proSubBtn = make("button", { type: "button", className: "add-btn" });
   const proManageSubBtn = make("button", { type: "button", className: "list-btn", textContent: "Manage subscription", hidden: true });
   const proRestoreBtn = make("button", { type: "button", className: "list-btn", textContent: "Restore subscription" });
-  const proPreviewRewardBtn = make("button", { type: "button", className: "list-btn", textContent: "Test Recipes ad offer" });
+  const proPreviewAdBtn = make("button", { type: "button", className: "list-btn", textContent: "Test interstitial" });
+  const proPreviewRewardBtn = make("button", { type: "button", className: "list-btn", textContent: "Test reward offer" });
   let prevSubActive = false;
   const privacyPolicyDialog = make("dialog", { id: "amPrivacyPolicyDialog", className: "am-dialog" });
   privacyPolicyDialog.setAttribute("aria-labelledby", "amPrivacyPolicyTitle");
@@ -11418,7 +10946,7 @@
       openTermsDialog();
     },
   });
-  const proActionsEl = make("div", { className: "am-pro-actions" }, proSubBtn, proManageSubBtn, proRestoreBtn, proPreviewRewardBtn);
+  const proActionsEl = make("div", { className: "am-pro-actions" }, proSubBtn, proManageSubBtn, proRestoreBtn, proPreviewAdBtn, proPreviewRewardBtn);
   const proPanel = make("div", { className: "am-pro-panel" }, proStatusEl, proNoteEl, proActionsEl, proDisclosureEl, proErrorsEl, make("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem" }, proPrivacyBtn, proPolicyLink, proTermsLink));
   const adFreeDetails = makeSettingCard(
     "amAdFreeDetails",
@@ -11432,139 +10960,9 @@
     }
   });
 
-
-  // Constant, voluntary "support us" rewarded ad in More/Settings.
-  // Always there, never nagging: watching helps keep AisleAgent free and
-  // grants +10 minutes of Recipes (stacking, same grant as the Recipes gate).
-  const supportStatusEl = make("p", { className: "am-pro-status", role: "status", ariaLive: "polite" });
-  const supportNoteEl = make("p", { className: "am-pro-note" });
-  const supportBtn = make("button", {
-    type: "button",
-    className: "add-btn am-support-btn",
-    ariaLabel: "Support AisleAgent by watching a short rewarded ad, adds 10 minutes of Recipes",
-    textContent: "Support AisleAgent — watch a short ad",
+  proPreviewAdBtn.addEventListener("click", () => {
+    triggerInterstitial(true);
   });
-  const supportCard = make("section", {
-    className: "am-support-card",
-    id: "amSupportCard",
-    ariaLabel: "Support AisleAgent",
-  },
-    make("h3", { textContent: "Support AisleAgent" }),
-    supportNoteEl,
-    supportStatusEl,
-    make("div", { className: "am-pro-actions" }, supportBtn)
-  );
-
-  function renderSupportCard() {
-    if (localSupportStatus && Date.now() - localSupportStatusAt > 60000) localSupportStatus = "";
-    const st = readMonState();
-    if (st.adFree || st.subscriptionActive) {
-      // Thank-you state: subscribers already support us, no ad button.
-      supportNoteEl.textContent = "You're ad-free — thank you. That already supports AisleAgent more than any ad could. Recipes are unlimited.";
-      supportStatusEl.textContent = "";
-      supportStatusEl.hidden = true;
-      supportBtn.hidden = true;
-      return;
-    }
-    supportBtn.hidden = false;
-    const access = recipeAccessStatus(st);
-    const timeText = access.offlineGrace
-      ? "You're offline — recipes stay available from what's already on your phone."
-      : access.remainingMs > 0
-        ? `Recipes time left: ${RecipeAccessApi ? RecipeAccessApi.formatRemaining(access.remainingMs) : ""}${access.inFreeWindow ? " (your free first 10 minutes)" : ""}.`
-        : "Recipes time is up — this adds 10 more minutes.";
-    supportNoteEl.textContent = "No pressure and no pop-ups: if you fancy helping keep AisleAgent free, watch one short ad. It also adds 10 minutes of Recipes, and it stacks. Garry appreciates it, quietly.";
-    supportStatusEl.hidden = false;
-    supportStatusEl.className = localSupportStatus ? "am-pro-status" : "am-pro-status active";
-    supportStatusEl.textContent = localSupportStatus || timeText;
-    const notReady = st.native && !st.rewardedReady;
-    supportBtn.disabled = Boolean(st.fullScreenShowing);
-    supportBtn.textContent = st.fullScreenShowing
-      ? "Ad playing…"
-      : notReady && localSupportStatus
-        ? "Try again"
-        : "Support AisleAgent — watch a short ad";
-  }
-
-  // Guarantee the Support card is actually in More, directly above Go ad-free.
-  // It used to only be appended at the very end of More assembly (~570 lines
-  // after creation, second-last in a long list): any error in between, or
-  // simply not scrolling that far, made it look like it did not exist.
-  function ensureSupportCardVisible() {
-    try {
-      const host = document.getElementById("viewLists");
-      if (!host) return false;
-      supportCard.hidden = false;
-      if (adFreeDetails && adFreeDetails.parentElement === host) {
-        if (supportCard.parentElement !== host || supportCard.nextElementSibling !== adFreeDetails) {
-          host.insertBefore(supportCard, adFreeDetails);
-        }
-      } else if (supportCard.parentElement !== host) {
-        host.append(supportCard);
-        if (adFreeDetails && adFreeDetails.parentElement !== host) host.append(adFreeDetails);
-      }
-      renderSupportCard();
-      if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
-        try { nativeMon.prepareRewardedAd(); } catch {}
-      }
-      return supportCard.parentElement === host && !supportCard.hidden;
-    } catch { return false; }
-  }
-  window._amEnsureSupportCard = ensureSupportCardVisible;
-
-  function startSupportRewardAd() {
-    const st = readMonState();
-    if (st.adFree || st.subscriptionActive || document.hidden) { renderSupportCard(); return; }
-    if (!navigator.onLine) {
-      localSupportStatus = "You're offline, so no ad can load — no harm done. Try again when you're back online; your list and shop are unaffected."; localSupportStatusAt = Date.now();
-      renderSupportCard();
-      return;
-    }
-    if (st.native && nativeMon && typeof nativeMon.showRewardedAd === "function") {
-      if (!st.rewardedReady) {
-        if (nativeMon.prepareRewardedAd) { try { nativeMon.prepareRewardedAd(); } catch {} }
-        localSupportStatus = st.rewardedError
-          ? `That ad didn't load (${st.rewardedError}) — no harm done. Tap Try again in a moment.`
-          : "The ad is still loading — give it a few seconds and tap Try again."; localSupportStatusAt = Date.now();
-        renderSupportCard();
-        return;
-      }
-      awaitingSupportReward = true;
-      pendingSupportStartEarnCount = st.rewardEarnCount || 0;
-      localSupportStatus = ""; localSupportStatusAt = Date.now();
-      try {
-        const started = Boolean(nativeMon.showRewardedAd());
-        if (!started) {
-          awaitingSupportReward = false;
-          localSupportStatus = "That ad didn't load — no harm done. Tap Try again in a moment; your list and shop are unaffected."; localSupportStatusAt = Date.now();
-          if (nativeMon.prepareRewardedAd) { try { nativeMon.prepareRewardedAd(); } catch {} }
-        }
-      } catch {
-        awaitingSupportReward = false;
-        localSupportStatus = "That ad didn't load — no harm done. Tap Try again in a moment."; localSupportStatusAt = Date.now();
-      }
-      renderSupportCard();
-      return;
-    }
-    // Web preview simulation (no AdMob in browser): grant +10 minutes, stacking.
-    if (RecipeAccessApi) {
-      recipeAccessState = RecipeAccessApi.grant(recipeAccessState, Date.now(), REWARD_FREE_MS);
-      saveRecipeAccess();
-    }
-    monTimers.rewardedAdEarned = true;
-    monTimers.rewardFreeUntil = recipeAccessState.accessUntil || (Date.now() + REWARD_FREE_MS);
-    saveMonTimers(monTimers);
-    localSupportStatus = "Preview: thank you — +10 minutes of Recipes added."; localSupportStatusAt = Date.now();
-    renderAdFreeCard();
-    syncRecipesNudge();
-  }
-  supportBtn.addEventListener("click", startSupportRewardAd);
-  if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
-    try { nativeMon.prepareRewardedAd(); } catch {}
-  }
-  // Insert immediately, not at end of More assembly, so a later error
-  // cannot leave the card detached from the DOM.
-  ensureSupportCardVisible();
 
   proPreviewRewardBtn.addEventListener("click", () => {
     showRewardOffer(true);
@@ -11626,7 +11024,7 @@
       adFreeDetails._setSub?.(`Monthly active · ${subPrice}/month (${renewText})`);
       proStatusEl.className = "am-pro-status active";
       proStatusEl.textContent = `Ad-free monthly plan active (${subPrice}/month, ${renewText}).`;
-      proNoteEl.textContent = "Banner and rewarded ads are disabled and Recipes are unlimited while your monthly subscription is active. There are no full-screen pop-up ads.";
+      proNoteEl.textContent = "Banner, interstitial, and rewarded ads are disabled while your monthly subscription is active.";
       proDisclosureEl.textContent = "Manage or cancel anytime in Google Play → Subscriptions. Your subscription is tied to your Google Play account, not your AisleAgent sign-in.";
       proDisclosureEl.hidden = false;
       proErrorsEl.textContent = "";
@@ -11634,21 +11032,24 @@
       proSubBtn.hidden = true;
       proManageSubBtn.hidden = false;
       proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
+      proPreviewAdBtn.hidden = true;
       proPreviewRewardBtn.hidden = true;
     } else {
       startRewardScheduler();
       adFreeDetails._setSub?.(`${subPrice}/month · cancel anytime`);
-      const access = recipeAccessStatus(st);
-      const tabUnlocked = access.remainingMs > 0;
+      const tabUnlocked = isRewardFreeActive(st);
+      const minsLeft = tabUnlocked
+        ? Math.max(1, Math.ceil((effectiveRewardFreeUntil(st) - Date.now()) / 60000))
+        : 0;
       const rewardMsg = tabUnlocked
-        ? `Recipes: ${RecipeAccessApi ? RecipeAccessApi.formatRemaining(access.remainingMs) : ""}${access.inFreeWindow ? " (your free first 10 minutes)" : ""}. Watch a rewarded ad any time to add 10 more.`
-        : "Recipes time is up — watch one short ad for 10 more minutes. List, shop and scanner stay free.";
+        ? `Recipes ad-free window active for ${minsLeft} min more.`
+        : "";
       const msg = st.statusMessage || localMonStatus || rewardMsg;
       proStatusEl.className = tabUnlocked && !st.statusMessage && !localMonStatus ? "am-pro-status active" : "am-pro-status";
       proStatusEl.textContent = msg;
       proNoteEl.textContent = st.native
-        ? `Remove the banner, unlock Recipes without ads and Plan 5 dinners straight away for ${subPrice}/month. No full-screen pop-up ads, ever, and nothing while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
-        : `Remove the banner, unlock Recipes without ads and Plan 5 dinners straight away. Available in the Android app via Google Play for ${subPrice}/month (cancel anytime). No full-screen pop-up ads, ever, and nothing while walking the aisles.`;
+        ? `Remove all banners and pop-ups for ${subPrice}/month. Ads never show while walking the aisles.${st.isTestAds ? " Test ads active." : ""}`
+        : `Remove all banners and pop-ups. Available in the Android app via Google Play for ${subPrice}/month (cancel anytime). Ads never show while walking the aisles.`;
       proDisclosureEl.textContent = `Monthly subscription (${subPrice}/month) auto-renews each month through Google Play until cancelled. Cancel anytime in Google Play → Subscriptions. Works with or without signing in.`;
       proDisclosureEl.hidden = false;
       proActionsEl.hidden = false;
@@ -11657,6 +11058,7 @@
       proSubBtn.textContent = st.native && st.billingBusy ? "Opening Google Play…" : `Subscribe · ${subPrice}/month`;
       proManageSubBtn.hidden = true;
       proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
+      proPreviewAdBtn.hidden = Boolean(st.native && !st.isTestAds);
       proPreviewRewardBtn.hidden = Boolean(st.native && !st.isTestAds);
       proErrorsEl.textContent = "";
     }
@@ -11664,26 +11066,20 @@
     syncAdBanner();
     const wasFullScreen = prevFullScreenShowing;
     prevFullScreenShowing = Boolean(st.fullScreenShowing);
-    if (awaitingRecipesRewardDismiss) {
-      const accessNow = recipeAccessStatus(st);
-      if (accessNow.remainingMs > 0 || st.adFree) {
-        awaitingRecipesRewardDismiss = false;
-        syncRecipesNudge();
-      } else if (wasFullScreen && !st.fullScreenShowing) {
-        awaitingRecipesRewardDismiss = false;
-        localMonStatus = "That ad didn't finish, so no time was added. Your list and shop are unaffected.";
-        if (currentMonTab === "recipes") showRewardOffer(false, "recipes");
+    // Grant +5 min Recipes foreground window strictly from native earn-count increases.
+    if (st.native && st.rewardEarnCount > lastRewardEarnCountSeen) {
+      const gained = st.rewardEarnCount - lastRewardEarnCountSeen;
+      lastRewardEarnCountSeen = st.rewardEarnCount;
+      if (recipeAccessApi && recipeAccessState) {
+        let next = recipeAccessState;
+        for (let i = 0; i < gained; i += 1) {
+          next = recipeAccessApi.grant(next, REWARD_FREE_MS, Date.now(), { bankOnly: currentMonTab !== "recipes" });
+        }
+        saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(next, Date.now()));
       }
     }
-    if (awaitingSupportReward) {
-      if (st.adFree || st.rewardEarnCount > pendingSupportStartEarnCount) {
-        awaitingSupportReward = false;
-        localSupportStatus = "Thank you — that genuinely helps. +10 minutes of Recipes added."; localSupportStatusAt = Date.now();
-        syncRecipesNudge();
-      } else if (wasFullScreen && !st.fullScreenShowing) {
-        awaitingSupportReward = false;
-        localSupportStatus = "That ad didn't finish, so no time was added — no harm done. Tap Try again whenever you like."; localSupportStatusAt = Date.now();
-      }
+    if (awaitingPendingLeaveInterstitial && wasFullScreen && !st.fullScreenShowing) {
+      completePendingLeave(pendingLeaveDest);
     }
     if (awaitingDinnerPlanReward) {
       if (st.adFree || st.rewardEarnCount > pendingDinnerPlanStartEarnCount) {
@@ -11697,6 +11093,7 @@
       }
     }
     renderSupportCard();
+    renderRecipeAccessChip();
   }
 
   const guideReplayBody = make("div", { className: "am-pro-panel" },
@@ -12035,7 +11432,7 @@
         setTimeout(() => window._amPlayScanSound?.("alert", true), 1200);
       }, "list-btn"));
       addToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1");
-      addToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode, product details, aisle and supermarket are shared — never your name, lists or location. Only works when signed in.");
+      addToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.");
       return makeSettingCard("amAppChoiceDetails", "App choices", "Sounds, screen, scan sharing", body);
     })(),
     backupWrap,
@@ -12044,15 +11441,224 @@
   viewLists.prepend(...orderedMore.filter((el) => el !== backupWrap && el !== adFreeDetails));
   if (backupWrap) viewLists.append(backupWrap);
   viewLists.append(adFreeDetails);
-  ensureSupportCardVisible(); // support directly above Go ad-free
   const cloudCardEl = document.getElementById("amCloudSyncCard");
   if (cloudCardEl) viewLists.prepend(cloudCardEl);
+
+  function renderSupportCard() {
+    if (!supportCardEl) return;
+    const st = readMonState();
+    const ui = getRewardedUiState(st);
+    const children = [
+      make("h3", { textContent: "Support AisleAgent" }),
+    ];
+    if (st.adFree) {
+      children.push(
+        make("p", { className: "am-pro-note", textContent: ui.status })
+      );
+    } else {
+      children.push(
+        make("p", { className: "am-pro-note", textContent: "Recipes stay open. Optional short ads add 5 more ad-free minutes at a time." }),
+        make("div", { className: "am-support-actions" },
+          (() => {
+            const b = make("button", {
+              type: "button",
+              id: "amSupportRewardBtn",
+              className: "add-btn",
+              textContent: ui.label,
+              ariaLabel: ui.mode === "ready" ? REWARD_BTN_LABEL : ui.label,
+              disabled: ui.disabled,
+              onclick: () => {
+                const latest = readMonState();
+                const latestUi = getRewardedUiState(latest);
+                if (latestUi.mode === "error" || latestUi.mode === "offline") {
+                  preloadRewardedAd(true);
+                  renderSupportCard();
+                  return;
+                }
+                if (latest.native && !latest.rewardedReady) {
+                  preloadRewardedAd(true);
+                  renderSupportCard();
+                  return;
+                }
+                startRewardAdNow();
+              },
+            });
+            return b;
+          })(),
+          make("p", { className: "am-pro-status", id: "amSupportRewardStatus", textContent: ui.status })
+        )
+      );
+    }
+    const rateLink = make("a", {
+      href: "https://play.google.com/store/apps/details?id=app.aisleagent.shopping",
+      target: "_blank",
+      rel: "noopener",
+      id: "amSupportRateLink",
+      className: "list-btn",
+      textContent: "⭐ Rate on Play Store",
+      onclick: () => {
+        try { localStorage.setItem("aislemate-reviewed-v1", "1"); } catch {}
+      },
+    });
+    const fbToggleBtn = btn(supportFeedbackOpen ? "Hide feedback" : "Send feedback", () => {
+      supportFeedbackOpen = !supportFeedbackOpen;
+      supportFeedbackSent = false;
+      supportFeedbackMailHref = "";
+      renderSupportCard();
+    }, "list-btn");
+    fbToggleBtn.id = "amSupportFeedbackToggle";
+    children.push(
+      make("div", { className: "am-support-row" }, rateLink, fbToggleBtn)
+    );
+    if (supportFeedbackOpen) {
+      if (supportFeedbackSent) {
+        children.push(
+          make("p", { className: "am-pro-status active", textContent: "Thank you — your feedback has been sent." })
+        );
+      } else if (supportFeedbackMailHref) {
+        children.push(
+          make("p", { className: "am-pro-note", textContent: "You're offline or browsing as a guest, so tap below to email your note directly." }),
+          make("a", { href: supportFeedbackMailHref, className: "add-btn", textContent: "Open email app", style: "min-height:48px;text-decoration:none" })
+        );
+      } else {
+        const fbInput = make("textarea", {
+          id: "amSupportFeedbackInput",
+          rows: 3,
+          placeholder: "Tell us what works well or what we should fix…",
+          ariaLabel: "Send feedback message",
+          style: "width:100%;min-height:4.5rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:500 .9rem Inter,system-ui,sans-serif",
+        });
+        const fbForm = make("form", {
+          id: "amSupportFeedbackForm",
+          style: "display:grid;gap:.45rem",
+          onsubmit: async (e) => {
+            e.preventDefault();
+            const msg = String(fbInput.value || "").trim();
+            if (!msg) { fbInput.focus(); return; }
+            const sent = await window.AisleHouseholdSync?.logAnonymousFeedback?.({
+              message: msg,
+              context: "more_support",
+            });
+            if (sent) {
+              supportFeedbackSent = true;
+              supportFeedbackMailHref = "";
+              toast("Thank you — your feedback has been sent.");
+            } else {
+              supportFeedbackMailHref = `mailto:matthewvize@gmail.com?subject=${encodeURIComponent("AisleAgent feedback")}&body=${encodeURIComponent(msg)}`;
+            }
+            renderSupportCard();
+          },
+        },
+          fbInput,
+          make("button", { type: "submit", className: "add-btn", textContent: "Send feedback", style: "min-height:48px" })
+        );
+        children.push(fbForm);
+      }
+    }
+    supportCardEl.hidden = false;
+    supportCardEl.replaceChildren(...children);
+  }
+
+  function ensureSupportCardVisible() {
+    if (!viewLists) return null;
+    if (!supportCardEl) {
+      supportCardEl = document.getElementById("amSupportCard") || make("section", {
+        id: "amSupportCard",
+        className: "am-support-card",
+        ariaLabel: "Support AisleAgent",
+      });
+    }
+    supportCardEl.hidden = false;
+    if (viewLists.firstElementChild !== supportCardEl) {
+      viewLists.prepend(supportCardEl);
+    }
+    renderSupportCard();
+    preloadRewardedAd(true);
+    return supportCardEl;
+  }
+
+  ensureSupportCardVisible();
   syncSettingSubtitles();
   renderAdFreeCard();
 
-  function triggerInterstitial() {
-    // Interstitials are OFF: never load, never show, whatever calls this.
-    return false;
+  function triggerInterstitial(force = false) {
+    const st = readMonState();
+    const now = Date.now();
+    if (st.adFree || st.fullScreenShowing) return false;
+    if (!force && (document.hidden || !navigator.onLine || hasOpenBlockingDialog())) return false;
+    if (!force && INTERSTITIAL_COOLDOWN_MS > 0 && (now - effectiveLastInterstitialAt(st)) < INTERSTITIAL_COOLDOWN_MS) return false;
+
+    if (st.native) {
+      if (nativeMon && typeof nativeMon.showInterstitialAd === "function") {
+        try {
+          const started = Boolean(nativeMon.showInterstitialAd());
+          if (!started && force) {
+            localMonStatus = st.interstitialError
+              ? `Interstitial not ready (${st.interstitialError}).`
+              : "Interstitial isn't ready yet — check cooldown/load state and retry.";
+            renderAdFreeCard();
+          }
+          return started;
+        } catch {}
+      }
+      return false;
+    }
+
+    // Web preview modal only (never shown inside Android native shell).
+    monTimers.lastInterstitialAt = now;
+    saveMonTimers(monTimers);
+    showWebInterstitialPreview();
+    return true;
+  }
+
+  function showWebInterstitialPreview() {
+    const st = readMonState();
+    if (st.adFree || document.querySelector(".am-interstitial-overlay")) return;
+    const price = `${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
+    const interstitialStatusEl = make("p", { className: "am-pro-status", hidden: true });
+    const overlay = make("div", {
+      className: "am-interstitial-overlay",
+      role: "dialog",
+      ariaModal: "true",
+      ariaLabel: "Interstitial preview",
+    },
+      make("div", { className: "am-interstitial-card" },
+        make("button", {
+          type: "button",
+          className: "am-popup-close",
+          ariaLabel: "Close preview",
+          textContent: "✕",
+          onclick: () => { overlay.remove(); syncAdBanner(); },
+        }),
+        make("span", { className: "am-interstitial-badge", textContent: "Web preview · Interstitial" }),
+        make("div", { className: "am-popup-ad-body" },
+          make("div", { className: "am-popup-ad-pill", textContent: "Android AdMob slot" }),
+          make("h3", { className: "am-interstitial-title", textContent: "Full-screen interstitial ad" }),
+          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows only after a 5-minute ad-free Recipes period has ended and you deliberately tap away from Recipes (with a confirmation warning first; capped at 2 per day)." })
+        ),
+        interstitialStatusEl,
+        make("div", { className: "am-interstitial-actions" },
+          make("button", {
+            type: "button",
+            className: "am-interstitial-btn",
+            textContent: `Remove all ads · ${price}`,
+            onclick: () => startAdFreeSubscriptionFromOverlay({
+              closeOverlay: () => { overlay.remove(); syncAdBanner(); },
+              statusEl: interstitialStatusEl,
+            }),
+          }),
+          makeSubscriptionDisclosure(price),
+          make("button", {
+            type: "button",
+            className: "am-interstitial-skip",
+            textContent: "Close preview",
+            onclick: () => { overlay.remove(); syncAdBanner(); },
+          })
+        )
+      )
+    );
+    document.body.append(overlay);
+    syncAdBanner();
   }
 
   function showDinnerPlanAdGate(onUnlock) {
@@ -12088,7 +11694,7 @@
         make("h3", { className: "am-interstitial-title", textContent: "Watch a quick ad for 5 dinners" }),
         make("p", {
           className: "am-interstitial-desc",
-          textContent: "Watch one short ad to plan 5 dinners for you (it also adds 10 minutes of Recipes). Removing ads unlocks this straight away.",
+          textContent: "Watch one short ad to plan 5 dinners for you (also grants 5 more ad-free minutes in Recipes). Removing ads unlocks this straight away.",
         }),
         statusEl,
         make("div", { className: "am-interstitial-actions" },
@@ -12141,9 +11747,8 @@
                 }
                 return;
               }
-              // Web preview simulation: unlock dinner plan + add 10 min Recipes (stacking).
-              if (RecipeAccessApi) { recipeAccessState = RecipeAccessApi.grant(recipeAccessState, Date.now(), REWARD_FREE_MS); saveRecipeAccess(); }
-              monTimers.rewardFreeUntil = recipeAccessState.accessUntil || (Date.now() + REWARD_FREE_MS);
+              // Web preview simulation (no AdMob in browser): unlock dinner plan + start 5-min grace window.
+              monTimers.rewardFreeUntil = Math.max(monTimers.rewardFreeUntil || 0, Date.now() + REWARD_FREE_MS);
               saveMonTimers(monTimers);
               cancelFeatureOverlay();
               renderAdFreeCard();
@@ -12188,14 +11793,22 @@
     };
   }
 
-  window.AisleMateShowUpgrade = () => openAdFreeCard();
-  window.AisleMateShowPopUpAd = () => false; // interstitials off
+  window.AisleMateShowUpgrade = () => triggerInterstitial(true);
+  window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
   window.AisleMateShowRewardOffer = (force = true) => showRewardOffer(Boolean(force));
 
   if (typeof showView === "function") {
     const baseMonShowView = showView;
     showView = (which) => {
       const nextTab = String(which || "tour");
+      const prevTab = currentMonTab;
+      if (prevTab === "recipes" && nextTab !== "recipes") {
+        tickRecipeAccessForeground();
+        stopRecipeAccessTicker();
+        if (recipeAccessApi && recipeAccessState) {
+          saveRecipeAccessState(recipeAccessApi.leaveRecipesState(recipeAccessState, Date.now()));
+        }
+      }
       if (currentMonTab && currentMonTab !== "recipes") {
         lastUnlockedTab = currentMonTab;
       }
@@ -12205,21 +11818,45 @@
         cancelFeatureOverlay();
       }
       baseMonShowView(which);
-      if (nextTab === "lists") ensureSupportCardVisible();
       syncAdBanner();
+      if (nextTab === "lists") {
+        ensureSupportCardVisible();
+      }
       if (nextTab === "recipes") {
-        recipeAccessState.recipesVisited = true;
-        saveRecipeAccess();
-        const monSt = readMonState();
-        const access = recipeAccessStatus(monSt);
-        if (!monSt.adFree && !access.allowed) {
-          if (nativeMon && typeof nativeMon.prepareRewardedAd === "function") {
-            try { nativeMon.prepareRewardedAd(); } catch {}
+        if (recipeAccessApi && recipeAccessState) {
+          saveRecipeAccessState(recipeAccessApi.enterRecipes(recipeAccessState, Date.now()));
+        }
+        startRecipeAccessTicker();
+        renderRecipeAccessChip();
+        preloadInterstitialAd();
+        preloadRewardedAd(false);
+        if (suppressNextTabAd) {
+          suppressNextTabAd = false;
+        } else {
+          const monSt = readMonState();
+          if (!monSt.adFree && navigator.onLine && !document.hidden && recipeAccessApi && recipeAccessState) {
+            if (recipeAccessApi.shouldOfferRewarded(recipeAccessState, Date.now(), { adFree: monSt.adFree, online: navigator.onLine })) {
+              showRewardOffer(false, "recipes");
+            }
           }
-          showRewardOffer(false, "recipes");
+        }
+      } else {
+        suppressNextTabAd = false;
+      }
+    };
+  }
+  if (typeof addMealToList === "function") {
+    const baseAddMealToList = addMealToList;
+    addMealToList = (meal, opts = {}) => {
+      const res = baseAddMealToList(meal, opts);
+      if (res && !opts.leftovers && !opts.topUp && recipeAccessApi && recipeAccessState) {
+        const out = recipeAccessApi.recordFirstRecipeAdd(recipeAccessState, Date.now());
+        if (out.granted) {
+          saveRecipeAccessState(out.state);
+          if (!readMonState().adFree) openFirstRecipeAddPopup();
         }
       }
-      syncRecipesNudge();
+      return res;
     };
   }
   window.addEventListener("resize", syncAdBanner);
@@ -12249,24 +11886,36 @@
     if (nativeMon && typeof nativeMon.retryAdInit === "function") {
       try { nativeMon.retryAdInit(); } catch {}
     }
+    preloadRewardedAd(true);
+    if (currentMonTab === "recipes") preloadInterstitialAd();
     syncAdBanner();
+    renderSupportCard();
   });
   window.addEventListener("offline", () => {
-    cancelRewardOffer(); // offline grace: cached recipes stay browsable
+    cancelRewardOffer();
     syncAdBanner();
-    syncRecipesNudge();
+    renderSupportCard();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      tickRecipeAccessForeground(true);
+      stopRecipeAccessTicker();
       cancelRewardOffer();
       syncAdBanner();
     } else {
       renderAdFreeCard();
+      renderSupportCard();
       syncAdBanner();
+      preloadRewardedAd(false);
+      if (currentMonTab === "recipes") {
+        startRecipeAccessTicker();
+        preloadInterstitialAd();
+      }
       tickRewardScheduler();
     }
   });
   window.addEventListener("pagehide", () => {
+    tickRecipeAccessForeground(true);
     clearRewardCountdown();
     stopRewardScheduler();
   });
@@ -12287,7 +11936,6 @@
     dlgObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open", "hidden"] });
   } catch {}
   syncAdBanner();
-  syncRecipesNudge();
   startRewardScheduler();
 
   // Put a subtle one-tap offline strip at top of #app only when offline
@@ -12308,27 +11956,7 @@
     const tourCard = $("#viewTour .section-card");
     const allAislesBtn = [...(tourCard?.querySelectorAll("button") || [])].find((b) => b.textContent.includes("All aisles"));
     if (allAislesBtn && tourCard && !tourCard.querySelector(".am-tour-toprow")) {
-      allAislesBtn.dataset.amTopBack = "1";
-      allAislesBtn.addEventListener("click", (e) => {
-        clearAutoSkip();
-        const secsNow = sections();
-        if (secsNow.length > 0 && aisleIndex >= secsNow.length && endOfShopStep === 3) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          endOfShopStep = 2;
-          endOfShopFocusStep = true;
-          renderEndOfShopSummary(secsNow);
-          window.scrollTo(0, 0);
-          return;
-        }
-        allowBrowseFinishedAisles = true;
-        endOfShopStep = 1;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        aisleIndex = -1;
-        refreshCurrent();
-        window.scrollTo(0, 0);
-      }, true);
+      allAislesBtn.addEventListener("click", clearAutoSkip);
       const rightGroup = make("div", { className: "am-tour-top-right" });
 
       if (voiceApi) {
@@ -12364,19 +11992,7 @@
       tourCard.append(forgotBar);
     }
 
-    $("#btnPrev")?.addEventListener("click", (e) => {
-      clearAutoSkip();
-      const secsNow = sections();
-      if (secsNow.length > 0 && aisleIndex >= secsNow.length) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        allowBrowseFinishedAisles = true;
-        endOfShopStep = 1;
-        aisleIndex = -1;
-        refreshCurrent();
-        window.scrollTo(0, 0);
-      }
-    }, true);
+    $("#btnPrev")?.addEventListener("click", clearAutoSkip);
     $("#btnNext")?.addEventListener("click", clearAutoSkip);
   }
 
@@ -12386,8 +12002,6 @@
   const shoutAllBtn = btn("All aisles", () => {
     hideShoutOverlay();
     clearAutoSkip();
-    allowBrowseFinishedAisles = true;
-    endOfShopStep = 1;
     aisleIndex = -1;
     refreshCurrent();
     window.scrollTo(0, 0);
@@ -12446,11 +12060,7 @@
       }
       baseSetGuide(msg, opts);
       if (guideBox) {
-        const text = String(msg || "").trim();
-        const isRedundant = !opts?.gentle && (
-          /^\d+ items? left in this aisle\.$/i.test(text) ||
-          /^(?:That’s the lot|Ready for the tills)/i.test(text)
-        );
+        const isRedundant = !opts?.gentle && /^\d+ items? left in this aisle\.$/i.test(String(msg || "").trim());
         if (isRedundant) guideBox.dataset.redundant = "1";
         else delete guideBox.dataset.redundant;
       }
@@ -12666,15 +12276,6 @@
     opts = opts || {};
     baseShowRecipe(meal, opts);
     recipeDialog.querySelector("#amRecipeControls")?.remove();
-    const stickyFooter = recipeAddBtn?.closest(".am-recipe-sticky-footer");
-    if (opts.readOnly) {
-      if (staticIngredientsUl) staticIngredientsUl.classList.remove("am-recipe-hidden");
-      if (staticIngredientsH4 && staticIngredientsH4.tagName === "H4") staticIngredientsH4.classList.remove("am-recipe-hidden");
-      if (stickyFooter) stickyFooter.hidden = true;
-      if (recipeAddBtn) recipeAddBtn.hidden = true;
-      return;
-    }
-    if (stickyFooter) stickyFooter.hidden = false;
     const baseServings = Number(meal.servings) || 4;
     let multiplier = 1;
     const onListSet = new Set(sections().flatMap((s) => s.items.map((i) => ShoppingCore.normalizeName(i.name))));
@@ -13120,6 +12721,9 @@
   window.appBack = () => {
     if (window.AisleMateLiveScan?.isActive?.()) { window.AisleMateLiveScan.stop(); return true; }
     if (!shoutOverlay.hidden) { hideShoutOverlay(); return true; }
+    if (listLogDialog.open) { listLogDialog.close(); return true; }
+    if (recipeLeaveDialog.open) { recipeLeaveDialogPendingDest = ""; recipeLeaveDialog.close(); return true; }
+    if (firstRecipeAddDialog.open) { firstRecipeAddDialog.close(); return true; }
     if (confirmDialog.open) { confirmDialog.close(); return true; }
     if (itemActionDialog.open) { itemActionDialog.close(); return true; }
     if (recipeListDialog.open) { recipeListDialog.close(); return true; }
@@ -13167,7 +12771,8 @@
     if (which === "list") {
       addPanelOpen = false;
       hydrateListSectionsForStore(activeList(), activeStoreId(), { reApplyOverrides: false });
-      syncListSubtabUI();
+      syncAddDrawer();
+      renderBudgetBar();
       renderUsualsCard();
       renderFavouritesBar();
       renderFullList();
@@ -13185,7 +12790,6 @@
   switchList = (id) => {
     clearAutoSkip();
     lastSummaryListKey = "";
-    setPostShopCookMeals([]);
     addPanelOpen = false;
     prevSwitchList(id);
     const sid = activeStoreId();
@@ -13204,7 +12808,6 @@
   const syncAfterListLoad = (e) => {
     const created = e?.detail?.list || activeList();
     const sid = created?.storeId || activeStoreId();
-    setPostShopCookMeals([]);
     addPanelOpen = false;
     hydrateListSectionsForStore(created, sid, { reApplyOverrides: true });
     syncStoreSelects();
@@ -13303,39 +12906,6 @@
   }
 
   let onboardingStep = 0;
-  const onboardingFoodOpen = new Set();
-  function makeFoodFold(id, title, selectedCount, totalCount, contentEl) {
-    const fold = make("details", { className: "am-onb-fold", open: onboardingFoodOpen.has(id) });
-    const metaText = selectedCount > 0
-      ? `${selectedCount} selected`
-      : `Optional · ${totalCount} options`;
-    const chev = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    chev.setAttribute("viewBox", "0 0 24 24");
-    chev.setAttribute("fill", "none");
-    chev.setAttribute("stroke", "currentColor");
-    chev.setAttribute("stroke-width", "2.4");
-    chev.setAttribute("stroke-linecap", "round");
-    chev.setAttribute("stroke-linejoin", "round");
-    chev.setAttribute("aria-hidden", "true");
-    chev.setAttribute("class", "am-onb-chev");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", "m6 9 6 6 6-6");
-    chev.append(path);
-    const sum = make("summary", {},
-      make("span", { className: "am-onb-fold-copy" },
-        make("span", { className: "am-onb-fold-title", textContent: title }),
-        make("span", { className: `am-onb-fold-meta${selectedCount > 0 ? " has-count" : ""}`, textContent: metaText })
-      ),
-      chev
-    );
-    fold.append(sum, make("div", { className: "am-onb-fold-body" }, contentEl));
-    fold.addEventListener("toggle", () => {
-      if (fold.open) onboardingFoodOpen.add(id);
-      else onboardingFoodOpen.delete(id);
-    });
-    return fold;
-  }
-
   function renderOnboardingStep() {
     const total = ONBOARDING_STEPS.length;
     onboardingStep = Math.max(0, Math.min(total - 1, onboardingStep));
@@ -13364,37 +12934,6 @@
         )
       );
     } else if (onboardingStep === 1) {
-      body.append(
-        make("p", { className: "am-onb-sub", textContent: "Set the basics now — expand any section below if you want to fine-tune recipes." })
-      );
-      let hh = "4";
-      try { hh = localStorage.getItem("aislemate-household-size-v1") || "4"; } catch {}
-      const hhWrap = make("div", { className: "am-onb-hh" });
-      [["2", "2"], ["3", "3"], ["4", "4"], ["5", "5+"]].forEach(([val, lab]) => {
-        hhWrap.append(makePrefChip(lab, hh === val, () => {
-          try { localStorage.setItem("aislemate-household-size-v1", val); } catch {}
-          renderOnboardingStep();
-        }));
-      });
-      const storeSel = make("select", { className: "am-onb-store", ariaLabel: "Usual supermarket" });
-      const src = $("#supermarketSelect");
-      if (src) [...src.options].forEach((opt) => {
-        if (opt.value && opt.value !== "__manage__") storeSel.add(new Option(opt.textContent, opt.value));
-      });
-      storeSel.value = src?.value && src.value !== "__manage__" ? src.value : storeSel.value;
-      storeSel.onchange = () => {
-        if (src) { src.value = storeSel.value; src.dispatchEvent(new Event("change")); }
-        try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", storeSel.value); } catch {}
-      };
-      body.append(
-        make("div", { className: "am-onb-group" },
-          make("p", { className: "am-onb-label", textContent: "Household size" }),
-          hhWrap,
-          make("p", { className: "am-onb-label", textContent: "Usual supermarket", style: "margin-top:.2rem" }),
-          storeSel
-        )
-      );
-
       const dietWrap = make("div", { className: "am-onb-chips" });
       const reqs = ShoppingCore.DIETARY_REQUIREMENTS || {};
       const allergyIds = ["nut-free", "gluten-free", "dairy-free", "egg-free", "lactose-free"];
@@ -13408,32 +12947,21 @@
         if (typeof renderDietaryRequirements === "function") renderDietaryRequirements();
         renderOnboardingStep();
       };
-      let lifestyleSelected = 0;
       lifestyleIds.forEach((id) => {
         const selected = (store.dietaryRequirements || []).includes(id);
-        if (selected) lifestyleSelected++;
         dietWrap.append(makePrefChip(reqs[id].label || id, selected, () => toggleDiet(id)));
       });
-      body.append(makeFoodFold("lifestyle", "Lifestyle diets", lifestyleSelected, lifestyleIds.length, dietWrap));
-
+      body.append(make("p", { className: "am-onb-label", textContent: "Lifestyle diets" }), dietWrap);
       const allergyWrap = make("div", { className: "am-onb-chips" });
-      let allergySelected = 0;
-      let allergyTotal = 0;
       allergyIds.forEach((id) => {
         if (!reqs[id]) return;
-        allergyTotal++;
         const selected = (store.dietaryRequirements || []).includes(id);
-        if (selected) allergySelected++;
         allergyWrap.append(makePrefChip(reqs[id].label || id, selected, () => toggleDiet(id)));
       });
-      if (allergyTotal > 0) {
-        body.append(makeFoodFold("allergies", "Allergies to avoid", allergySelected, allergyTotal, allergyWrap));
-      }
-
+      body.append(make("p", { className: "am-onb-label", textContent: "Allergies to avoid" }), allergyWrap);
       const dislikeWrap = make("div", { className: "am-onb-chips" });
       const catalog = typeof ShoppingCore.flattenCatalog === "function" ? ShoppingCore.flattenCatalog() : [];
       const dislikeItems = catalog.filter((item) => item.parent !== "Cuisines" && item.parent !== "Cooking methods").slice(0, 12);
-      let dislikeSelected = 0;
       dislikeItems.forEach((item) => {
         const id = typeof item === "string" ? item : (item.id || item.name);
         const label = typeof item === "string" ? item : (item.name || item.label || id);
@@ -13441,7 +12969,6 @@
         store.preferences = store.preferences || {};
         store.preferences.ingredients = store.preferences.ingredients || {};
         const selected = store.preferences.ingredients[id] === "DISLIKE";
-        if (selected) dislikeSelected++;
         dislikeWrap.append(makePrefChip(label, selected, () => {
           store.preferences.ingredients[id] = selected ? "NEUTRAL" : "DISLIKE";
           saveStore();
@@ -13449,13 +12976,34 @@
         }));
       });
       if (dislikeWrap.childNodes.length) {
-        body.append(makeFoodFold("dislikes", "Dislikes", dislikeSelected, dislikeWrap.childNodes.length, dislikeWrap));
+        body.append(make("p", { className: "am-onb-label", textContent: "Dislikes" }), dislikeWrap);
       }
+      let hh = "4";
+      try { hh = localStorage.getItem("aislemate-household-size-v1") || "4"; } catch {}
+      const hhWrap = make("div", { className: "am-onb-chips" });
+      [["2", "2"], ["3", "3"], ["4", "4"], ["5", "5+"]].forEach(([val, lab]) => {
+        hhWrap.append(makePrefChip(lab, hh === val, () => {
+          try { localStorage.setItem("aislemate-household-size-v1", val); } catch {}
+          renderOnboardingStep();
+        }));
+      });
+      body.append(make("p", { className: "am-onb-label", textContent: "Household size" }), hhWrap);
+      const storeSel = make("select", { className: "am-onb-store", ariaLabel: "Usual supermarket" });
+      const src = $("#supermarketSelect");
+      if (src) [...src.options].forEach((opt) => {
+        if (opt.value && opt.value !== "__manage__") storeSel.add(new Option(opt.textContent, opt.value));
+      });
+      storeSel.value = src?.value && src.value !== "__manage__" ? src.value : storeSel.value;
+      storeSel.onchange = () => {
+        if (src) { src.value = storeSel.value; src.dispatchEvent(new Event("change")); }
+        try { localStorage.setItem(window.AisleMateKeys?.SHOP_KEY || "aislemate-store-id", storeSel.value); } catch {}
+      };
+      body.append(make("p", { className: "am-onb-label", textContent: "Usual supermarket" }), storeSel);
     } else {
       body.append(
         makePrefToggle("Scanner sounds", "aislemate-scanner-sounds-v1"),
         makePrefToggle("Keep screen awake while shopping", "aislemate-keep-awake-v1"),
-        makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode, product details, aisle and supermarket are shared — never your name, lists or location. Only works when signed in.")
+        makePrefToggle("Share anonymous scan data", "aislemate-scan-sharing-v1", "Helps build the barcode database. Only the barcode and product details are shared — never your name, lists or location. Only works when signed in.")
       );
       const alreadyGuest = Boolean(window.AisleHouseholdSync?.isGuestMode?.());
       if (!alreadyGuest) {
@@ -13556,8 +13104,6 @@
   renderFullList();
   refreshCurrent();
   renderReadyToCookStrip();
-  window._amRenderRecipesReadyCard?.();
-  window._amRestoreCookSession?.();
   syncListFooterActions();
   syncBackupPanelVisibility();
   renderStorePanel();
@@ -13603,12 +13149,15 @@
     }
     if (clean === "list") {
       if (typeof showView === "function") showView("list");
-      switchListSubtab("list");
       return;
     }
     if (clean === "add") {
       if (typeof showView === "function") showView("list");
-      switchListSubtab("add", { focusSearch: true });
+      setTimeout(() => {
+        syncAddDrawer();
+        const input = document.querySelector("#amBrowseWrap .am-ap-input, #productSearch, #manualName, #itemInput");
+        if (input && typeof input.focus === "function") input.focus();
+      }, 120);
     }
   }
   window.addEventListener("aislemate-shortcut", (e) => {

@@ -66,9 +66,7 @@ test("parseCookDuration, tonight suggestion, and rotating milestone lines work",
   assert.ok(second);
   assert.notEqual(first, second);
   assert.equal(core.trolleyMilestone(5, 10).milestone.id, "halfway");
-  assert.equal(core.trolleyMilestone(5, 10).milestone.title, "Halfway Hero");
-  assert.equal(core.trolleyMilestone(5, 10).milestone.icon, "🎉");
-  assert.ok(core.trolleyMilestone(5, 10).milestone.bonusPts >= 20);
+  assert.equal(/Hero|🚀|🎉/.test(core.trolleyMilestone(5, 10).milestone.message), false);
 });
 
 test("onboarding splits lifestyle diets from allergies and skips a second Google ask for guests", () => {
@@ -96,13 +94,12 @@ test("re-scan asks before bumping quantity and qty>1 confirm stays intact", () =
   assert.ok(live.includes("Have you got all"));
 });
 
-test("in-shop milestones celebrate progress while till-compare stays factual", () => {
+test("milestone and till-compare copy stay dry and factual", () => {
   const features = read("aislemate-features.js");
   const coreSrc = read("shopping-core.js");
-  assert.ok(coreSrc.includes("Halfway Hero!"));
-  assert.ok(coreSrc.includes("Aisle cleared!"));
-  assert.ok(features.includes("showAchievementBanner"));
-  assert.ok(features.includes("recordTickMomentum"));
+  assert.equal(coreSrc.includes("Halfway Hero!"), false);
+  assert.equal(coreSrc.includes("Almost done! Just a few items to go"), false);
+  assert.equal(features.includes("🎉 Aisle cleared!"), false);
   assert.ok(features.includes("Matched the £"));
   assert.equal(features.includes("Spot on! Matches"), false);
   assert.ok(coreSrc.includes("pickRotatingLine"));
@@ -189,7 +186,7 @@ test("Android payload drops unused meals, Expo scripts are experimental, and CSV
   assert.equal(fs.existsSync(path.join(root, "public/assets/aistudio")), false);
   assert.ok(read("scripts/build-recipe-db.mjs").includes("data/aislemate_recipes_one_row_each.csv"));
   assert.ok(checklist.includes("play-store-assets/app-icon-512x512.png"));
-  assert.ok(checklist.includes("aislemate-v129"));
+  assert.ok(checklist.includes("aislemate-v135"));
 });
 
 test("guest saveStore writes the device store", () => {
