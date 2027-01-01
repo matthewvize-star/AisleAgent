@@ -50,6 +50,15 @@
   }
 </script>
 <script type="module" src="./household-sync.js"></script>
+<script>
+  window.addEventListener('error', e => {
+    if (e && typeof e.message === 'string' && e.message.includes('ResizeObserver loop')) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      return true;
+    }
+  });
+</script>
 <style>
 :root{
   color-scheme:light dark;

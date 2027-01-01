@@ -336,4 +336,19 @@ test("Support card handles active timer cleanly without duplicate loading boxes,
   assert.match(features, /if \(st\.rewardedReady\) return \{ mode: "ready", disabled: false, label: readyLabel, status: "" \};/);
 });
 
+test("What's for dinner reward does not add 5 minutes to the 5-minute timer", () => {
+  const features = read("aislemate-features.js");
+  const java = read("shopguide-android/app/src/main/java/app/aisleagent/shopping/MonetizationManager.java");
+
+  // Java showRewardedAdForFeature does not extend rewardFreeUntilMs or set rewardedAdEarned
+  assert.match(java, /boolean showRewardedAdForFeature\(\)\s*\{\s*return showRewardedAdInternal\(false\);\s*\}/);
+  assert.match(java, /if \(grantTabWindow\) \{\s*long graceUntil = Math\.max\(rewardFreeUntilMs/);
+
+  // JS only grants +5m window if awaitingRecipesWindowRewardNative is true, not for feature unlocks
+  assert.match(features, /let awaitingRecipesWindowRewardNative = false;/);
+  assert.match(features, /awaitingRecipesWindowRewardNative = true;/);
+  assert.match(features, /if \(awaitingRecipesWindowRewardNative\) \{\s*awaitingRecipesWindowRewardNative = false;/);
+});
+
+
 

@@ -511,16 +511,12 @@ final class MonetizationManager implements PurchasesUpdatedListener {
             try {
                 ad.show(activity, rewardItem -> runOnUi(() -> {
                     rewardEarnCount += 1;
-                    long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis() + REWARD_FREE_DURATION_MS);
-                    rewardFreeUntilMs = graceUntil;
                     if (grantTabWindow) {
+                        long graceUntil = Math.max(rewardFreeUntilMs, System.currentTimeMillis() + REWARD_FREE_DURATION_MS);
+                        rewardFreeUntilMs = graceUntil;
                         rewardedAdEarned = true;
                         prefs.edit()
                             .putBoolean(KEY_REWARDED_AD_EARNED, true)
-                            .putLong(KEY_REWARD_FREE_UNTIL, graceUntil)
-                            .apply();
-                    } else {
-                        prefs.edit()
                             .putLong(KEY_REWARD_FREE_UNTIL, graceUntil)
                             .apply();
                     }

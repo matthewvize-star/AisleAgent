@@ -1234,14 +1234,14 @@
       #amSupportCard{display:block!important}
       #amSupportCard[hidden]{display:block!important}
       #amSupportCard .am-support-row a{text-decoration:none!important;white-space:nowrap!important}
-      .am-support-card{margin:0 0 .9rem;padding:1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow);display:grid;gap:.65rem}
-      .am-support-card h3{margin:0;font-size:1.02rem;font-weight:800;color:var(--ink)}
-      .am-support-card .am-pro-note{margin:0}
-      .am-support-actions{display:flex;flex-direction:column;gap:.5rem}
-      .am-support-actions .add-btn,.am-support-actions .list-btn{width:100%;min-height:48px;justify-content:center;text-decoration:none}
-      .am-support-row{display:flex;gap:.5rem;flex-wrap:wrap}
-      .am-support-row .list-btn{flex:1 1 8.5rem;width:auto}
-      .am-support-timer-row{display:flex;align-items:center;gap:.45rem;margin:.1rem 0 .2rem}
+      .am-support-card{margin:0 0 .9rem;padding:1.15rem 1rem 1.25rem;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow);display:grid;gap:1.15rem}
+      .am-support-card h3{margin:0;font-size:1.05rem;font-weight:800;color:var(--ink)}
+      .am-support-card .am-pro-note{margin:0;line-height:1.42}
+      .am-support-actions{display:flex;flex-direction:column;gap:.6rem;margin-top:.1rem}
+      .am-support-actions .add-btn{width:100%;min-height:52px;padding:.7rem 1rem;border-radius:14px;font:800 .95rem Nunito,system-ui,sans-serif;justify-content:center;text-decoration:none}
+      .am-support-row{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin-top:.35rem}
+      .am-support-row .list-btn{width:100%;min-height:50px;padding:.6rem .8rem;border-radius:14px;font:750 .88rem Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .am-support-timer-row{display:flex;align-items:center;gap:.45rem;margin:.05rem 0 .2rem}
       .am-support-timer-row .am-tab-timer{display:inline-flex;align-items:center;gap:.35rem;font-size:.84rem;font-weight:800;padding:.26rem .75rem;border-radius:999px;background:var(--mint);color:var(--on-mint);line-height:1.2}
       #tabs button{align-content:start!important;padding-top:.28rem!important;padding-bottom:.24rem!important}
       .am-tab-timer{display:block;font-size:.64rem;font-weight:750;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--primary);margin-top:-.08rem}
@@ -10937,6 +10937,7 @@
   let pendingEnterRecipesAfterReward = false;
   let awaitingEnterRecipesNative = false;
   let awaitingInRecipesRewardNative = false;
+  let awaitingRecipesWindowRewardNative = false;
   let prevFullScreenShowing = false;
   let activeFeatureOverlay = null;
   let pendingDinnerPlanUnlock = null;
@@ -10970,6 +10971,25 @@
   if (!monTimers.lastRewardOfferAt) {
     monTimers.lastRewardOfferAt = Date.now();
     saveMonTimers(monTimers);
+  }
+
+  const WEB_AD_FREE_KEY = "aislemate-web-adfree-v1";
+  let inMemoryWebAdFree = false;
+
+  function isWebAdFreeSimulated() {
+    try {
+      return localStorage.getItem(WEB_AD_FREE_KEY) === "1" || inMemoryWebAdFree;
+    } catch {
+      return inMemoryWebAdFree;
+    }
+  }
+
+  function setWebAdFreeSimulated(active) {
+    inMemoryWebAdFree = Boolean(active);
+    try {
+      if (active) localStorage.setItem(WEB_AD_FREE_KEY, "1");
+      else localStorage.removeItem(WEB_AD_FREE_KEY);
+    } catch {}
   }
 
   function readMonState() {
@@ -11010,19 +11030,20 @@
         };
       } catch {}
     }
+    const webAdFree = isWebAdFreeSimulated();
     return {
       native: false,
-      adFree: false,
-      subscriptionActive: false,
-      subscriptionAutoRenewing: false,
+      adFree: webAdFree,
+      subscriptionActive: webAdFree,
+      subscriptionAutoRenewing: webAdFree,
       subscriptionPriceLabel: FALLBACK_SUB_PRICE_LABEL,
       subscriptionProductReady: false,
       billingReady: false,
       billingBusy: false,
-      statusMessage: localMonStatus,
+      statusMessage: webAdFree ? "Preview: Ad-free monthly subscription active." : localMonStatus,
       privacyOptionsRequired: false,
       consentStatus: "web",
-      canRequestAds: true,
+      canRequestAds: !webAdFree,
       mobileAdsInitialized: false,
       isTestAds: true,
       bannerLoaded: false,
@@ -11095,10 +11116,12 @@
     }
   }
 
-  function startAdFreeSubscriptionFromOverlay({ closeOverlay, statusEl, onPause } = {}) {
+  function startAdFreeSubscriptionFromOverlay({ closeOverlay, statusEl, onPause, onUnlock } = {}) {
     const st = readMonState();
-    if (st.subscriptionActive) {
+    if (st.subscriptionActive || st.adFree) {
+      if (typeof closeOverlay === "function") closeOverlay();
       closeAllAdOverlays();
+      if (typeof onUnlock === "function") onUnlock();
       return true;
     }
     if (typeof onPause === "function") onPause();
@@ -11107,6 +11130,10 @@
       localMonStatus = "";
       if (typeof closeOverlay === "function") closeOverlay();
       try {
+        if (typeof onUnlock === "function") {
+          pendingDinnerPlanUnlock = onUnlock;
+          pendingTeaUnlock = onUnlock;
+        }
         nativeMon.purchaseAdFreeSubscription();
       } catch {
         localMonStatus = "Could not open Google Play right now.";
@@ -11121,14 +11148,18 @@
       window.open(checkoutUrl, "_blank", "noopener,noreferrer");
       return true;
     }
-    const msg = `Monthly subscription (${subPrice}) runs through Google Play in the Android app.`;
-    if (statusEl) {
-      statusEl.textContent = msg;
-      statusEl.hidden = false;
-    } else {
-      toast(msg);
-    }
-    return false;
+    const unlockCb = typeof onUnlock === "function" ? onUnlock : null;
+    setWebAdFreeSimulated(true);
+    localMonStatus = "";
+    if (typeof closeOverlay === "function") closeOverlay();
+    closeAllAdOverlays();
+    renderAdFreeCard();
+    renderSupportCard();
+    renderRecipeAccessChip();
+    syncAdBanner();
+    toast(`Preview: Ad-free active (${subPrice}). All ads removed.`);
+    if (unlockCb) unlockCb();
+    return true;
   }
 
   function makeSubscriptionDisclosure(subPriceText) {
@@ -11348,6 +11379,7 @@
     awaitingRecipesRewardDismiss = false;
     awaitingEnterRecipesNative = false;
     awaitingInRecipesRewardNative = false;
+    awaitingRecipesWindowRewardNative = false;
     awaitingDinnerPlanReward = false;
     pendingDinnerPlanUnlock = null;
     awaitingTeaReward = false;
@@ -11801,9 +11833,11 @@
     if (nativeMon && typeof nativeMon.showRewardedAd === "function") {
       awaitingEnterRecipesNative = Boolean(enterRecipesOnReward);
       awaitingInRecipesRewardNative = Boolean(lockedInRecipes);
+      awaitingRecipesWindowRewardNative = true;
       try {
         const started = Boolean(nativeMon.showRewardedAd());
         if (!started) {
+          awaitingRecipesWindowRewardNative = false;
           awaitingEnterRecipesNative = false;
           awaitingInRecipesRewardNative = false;
           preloadRewardedAd(true);
@@ -11814,6 +11848,7 @@
           if (lockedInRecipes) goBackFromLockedRecipes();
         }
       } catch {
+        awaitingRecipesWindowRewardNative = false;
         awaitingEnterRecipesNative = false;
         awaitingInRecipesRewardNative = false;
         if (lockedInRecipes) goBackFromLockedRecipes();
@@ -11966,13 +12001,28 @@
       window.open(checkoutUrl, "_blank", "noopener,noreferrer");
       return;
     }
-    localMonStatus = "Monthly subscription runs through Google Play in the Android app.";
+    setWebAdFreeSimulated(true);
+    localMonStatus = "";
     renderAdFreeCard();
+    renderSupportCard();
+    renderRecipeAccessChip();
+    syncAdBanner();
+    toast(`Preview: Ad-free active (${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month). All ads removed.`);
   });
 
   proManageSubBtn.addEventListener("click", () => {
     if (nativeMon && typeof nativeMon.openManageSubscription === "function") {
       try { nativeMon.openManageSubscription(); } catch { localMonStatus = "Open Google Play > Subscriptions to manage your plan."; renderAdFreeCard(); }
+      return;
+    }
+    if (isWebAdFreeSimulated()) {
+      setWebAdFreeSimulated(false);
+      localMonStatus = "Preview subscription cancelled. Ads re-enabled.";
+      renderAdFreeCard();
+      renderSupportCard();
+      renderRecipeAccessChip();
+      syncAdBanner();
+      toast("Preview subscription cancelled. Ads re-enabled.");
       return;
     }
     window.open("https://play.google.com/store/account/subscriptions", "_blank", "noopener,noreferrer");
@@ -11982,6 +12032,12 @@
     if (nativeMon && typeof nativeMon.restorePurchases === "function") {
       localMonStatus = "";
       try { nativeMon.restorePurchases(); } catch { localMonStatus = "Could not check Google Play right now."; renderAdFreeCard(); }
+      return;
+    }
+    if (isWebAdFreeSimulated()) {
+      localMonStatus = "Ad-free monthly subscription active.";
+      renderAdFreeCard();
+      toast("Ad-free monthly subscription active.");
       return;
     }
     localMonStatus = "Restore purchase works in the Android app via Google Play.";
@@ -12010,12 +12066,15 @@
       proStatusEl.className = "am-pro-status active";
       proStatusEl.textContent = `Ad-free monthly plan active (${subPrice}/month, ${renewText}).`;
       proNoteEl.textContent = "Banner, interstitial, and rewarded ads are disabled while your monthly subscription is active.";
-      proDisclosureEl.textContent = "Manage or cancel anytime in Google Play → Subscriptions. Your subscription is tied to your Google Play account, not your AisleAgent sign-in.";
+      proDisclosureEl.textContent = st.native
+        ? "Manage or cancel anytime in Google Play → Subscriptions. Your subscription is tied to your Google Play account, not your AisleAgent sign-in."
+        : "Preview mode: Monthly subscription simulated active. All ads and feature gates removed.";
       proDisclosureEl.hidden = false;
       proErrorsEl.textContent = "";
       proActionsEl.hidden = false;
       proSubBtn.hidden = true;
       proManageSubBtn.hidden = false;
+      proManageSubBtn.textContent = st.native ? "Manage subscription" : "Cancel subscription (reset)";
       proRestoreBtn.disabled = Boolean(st.native && st.billingBusy);
       proPreviewAdBtn.hidden = true;
       proPreviewRewardBtn.hidden = true;
@@ -12051,24 +12110,32 @@
     syncAdBanner();
     const wasFullScreen = prevFullScreenShowing;
     prevFullScreenShowing = Boolean(st.fullScreenShowing);
-    // Grant +5 min Recipes foreground window strictly from native earn-count increases.
+    // Grant +5 min Recipes foreground window strictly when a Recipes window reward was requested
+    // (Feature rewards like "What's for dinner?" or "Plan 5 dinners" do NOT alter the 5-min timer).
     if (st.native && st.rewardEarnCount > lastRewardEarnCountSeen) {
       const gained = st.rewardEarnCount - lastRewardEarnCountSeen;
       lastRewardEarnCountSeen = st.rewardEarnCount;
-      const shouldEnterRecipes = awaitingEnterRecipesNative;
-      awaitingEnterRecipesNative = false;
-      awaitingInRecipesRewardNative = false;
       if (recipeAccessApi && recipeAccessState) {
-        let next = recipeAccessState;
-        for (let i = 0; i < gained; i += 1) {
-          next = recipeAccessApi.grant(next, REWARD_FREE_MS, Date.now());
-        }
-        saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(next, Date.now()));
+        saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(recipeAccessState, Date.now()));
       }
-      if (shouldEnterRecipes && currentMonTab !== "recipes" && typeof showView === "function") {
-        showView("recipes");
+      if (awaitingRecipesWindowRewardNative) {
+        awaitingRecipesWindowRewardNative = false;
+        const shouldEnterRecipes = awaitingEnterRecipesNative;
+        awaitingEnterRecipesNative = false;
+        awaitingInRecipesRewardNative = false;
+        if (recipeAccessApi && recipeAccessState) {
+          let next = recipeAccessState;
+          for (let i = 0; i < gained; i += 1) {
+            next = recipeAccessApi.grant(next, REWARD_FREE_MS, Date.now());
+          }
+          saveRecipeAccessState(next);
+        }
+        if (shouldEnterRecipes && currentMonTab !== "recipes" && typeof showView === "function") {
+          showView("recipes");
+        }
       }
     } else if (wasFullScreen && !st.fullScreenShowing) {
+      awaitingRecipesWindowRewardNative = false;
       awaitingEnterRecipesNative = false;
       if (awaitingInRecipesRewardNative) {
         awaitingInRecipesRewardNative = false;
