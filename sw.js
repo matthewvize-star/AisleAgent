@@ -1,5 +1,5 @@
-const CACHE = "aislemate-v138";
-const EXTERNAL_CACHE = "aislemate-network-v1";
+const CACHE = "aislemate-v139";
+const EXTERNAL_CACHE = "aislemate-network-v2";
 const FOOD_PHOTOS = [
   "./assets/food/baked-mostaccioli.jpg",
   "./assets/food/bbq-chicken-sweet-potatoes.jpg",
@@ -25,7 +25,6 @@ const FOOD_PHOTOS = [
   "./assets/food/lemon-herb-roast-chicken.jpg",
   "./assets/food/mac-and-cheese.jpg",
   "./assets/food/margherita-pizza.jpg",
-  "./assets/food/meatball-garlic-bread-bake.jpg",
   "./assets/food/moussaka.jpg",
   "./assets/food/oven-bang-bang-chicken.jpg",
   "./assets/food/paprika-marry-me-chicken.jpg",

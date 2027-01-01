@@ -494,7 +494,6 @@ test("new bundled dinner photos exist, are referenced in catalog, and aisle-grou
     "cacio-e-pepe.jpg",
     "chicken-kiev-chips-peas.jpg",
     "chorizo-chickpea-stew.jpg",
-    "meatball-garlic-bread-bake.jpg",
     "crispy-pitta-pizzas.jpg",
   ];
   const catalog = loadCatalog();

@@ -13,6 +13,28 @@ function loadCatalogJs() {
   return w.RECIPE_CATALOG;
 }
 
+test("corrected garlic recipe images use the intended credits or placeholder", () => {
+  const json = JSON.parse(fs.readFileSync(path.join(root, "recipe-catalog.json"), "utf8"));
+  for (const catalog of [json, loadCatalogJs()]) {
+    const recipes = new Map(catalog.recipes.map((recipe) => [recipe.id, recipe]));
+    for (const [id, donorId] of [
+      ["am-r-263", "bc-pan-pizza"],
+      ["am-r-842", "am-r-811"],
+      ["am-r-175", "am-r-811"],
+    ]) {
+      const recipe = recipes.get(id);
+      const donor = recipes.get(donorId);
+      assert.equal(recipe.thumbnail, donor.thumbnail);
+      for (const key of ["source", "license", "credit", "url"]) {
+        assert.equal(recipe.imageAttribution[key], donor.imageAttribution[key]);
+      }
+      assert.equal(recipe.imageAttribution.isApproximate, true);
+    }
+    assert.equal(recipes.get("am-r-301").thumbnail, "");
+    assert.equal(recipes.get("am-r-301").imageAttribution, null);
+  }
+});
+
 function loadHouseData() {
   const cjs = fs.readFileSync(path.join(root, "c.js"), "utf8");
   const attrStart = cjs.indexOf("const HOUSE_MEAL_IMAGE_ATTRIBUTION=");
