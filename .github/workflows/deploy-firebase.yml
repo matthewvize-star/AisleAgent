@@ -34,6 +34,9 @@ jobs:
           workload_identity_provider: projects/8462655381/locations/global/workloadIdentityPools/github/providers/github
           service_account: github-deploy@thinking-trees-x3zd3.iam.gserviceaccount.com
           project_id: ${{ env.PROJECT_ID }}
+          # Exchanges the token now, so a federation or impersonation problem fails here
+          # with Google's error instead of firebase-tools' generic "Failed to authenticate".
+          token_format: access_token
       # --force lets a non-interactive run set the build image cleanup policy. It is limited to
       # the targets in --only, so no other functions are deleted.
       - name: Deploy Firestore rules and notifySharedListChange
