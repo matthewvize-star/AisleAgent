@@ -2,8 +2,41 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
+
+test('each dinner planner launch requires a fresh unlock unless ad-free', async () => {
+  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+  const start = js.indexOf('  const planWeekBtn = document.getElementById("planWeek");');
+  const end = js.indexOf('  function serveOneTeaSuggestion(', start);
+  assert.ok(start >= 0 && end > start);
+  let opens = 0;
+  let gates = 0;
+  let unlock;
+  let adFree = false;
+  const button = { onclick() { opens++; } };
+  vm.runInNewContext(js.slice(start, end), {
+    document: { getElementById: () => button },
+    readMonState: () => ({ adFree }),
+    showDinnerPlanAdGate: (callback) => { gates++; unlock = callback; },
+  });
+
+  button.onclick();
+  assert.equal(gates, 1);
+  assert.equal(opens, 0);
+  unlock();
+  assert.equal(opens, 1);
+  button.onclick();
+  assert.equal(gates, 2);
+  assert.equal(opens, 1);
+  unlock();
+  assert.equal(opens, 2);
+  adFree = true;
+  button.onclick();
+  assert.equal(opens, 3);
+  assert.equal(gates, 2);
+});
 
 test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
   const src = await readFile(path.join(root, 'monetization-config.js'), 'utf8');

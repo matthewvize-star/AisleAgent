@@ -61,6 +61,50 @@ function loadPlanner(opts = {}) {
   return context.api;
 }
 
+test("leaving the dinner planner requires confirmation without losing the open plan", () => {
+  const html = read("index.html");
+  const start = html.indexOf("function requestLeaveWeek(");
+  const end = html.indexOf("function commitPlanToList(", start);
+  assert.ok(start >= 0 && end > start);
+  let prompt;
+  const week = {
+    open: true,
+    close() { this.open = false; },
+    addEventListener(type, handler) { this[type] = handler; },
+  };
+  const elements = { "#week": week, "#weekClose": {}, "#weekCloseHeader": {} };
+  const context = {
+    $: (selector) => elements[selector],
+    window: {
+      _amConfirm: (...args) => { prompt = args; },
+    },
+  };
+  vm.runInNewContext(html.slice(start, end), context);
+
+  for (const selector of ["#weekClose", "#weekCloseHeader"]) {
+    elements[selector].onclick();
+    assert.equal(week.open, true);
+    assert.equal(prompt[0], "Leave your dinner plan?");
+    assert.match(prompt[1], /No meals have been added to your list/);
+    assert.match(prompt[1], /watch another ad to plan again unless you have ad-free/);
+    assert.equal(prompt[2], "Go back");
+    assert.equal(prompt[5], "Stay");
+    prompt[3]();
+    assert.equal(week.open, false);
+    week.open = true;
+  }
+  let prevented = false;
+  week.cancel({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(week.open, true);
+  prompt[3]();
+  assert.equal(week.open, false);
+
+  const backSource = read("c.js");
+  assert.match(backSource, /if\(open\?\.id==="week"\)\{\$\("#weekCloseHeader"\)\.click\(\);return true\}/);
+  assert.match(html, /editBtn\.onclick=\(\)=>requestLeaveWeek\(\(\)=>\{/);
+});
+
 test("Assam Tea, Bagged Caesar Kit, yogurts, drinks, cakes, sauces, and lunches never enter dinner planner", () => {
   const recipes = loadCatalog();
   const api = loadPlanner({ catalog: recipes });

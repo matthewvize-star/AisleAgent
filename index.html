@@ -2373,8 +2373,20 @@ $("#weekToggleReviewBtn").onclick=()=>{
   if(activeWeekTab==="cupboard")cupboardOpened=true;
   syncButtons();
 };
-$("#weekCloseHeader").onclick=()=>$("#week").close();
-$("#weekClose").onclick=()=>$("#week").close();
+function requestLeaveWeek(onLeave=()=>$("#week").close()){
+  const message="No meals have been added to your list. If you go back, you'll need to watch another ad to plan again unless you have ad-free. Are you sure you want to go back?";
+  if(typeof window._amConfirm==="function"){
+    window._amConfirm("Leave your dinner plan?",message,"Go back",onLeave,false,"Stay");
+  }else if(window.confirm(`Leave your dinner plan?\n${message}`)){
+    onLeave();
+  }
+}
+$("#weekCloseHeader").onclick=()=>requestLeaveWeek();
+$("#weekClose").onclick=()=>requestLeaveWeek();
+$("#week").addEventListener("cancel",e=>{
+  e.preventDefault();
+  requestLeaveWeek();
+});
 
 function commitPlanToList(targetList){
   if(!targetList||targetList._isPlaceholder){
@@ -2570,7 +2582,7 @@ function syncSavedPrefsNote(){
   editBtn.id="weekEditPrefsBtn";
   editBtn.className="am-week-prefs-btn";
   editBtn.textContent="Edit in Settings";
-  editBtn.onclick=()=>{
+  editBtn.onclick=()=>requestLeaveWeek(()=>{
     const wk=$("#week");
     if(wk?.open)wk.close();
     if(typeof showView==="function")showView("lists");
@@ -2579,7 +2591,7 @@ function syncSavedPrefsNote(){
       panel.open=true;
       setTimeout(()=>panel.scrollIntoView({behavior:"smooth",block:"start"}),80);
     }
-  };
+  });
   el.append(editBtn,document.createTextNode(" · Always check the label."));
 }
 function syncBudgetInput(){

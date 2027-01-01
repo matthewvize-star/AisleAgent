@@ -4656,6 +4656,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   }
   window.appBack=()=>{
     const open=document.querySelector("dialog[open]");
+    if(open?.id==="week"){$("#weekCloseHeader").click();return true}
     if(open){open.close();return true}
     if(view!=="tour"){showView("tour");return true}
     return false
