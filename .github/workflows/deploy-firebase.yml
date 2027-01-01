@@ -1,0 +1,53 @@
+name: Deploy Firebase (rules + push function)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-firebase
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: thinking-trees-x3zd3
+  FIRESTORE_DB: ai-studio-shoppinghelper-b4a1c2c6-da8f-4ec9-b578-a34a337eb758
+  FIREBASE_TOOLS: firebase-tools@16.0.1
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Check the deploy secret exists
+        env:
+          HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        run: |
+          if [[ "$HAS_KEY" != "true" ]]; then
+            echo "::error::Add the FIREBASE_SERVICE_ACCOUNT secret (Settings > Secrets and variables > Actions), then run again."
+            exit 1
+          fi
+      - name: Install and test the function
+        run: |
+          npm ci --prefix functions
+          node --test tests/push-notifications.test.js
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          project_id: ${{ env.PROJECT_ID }}
+      # --force lets a non-interactive run set the build image cleanup policy. It is limited to
+      # the targets in --only, so no other functions are deleted.
+      - name: Deploy Firestore rules and notifySharedListChange
+        run: |
+          npx --yes "$FIREBASE_TOOLS" deploy \
+            --only "firestore:$FIRESTORE_DB,functions:notifySharedListChange" \
+            --project "$PROJECT_ID" --non-interactive --force
+      - name: Verify the function is live
+        run: |
+          npx --yes "$FIREBASE_TOOLS" functions:list --project "$PROJECT_ID" --non-interactive | tee functions.txt
+          grep -q notifySharedListChange functions.txt
