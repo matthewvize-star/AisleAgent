@@ -97,6 +97,10 @@ Contact & support: matthewvize@gmail.com
 
 ## Copy-Paste Data Safety Form Answers
 
+**Community recipes — launch blocker:** Before enabling recipe sharing, review the Play Data Safety form for user-provided recipe content collected for moderation and potentially shared with other users. Update the form as applicable; do not treat this checklist as proof of a completed Play Console submission. Have the owner review the community recipe privacy and licence wording before launch.
+
+**Community recipe moderation — not yet implemented:** Keep pending submissions inaccessible to clients and use an owner-only moderation queue. Before approval, check originality, complete ingredients and method, sensible quantities, allergen notes and dietary claims, personal data, brand endorsement, and food safety including cooking times and temperatures. Do not approve copied cookbook or website text. Do not accept user photos. Publication must label the source “AisleAgent community”, use a placeholder or licence-checked image, and apply the existing normalisation and batch-cooking pipeline. Withdrawal must prevent subsequent publication, including races with an approval or catalogue import. Delete rejected and withdrawn content or retain only a minimal moderation record without personal data.
+
 1. **Does your app collect or share any of the required user data types?** → **Yes** (because of Google AdMob & Play Billing).
 2. **Is all collected user data encrypted in transit?** → **Yes** (HTTPS only; `usesCleartextTraffic="false"`).
 3. **Do you provide a way for users to request that their data is deleted?** → **Yes.** Signed-in users can permanently delete their account and cloud-synced data in-app via **More → Account & Household Sharing → Delete account & data**. Guests can delete lists in-app or clear storage/uninstall. Users unable to access the app can email `matthewvize@gmail.com`.
