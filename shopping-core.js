@@ -112,7 +112,7 @@
   ];
 
   function normalizeName(value){
-    let name=String(value||"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim();
+    let name=String(value||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim();
     // Keep shop-bought tomato products distinct from fresh tomatoes.
     name=name
       .replace(/\b(?:tinned|canned)\s+chopped\s+tomatoes?\b/g," tinnedchoppedtomato ")
@@ -120,6 +120,7 @@
       .replace(/\b(?:tinned|canned)\s+tomatoes?\b/g," tinnedtomato ")
       .replace(/\s+/g," ").trim();
     name=name.replace(/\b(large|medium|small|fresh|chopped|diced|minced|sliced)\b/g," ").replace(/\s+/g," ").trim();
+    name=name.replace(/\b(eggs|ribs|figs|buns|jars|tins|cans|bags)\b/g,w=>w.slice(0,-1));
     name=name.replace(/\b[a-z]{4,}s\b/g,word=>{
       if(word.endsWith("ies"))return word.slice(0,-3)+"y";
       if(word.endsWith("oes"))return word.slice(0,-2);
@@ -261,7 +262,20 @@
     const source=entry.source?{...entry.source}:{type:"manual",label:"Manual add"};
     source.qty=qty;
     source.unit=unit.unit;
-    return{name:parsed.name,canonicalName:parsed.canonicalName||normalizeName(parsed.name),qty,unit:unit.unit,dimension:unit.dimension,source}
+    const canon=canonicalizeIngredient({name:parsed.name,qty,unit:unit.unit,prepNote:entry.prepNote});
+    return{
+      name:parsed.name,
+      canonicalName:parsed.canonicalName||normalizeName(parsed.name),
+      canonicalId:entry.canonicalId||canon.canonicalId,
+      canonicalKey:canon.canonicalKey,
+      prepNote:String(entry.prepNote||canon.prepNote||"").trim(),
+      allergenProtected:Boolean(canon.allergenProtected),
+      allergenUncertain:Boolean(canon.allergenUncertain),
+      qty,
+      unit:unit.unit,
+      dimension:unit.dimension,
+      source
+    }
   }
   // Keep an item's sources adding up to its quantity (catalogue adds and +/- don't update them)
   function syncSources(item){
@@ -280,22 +294,40 @@
       const parsed=normalizedEntry(entry);
       if(!parsed.name)continue;
       const source=parsed.source;
-      let item=merged.find(candidate=>
-        (candidate.productCode&&entry.productCode&&candidate.productCode===entry.productCode)||
-        (normalizeName(candidate.name)===parsed.canonicalName&&normalizeUnit(candidate.unit).dimension===parsed.dimension)
-      );
+      let item=merged.find(candidate=>{
+        if(candidate.productCode&&entry.productCode&&candidate.productCode===entry.productCode)return true;
+        const sameDim=normalizeUnit(candidate.unit).dimension===parsed.dimension;
+        if(!sameDim)return false;
+        if(normalizeName(candidate.name)===parsed.canonicalName)return true;
+        if(parsed.canonicalId&&!parsed.allergenProtected&&!parsed.allergenUncertain){
+          const candCanon=candidate.canonicalId?{canonicalId:candidate.canonicalId,allergenProtected:candidate.allergenProtected,allergenUncertain:candidate.allergenUncertain}:canonicalizeIngredient(candidate);
+          if(candCanon.canonicalId&&candCanon.canonicalId===parsed.canonicalId&&!candCanon.allergenProtected&&!candCanon.allergenUncertain)return true;
+        }
+        return false;
+      });
       if(!item){
-        item={name:parsed.name,canonicalName:parsed.canonicalName,qty:0,unit:parsed.unit,sources:[]};
+        item={name:parsed.name,canonicalName:parsed.canonicalName,canonicalId:parsed.canonicalId,qty:0,unit:parsed.unit,sources:[]};
+        if(parsed.prepNote)item.prepNote=parsed.prepNote;
+        if(parsed.allergenProtected)item.allergenProtected=true;
+        if(parsed.allergenUncertain)item.allergenUncertain=true;
         if(entry.aisleId)item.aisleId=entry.aisleId;
         if(entry.productCode)item.productCode=entry.productCode;
         if(entry.sourceSupermarket)item.sourceSupermarket=entry.sourceSupermarket;
+        if(entry.note)item.note=String(entry.note).trim();
         merged.push(item)
+      }
+      if(entry.note){
+        const incomingNote=String(entry.note).trim();
+        if(!item.note)item.note=incomingNote;
+        else if(!item.note.includes(incomingNote))item.note=`${item.note} · ${incomingNote}`;
       }
       item.sources.push(source);
       const total=item.sources.reduce((sum,current)=>sum+Number(current.qty||0),0);
       item.qty=Math.round(total*1000)/1000;
       item.unit=parsed.unit;
       item.canonicalName=parsed.canonicalName;
+      if(parsed.canonicalId)item.canonicalId=parsed.canonicalId;
+      if(parsed.prepNote&&!item.prepNote)item.prepNote=parsed.prepNote;
       if(entry.productCode)item.productCode=entry.productCode
     }
     return merged
@@ -358,28 +390,335 @@
     return out;
   }
   // Turn a recipe line ("2 tbs chopped parsley") into something you can buy
-  const MEASURE=/^(?:tbsp?|tbs|tblsp|tablespoons?|tsp|teaspoons?|cups?|pinch(?:es)?|handful|dash|splash|drizzle|sprigs?|cloves?|bunch|cans?|tins?|packets?|pack|jars?|slices?|pieces?|parts?|knob|sticks?|leaves|lbs?|pounds?|oz|ounces?|pints?|quarts?|litres?|g|kg|ml|l)\b\.?\s*/i;
-  const PREP=/^(?:finely|roughly|thinly|freshly|chopped|sliced|diced|minced|crushed|grated|beaten|peeled|shredded|large|medium|small|heaped|level|juice of|zest of|a |of |to serve|for frying|the )\s*/i;
+  const FRACTION_MAP={"\u00bc":"0.25","\u00bd":"0.5","\u00be":"0.75","\u2150":"0.14","\u2151":"0.11","\u2152":"0.1","\u2153":"0.33","\u2154":"0.67","\u2155":"0.2","\u2156":"0.4","\u2157":"0.6","\u2158":"0.8","\u2159":"0.17","\u215a":"0.83","\u215b":"0.125","\u215c":"0.375","\u215d":"0.625","\u215e":"0.875"};
+  function replaceUnicodeFractions(str){
+    return String(str||"").replace(/(\d+)\s*([\u00bc-\u00be\u2150-\u215e])/g,(_,whole,frac)=>{
+      const dec=Number(FRACTION_MAP[frac]||0);
+      return String(Math.round((Number(whole)+dec)*1000)/1000);
+    }).replace(/([\u00bc-\u00be\u2150-\u215e])/g,(_,frac)=>FRACTION_MAP[frac]||"0.5");
+  }
+  const MEASURE=/^(?:tbsp?|tbs|tblsp|tablespoons?|tsp|teaspoons?|cups?|pinch(?:es)?|handful|dash|splash|drizzle|sprigs?|cloves?|bunch|cans?|tins?|packets?|pack|jars?|pots?|slices?|pieces?|parts?|knob|sticks?|leaves|lbs?|pounds?|oz|ounces?|pints?|quarts?|litres?|g|kg|ml|l)\b\.?\s*/i;
+  const PREP=/^(?:finely|roughly|thinly|freshly\s+drawn|drawn|freshly|chopped|sliced|diced|minced|crushed|grated|beaten|peeled|shredded|large|medium|small|heaped|level|juice of|zest of|a |of |to serve|for frying|the )\s*/i;
+  function extractPrepNoteFromRaw(rawText,cleanName){
+    const s=String(rawText||"").trim();
+    const notes=[];
+    const parens=s.match(/\(([^)]+)\)/g);
+    if(parens){
+      parens.forEach(p=>{
+        const inner=p.slice(1,-1).trim();
+        if(inner&&!/^check|^about\s/i.test(inner))notes.push(inner);
+      });
+    }
+    const noParen=s.replace(/\([^)]*\)/g,"").trim();
+    if(!/\b(?:bone-in|skin-on|skin-off|boneless|skinless)\b/i.test(noParen)){
+      const commaIdx=noParen.indexOf(",");
+      if(commaIdx>=0){
+        const after=noParen.slice(commaIdx+1).trim();
+        if(after&&(!cleanName||after.toLowerCase()!==cleanName.toLowerCase()))notes.push(after);
+      }
+    }
+    return notes.join(", ").replace(/\s+/g," ").trim();
+  }
   function shoppingIngredient(item){
-    let text=collapseLeadingRange(String(item.display||item.name||"")).replace(/[\u00bc-\u00be\u2150-\u215e]/g,"1 ").replace(/\([^)]*\)/g,"").trim();
+    const rawInput=String(item?.display||item?.name||"").trim();
+    let text=collapseLeadingRange(replaceUnicodeFractions(rawInput)).replace(/\([^)]*\)/g,"").trim();
     const amount=text.match(/^([\d.,\/–— -]*\d)\s*/);
     if(amount)text=text.slice(amount[0].length);
-    // "2 x 400g tins beans" should shop as the beans, not as a name starting with "x".
-    const multipack=text.match(/^[x×]\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)\s*)?(?:tins?|cans?|tubs?|packs?|packets?|jars?|sheets?|bags?)?\s*/i);
+    // "2 x 400g tins beans" and "1 x 300–350g pot sauce" should shop as the food, not keep the weight prefix.
+    const multipack=text.match(/^[x×]\s*(?:\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?\s*(?:kg|g|ml|l)\s*)?(?:tins?|cans?|tubs?|pots?|packs?|packets?|jars?|sheets?|bags?)?\s*/i);
     if(multipack)text=text.slice(multipack[0].length).trim();
     const weight=!multipack&&amount&&text.match(/^(kg|g|ml|l)\b/i);
+    let innerAmount=null;
     let before;
-    do{before=text;text=text.replace(MEASURE,"");if(!/^chopped tomato/i.test(text))text=text.replace(PREP,"")}while(text!==before);
+    do{
+      before=text;
+      // Preserve whole spices like "Cloves, to decorate" instead of treating "Cloves" as a garlic unit.
+      if(!/^(?:cloves?|sticks?|leaves?)(?:\s*,|\s+to\s+(?:decorate|garnish|serve)\b|\s+optional|\s*$)/i.test(text)){
+        text=text.replace(MEASURE,"");
+      }
+      if(!/^chopped tomato/i.test(text))text=text.replace(PREP,"");
+      if(!amount&&!innerAmount){
+        const lead=text.match(/^([\d.,\/]+)\s+/);
+        if(lead){innerAmount=lead;text=text.slice(lead[0].length);}
+      }else if(/^[\d.,\/]+\s+/.test(text)&&/^(?:lemon|lime|orange|clove|garlic|onion|chilli|pepper|tomato|egg|apple|banana|potato|carrot|sprig|slice)/i.test(text.replace(/^[\d.,\/]+\s+/,""))){
+        innerAmount=innerAmount||text.match(/^([\d.,\/]+)\s+/);
+        text=text.replace(/^[\d.,\/]+\s+/,"");
+      }
+    }while(text!==before);
     text=text.replace(/\b(bone)\s*-\s*(in)\b/gi,"$1-$2").replace(/\b(skin)\s*-\s*(on|off)\b/gi,"$1-$2");
     text=text.replace(/\b((?:bone-in|boneless|skin-on|skin-off|skinless)(?:\s*,\s*(?:bone-in|boneless|skin-on|skin-off|skinless))*)\s*,\s*/gi,"$1 ");
-    text=text.replace(/,.*$/,"").replace(/\s+(?:to taste|to serve|for frying|chopped|sliced|diced)$/i,"").trim();
-    const name=text||String(item.name);
-    const spoon=/\d\s*(?:tbsp?|tbs|tblsp|tablespoon|tsp|teaspoon|cup|pinch|sprig|clove|slice)s?\b/i.test(item.display||"");
-    if(weight){const unit=normalizeUnit(weight[1].toLowerCase());return{name,qty:(Number(item.qty)||1)*(item.unit===unit.unit?1:unit.factor),unit:unit.unit}}
-    const countToken=String(amount?.[1]||"").trim();
+    text=text.replace(/\b(cooked|chilled|cold|cooled|drained|rinsed|roasted|grilled|steamed)\s*,\s+(?=[a-z])/gi,"$1 ");
+    text=text.replace(/,.*$/,"").replace(/\s+(?:to taste|to serve|to decorate|to garnish|for frying|chopped|sliced|diced)$/i,"").trim();
+    text=text.replace(/^\d+(?:\.\d+)?\s+/,"").trim();
+    const name=text||String(item?.name||"").replace(/^\d+(?:\.\d+)?\s+/,"").trim();
+    const prepNote=item?.prepNote||extractPrepNoteFromRaw(rawInput,name);
+    const rawDisp=replaceUnicodeFractions(String(item?.display||""));
+    const spoon=/\d\s*(?:tbsp?|tbs|tblsp|tablespoon|tsp|teaspoon|cup|pinch|sprig|clove|slice)s?\b/i.test(rawDisp);
+    if(weight){const unit=normalizeUnit(weight[1].toLowerCase());return{name,qty:(Number(item?.qty)||1)*(item?.unit===unit.unit?1:unit.factor),unit:unit.unit,prepNote}}
+    const countToken=String((amount||innerAmount)?.[1]||"").trim();
     const rangeCount=countToken.match(/^(\d+)\s*[-–—]\s*\d+/);
     const count=Number(rangeCount?rangeCount[1]:countToken);
-    return{name,qty:!spoon&&Number.isInteger(count)&&count>0&&count<=24?count:1,unit:"each"}
+    return{name,qty:!spoon&&Number.isFinite(count)&&count>0&&count<=24?Math.round(count*100)/100:1,unit:"each",prepNote}
+  }
+  function isWaterIngredient(value){
+    let s=String(typeof value==="string"?value:(value?.name||value?.display||"")).toLowerCase().replace(/\([^)]*\)/g,"").trim();
+    if(!s)return false;
+    s=s.replace(/^[\d.,\/–— -]*(?:ml|l|litres?|liters?|tbsp?|tsp|cups?|pints?|oz)?\s*/i,"").trim();
+    if(!s)return false;
+    if(/\b(?:coconut|rose|tonic|sparkling|mineral|soda|orange blossom)\s+water\b/.test(s))return false;
+    return /^(?:(?:cold|warm|hot|boiling|chilled|iced|ice|tap|filtered|freshly\s+drawn|drawn|just[- ]boiled|splash of|dash of)\s+)*water\b/.test(s);
+  }
+  const ALLERGEN_PROTECTED_RE=/\b(?:gluten[- ]free|dairy[- ]free|milk[- ]free|egg[- ]free|nut[- ]free|lactose[- ]free|vegan|meat[- ]free|plant[- ]based|vegetarian|oat\s+milk|oat\s+drink|oat\s+cream|almond\s+milk|soya?\s+(?:milk|cream)|coconut\s+yog(?:hu|u)rt|rice\s+milk|cashew\s+milk|hazelnut\s+milk|tamari|quorn|seitan|tofu|tempeh)\b/i;
+  const CANONICAL_ADJ_RE=/\b(?:extra\s+virgin|extra[- ]mature|extra\s+lean|skinless|boneless|skin[- ]on|bone[- ]in|skin[- ]off|free[- ]range|organic|british|uk|reduced[- ]salt|low[- ]salt|low[- ]fat|reduced[- ]fat|unsalted|salted|unsweetened|sweetened|unwaxed|waxed|washed|peeled|deseeded|seeded|pitted|stoned|halved|quartered|trimmed|rinsed|drained|crushed|grated|minced|chopped|diced|sliced|cubed|shredded|melted|beaten|whisked|toasted|roasted|steamed|mashed|cooked|uncooked|cold|chilled|frozen|thawed|defrosted|fresh|freshly|ripe|firm|floury|waxy|white|yellow|brown|golden|coarse|coarsely|fine|finely|roughly|thinly|thickly|large|medium|small|whole|baby|ready[- ]cooked|ready[- ]to[- ]eat|shelf[- ]stable|prepared|tinned|canned|dried)\b/gi;
+  const CANONICAL_SYNONYM_PATTERNS=[
+    [/^(?:sea|fine|table|kosher|rock|flaky|maldon)\s+salt$/,"salt"],
+    [/^salt(?:\s+for\s+cooking)?$/,"salt"],
+    [/^(?:(?:cracked|ground|freshly\s+ground|coarse(?:ly)?\s+ground)\s+)?black\s+pepper(?:corns?)?$/,"black pepper"],
+    [/^(?:cracked|ground|freshly\s+ground)\s+pepper$/,"black pepper"],
+    [/^white\s+pepper$/,"white pepper"],
+    [/^salt\s+(?:and|&)\s+(?:black\s+)?pepper$/,"salt and pepper"],
+    [/^(?:extra[- ]virgin\s+|virgin\s+|light\s+)?olive\s+oil$/,"olive oil"],
+    [/^(?:veg(?:etable)?|sunflower|rapeseed|canola|neutral|cooking|corn)\s+oil$/,"vegetable oil"],
+    [/^oil(?:\s+for\s+frying)?$/,"oil"],
+    [/^chicken\s+breasts?(?:\s+fillets?)?(?:\s+mini\s+fillets?)?$/,"chicken breast"],
+    [/^chicken\s+thighs?(?:\s+fillets?)?$/,"chicken thigh"],
+    [/^chicken\s+drumsticks?$/,"chicken drumstick"],
+    [/^chicken\s+wings?$/,"chicken wing"],
+    [/^(?:whole\s+)?roasting\s+chicken$/,"whole chicken"],
+    [/^(?:beef\s+steak\s+mince|ground\s+beef(?:\s+meat)?|minced\s+beef)$/,"beef mince"],
+    [/^(?:ground\s+lamb|minced\s+lamb)$/,"lamb mince"],
+    [/^(?:ground\s+pork|minced\s+pork)$/,"pork mince"],
+    [/^(?:ground\s+turkey|minced\s+turkey)$/,"turkey mince"],
+    [/^(?:garlic\s+cloves?|cloves?\s+(?:of\s+)?garlic)$/,"garlic clove"],
+    [/^(?:red|spanish)\s+onions?$/,"red onion"],
+    [/^(?:white|yellow|brown|bulb|salad)\s+onions?$|^onions?$/,"onion"],
+    [/^(?:spring\s+onions?|scallions?|green\s+onions?)$/,"spring onion"],
+    [/^(?:baby\s+new\s+|new\s+|jersey\s+royal\s+)potato(?:es)?$/,"new potato"],
+    [/^(?:sweet\s+potato(?:es)?)$/,"sweet potato"],
+    [/^(?:baking|jacket|maris\s+piper|king\s+edward|desiree|russet|floury|waxy|firm)\s+potato(?:es)?$|^potato(?:es)?$/,"potato"],
+    [/^(?:carrots?)$/,"carrot"],
+    [/^(?:red\s+|green\s+|yellow\s+|orange\s+|mixed\s+|sweet\s+|bell\s+|romano\s+)?peppers?$|^capsicum$/,"pepper"],
+    [/^red\s+bell\s+peppers?$/,"red pepper"],
+    [/^(?:tinned|canned)\s+chopped\s+tomato(?:es)?$|^chopped\s+tomato(?:es)?$/,"chopped tomato"],
+    [/^(?:tinned|canned)\s+plum\s+tomato(?:es)?$|^plum\s+tomato(?:es)?$/,"plum tomato"],
+    [/^cherry\s+tomato(?:es)?$/,"cherry tomato"],
+    [/^vine\s+tomato(?:es)?$|^tomato(?:es)?$/,"tomato"],
+    [/^tomato\s+(?:pur[eé]e|paste)$/,"tomato puree"],
+    [/^(?:courgettes?|zucchini)$/,"courgette"],
+    [/^(?:aubergines?|eggplant)$/,"aubergine"],
+    [/^(?:coriander|cilantro)(?:\s+leaves?)?$/,"coriander"],
+    [/^(?:rocket|arugula)$/,"rocket"],
+    [/^(?:chestnut|button|cremini|portobello|closed\s+cup)\s+mushrooms?$|^mushrooms?$/,"mushroom"],
+    [/^(?:eggs?|hen\s+eggs?)$/,"egg"],
+    [/^(?:mature\s+|mild\s+|vintage\s+)?cheddar(?:\s+cheese)?$/,"cheddar"],
+    [/^(?:parmesan(?:\s+cheese)?|parmigiano(?:\s+reggiano)?)$/,"parmesan"],
+    [/^(?:double|heavy|whipping)\s+cream$/,"double cream"],
+    [/^(?:single|light|pouring)\s+cream$/,"single cream"],
+    [/^(?:soured|sour)\s+cream$/,"soured cream"],
+    [/^(?:plain|greek)\s+yogh?urt$/,"yoghurt"],
+    [/^(?:semi[- ]skimmed|whole|skimmed)\s+milk$/,"milk"],
+    [/^(?:caster|granulated|white|golden\s+caster)\s+sugar$/,"sugar"],
+    [/^(?:dark\s+|light\s+|soft\s+)?brown\s+sugar$/,"brown sugar"],
+    [/^(?:icing|powdered|confectioners?)\s+sugar$/,"icing sugar"],
+    [/^(?:cornflour|corn\s+flour|corn\s*starch)$/,"cornflour"],
+    [/^(?:plain|all[- ]purpose)\s+flour$/,"plain flour"],
+    [/^(?:self[- ]raising|self\s+raising)\s+flour$/,"self raising flour"],
+    [/^(?:bicarbonate\s+of\s+soda|bicarb(?:onate)?\s+soda|baking\s+soda)$/,"bicarbonate of soda"],
+    [/^(?:reduced[- ]salt|light|dark)?\s*soy\s+sauce$/,"soy sauce"],
+    [/^(?:sweet\s+chilli|sweet\s+chili)\s+sauce$/,"sweet chilli sauce"],
+    [/^(?:smoked\s+)?paprika$/,"paprika"],
+    [/^(?:ground\s+)?cumin$/,"cumin"],
+    [/^(?:ground\s+)?cinnamon$/,"cinnamon"],
+    [/^(?:ground\s+)?turmeric$/,"turmeric"],
+    [/^(?:ground\s+)?ginger$/,"ginger"],
+    [/^(?:dried\s+)?oregano$/,"oregano"],
+    [/^(?:dried\s+)?thyme$/,"thyme"],
+    [/^(?:dried\s+|flat[- ]leaf\s+|curly\s+)?parsley$/,"parsley"],
+    [/^(?:dried\s+|sweet\s+)?basil$/,"basil"],
+    [/^(?:red\s+|chill?i\s+)flakes?$|^crushed\s+chill?i(?:\s+flakes)?$/,"chilli flakes"],
+    [/^(?:basmati|jasmine|long[- ]grain|white)\s+rice$/,"rice"],
+    [/^(?:pork\s+)?sausages?$/,"sausage"],
+    [/^(?:streaky\s+|back\s+|smoked\s+)?bacon(?:\s+rashers?)?$/,"bacon"],
+    [/^(?:salmon\s+fillets?)$/,"salmon"],
+    [/^(?:white\s+)?fish\s+fillets?$/,"white fish fillet"],
+    [/^(?:butter\s+beans?|butterbeans?)$/,"butter bean"],
+    [/^(?:kidney\s+beans?|red\s+kidney\s+beans?)$/,"kidney bean"],
+    [/^(?:black\s+beans?)$/,"black bean"],
+    [/^(?:cannellini\s+beans?)$/,"cannellini bean"],
+    [/^(?:chick\s*peas?|garbanzo\s+beans?)$/,"chickpea"]
+  ];
+  const CANONICAL_DISPLAY_OVERRIDES={
+    egg:"Eggs",salt:"Salt","black pepper":"Black pepper","olive oil":"Olive oil","vegetable oil":"Vegetable oil",
+    "chicken breast":"Chicken breast","chicken thigh":"Chicken thigh","beef mince":"Beef mince",
+    "chopped tomato":"Chopped tomatoes","tomato puree":"Tomato purée","spring onion":"Spring onions",
+    "red onion":"Red onion","bicarbonate of soda":"Bicarbonate of soda","chilli flakes":"Chilli flakes"
+  };
+  function canonicalBatchNorm(value){
+    const raw=String(value||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+    if(!raw)return "";
+    if(ALLERGEN_PROTECTED_RE.test(raw))return normalizeName(raw);
+    if(/\b(?:sea|fine|table|kosher|rock|flaky|maldon)\s+salt\b/.test(raw)||/^salt$/.test(raw))return "salt";
+    if(/\b(?:cracked|ground|freshly ground|coarse(?:ly)? ground|black)\s+pepper\b/.test(raw)&&!/\b(?:bell|red|green|yellow|orange|sweet|chilli|chili|roast|roasted|stuffed)\s+pepper\b/.test(raw))return "black pepper";
+    if(/^white pepper$/.test(raw))return "white pepper";
+    if(/^salt\s+(?:and|&)\s+(?:black\s+)?pepper$/.test(raw))return "salt and pepper";
+    if(/\b(?:extra[- ]virgin\s+)?olive oil\b/.test(raw))return "olive oil";
+    if(/\b(?:veg(?:etable)?|sunflower|rapeseed|canola|neutral|cooking)\s+oil\b/.test(raw))return "vegetable oil";
+    if(/^oil$/.test(raw))return "oil";
+    const cleaned=raw
+      .replace(/\b(potato|sweet potato|carrot|onion|chicken|tomato|pepper|garlic)s\b/g,"$1")
+      .replace(CANONICAL_ADJ_RE," ")
+      .replace(/[,.;:/]+/g," ")
+      .replace(/\s+/g," ")
+      .trim();
+    for(const [rx,target] of CANONICAL_SYNONYM_PATTERNS){
+      if(rx.test(cleaned)||rx.test(raw))return target;
+    }
+    return normalizeName(cleaned||raw);
+  }
+  function canonicalizeIngredient(raw){
+    const isObj=raw&&typeof raw==="object";
+    const rawName=String(isObj?(raw.name||raw.display||""):(raw||"")).trim();
+    const parsed=isObj&&raw.qty&&raw.unit&&!raw.display
+      ?{name:rawName,qty:Number(raw.qty)||1,unit:normalizeUnit(raw.unit).unit,prepNote:String(raw.prepNote||"").trim()}
+      :shoppingIngredient(isObj?raw:{name:rawName,display:rawName});
+    const prepNote=String((isObj&&raw.prepNote)||parsed.prepNote||extractPrepNoteFromRaw(rawName,parsed.name)||"").trim();
+    const unitInfo=normalizeUnit(parsed.unit||(isObj?raw.unit:"each")||"each");
+    const qty=Number.isFinite(Number(parsed.qty))&&Number(parsed.qty)>0?(Number(parsed.qty)*(unitInfo.factor&&isObj&&raw.unit&&normalizeUnit(raw.unit).unit!==unitInfo.unit?unitInfo.factor:1)):1;
+    const isWater=isWaterIngredient(rawName)||isWaterIngredient(parsed.name);
+    const allergenInfo=getIngredientAllergens(rawName||parsed.name);
+    const allergenProtected=ALLERGEN_PROTECTED_RE.test(rawName)||ALLERGEN_PROTECTED_RE.test(parsed.name);
+    const allergenUncertain=!isWater&&!allergenInfo.known;
+    let canonicalKey="";
+    if(isWater){
+      canonicalKey="water";
+    }else if(allergenProtected||allergenUncertain){
+      canonicalKey=normalizeName(parsed.name||rawName);
+    }else{
+      canonicalKey=canonicalBatchNorm(parsed.name||rawName);
+    }
+    const canonicalId=canonicalKey.replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+    const cleanBase=(parsed.name||rawName).replace(/\s+/g," ").trim();
+    const displayName=CANONICAL_DISPLAY_OVERRIDES[canonicalKey]||(cleanBase?cleanBase.charAt(0).toUpperCase()+cleanBase.slice(1):"");
+    const isStaple=isWater||isPantryStapleForBatching(canonicalKey||cleanBase);
+    const isMainIngredient=!isWater&&isMainBatchIngredient(canonicalKey||cleanBase);
+    const aisleId=assignAisle(cleanBase,isObj?(raw.categories_tags||[]):[],unitInfo.unit);
+    const packInfo=getPackInfo({name:canonicalKey||cleanBase,unit:unitInfo.unit});
+    const mapped=Boolean(canonicalId)&&(isWater||allergenInfo.known||aisleId!=="other"||canonicalKey!==normalizeName(rawName));
+    return{
+      raw:rawName,
+      name:cleanBase,
+      canonicalId,
+      canonicalKey,
+      canonicalName:canonicalKey,
+      displayName,
+      prepNote,
+      qty:Math.round(qty*1000)/1000,
+      unit:unitInfo.unit,
+      dimension:unitInfo.dimension,
+      isWater,
+      isStaple,
+      isMainIngredient,
+      aisleId,
+      packInfo,
+      allergenProtected,
+      allergenUncertain,
+      mapped
+    };
+  }
+  function auditIngredientCatalog(recipes=[]){
+    const rawSet=new Set();
+    const canonicalSet=new Set();
+    const unmappedFreq=new Map();
+    const canonFreq=new Map();
+    let totalRows=0,waterRows=0,mappedRows=0,stapleRows=0;
+    for(const r of (recipes||[])){
+      for(const ing of (r?.ingredients||[])){
+        totalRows++;
+        const raw=String(typeof ing==="string"?ing:(ing?.name||ing?.display||"")).trim().toLowerCase();
+        if(raw)rawSet.add(raw);
+        const c=canonicalizeIngredient(ing);
+        if(c.isWater){waterRows++;continue;}
+        if(c.isStaple)stapleRows++;
+        if(c.canonicalId)canonicalSet.add(c.canonicalId);
+        if(c.canonicalKey)canonFreq.set(c.canonicalKey,(canonFreq.get(c.canonicalKey)||0)+1);
+        if(c.mapped)mappedRows++;
+        else if(raw)unmappedFreq.set(raw,(unmappedFreq.get(raw)||0)+1);
+      }
+    }
+    const nonWaterRows=Math.max(0,totalRows-waterRows);
+    const mappedPercent=nonWaterRows?Math.round((mappedRows/nonWaterRows)*1000)/10:100;
+    const topUnmapped=[...unmappedFreq.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,25).map(([name,count])=>({name,count}));
+    const topCanonical=[...canonFreq.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,25).map(([name,count])=>({name,count}));
+    return{
+      totalRows,
+      waterRows,
+      nonWaterRows,
+      stapleRows,
+      uniqueRawNames:rawSet.size,
+      uniqueCanonicalIds:canonicalSet.size,
+      mappedRows,
+      mappedPercent,
+      unmappedRows:nonWaterRows-mappedRows,
+      topUnmapped,
+      topCanonical
+    };
+  }
+  function isPantryStapleForBatching(value){
+    const norm=canonicalBatchNorm(value);
+    if(!norm)return false;
+    if(isWaterIngredient(value))return true;
+    return /^(?:salt|black pepper|white pepper|salt and pepper|peppercorns?|olive oil|vegetable oil|oil)$/.test(norm);
+  }
+  const MAIN_BATCH_PROTEIN_RE=/\b(?:chicken|beef|pork|lamb|turkey|duck|sausages?|bacon|ham|chorizo|mince|steaks?|gammon|salmon|cod|haddock|tuna|prawns?|fish|seabass|sea bass|trout|mackerel|tofu|tempeh|halloumi|paneer|lentils?|chickpeas?|kidney beans?|black beans?|butter beans?|cannellini|haricot|eggs?)\b/i;
+  const MAIN_BATCH_VEG_CARB_RE=/\b(?:potato(?:es)?|sweet potato(?:es)?|carrots?|onions?|red onions?|spring onions?|shallots?|leeks?|broccoli|cauliflower|cabbage|spinach|kale|peppers?|courgettes?|aubergines?|mushrooms?|tomato(?:es)?|chopped tomato(?:es)?|plum tomato(?:es)?|cherry tomato(?:es)?|peas|sweetcorn|green beans?|runner beans?|french beans?|celery|parsnips?|swede|squash|butternut|cucumbers?|lettuce|rice|basmati|jasmine|pasta|spaghetti|penne|fusilli|macaroni|tagliatelle|noodles?|couscous|quinoa|bulgur|wraps?|tortillas?|pittas?|naan|gnocchi)\b/i;
+  const SMALL_CONDIMENT_SPICE_RE=/\b(?:paprika|cumin|coriander seed|turmeric|oregano|thyme|rosemary|basil|cinnamon|nutmeg|ginger powder|garlic powder|onion powder|chilli powder|chili powder|curry powder|garam masala|mixed spice|italian seasoning|fajita seasoning|seasoning|bay leaf|bay leaves|cloves?|fennel seed|cardamom|star anise|five spice|vinegar|soy sauce|worcestershire|fish sauce|oyster sauce|tabasco|hot sauce|mustard|ketchup|mayo|mayonnaise|sugar|icing sugar|brown sugar|caster sugar|honey|syrup|vanilla|baking powder|bicarbonate|stock cubes?|bouillon|cornflour|plain flour|self raising flour|sesame oil|lemon juice|lime juice)\b/i;
+  function isMainBatchIngredient(value){
+    if(!value)return false;
+    const raw=String(typeof value==="string"?value:(value?.name||value?.display||"")).trim();
+    if(!raw)return false;
+    if(isPantryStapleForBatching(raw))return false;
+    const norm=canonicalBatchNorm(raw);
+    if(SMALL_CONDIMENT_SPICE_RE.test(raw)&&!/\b(?:tomato(?:es)?|peppers?|potato(?:es)?|carrots?|onions?|chicken|beef|pork|lamb|salmon|rice|pasta)\b/i.test(raw))return false;
+    if(/\b(?:dried|ground)\s+(?:herbs?|basil|oregano|thyme|rosemary|parsley|coriander|ginger|garlic|chilli)\b/i.test(raw))return false;
+    return MAIN_BATCH_PROTEIN_RE.test(raw)||MAIN_BATCH_VEG_CARB_RE.test(raw)||MAIN_BATCH_PROTEIN_RE.test(norm)||MAIN_BATCH_VEG_CARB_RE.test(norm);
+  }
+  const BATCH_AISLE_TITLES={
+    fruit:"Fruit & veg",
+    meat:"Meat & fish",
+    dairy:"Cheese, milk & dairy",
+    chilled:"Deli, ready meals & pizza",
+    bakery:"Bakery, bread & cakes",
+    cupboard:"World foods, tins & pasta",
+    breakfast:"Jam, sugar, baking & eggs",
+    hotdrinks:"Cereal, tea & coffee",
+    treats:"Crisps, biscuits & chocolate",
+    drinks:"Soft drinks & juice",
+    alcohol:"Beer, wine & spirits",
+    frozen:"Frozen",
+    house:"Household",
+    health:"Health & beauty",
+    baby:"Baby & toddler",
+    pets:"Pets",
+    other:"Other"
+  };
+  function getAisleLabel(aisleId){
+    const key=String(aisleId||"other").toLowerCase();
+    return BATCH_AISLE_TITLES[key]||"Other";
+  }
+  const NON_DINNER_CATS=/^(breakfast|breakfast & brunch|desserts|drinks & smoothies|baking & bread|sides|sides & extras|lunch|lunchbox|gluten-free baking)$/i;
+  const NON_DINNER_NAME_RE=/^(greek\s+)?yogh?urt$|^bread$|\b(assam tea|indian tea|tea with milk|herbal tea|green tea|black tea|chai tea|iced tea|earl grey|oolong|kombucha|kvass|yogh?urt cake|cake|lavacake|cupcake|cookie|cookies|biscuit(?!\s+pot)|biscuits|brownie|brownies|blondie|muffin|muffins|scone|scones|shortbread|short bread|flapjack|donut|doughnut|churro|churros|macaron|meringue|pavlova|tiramisu|cheesecake|crumble|milkshake|smoothie|lemonade|cocktail|mocktail|irish coffee|coconut oil coffee|coffee|latte|matcha|espresso|cocoa|popcorn(?!\s+chicken)|kettle corn|caramel corn|toffee corn|corn ribs|orange jam|jam|marmalade|chutney|compote|syrup|frosting|icing|ketchup|spicy mayo|mayonnaise|aioli|salad dressing|hamburger dressing|fajita seasoning|seasoning|rub|brown sauce|b[eé]chamel|bone broth|chicken stock|bolognese sauce|guacamole|pickled red onions|pickled eggs|puff pastry|shortcrust pastry|granola|muesli|porridge|oatmeal|cereal|cereals|kettle chips|garlic toast|banana bread|sourdough loaf|sourdough table loaf|italian bread|naan bread|no-knead bread|keto coconut bread|potato sourdough bread|sourdough bread|garlic pizza bread|challah bread|caco bread|ice cream|sorbet|gelato|fudge|candy|apple pie|apple strudel|beijinho|brigadeiro|dulce de leche|limoncello|gl[uü]hwein|mulled wine|sand tarts|tarta de santiago|tarte merengada|tarte tatin|casio in pastelletto|torta frita criolla|black forest gateau|gateau|bread pudding|batter pudding|waffle|waffles|pancake(?!\s+kit)|oaty pancakes|swedish pancakes|two ingredient pancakes|spiced apple pancakes|danish pancake|kropsua|salad kit|caesar kit|bagged caesar|caesar salad|perfect potato salad|three bean salad|cannellini bean salad|fried potatoes|creamy mashed potatoes|pumpkin flatbread|turmeric flatbread|halloumi fries|mozzarella sticks & loaded wedges|loaded nacho fries|salt & pepper frozen chips|microwave rice & katsu sauce bowl|crispy duck pancake kit|supermarket fajita kit|supermarket stir-fry kit|basic sweet potato fries|croque-monsieur bites)\b|^(oats|salsa|salsa verde|corn salsa|hummus|curry sauce|pizza sauce|easy pizza sauce|pasta sauce|spaghetti sauce|mushroom sauce|pepper sauce|fume sauce|fumé sauce|red sauce.*|russian 1000 islands sauce|lemon pudding|orange pudding|plum pudding|gooseberry pudding|prawn cocktail|shrimp cocktail|truffle potato puree|dried tomato.*spread|plain crunchy wedges|chicken wings|ceviche)$/i;
+  function isDinnerEligible(meal){
+    if(!meal)return false;
+    if(meal.mealType&&String(meal.mealType).toLowerCase()!=="dinner")return false;
+    if(meal.category&&NON_DINNER_CATS.test(String(meal.category).trim()))return false;
+    const nm=String(meal.name||"").trim();
+    if(!nm)return false;
+    if(/breakfast/i.test(nm))return false;
+    if(/\btea\b/i.test(nm)&&!/\b(?:steak|steamed|tea[- ]smoked)\b/i.test(nm))return false;
+    if(NON_DINNER_NAME_RE.test(nm))return false;
+    if(Array.isArray(meal.ingredients)&&meal.ingredients.some(ing=>/\bpopcorn\s+kernels?\b/i.test(typeof ing==="string"?ing:String(ing?.name||""))))return false;
+    if(meal.category==="Community Classics"&&Array.isArray(meal.ingredients)&&meal.ingredients.length<3)return false;
+    return true;
   }
   const PACK_SIZE_HINTS={
     egg:6,eggs:6,"free range eggs":6,"egg white":6,
@@ -572,6 +911,27 @@
     });
     return order
   }
+  const LIST_BACKUP_KEY="aislemate-list-migration-backup-v1";
+  function createListMigrationBackup(rawStoreJson,storage){
+    try{
+      if(!storage||!rawStoreJson)return false;
+      if(!storage.getItem(LIST_BACKUP_KEY)){
+        storage.setItem(LIST_BACKUP_KEY,typeof rawStoreJson==="string"?rawStoreJson:JSON.stringify(rawStoreJson));
+      }
+      return true;
+    }catch{return false;}
+  }
+  function rollbackListMigration(storage,storeKey="aislemate-store-v1"){
+    try{
+      if(!storage)return null;
+      const backupStr=storage.getItem(LIST_BACKUP_KEY);
+      if(!backupStr)return null;
+      const parsed=JSON.parse(backupStr);
+      storage.setItem(storeKey,backupStr);
+      storage.removeItem(LIST_BACKUP_KEY);
+      return parsed;
+    }catch{return null;}
+  }
   function migrateStore(raw,storeId="tesco",templates=[]){
     const source=raw&&typeof raw==="object"?raw:{};
     const oldLists=Array.isArray(source.lists)?source.lists:[];
@@ -584,6 +944,16 @@
           const item={...oldItem};
           const legacyQty=Number(item.qty)||1,unit=normalizeUnit(item.unit||"each"),qty=legacyQty*unit.factor;
           item.qty=qty;item.unit=unit.unit;item.aisleId=item.aisleId||section.id;
+          // Enrich with canonical metadata safely; never rewrite original item.name or drop done/shared/qty/sources.
+          const canon=canonicalizeIngredient({name:item.name,qty:item.qty,unit:item.unit,prepNote:item.prepNote});
+          if(!item.canonicalId&&canon.canonicalId&&!canon.allergenUncertain){
+            item.canonicalId=canon.canonicalId;
+          }
+          if(!item.canonicalKey&&canon.canonicalKey)item.canonicalKey=canon.canonicalKey;
+          if(canon.prepNote&&!item.prepNote)item.prepNote=canon.prepNote;
+          if(canon.allergenProtected)item.allergenProtected=true;
+          if(canon.allergenUncertain)item.allergenUncertain=true;
+          item.canonicalMigrationStatus=(canon.allergenUncertain||canon.allergenProtected)?"preserved-allergen-safe":(canon.mapped?"mapped":"unmapped");
           item.sources=Array.isArray(item.sources)&&item.sources.length?item.sources:[{
             id:`legacy:${list.id}:${section.id}:${itemIndex}`,
             type:"manual",
@@ -1552,12 +1922,17 @@
       if(!dietary.allowed)return null;
       let score=0,matched=0;
       const explanations=[];
+      const ingPrefs=preferences?.ingredients||{};
       const ingredients=[...new Map((recipe.ingredients||[]).map(item=>{
-        const name=typeof item==="string"?item:item.name||"";
-        return[canonicalIngredientId(name),name]
+        const name=typeof item==="string"?item:(item.name||item.display||"");
+        return[canonicalIngredientId(name),item]
       })).entries()];
-      for(const [id,name] of ingredients){
-        const level=preferences.ingredients?.[id]||preferences.ingredients?.[normalizeName(name)]||"NEUTRAL";
+      for(const [id,item] of ingredients){
+        const name=typeof item==="string"?item:(item.name||item.display||"");
+        const canonKey=canonicalBatchNorm(name);
+        const normName=normalizeName(name);
+        const baseProtein=(!/\b(?:stock|broth|bouillon|cube)\b/.test(canonKey)&&/^(chicken|beef|pork|lamb|turkey|duck|salmon|cod|haddock|tuna|prawns?|tofu|quorn)\b/.exec(canonKey)?.[1])||"";
+        const level=ingPrefs[id]||ingPrefs[normName]||ingPrefs[canonKey]||(baseProtein?ingPrefs[baseProtein]:"")||"NEUTRAL";
         if(level==="EXCLUDE")return null;
         if(level==="LOVE"){score+=20;matched++;explanations.push(`Because you love ${name}`)}
         else if(level==="LIKE"){score+=10;matched++;explanations.push(`Because you like ${name}`)}
@@ -1565,11 +1940,17 @@
       }
       const cuisine=normalizeName(recipe.cuisine||recipe.strArea||"");
       if(cuisine&&preferences.cuisines?.[cuisine]){
-        score+=10;matched++;explanations.push(`A cuisine you like`)
+        const cLvl=preferences.cuisines[cuisine];
+        if(cLvl==="EXCLUDE")return null;
+        if(cLvl==="DISLIKE")score-=15;
+        else if(cLvl==="LOVE"||cLvl==="LIKE"||cLvl===true){score+=(cLvl==="LOVE"?16:10);matched++;explanations.push(`A cuisine you like`);}
       }
       const method=normalizeName(recipe.method||recipe.cookingMethod||"");
       if(method&&preferences.methods?.[method]){
-        score+=5;matched++;explanations.push(`A cooking method you like`)
+        const mLvl=preferences.methods[method];
+        if(mLvl==="EXCLUDE")return null;
+        if(mLvl==="DISLIKE")score-=10;
+        else if(mLvl==="LOVE"||mLvl==="LIKE"||mLvl===true){score+=(mLvl==="LOVE"?8:5);matched++;explanations.push(`A cooking method you like`);}
       }
       const normalized=ingredients.length?score/ingredients.length:0;
       return{...recipe,rankScore:normalized,rankRawScore:score,preferenceExplanation:explanations.slice(0,3)}
@@ -1877,7 +2258,8 @@
       if(!Number.isFinite(qty)||qty<=0)qty=1;
       const finalQty=Math.round(qty*factor*1000)/1000;
       const name=rest.charAt(0).toUpperCase()+rest.slice(1);
-      results.push({name,canonicalName:normalizeName(name),qty:finalQty,unit,aisleId:assignAisle(name,[],unit),source:"voice"})
+      const canon=canonicalizeIngredient({name,qty:finalQty,unit});
+      results.push({name,canonicalName:normalizeName(name),canonicalId:canon.canonicalId,qty:finalQty,unit,aisleId:assignAisle(name,[],unit),source:"voice"})
     }
     return results
   }
@@ -1899,7 +2281,8 @@
           name=startQty[3].trim()
         }
         const uncertain=/[?~_*]|^.{1,2}$|\d{3,}/.test(name)||!/[a-z]{3,}/i.test(name);
-        return{raw:line,name,qty,unit,aisleId:assignAisle(name,[],unit),uncertain}
+        const canon=canonicalizeIngredient({name,qty,unit});
+        return{raw:line,name,canonicalId:canon.canonicalId,qty,unit,aisleId:assignAisle(name,[],unit),uncertain}
       })
   }
   function resolveAisleForStore(name,categories=[],storeId="",aisleOverrides={},unit=""){
@@ -3416,39 +3799,53 @@
     const estimatePriceFn=typeof options.estimatePriceFn==="function"?options.estimatePriceFn:null;
 
     const groups=new Map();
+    let waterDroppedCount=0;
     for(const meal of mealList){
       const mealName=String(meal.name||"Dinner").trim();
+      const mealDay=String(meal.day||"").trim();
       const ings=Array.isArray(meal.ingredients)?meal.ingredients:[];
       for(const ing of ings){
+        if(!ing||ing.include===false||ing.inCupboard===true)continue;
+        if(isWaterIngredient(ing)){waterDroppedCount++;continue;}
         const hasStructured=ing&&typeof ing==="object"&&!ing.display&&Number.isFinite(Number(ing.qty))&&Number(ing.qty)>0&&typeof ing.unit==="string"&&ing.unit.trim().length>0;
         const parsed=hasStructured
-          ?{name:String(ing.name||"").trim(),qty:Number(ing.qty),unit:ing.unit.trim(),aisleId:ing.aisleId}
+          ?{name:String(ing.name||"").replace(/^\d+(?:\.\d+)?\s+/,"").trim(),qty:Number(ing.qty),unit:ing.unit.trim(),aisleId:ing.aisleId,prepNote:ing.prepNote||""}
           :shoppingIngredient(ing);
         if(!parsed||!parsed.name)continue;
-        const norm=normalizeName(parsed.name);
+        if(isWaterIngredient(parsed.name)){waterDroppedCount++;continue;}
+        const canon=canonicalizeIngredient({...parsed,name:parsed.name,prepNote:parsed.prepNote});
+        const norm=canon.canonicalKey||canonicalBatchNorm(parsed.name);
         if(!norm)continue;
         const qty=Number.isFinite(Number(parsed.qty))&&Number(parsed.qty)>0?Number(parsed.qty):1;
         const rawUnit=parsed.unit||"each";
         const dimInfo=unitDimension(rawUnit);
         const baseQty=qty*dimInfo.factor;
+        const displayName=norm==="salt"?"salt":norm==="black pepper"?"black pepper":norm==="olive oil"?"olive oil":norm==="vegetable oil"?"vegetable oil":parsed.name;
 
         if(!groups.has(norm)){
           groups.set(norm,{
             norm,
-            name:parsed.name,
-            aisleId:parsed.aisleId||assignAisle(parsed.name),
+            canonicalId:canon.canonicalId,
+            name:displayName,
+            prepNotes:new Set(canon.prepNote?[canon.prepNote]:[]),
+            isStaple:isPantryStapleForBatching(norm),
+            isMainIngredient:isMainBatchIngredient(norm),
+            aisleId:parsed.aisleId||canon.aisleId||assignAisle(displayName),
             meals:[],
+            days:[],
             dims:new Map(),
             occurrences:[]
           });
         }
         const entry=groups.get(norm);
+        if(canon.prepNote)entry.prepNotes.add(canon.prepNote);
         if(!entry.meals.includes(mealName))entry.meals.push(mealName);
+        if(mealDay&&!entry.days.includes(mealDay))entry.days.push(mealDay);
         if(!entry.dims.has(dimInfo.dim)){
           entry.dims.set(dimInfo.dim,{dim:dimInfo.dim,base:dimInfo.base,qty:0});
         }
         entry.dims.get(dimInfo.dim).qty+=baseQty;
-        entry.occurrences.push({mealName,qty,unit:normalizeUnit(rawUnit).unit,baseQty,base:dimInfo.base,dim:dimInfo.dim});
+        entry.occurrences.push({mealName,mealDay,qty,unit:normalizeUnit(rawUnit).unit,baseQty,base:dimInfo.base,dim:dimInfo.dim});
       }
     }
 
@@ -3461,6 +3858,7 @@
 
     const consolidatedItems=[];
     const sharedItems=[];
+    const stapleSharedItems=[];
     let excludedCount=0;
     let totalCost=0;
     let hasAllPrices=true;
@@ -3468,7 +3866,7 @@
     let hasAllSharedPrices=true;
 
     for(const entry of groups.values()){
-      const isExcluded=excludedSet.has(entry.norm);
+      const isExcluded=excludedSet.has(entry.norm)||excludedSet.has(entry.canonicalId);
       const parts=[...entry.dims.values()].map(d=>{
         let outQty=d.qty;
         let outUnit=d.base;
@@ -3485,10 +3883,19 @@
         continue;
       }
 
+      const coversText=entry.days.length>=2?entry.days.join(" + "):entry.meals.join(" + ");
+      const coversNote=entry.meals.length>=2&&!entry.isStaple
+        ?(entry.days.length>=2?`Covers ${entry.days.join(", ")}`:`Covers ${entry.meals.length} dinners`)
+        :"";
       const itemSummary={
         norm:entry.norm,
+        canonicalId:entry.canonicalId,
         name:entry.name,
+        prepNote:[...entry.prepNotes].slice(0,2).join(", "),
+        isStaple:entry.isStaple,
+        isMainIngredient:entry.isMainIngredient,
         aisleId:entry.aisleId,
+        aisleLabel:getAisleLabel(entry.aisleId),
         qty:primary.qty,
         unit:primary.unit,
         baseQty:primary.baseQty,
@@ -3496,12 +3903,15 @@
         displayQty,
         parts,
         meals:entry.meals.slice(),
+        days:entry.days.slice(),
+        coversNote,
         mealCount:entry.meals.length
       };
       consolidatedItems.push(itemSummary);
 
       const unitPrice=resolveUnitPrice(itemSummary);
       const combinedPacks=parts.reduce((sum,p)=>sum+calculatePackCount({name:entry.name,qty:p.baseQty,unit:p.baseUnit},pricesMap),0);
+      itemSummary.combinedPacks=combinedPacks;
       if(unitPrice===null){
         hasAllPrices=false;
       }else{
@@ -3509,28 +3919,45 @@
       }
 
       if(entry.meals.length>=2){
-        let separatePacks=0;
-        for(const occ of entry.occurrences){
-          separatePacks+=calculatePackCount({name:entry.name,qty:occ.baseQty,unit:occ.base},pricesMap);
+        if(entry.isStaple){
+          stapleSharedItems.push({
+            ...itemSummary,
+            packsSaved:0,
+            separatePacks:combinedPacks,
+            bulkLabel:"",
+            estimatedSaving:null,
+            reason:`Staple used in ${entry.meals.length} dinners: ${entry.meals.join(", ")}`
+          });
+        }else{
+          let separatePacks=0;
+          for(const occ of entry.occurrences){
+            separatePacks+=calculatePackCount({name:entry.name,qty:occ.baseQty,unit:occ.base},pricesMap);
+          }
+          const packsSaved=Math.max(0,separatePacks-combinedPacks);
+          const bulkLabel=combinedPacks===1
+            ?`1 big pack covers ${coversText}`
+            :`${combinedPacks} combined pack${combinedPacks===1?"":"s"} cover ${coversText}`;
+          let itemSaving=null;
+          if(unitPrice===null){
+            hasAllSharedPrices=false;
+          }else if(packsSaved>0){
+            itemSaving=Math.round(unitPrice*packsSaved*100)/100;
+            sharedSaving+=itemSaving;
+          }
+          sharedItems.push({
+            ...itemSummary,
+            combinedPacks,
+            separatePacks,
+            packsSaved,
+            bulkLabel,
+            estimatedSaving:itemSaving,
+            reason:`Used in ${entry.meals.length} dinners: ${entry.meals.join(", ")}`
+          });
         }
-        const packsSaved=Math.max(0,separatePacks-combinedPacks);
-        let itemSaving=null;
-        if(unitPrice===null){
-          hasAllSharedPrices=false;
-        }else if(packsSaved>0){
-          itemSaving=Math.round(unitPrice*packsSaved*100)/100;
-          sharedSaving+=itemSaving;
-        }
-        sharedItems.push({
-          ...itemSummary,
-          packsSaved,
-          estimatedSaving:itemSaving,
-          reason:`Used in ${entry.meals.length} dinners: ${entry.meals.join(", ")}`
-        });
       }
     }
 
-    sharedItems.sort((a,b)=>b.mealCount-a.mealCount||a.name.localeCompare(b.name));
+    sharedItems.sort((a,b)=>(b.isMainIngredient?1:0)-(a.isMainIngredient?1:0)||b.mealCount-a.mealCount||a.name.localeCompare(b.name));
     const roundedTotal=hasAllPrices&&consolidatedItems.length>0?Math.round(totalCost*100)/100:null;
     const roundedSaving=hasAllSharedPrices&&sharedItems.length>0&&sharedSaving>0?Math.round(sharedSaving*100)/100:null;
 
@@ -3539,6 +3966,10 @@
       consolidatedItems,
       sharedItems,
       sharedCount:sharedItems.length,
+      mainSharedCount:sharedItems.filter(i=>i.isMainIngredient).length,
+      stapleSharedItems,
+      stapleSharedCount:stapleSharedItems.length,
+      waterDroppedCount,
       excludedCount,
       hasAllPrices:hasAllPrices&&consolidatedItems.length>0,
       hasAllSharedPrices:hasAllSharedPrices&&sharedItems.length>0,
@@ -3755,6 +4186,6 @@
     return entries;
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,isWaterIngredient,canonicalBatchNorm,canonicalizeIngredient,auditIngredientCatalog,isPantryStapleForBatching,isMainBatchIngredient,getAisleLabel,isDinnerEligible,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,createListMigrationBackup,rollbackListMigration,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog}
 });
 

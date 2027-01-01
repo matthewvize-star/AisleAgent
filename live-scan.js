@@ -520,12 +520,14 @@
       const finalName = (prod.name || nameInput?.value || "").trim();
       if (!finalName) { nameInput?.focus(); return; }
       const aisleId = prod.aisleId || window.ShoppingCore?.assignAisle?.(finalName, prod.categories || []) || "other";
+      const canonScan = window.ShoppingCore?.canonicalizeIngredient?.({ name: finalName, qty: 1, unit: "each" });
       const payload = [{
         name: finalName,
         qty: 1,
         unit: "each",
         aisleId,
         productCode: code,
+        ...(canonScan?.canonicalId ? { canonicalId: canonScan.canonicalId } : {}),
         note: prod.quantity || "",
         ...(typeof prod.price === "number" ? { price: prod.price } : {}),
       }];

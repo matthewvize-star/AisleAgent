@@ -83,7 +83,7 @@ Key features:
 • Scan barcodes & photos — add items by barcode scan, voice entry, or reading handwritten/printed lists.
 • Before the tills shortcut — jump straight to your supermarket loyalty app when you're ready to pay, then save your shop as a reusable blank template or finish cleanly.
 • Easy sharing — send your list via WhatsApp, Share sheet, Copy, PDF, Email, or spreadsheet.
-• Offline-first & private — no account required; your shopping lists stay on your phone.
+• Offline-first & private — use without an account on your device, or optionally sign in with Google for encrypted cloud backup and household list sharing.
 
 Optional ad-free subscription: £1.49/month auto-renewing (ad_free_monthly, cancel anytime in Google Play → Subscriptions; access continues until the end of the paid period). Removes all ads and unlocks planner features.
 
@@ -99,13 +99,14 @@ Contact & support: matthewvize@gmail.com
 
 1. **Does your app collect or share any of the required user data types?** → **Yes** (because of Google AdMob & Play Billing).
 2. **Is all collected user data encrypted in transit?** → **Yes** (HTTPS only; `usesCleartextTraffic="false"`).
-3. **Do you provide a way for users to request that their data is deleted?** → Lists are local-only (no accounts); state that users can delete lists in-app or clear storage/uninstall, and email `matthewvize@gmail.com` for questions.
+3. **Do you provide a way for users to request that their data is deleted?** → **Yes.** Signed-in users can permanently delete their account and cloud-synced data in-app via **More → Account & Household Sharing → Delete account & data**. Guests can delete lists in-app or clear storage/uninstall. Users unable to access the app can email `matthewvize@gmail.com`.
 4. **Data types to declare:**
+   - **Personal info → Name / Email address / User IDs (optional):** Collected when a user chooses Google Sign-In for cloud sync and household sharing (Firebase Auth & Firestore). Deletable in-app.
    - **Device or other IDs → Device or other IDs (Advertising ID):** Collected & Shared · Used for *Advertising or marketing* & *Analytics* (Google AdMob). Not ephemeral. Optional via UMP consent / Android settings.
    - **App activity → App interactions:** Collected & Shared · Used for *Advertising or marketing*, *Analytics*, *Fraud prevention* (Google AdMob).
    - **App info and performance → Crash logs / Diagnostics:** Collected & Shared · Used for *Analytics* & *App functionality* (Google AdMob / Play Billing).
    - **Financial info → Purchase history:** Collected · Used for *App functionality* (Google Play Billing auto-renewing `ad_free_monthly` subscription).
-   - **Anonymous product/shop contributions (optional):** When signed in with scan sharing enabled in Settings (`More → App choices → Share anonymous scan data`, default ON), anonymous barcode scan logs (incl. aisle & store chain only), optional actual till totals, and anonymous feedback notes (no account ID, email, or list contents) are stored in Firestore. These anonymous records are undeletable by design.
+   - **Anonymous product/shop contributions (optional):** When signed in with scan sharing enabled in Settings (`More → Anonymous data sharing`, default ON), anonymous barcode scan logs (incl. aisle & store chain only), optional actual till totals, and anonymous feedback notes (no account ID, email, or list contents) are stored in Firestore. These anonymous records are undeletable by design.
    - **Location (optional, Overpass API):** Only sent to OpenStreetMap/Overpass when the user uses the nearby supermarket finder.
 5. **Permissions note:** Camera and Microphone are processed on-device/ephemerally only for user-triggered features (barcode scan, OCR, voice entry) and are not stored on AisleAgent servers.
 6. **Ads declaration:** **Yes, my app contains ads.** (Banner, voluntary rewarded, and Recipes-exit interstitial with warning first; never during Shop/List.)

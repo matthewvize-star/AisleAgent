@@ -169,6 +169,10 @@ function loadStore(){
     const rawStr=readMigratedKey(STORE_KEY,LEGACY_STORE_KEY,"");
     const raw=rawStr?JSON.parse(rawStr):null;
     if(raw&&Array.isArray(raw.lists)&&(raw.lists.length||raw.noListSelected===true)){
+      const needsCanonicalBackup=raw.lists.some(l=>Array.isArray(l?.sections)&&l.sections.some(sec=>Array.isArray(sec?.items)&&sec.items.some(it=>it&&!it.canonicalId)));
+      if(needsCanonicalBackup&&typeof ShoppingCore.createListMigrationBackup==="function"){
+        ShoppingCore.createListMigrationBackup(rawStr,localStorage);
+      }
       const migrated=ShoppingCore.migrateStore(raw,defaultStoreId,AISLE_TEMPLATE);
       if(raw.noListSelected===true)migrated.noListSelected=true;
       if(!migrated.lists.length)migrated.activeId="";
@@ -181,6 +185,20 @@ function loadStore(){
   fresh.noListSelected=true;
   fresh.activeId="";
   return fresh
+}
+if(typeof window!=="undefined"){
+  window._amRollbackListMigration=function(){
+    if(typeof ShoppingCore?.rollbackListMigration!=="function")return false;
+    const restored=ShoppingCore.rollbackListMigration(localStorage,STORE_KEY);
+    if(!restored)return false;
+    store=loadStore();
+    if(typeof saveStore==="function")saveStore();
+    if(typeof updateHeader==="function")updateHeader();
+    if(typeof renderListsManager==="function")renderListsManager();
+    if(typeof renderFullList==="function")renderFullList();
+    if(typeof toast==="function")toast("Restored your previous shopping list backup.");
+    return true;
+  };
 }
 function canSaveAndShare(){
   const sync=typeof window!=="undefined"?window.AisleHouseholdSync:null;
@@ -1111,8 +1129,8 @@ function renderMealResults(meals){
     const meta=document.createElement("div");meta.className="meal-card-meta";
     const metaParts=[];
     if(meal.category||meal.cuisine)metaParts.push(meal.category||meal.cuisine);
-    if(meal.difficulty)metaParts.push(meal.difficulty);
     metaParts.push(`${meal.servings||4} servings`,`${meal.ingredients.length} ingredients`);
+    if(typeof isMealIncomplete==="function"&&isMealIncomplete(meal))metaParts.push("⚠️ Needs accompaniments");
     if(activeReqs.length)metaParts.push("Check label");
     meta.textContent=metaParts.join(" · ");
     copy.append(meta);
@@ -1220,7 +1238,11 @@ function addMealToList(meal,opts={}){
   const ingredients=(meal.ingredients||[]).map(item=>({...item}));
   const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",imageAttribution:meal.imageAttribution||null,servings:meal.servings||4,prepTimeMins:meal.prepTimeMins||null,cookTimeMins:meal.cookTimeMins||null,totalTimeMins:meal.totalTimeMins||null,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",category:meal.category||"",method:meal.method||"",instructions:meal.instructions||"",tips:meal.tips||"",storage:meal.storage||"",equipment:meal.equipment||"",dietary:meal.dietary||null,allergenNotes:meal.allergenNotes||"",untested:Boolean(meal.untested),verificationStatus:meal.verificationStatus||"",verificationNote:meal.verificationNote||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||"",day:meal.day||"Any day",date:meal.date||null,note:meal.note||"",leftoversOf:meal.leftoversOf||null};
   const sid=list.storeId||selectedSupermarket||"tesco";
-  const additions=ingredients.map(item=>ShoppingCore.shoppingIngredient(item)).filter(item=>!/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name)).map((item,index)=>{
+  const additions=ingredients.map(item=>{
+    const canon=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient(item):ShoppingCore.shoppingIngredient(item);
+    const note=[item&&item.note?item.note:"",canon.prepNote||""].filter(Boolean).join(" · ");
+    return {...canon,...(note?{note}:{})};
+  }).filter(item=>!(typeof ShoppingCore.isWaterIngredient==="function"?ShoppingCore.isWaterIngredient(item):/^(?:(?:cold|hot|warm|boiling|fresh|filtered) )?water$/i.test(item.name))).map((item,index)=>{
     const res=typeof window._amResolveAisle==="function"?window._amResolveAisle(item.name,[],sid,item.unit):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(item.name,[],sid,store.aisleOverrides,item.unit):{aisleId:ShoppingCore.assignAisle(item.name,[],item.unit),verified:false};
     return {...item,aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`${mealId}:${index}`,type:"meal",mealId,recipeId:meal.id,mealName:meal.name,label:meal.name}};
   });
@@ -1609,6 +1631,42 @@ function scheduleMealSearch(){
 mealSearch.addEventListener("input",scheduleMealSearch);
 mealRetry.addEventListener("click",searchMeals);
 let openRecipeId=null;
+function isMealIncomplete(meal){
+  if(!meal)return false;
+  const name=String(meal.name||meal.title||"").trim();
+
+  // 1. Meals that already include sides or combo pairings in the name are complete
+  const hasSideInName=/\b(?:with|&|and|\+)\s+(?:[a-z0-9-]+\s+)*(?:chips|fries|wedges|mash(?:ed)?|potatoes?|rice|couscous|pasta|salad|peas|beans|veg(?:etables?)?|slaw|coleslaw)\b/i.test(name);
+  if(hasSideInName)return false;
+
+  // 2. Inherently complete dishes: curries, bakes, pasta, stews, casseroles, roasts, pies, pizza, chilli, etc.
+  const isCompleteDish=/\b(?:curry|pasta|stew|casserole|chilli|bolognese|lasagne|lasagna|stir[- ]fry|risotto|bakes?|traybake|roasts?|tacos?|fajitas?|burritos?|enchiladas?|noodles?|ramen|fried rice|paella|hotpot|shepherd'?s pie|cottage pie|fish pie|pizza)\b/i.test(name);
+  if(isCompleteDish)return false;
+
+  // 3. Standalone finger foods, snacks, or party items that lack dinner substance
+  const isStandaloneSnack=/\b(?:sausage rolls?|kettle corn|popcorn|pork pies?|scotch eggs?|spring rolls?|samosas?|pakoras?|croissants?|muffins?)\b/i.test(name);
+  if(isStandaloneSnack)return true;
+
+  // 4. Standalone side dishes (e.g. just "Chips", "Garlic bread", "Doughballs", "Onion rings")
+  const isStandaloneSide=/^(?:frozen\s+|oven\s+|garlic\s+|homemade\s+)?(?:chips|french fries|fries|potato wedges|wedges|garlic bread|doughballs?|onion rings?|hash browns?|baked beans|side salad|coleslaw)$/i.test(name);
+  if(isStandaloneSide)return true;
+
+  // 5. Standalone soups (light on their own unless paired)
+  if(/\bsoup\b/i.test(name)&&!/\b(?:stew|bread|sandwich|roll)\b/i.test(name))return true;
+
+  // 6. Explicit snack or side categories
+  const isSideOrSnackCategory=/^(?:sides|sides & extras|treats|snacks)$/i.test(String(meal.category||""));
+  if(isSideOrSnackCategory)return true;
+
+  // 7. Minimal ingredient meals lacking main components
+  const ingCount=Array.isArray(meal.ingredients)?meal.ingredients.filter(ing=>ing&&ing.include!==false&&!ShoppingCore?.isWaterIngredient?.(ing)).length:(Number(meal.ingredientCount)||0);
+  if(ingCount>0&&ingCount<=2&&!/\b(?:curry|pasta|stew|casserole|chilli|bolognese|lasagne|stir[- ]fry|risotto|bake|pie|tacos?|pizza|burger)\b/i.test(name)){
+    return true;
+  }
+
+  return false;
+}
+window.isMealIncomplete=isMealIncomplete;
 function showRecipe(meal, opts = {}){
   if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   $("#recipeTitle").textContent=meal.name;
@@ -1630,6 +1688,9 @@ function showRecipe(meal, opts = {}){
       else if(meal.dietary.vegetarian)flags.push(["Vegetarian",""]);
       if(meal.dietary.glutenFree)flags.push(["Gluten-free",""]);
       if(meal.dietary.dairyFree)flags.push(["Dairy-free",""]);
+    }
+    if(isMealIncomplete(meal)){
+      flags.push(["⚠️ Needs accompaniments","am-recipe-flag-side"]);
     }
     
     flagsEl.hidden=!flags.length;
@@ -1671,16 +1732,58 @@ function showRecipe(meal, opts = {}){
       warnEl.hidden=true;warnEl.textContent=""
     }
   }
+  const incompleteAlert=$("#recipeIncompleteAlert");
+  if(incompleteAlert){
+    const isIncomplete=isMealIncomplete(meal);
+    const sides=typeof pairingsFor==="function"?pairingsFor(meal):[];
+    if(isIncomplete&&sides.length){
+      incompleteAlert.hidden=false;
+      const title=document.createElement("div");
+      title.style.fontWeight="750";
+      title.style.marginBottom="0.35rem";
+      title.textContent=`⚠️ "${meal.name}" needs accompaniments for a full meal. Choose side pairings to add to your list:`;
+      const chips=document.createElement("div");
+      chips.style.cssText="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.35rem";
+      sides.forEach(({name,aisleId})=>{
+        const chip=document.createElement("button");
+        chip.type="button";
+        chip.className="list-btn";
+        chip.textContent=`+ ${name}`;
+        chip.style.minHeight="38px";
+        chip.style.fontSize="0.78rem";
+        chip.onclick=()=>{
+          const list=activeList();
+          if(!list||list._isPlaceholder){if(typeof toast==="function")toast("Create or select a list first.");return;}
+          const source={id:`recipe:${meal.id||meal.name}:side:${name}`,type:"meal",recipeId:meal.id||"",mealName:meal.name,label:meal.name,isPairing:true};
+          if(typeof mergeIntoList==="function")mergeIntoList(list,[{name,qty:1,unit:"each",aisleId,source}]);
+          if(typeof persistDone==="function")persistDone();
+          if(typeof updateHeader==="function")updateHeader();
+          if(typeof renderFullList==="function")renderFullList();
+          chip.disabled=true;
+          chip.textContent=`Added ${name} ✓`;
+        };
+        chips.append(chip);
+      });
+      incompleteAlert.replaceChildren(title,chips);
+    }else{
+      incompleteAlert.hidden=true;
+      incompleteAlert.replaceChildren();
+    }
+  }
   const image=$("#recipeImage");
   const creditEl=$("#recipeImageCredit");
   image.hidden=!isValidMealImage(meal.thumbnail);
   if(!image.hidden){
-    image.referrerPolicy="no-referrer";image.src=meal.thumbnail;image.alt=meal.name;
+    image.referrerPolicy="no-referrer";image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";
+    image.onerror=()=>{image.hidden=true;if(creditEl){creditEl.hidden=true;creditEl.textContent="";}};
     const imgAttr=meal.imageAttribution||(typeof HOUSE_MEAL_IMAGE_ATTRIBUTION!=="undefined"?HOUSE_MEAL_IMAGE_ATTRIBUTION[meal.name]:null);
     if(creditEl){
       if(imgAttr&&(imgAttr.credit||imgAttr.source||imgAttr.license)){
         creditEl.hidden=false;
-        creditEl.textContent=[imgAttr.credit||imgAttr.source,imgAttr.license].filter(Boolean).join(" · ");
+        const isApprox=Boolean(imgAttr.isApproximate||imgAttr.confidence==="approximate"||imgAttr.confidence==="reused");
+        const parts=[imgAttr.credit||imgAttr.source,imgAttr.license];
+        if(isApprox)parts.push("(Serving suggestion / similar dish)");
+        creditEl.textContent=parts.filter(Boolean).join(" · ");
       }else{
         creditEl.hidden=true;
         creditEl.textContent="";
@@ -1690,21 +1793,29 @@ function showRecipe(meal, opts = {}){
     creditEl.hidden=true;
     creditEl.textContent="";
   }
-  $("#recipeIngredients").replaceChildren(...meal.ingredients.map(item=>{
+  $("#recipeIngredients").replaceChildren(...(meal.ingredients||[]).filter(ing=>ing&&ing.include!==false&&!(typeof ShoppingCore?.isWaterIngredient==="function"&&ShoppingCore.isWaterIngredient(ing))).map(item=>{
     const li=document.createElement("li");
-    li.textContent=item.display||`${item.qty} ${item.unit==="each"?"":item.unit} ${item.name}`;
+    if(item.display&&!/^11\b/.test(item.display))li.textContent=item.display;
+    else if(typeof ShoppingCore?.shoppingIngredient==="function"){
+      const parsed=ShoppingCore.shoppingIngredient(item);
+      li.textContent=`${ShoppingCore.formatQtyValue?ShoppingCore.formatQtyValue(parsed.qty):parsed.qty}${parsed.unit&&parsed.unit!=="each"?" "+parsed.unit:""} ${parsed.name}`.trim();
+    }else{
+      li.textContent=item.display||`${item.qty} ${item.unit==="each"?"":item.unit} ${item.name}`;
+    }
     return li
   }));
   const steps=String(meal.instructions||"").split(/\r?\n+/).map(line=>line.trim()).filter(line=>line&&!/^(step\s*)?\d+[.)]?$/i.test(line));
   $("#recipeSteps").replaceChildren(...(steps.length?steps:["No method saved for this recipe."]).map(text=>{
     const li=document.createElement("li");li.textContent=text;return li
   }));
+  const closeBtnEl=$("#recipeClose");
+  if(closeBtnEl)closeBtnEl.textContent=opts.backLabel||(opts.viewOnly||opts.isDinnerPlan?"← Back":"Close");
   let cookBtn=document.getElementById("amCookModeBtn");
   if(!cookBtn){
     cookBtn=document.createElement("button");cookBtn.type="button";cookBtn.id="amCookModeBtn";cookBtn.className="list-btn";cookBtn.textContent="Cook mode";
     $("#recipeSteps")?.before(cookBtn);
   }
-  cookBtn.hidden=Boolean(opts&&opts.readOnly);
+  cookBtn.hidden=Boolean(opts&&(opts.readOnly||opts.viewOnly));
   cookBtn.onclick=()=>{
     const dlg=document.getElementById("recipeDialog");
     if(dlg?.open)dlg.close();
@@ -1739,7 +1850,7 @@ function showRecipe(meal, opts = {}){
     headBookmarkBtn = document.createElement("button");
     headBookmarkBtn.type = "button";
     headBookmarkBtn.id = "recipeBookmarkToggle";
-    $("#recipeClose").before(headBookmarkBtn);
+    $("#recipeTitle")?.after(headBookmarkBtn);
   }
   const syncBookmarkBtn = (saved) => {
     headBookmarkBtn.className = "am-bookmark-btn am-recipe-head-fav" + (saved ? " on" : "");
@@ -1755,7 +1866,7 @@ function showRecipe(meal, opts = {}){
     toggleRecipeBookmark(meal);
     syncBookmarkBtn(isRecipeBookmarked(meal));
   };
-  $("#recipeAdd").hidden=Boolean(opts&&opts.readOnly)||(activeList().meals||[]).some(item=>item.recipeId===meal.id);
+  $("#recipeAdd").hidden=Boolean(opts&&(opts.readOnly||opts.viewOnly))||(activeList().meals||[]).some(item=>item.recipeId===meal.id);
   $("#recipeAdd").onclick=()=>{addMealToList(meal);$("#recipeDialog").close()}
 }
 let cookWakeLock=null,cookTimerId=0,cookTimerLeft=0;
@@ -2302,10 +2413,15 @@ function findDuplicateInList(list,candidateName,candidateCode=""){
   const hasRealCode=Boolean(candCode&&!/^(?:price-\d+|offline-\d+|manual:|recipe:|usage:)/.test(candCode));
   const candNorm=ShoppingCore.normalizeName(candidateName);
   const candClean=ProductCatalog.normalize(candidateName);
+  const candCanon=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient(candidateName):null;
   for(const entry of flat){
     if(hasRealCode&&entry.productCode&&ProductCatalog.productKey(entry.productCode)===ProductCatalog.productKey(candCode))return entry;
     if(candNorm&&ShoppingCore.normalizeName(entry.name)===candNorm)return entry;
     if(candClean&&ProductCatalog.normalize(entry.name)===candClean)return entry;
+    if(candCanon&&candCanon.canonicalId&&!candCanon.allergenProtected&&!candCanon.allergenUncertain){
+      const entryCanon=entry.item?.canonicalId||(typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient(entry.name).canonicalId:"");
+      if(entryCanon&&entryCanon===candCanon.canonicalId&&!entry.item?.allergenProtected&&!entry.item?.allergenUncertain)return entry;
+    }
   }
   return null;
 }
@@ -2341,7 +2457,8 @@ $("#manualForm").addEventListener("submit",event=>{
   const picked=$("#manualAisle").value;
   const resolved=picked?{aisleId:picked,verified:true}:(typeof window._amResolveAisle==="function"?window._amResolveAisle(name,[],sid,unit):ShoppingCore.resolveAisleForStore?ShoppingCore.resolveAisleForStore(name,[],sid,store.aisleOverrides,unit):{aisleId:ShoppingCore.assignAisle(name,[],unit),verified:false});
   const aisleId=resolved.aisleId;
-  mergeIntoList(list,[{name,qty,unit,aisleId,aisleVerified:resolved.verified}]);
+  const canonManual=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient({name,qty,unit}):{canonicalId:ShoppingCore.canonicalBatchNorm?ShoppingCore.canonicalBatchNorm(name):"",prepNote:""};
+  mergeIntoList(list,[{name,qty,unit,aisleId,aisleVerified:resolved.verified,...(canonManual.canonicalId?{canonicalId:canonManual.canonicalId}:{}),...(canonManual.prepNote?{prepNote:canonManual.prepNote}:{})}]);
   const key=ShoppingCore.normalizeName(name),dimension=ShoppingCore.normalizeUnit(unit).dimension;
   let where="";
   for(const section of list.sections)for(const item of section.items){
@@ -2559,13 +2676,17 @@ function addCustomTextToActiveList(rawText,opts={}){
   const secs=sections();
   const sec=secs.find(s=>s.id===resolved.aisleId)||secs.find(s=>s.id==="other")||secs[secs.length-1];
   if(!sec)return false;
+  const canonCustom=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient({name,qty:qty>0?qty:1,unit}):{canonicalId:ShoppingCore.canonicalBatchNorm?ShoppingCore.canonicalBatchNorm(name):"",prepNote:""};
+  const customNote=[opts.note||"",canonCustom.prepNote||""].filter(Boolean).join(" · ");
   sec.items.push({
     name,
     qty:qty>0?qty:1,
     unit,
     aisleId:sec.id,
     aisleVerified:Boolean(resolved.verified),
-    ...(opts.note?{note:opts.note}:{}),
+    ...(canonCustom.canonicalId?{canonicalId:canonCustom.canonicalId}:{}),
+    ...(canonCustom.prepNote?{prepNote:canonCustom.prepNote}:{}),
+    ...(customNote?{note:customNote}:{}),
     ...(typeof opts.price==="number"&&Number.isFinite(opts.price)?{price:opts.price}:{})
   });
   persistDone();updateHeader();renderFullList();
@@ -2609,7 +2730,8 @@ function addProductToList(product,name){
   const qty=browseAddQty();
   const note=[product.quantity,product.brands&&!/^(offline example|uk staple|uk reported price|uk guide)$/i.test(product.brands)?product.brands:""].filter(Boolean).join(" · ");
   const catTags=Array.isArray(product.categories_tags)?product.categories_tags.map(s=>String(s||"").trim()).filter(Boolean).slice(0,12):[];
-  sec.items.push({name:cleanName,qty,unit:"each",aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(catTags.length?{categories_tags:catTags}:{}),...(note?{note}:{}),...(product.manual||product.offlineExample?{}:{sourceSupermarket:selectedSupermarket})});
+  const canonProd=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient({name:cleanName,qty,unit:"each"}):{canonicalId:ShoppingCore.canonicalBatchNorm?ShoppingCore.canonicalBatchNorm(cleanName):""};
+  sec.items.push({name:cleanName,qty,unit:"each",aisleId:sec.id,aisleVerified:res.verified,productCode:String(product.code||""),...(canonProd.canonicalId?{canonicalId:canonProd.canonicalId}:{}),...(catTags.length?{categories_tags:catTags}:{}),...(note?{note}:{}),...(product.manual||product.offlineExample?{}:{sourceSupermarket:selectedSupermarket})});
   saveStore();updateHeader();renderFullList();
   clearTimeout(productSearchTimer);productSearchSequence++;if(productSearchAbort)productSearchAbort.abort();
   productSearch.value="";
@@ -3168,7 +3290,8 @@ $("#photoCreate").addEventListener("click",()=>{
   const sid=list.storeId||selectedSupermarket||"tesco";
   const additions=entries.map((entry,index)=>{
     const res=entry.aisleId?{aisleId:entry.aisleId,verified:true}:(typeof window._amResolveAisle==="function"?window._amResolveAisle(entry.name,[],sid):{aisleId:ShoppingCore.assignAisle(entry.name),verified:false});
-    return {name:entry.name,qty:entry.qty||1,unit:entry.unit||"each",aisleId:res.aisleId,aisleVerified:res.verified,source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty||1,unit:entry.unit||"each"}};
+    const canonPhoto=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient({name:entry.name,qty:entry.qty||1,unit:entry.unit||"each"}):{canonicalId:""};
+    return {name:entry.name,qty:entry.qty||1,unit:entry.unit||"each",aisleId:res.aisleId,aisleVerified:res.verified,...(canonPhoto.canonicalId?{canonicalId:canonPhoto.canonicalId}:{}),source:{id:`photo:${Date.now()}:${index}`,type:"photo",label:"Photo import",qty:entry.qty||1,unit:entry.unit||"each"}};
   });
   mergeIntoList(list,additions);saveStore();renderListsManager();updateHeader();showList();
   photoCancelVersion++;
@@ -4031,6 +4154,12 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         } else {
           titleRow.append(title);
         }
+        if(typeof isMealIncomplete==="function"&&isMealIncomplete(m)){
+          const sideBadge = document.createElement("span");
+          sideBadge.className = "am-dinner-side-badge";
+          sideBadge.textContent = "⚠️ Needs accompaniments";
+          titleRow.append(sideBadge);
+        }
 
         const stat = synced?.statsById?.get(String(m.id));
         const meta = document.createElement("div");
@@ -4433,6 +4562,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }
     try{sessionStorage.setItem("aislemate-active-recipe-subtab-v1", tab);}catch{}
   }
+  window._amSwitchRecipeSubtab = switchRecipeSubtab;
   try{
     const savedSub=sessionStorage.getItem("aislemate-active-recipe-subtab-v1");
     if(savedSub&&["browse","planner","myrecipes"].includes(savedSub))activeRecipeSubtab=savedSub;

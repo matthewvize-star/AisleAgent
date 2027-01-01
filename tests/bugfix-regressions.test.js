@@ -197,9 +197,9 @@ test("List view flags recipe ingredients cleanly, preserves sources across edits
   assert.match(server, /no-cache, must-revalidate/);
 });
 
-test("Service worker cache bumped to aislemate-v135", () => {
+test("Service worker cache bumped to aislemate-v136", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "aislemate-v135";/);
+  assert.match(sw, /const CACHE = "aislemate-v136";/);
 });
 
 test("Recipe card footer stacks full price and time above 44px View and Add buttons", () => {

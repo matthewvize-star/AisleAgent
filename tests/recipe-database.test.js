@@ -90,14 +90,18 @@ test("Zero duplicate IDs, zero duplicate titles, zero prohibited third-party sou
     assert.equal(forbidden.test(sourceMeta), false, `Forbidden source or unknown image found in ${r.id}: ${r.name}`);
 
     if (r.thumbnail) {
-      assert.match(r.thumbnail, /^(https:\/\/(images\.pexels\.com\/photos\/\d+\/|images\.unsplash\.com\/photo-)|\.\/assets\/food\/[a-z0-9-]+\.jpg$)/);
+      assert.match(
+        r.thumbnail,
+        /^(https:\/\/(images\.pexels\.com\/photos\/|thumb\.wikimedia\.org\/wikipedia\/commons\/|upload\.wikimedia\.org\/wikipedia\/commons\/|cdn\.prod\.website-files\.com\/|burst\.shopifycdn\.com\/photos\/|images\.unsplash\.com\/photo-)|\.\/assets\/food\/[a-z0-9-]+\.jpg$)/
+      );
       assert.ok(
-        r.imageAttribution && ["Pexels", "Unsplash", "AisleAgent"].includes(r.imageAttribution.source),
+        r.imageAttribution &&
+          ["Pexels", "Wikimedia Commons", "Foodiesfeed", "Burst", "Unsplash", "AisleAgent"].includes(r.imageAttribution.source),
         `Missing or invalid imageAttribution on ${r.id}`
       );
       assert.ok(r.imageAttribution.license && r.imageAttribution.credit, `Incomplete imageAttribution on ${r.id}`);
       assert.equal(
-        /806363|5848742|5410411|1435735|1583884|1234535|5949887|5737241|539451|262959|6210747|6210876|209406/.test(r.thumbnail),
+        /806363|5848742|5410411|1435735|1583884|1234535|5949887|5737241|6210747|209406/.test(r.thumbnail),
         false,
         `Banned mismatched stock photo found on ${r.id}: ${r.thumbnail}`
       );

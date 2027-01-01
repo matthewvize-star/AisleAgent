@@ -228,8 +228,8 @@ test("planner source covers budget lines, cupboard memory, real days, and add-al
   assert.ok(html.includes("aislemate-cupboard-v1"));
   assert.ok(html.includes("remembered"));
   assert.ok(html.includes("Have some"));
-  assert.ok(html.includes("Those dinners are already on your list"));
-  assert.ok(html.includes("added to your shopping list!"));
+  assert.ok(html.includes("Those dinners are already on “${targetList.name}”"));
+  assert.ok(html.includes("added to “${targetList.name}”!"));
   assert.ok(!html.includes("5 dinners added"));
   assert.ok(html.includes("Picked for you: different dinners that share"));
   assert.ok(cjs.includes('day:meal.day||"Any day"'));

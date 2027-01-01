@@ -50,15 +50,6 @@
   }
 </script>
 <script type="module" src="./household-sync.js"></script>
-<script>
-  window.addEventListener('error', e => {
-    if (e && typeof e.message === 'string' && e.message.includes('ResizeObserver loop')) {
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      return true;
-    }
-  });
-</script>
 <style>
 :root{
   color-scheme:light dark;
@@ -386,11 +377,12 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 .am-recipe-head h3{margin:0;flex:1;min-width:0;line-height:1.2}
 #recipeBookmarkToggle{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:999px;flex:none}
 #recipeClose{min-height:48px;padding:.4rem .95rem;font-size:.82rem;border-radius:999px;white-space:nowrap;flex:none}
-#recipeImage{display:block;width:100%;max-height:14rem;object-fit:cover;border-radius:14px;margin:.6rem 0 .25rem}
+#recipeImage{display:block;width:100%;aspect-ratio:16/9;max-height:14rem;object-fit:cover;border-radius:14px;margin:.6rem 0 .25rem;background:var(--paper)}
 #recipeImage[hidden]{display:none}
 .am-recipe-flags{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0 .45rem}
 .am-recipe-flags[hidden]{display:none}
 .am-recipe-flag{display:inline-flex;align-items:center;padding:.2rem .55rem;border-radius:6px;background:var(--mint);color:var(--on-mint);font-size:.76rem;font-weight:700;border:1px solid color-mix(in srgb,var(--primary) 22%,transparent)}
+.am-recipe-flag.am-recipe-flag-side{background:color-mix(in srgb,var(--amber) 22%,var(--paper));color:var(--ink);border-color:var(--amber)}
 .am-recipe-flag.untested{background:var(--amber-soft);color:var(--on-amber-soft);border-color:color-mix(in srgb,var(--amber) 35%,transparent)}
 .am-recipe-flag.reviewed{background:var(--paper);color:var(--muted);border-color:var(--line)}
 .am-recipe-allergen{margin:.35rem 0 .45rem;padding:.5rem .75rem;border-radius:10px;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:.82rem;font-weight:600;line-height:1.35}
@@ -401,6 +393,8 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 .am-recipe-notes-box{display:grid;gap:.45rem;margin:.75rem 0;padding:.75rem .9rem;border-radius:12px;background:var(--paper);border:1px solid var(--line);font-size:.86rem}
 .am-recipe-notes-box[hidden]{display:none}
 .am-recipe-notes-box p{margin:0}
+.am-recipe-incomplete-box{padding:.75rem .85rem;border:1.5px solid var(--amber);border-radius:14px;background:color-mix(in srgb,var(--amber) 16%,var(--paper));color:var(--ink);font-size:.85rem;margin:.6rem 0}
+.am-recipe-incomplete-box[hidden]{display:none}
 #recipeDialog li{margin-bottom:.45rem}
 #recipeLinks{display:flex;flex-wrap:wrap;gap:.65rem 1rem;margin:.75rem 0}
 #recipeLinks a{color:var(--head);font-weight:700}
@@ -820,8 +814,9 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 </dialog>
 <dialog id="recipeDialog" aria-labelledby="recipeTitle">
   <div class="am-recipe-head">
+    <button type="button" class="list-btn" id="recipeClose">← Back</button>
     <h3 id="recipeTitle"></h3>
-    <button type="button" class="list-btn" id="recipeClose">Close</button>
+    <button type="button" class="am-bookmark-btn am-recipe-head-fav" id="recipeBookmarkToggle" aria-label="Save to My Recipes"></button>
   </div>
   <p class="catalog-status" id="recipeMeta"></p>
   <img id="recipeImage" alt="">
@@ -830,6 +825,7 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
   <p class="catalog-status am-recipe-allergen" id="recipeAllergenNotes" hidden></p>
   <p class="catalog-status" id="recipeDietaryWarning" hidden style="padding:.6rem .8rem;border-radius:12px;background:var(--danger-bg);color:var(--red);font-weight:700"></p>
   <p class="catalog-note" id="recipeLabelNote">Always check the label — product ingredients and allergens may vary.</p>
+  <div id="recipeIncompleteAlert" class="am-recipe-incomplete-box" hidden></div>
   <h4>Ingredients</h4>
   <ul id="recipeIngredients"></ul>
   <h4>Method</h4>
@@ -948,38 +944,102 @@ refreshCurrent()
 })();
 </script>
 <style>
-#week{width:calc(100% - 1.75rem);max-width:34rem;max-height:calc(100dvh - 3.5rem);margin:auto;overflow-y:auto;border:1px solid var(--line);border-radius:22px;padding:1.25rem;background:var(--card);color:var(--ink)}
-#week h3{margin:0;font-size:1.28rem;font-weight:800;letter-spacing:-.02em}
-.am-week-subtabs{display:flex;gap:.35rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:.8rem 0 .9rem}
-.am-week-subtab{flex:1;min-height:48px;padding:.4rem .55rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .82rem inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;transition:all .15s ease}
+#week{width:calc(100% - 1.5rem);max-width:34rem;max-height:calc(100dvh - 1.5rem);margin:auto;padding:0;overflow-y:auto;overflow-x:hidden;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink)}
+#week h3{margin:0;font-size:1.2rem;font-weight:800;letter-spacing:-.02em}
+.am-week-head-sticky{padding:.85rem 1rem .55rem;border-bottom:1px solid var(--line);background:var(--card)}
+.am-week-scroll{padding:.65rem 1rem .85rem;min-width:0}
+.am-week-summary-bar{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin-top:.35rem;flex-wrap:wrap}
+.am-week-summary-text{font-size:.86rem;font-weight:650;color:var(--muted);line-height:1.35;min-width:0;flex:1 1 10rem;overflow-wrap:anywhere}
+.am-week-summary-text strong{color:var(--ink);font-weight:750}
+.am-week-prefs-toggle{min-height:44px;padding:.35rem .75rem;font-size:.8rem;font-weight:750;border-radius:999px;flex:none;white-space:normal;max-width:100%}
+.am-week-prefs-toggle[aria-expanded="true"]{background:var(--mint)!important;color:var(--on-mint)!important;border-color:var(--primary)!important}
+.am-week-subrow{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap;margin:0 0 .5rem;min-width:0}
+.am-week-active-chips{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;min-width:0}
+.am-week-active-chips[hidden]{display:none}
+.am-week-chip-btn{display:inline-flex;align-items:center;min-height:36px;padding:.2rem .55rem;border-radius:999px;border:1px solid var(--primary);background:var(--mint);color:var(--on-mint);font:700 .75rem/1.2 inherit;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+.am-week-reroll-link{background:none;border:0;padding:.2rem .1rem;margin-left:auto;min-height:40px;color:var(--primary);font:700 .82rem/1.2 inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;white-space:normal;text-align:right;max-width:100%;display:inline-flex;align-items:center;gap:.3rem}
+.am-week-reroll-link:disabled{opacity:.45;cursor:not-allowed;text-decoration:none}
+.am-week-overbudget-bar{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;padding:.5rem .7rem;margin:0 0 .6rem;border-radius:12px;border:1px solid var(--red);background:var(--danger-bg);color:var(--red);font-size:.8rem;font-weight:650;min-width:0}
+.am-week-overbudget-bar .list-btn{min-height:44px;padding:.3rem .7rem;font-size:.78rem;border-color:var(--red);color:var(--red);white-space:normal;max-width:100%}
+.am-week-prefs-sheet{padding:.75rem .8rem;border:1px solid var(--line);border-radius:16px;background:var(--paper);margin-bottom:.7rem;min-width:0}
+.am-week-prefs-sheet[hidden]{display:none}
+.am-week-prefs-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.45rem;flex-wrap:wrap}
+.am-week-prefs-head h4{margin:0;font-size:.98rem;font-weight:800}
+.am-week-prefs-done{min-height:44px!important;padding:.38rem .9rem!important;font-size:.82rem!important}
+.am-week-subtabs{display:flex;gap:.3rem;padding:.25rem;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:0 0 .6rem;min-width:0}
+.am-week-subtab{flex:1 1 0;min-width:0;min-height:44px;padding:.35rem .4rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .8rem/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.3rem;transition:all .15s ease;text-align:center;overflow-wrap:anywhere}
 .am-week-subtab.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
-.am-week-custom-banner{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-radius:12px;background:var(--mint);color:var(--on-mint);font-size:.82rem;font-weight:700;margin-bottom:.85rem}
-.am-dinner-card{display:flex;gap:.75rem;padding:.8rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.65rem;align-items:flex-start;max-width:100%;box-sizing:border-box;overflow:hidden}
-.am-dinner-media{width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none;background:var(--card);display:flex;align-items:center;justify-content:center}
+.am-week-custom-banner{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:12px;background:var(--mint);color:var(--on-mint);font-size:.8rem;font-weight:700;margin-bottom:.6rem}
+.am-dinner-card{display:flex;flex-direction:column;gap:.48rem;padding:.68rem .72rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);margin-bottom:.52rem;max-width:100%;box-sizing:border-box;min-width:0}
+.am-dinner-card.is-locked{border-color:var(--primary);border-width:1.5px;background:color-mix(in srgb,var(--mint) 16%,var(--paper))}
+.am-dinner-main{display:flex;gap:.5rem;align-items:flex-start;min-width:0;width:100%}
+.am-dinner-top{display:flex;gap:.6rem;align-items:flex-start;flex:1 1 0;min-width:0;cursor:pointer;border-radius:10px}
+.am-dinner-top:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.am-dinner-media{width:52px;height:52px;min-width:52px;min-height:52px;aspect-ratio:1/1;border-radius:12px;overflow:hidden;flex:none;background:var(--card);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
 .am-dinner-media img{width:100%;height:100%;object-fit:cover;display:block}
-.am-dinner-media .placeholder{font-size:1.8rem}
-.am-dinner-info{flex:1;min-width:0;overflow:hidden}
-.am-dinner-header{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin-bottom:.25rem}
-.am-dinner-day{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--primary);background:var(--mint);padding:2px 8px;border-radius:999px}
-.am-dinner-title{font-weight:750;font-size:.96rem;line-height:1.25;color:var(--ink);word-break:break-word}
-.am-dinner-meta{font-size:.78rem;color:var(--muted);margin-top:.2rem}
-.am-dinner-actions{display:flex;flex-wrap:wrap;gap:.35rem;flex:none;align-items:center}
-.am-dinner-actions button{min-height:48px;padding:.35rem .8rem;font-size:.8rem;display:inline-flex;align-items:center;justify-content:center}
+.am-dinner-media .placeholder{font-size:1.55rem;line-height:1}
+.am-dinner-info{flex:1 1 0;min-width:0}
+.am-dinner-header{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;margin-bottom:.18rem}
+.am-dinner-day{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--primary);background:var(--mint);padding:2px 8px;border-radius:999px;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.am-dinner-lock-badge{font-size:.68rem;font-weight:800;color:var(--on-mint);background:var(--mint);border:1px solid var(--primary);padding:1px 7px;border-radius:999px;white-space:normal;max-width:100%}
+.am-dinner-side-badge{font-size:.68rem;font-weight:800;color:var(--ink);background:color-mix(in srgb,var(--amber) 22%,var(--paper));border:1px solid var(--amber);padding:1px 7px;border-radius:999px;white-space:normal;max-width:100%;display:inline-flex;align-items:center;gap:.25rem}
+.am-dinner-title{font-weight:750;font-size:.96rem;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}
+.am-dinner-meta{font-size:.78rem;line-height:1.3;color:var(--muted);margin-top:.16rem;overflow-wrap:anywhere}
+.am-dinner-more-btn{width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;flex:none;border-radius:12px!important;font-size:18px!important;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.am-dinner-more-btn[aria-expanded="true"]{background:var(--mint)!important;color:var(--on-mint)!important;border-color:var(--primary)!important}
+.am-dinner-menu{display:flex;flex-wrap:wrap;gap:.4rem;padding-top:.45rem;border-top:1px solid var(--line)}
+.am-dinner-menu[hidden]{display:none}
+.am-dinner-menu button{flex:1 1 5rem;min-height:44px;padding:.35rem .5rem;font-size:.8rem;font-weight:700;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;min-width:0}
+.am-dinner-menu button[aria-pressed="true"]{background:var(--mint)!important;color:var(--on-mint)!important;border-color:var(--primary)!important}
+.am-dinner-menu button:disabled{opacity:.55;cursor:not-allowed}
+.am-week-empty{padding:1rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);text-align:left;font-size:.9rem;color:var(--ink)}
+.am-week-empty-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.7rem}
+.am-week-controls-grid{display:flex;flex-direction:column;gap:.55rem;margin:.35rem 0 .25rem}
+.am-week-control-row{display:flex;flex-direction:column;align-items:stretch;gap:.28rem}
+.am-week-control-label{font-weight:750;font-size:.84rem;color:var(--ink)}
+.am-hh-group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem;width:100%}
+.am-hh-group .am-hh-btn{width:100%;min-height:44px;min-width:0;padding:.35rem .25rem;display:inline-flex;align-items:center;justify-content:center}
+.am-time-group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;width:100%}
+.am-time-btn{width:100%;min-height:44px;padding:.35rem .4rem;font-size:.8rem;font-weight:700;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+#app .am-time-btn[aria-pressed="true"],.am-time-btn[aria-pressed="true"]{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:var(--primary-btn)!important;font-weight:800!important}
+.am-diet-group{display:flex;flex-wrap:wrap;gap:.35rem;width:100%}
+.am-diet-btn{min-height:38px!important;padding:.25rem .6rem!important;font-size:.76rem!important;font-weight:700!important;border-radius:999px!important;flex:0 1 auto!important}
+#app .am-diet-btn[aria-pressed="true"],.am-diet-btn[aria-pressed="true"]{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:var(--primary-btn)!important;font-weight:800!important}
+.am-week-prefs-btn{background:none;border:0;padding:0;margin:0;color:var(--primary);font:inherit;font-weight:750;text-decoration:underline;cursor:pointer}
+.am-week-budget-wrap{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.am-week-budget-input{width:6.6rem;min-height:44px;padding:.35rem .6rem;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 .88rem inherit}
+.am-cupboard-aisle-group{display:flex;flex-direction:column;gap:.45rem;margin-top:.55rem}
+.am-cupboard-aisle-group:first-child{margin-top:0}
+.am-cupboard-aisle-head{display:flex;align-items:center;justify-content:space-between;font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--primary);padding:.2rem .1rem .05rem;border-bottom:1px solid var(--line)}
+.am-cupboard-bulk-tag{display:inline-block;margin-top:.2rem;padding:1px 7px;border-radius:999px;background:var(--mint);color:var(--on-mint);font-size:.72rem;font-weight:750}
+.am-batch-bulk{display:inline-block;margin-top:.12rem;font-size:.74rem;font-weight:750;color:var(--primary)}
+#app .am-hh-btn[aria-pressed="true"],.am-hh-btn[aria-pressed="true"]{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:var(--primary-btn)!important;font-weight:800!important}
 .am-planner-meal-card{align-items:flex-start}
 .am-planner-card-controls{display:flex;align-items:center;gap:.35rem;margin-top:.45rem;flex-wrap:wrap;width:100%}
 .am-planner-day-select{min-height:48px;padding:.3rem .55rem;font-size:.8rem;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:650;flex:1 1 90px}
 .am-planner-card-controls .list-btn{min-height:48px;padding:.35rem .8rem;font-size:.8rem;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
 .am-planner-card-controls .list-btn.danger{background:var(--card);color:var(--red);border-color:var(--line)}
-.am-cupboard-box{padding:.9rem 1rem;border:1px solid var(--line);border-radius:16px;background:var(--paper);margin-bottom:.85rem}
+.am-cupboard-box{padding:.72rem;border:1px solid var(--line);border-radius:16px;background:var(--paper);margin-bottom:.85rem}
 .am-cupboard-box h4{margin:0 0 .35rem;font-size:.95rem;font-weight:750}
 .am-cupboard-helper-btn{display:inline-flex;align-items:center;gap:.35rem;min-height:48px;padding:.45rem .95rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--primary);font:700 .8rem inherit;cursor:pointer;margin:.45rem 0 .75rem}
-.am-cupboard-item{display:flex;align-items:center;justify-content:space-between;gap:.55rem;min-height:48px;padding:.2rem 0;border-bottom:1px solid var(--line);font-size:.88rem}
-.am-cupboard-item:last-child{border-bottom:0}
-.am-cupboard-item label{display:flex;align-items:center;gap:.45rem;cursor:pointer;flex:1;min-width:0}
-.am-cupboard-item input[type=checkbox]{accent-color:var(--primary);margin:-2px -6px -2px -13px}
-.am-cupboard-meals{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
-.am-week-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem;flex-wrap:wrap}
-.am-week-actions button{min-height:48px;padding:.5rem 1rem;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+#amCupboardItemsList{display:flex;flex-direction:column;gap:.6rem}
+.am-cupboard-item{display:flex;flex-direction:column;align-items:stretch;gap:.5rem;padding:.68rem .6rem;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:.9rem}
+.am-cupboard-top{display:flex;align-items:flex-start;gap:.4rem;min-width:0}
+.am-cupboard-item input[type=checkbox]{accent-color:var(--primary);flex:none;margin:-6px 0 -6px -8px!important;width:48px!important;height:48px!important}
+.am-cupboard-text{display:block;flex:1;min-width:0;padding-top:.45rem;cursor:pointer}
+.am-cupboard-name{display:block;font-size:.92rem;font-weight:700;line-height:1.3;color:var(--ink);word-break:break-word}
+.am-cupboard-meals{display:block;margin-top:.18rem;font-size:.76rem;line-height:1.3;color:var(--muted);white-space:normal;overflow:visible;max-width:none}
+.am-cupboard-remembered{display:inline-block;margin-left:.35rem;padding:.08rem .42rem;border-radius:999px;background:var(--paper);border:1px solid var(--line);font-size:.68rem;font-weight:700;color:var(--muted);vertical-align:middle}
+.am-cupboard-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem;width:100%}
+.am-cupboard-chips .list-btn{width:100%;min-width:0;min-height:48px!important;padding:.3rem .22rem!important;border-radius:10px!important;font-size:.74rem!important;line-height:1.15!important;font-weight:700!important;white-space:normal!important;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+#app .am-cupboard-chips .list-btn[aria-pressed="true"],.am-cupboard-chips .list-btn[aria-pressed="true"]{background:var(--primary-btn)!important;color:var(--primary-btn-fg)!important;border-color:var(--primary-btn)!important}
+@media(max-width:420px){#week{width:calc(100% - 1rem)}.am-week-head-sticky{padding:.75rem .8rem .5rem}.am-week-scroll{padding:.6rem .8rem .75rem}.am-week-actions{padding:.5rem .8rem calc(.6rem + env(safe-area-inset-bottom))}}
+.am-week-actions{position:sticky;bottom:0;z-index:3;display:flex;justify-content:space-between;align-items:stretch;gap:.4rem;margin:0;padding:.55rem 1rem calc(.65rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.am-week-actions button{min-height:44px;padding:.4rem .6rem;display:inline-flex;align-items:center;justify-content:center;text-align:center;font-size:.82rem;line-height:1.18;min-width:0;white-space:normal;overflow-wrap:break-word}
+.am-week-actions button[hidden]{display:none}
+.am-week-actions #weekClose{flex:1 1 4.5rem;padding:.4rem .65rem}
+.am-week-actions #weekToggleReviewBtn{flex:2 1 8.5rem}
+.am-week-actions #weekAdd{flex:2 1 8.5rem}
 .am-browse-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.75rem;flex-wrap:wrap}
 .am-browse-head h3{margin:0!important;line-height:1.2;font-size:1.15rem;font-weight:800;flex:1 1 auto}
 .am-meal-filters{display:flex;flex-wrap:wrap;gap:.45rem;overflow:visible;padding:.55rem 0 .35rem;margin:0}
@@ -1010,7 +1070,8 @@ refreshCurrent()
 .am-batch-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.25rem}
 .am-batch-title{margin:0;font-size:.92rem;font-weight:800;color:var(--on-mint)}
 .am-batch-meta{font-size:.74rem;font-weight:750;color:var(--primary)}
-.am-batch-summary{margin:0 0 .5rem;font-size:.82rem;line-height:1.4;color:var(--ink)}
+.am-batch-summary{margin:0 0 .35rem;font-size:.82rem;line-height:1.38;color:var(--ink)}
+.am-batch-explain{margin:0 0 .45rem;font-size:.78rem;line-height:1.36;color:var(--muted)}
 .am-batch-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem}
 .am-batch-item{display:flex;flex-direction:column;gap:.1rem;padding:.4rem .55rem;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:.82rem}
 .am-batch-item-top{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;font-weight:750;color:var(--ink)}
@@ -1024,29 +1085,73 @@ body.in-end-of-shop .header-copy{gap:.55rem}
 body.in-end-of-shop .header-inner{gap:.14rem .5rem}
 </style>
 <dialog id="week">
-  <div class="am-dialog-head">
-    <h3>Your dinners</h3>
-    <button type="button" class="am-dialog-close" id="weekCloseHeader" aria-label="Close dinners dialog">✕</button>
+  <div class="am-week-head-sticky">
+    <div class="am-dialog-head">
+      <h3>Your dinners</h3>
+      <button type="button" class="am-dialog-close" id="weekCloseHeader" aria-label="Close dinners dialog">✕</button>
+    </div>
+    <div id="weekPlanSummary" class="am-week-summary-bar" hidden>
+      <span id="weekPlanSummaryText" class="am-week-summary-text"></span>
+      <button type="button" class="list-btn am-week-prefs-toggle" id="weekPrefsBtn" aria-expanded="false" aria-controls="weekPrefsSheet">Preferences</button>
+    </div>
   </div>
-  <p class="catalog-note" id="weekLabelNote" style="margin:.15rem 0 .25rem">Filtered by your dietary settings · Always check the label.</p>
-  <div id="weekHouseholdRow" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin:.35rem 0">
-    <span style="font-weight:750">Cooking for:</span>
-    <button type="button" class="list-btn am-hh-btn" data-hh="2" aria-pressed="false" style="min-height:48px;min-width:48px">2</button>
-    <button type="button" class="list-btn am-hh-btn" data-hh="3" aria-pressed="false" style="min-height:48px;min-width:48px">3</button>
-    <button type="button" class="list-btn am-hh-btn" data-hh="4" aria-pressed="false" style="min-height:48px;min-width:48px">4</button>
-    <button type="button" class="list-btn am-hh-btn" data-hh="5" aria-pressed="false" style="min-height:48px;min-width:48px">5+</button>
+  <div class="am-week-scroll">
+    <section id="weekPrefsSheet" class="am-week-prefs-sheet" hidden aria-label="Dinner preferences">
+      <div class="am-week-prefs-head">
+        <h4>Preferences</h4>
+        <button type="button" class="add-btn am-week-prefs-done" id="weekPrefsDoneBtn">Apply &amp; done</button>
+      </div>
+      <p class="catalog-note" id="weekLabelNote" style="margin:.1rem 0 .55rem">Using your saved preferences · Always check the label.</p>
+      <div class="am-week-controls-grid">
+        <div id="weekHouseholdRow" class="am-week-control-row">
+          <span class="am-week-control-label">Cooking for:</span>
+          <div class="am-hh-group" role="group" aria-label="Household size">
+            <button type="button" class="list-btn am-hh-btn" data-hh="2" aria-pressed="false">2</button>
+            <button type="button" class="list-btn am-hh-btn" data-hh="3" aria-pressed="false">3</button>
+            <button type="button" class="list-btn am-hh-btn" data-hh="4" aria-pressed="false">4</button>
+            <button type="button" class="list-btn am-hh-btn" data-hh="5" aria-pressed="false">5+</button>
+          </div>
+        </div>
+        <div id="weekMaxTimeRow" class="am-week-control-row">
+          <span class="am-week-control-label">Max time:</span>
+          <div class="am-time-group" role="group" aria-label="Max cook time">
+            <button type="button" class="list-btn am-time-btn" data-maxtime="0" aria-pressed="true">Any</button>
+            <button type="button" class="list-btn am-time-btn" data-maxtime="30" aria-pressed="false">≤ 30 min</button>
+            <button type="button" class="list-btn am-time-btn" data-maxtime="45" aria-pressed="false">≤ 45 min</button>
+          </div>
+        </div>
+        <div id="weekBudgetRow" class="am-week-budget-wrap">
+          <label for="weekBudgetInput" class="am-week-control-label">Budget cap (£, optional):</label>
+          <input type="number" id="weekBudgetInput" class="am-week-budget-input" inputmode="decimal" min="0" step="1" placeholder="e.g. 35" aria-label="Weekly dinner budget cap in pounds">
+        </div>
+        <div id="weekDietaryRow" class="am-week-control-row">
+          <span class="am-week-control-label">Dietary focus:</span>
+          <div class="am-diet-group" role="group" aria-label="Dietary preferences">
+            <button type="button" class="list-btn am-diet-btn" data-diet="high-protein" aria-pressed="false">High-protein</button>
+            <button type="button" class="list-btn am-diet-btn" data-diet="vegetarian" aria-pressed="false">Vegetarian</button>
+            <button type="button" class="list-btn am-diet-btn" data-diet="gluten-free" aria-pressed="false">Gluten-free</button>
+            <button type="button" class="list-btn am-diet-btn" data-diet="dairy-free" aria-pressed="false">Dairy-free</button>
+            <button type="button" class="list-btn am-diet-btn" data-diet="low-carb" aria-pressed="false">Low-carb</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="weekMainBody">
+      <div class="am-week-subtabs">
+        <button type="button" class="am-week-subtab active" id="amWeekTabDinners">Dinners</button>
+        <button type="button" class="am-week-subtab" id="amWeekTabCupboard">🛒 Cupboard Check</button>
+      </div>
+      <div id="weekSubRow" class="am-week-subrow">
+        <div id="weekActiveChips" class="am-week-active-chips" hidden></div>
+        <button type="button" class="am-week-reroll-link" id="weekRerollBtn">🎲 Re-roll</button>
+      </div>
+      <div id="weekOverBudgetBanner" class="am-week-overbudget-bar" hidden></div>
+      <div id="weekCustomBanner" class="am-week-custom-banner" hidden></div>
+      <div id="weekBatchCard" class="am-batch-card" hidden></div>
+      <div id="weekList"></div>
+      <div id="weekCupboardView" hidden></div>
+    </div>
   </div>
-  <label id="weekLeftoversToggle" style="display:flex;align-items:center;gap:.5rem;min-height:48px;margin:.15rem 0 .35rem">
-    <input type="checkbox" id="weekLeftoversNight"> One leftovers night
-  </label>
-  <div class="am-week-subtabs">
-    <button type="button" class="am-week-subtab active" id="amWeekTabDinners">🍽️ 5 Dinners</button>
-    <button type="button" class="am-week-subtab" id="amWeekTabCupboard">🛒 Ingredients & Cupboard Check</button>
-  </div>
-  <div id="weekCustomBanner" class="am-week-custom-banner" hidden></div>
-  <div id="weekBatchCard" class="am-batch-card" hidden></div>
-  <div id="weekList"></div>
-  <div id="weekCupboardView" hidden></div>
   <div class="am-week-actions">
     <button type="button" class="list-btn" id="weekClose">Cancel</button>
     <button type="button" class="list-btn" id="weekToggleReviewBtn">Review cupboard →</button>
@@ -1075,10 +1180,18 @@ let cupboardOpened=false;
 const cupboardChecked=new Set();
 const cupboardSome=new Set();
 const rememberedCupboard=new Set();
+const lockedIds=new Set();
+const expandedMenuIds=new Set();
+let maxCookMins=0;
+let prefsSheetOpen=false;
+let prefsNeedReroll=false;
+let catalogLoading=false;
+let rerollSeed=0;
 let lastSwappedOutId=null;
 let leftoversNight=false;
 const HOUSEHOLD_KEY="aislemate-household-size-v1";
 const CUPBOARD_KEY="aislemate-cupboard-v1";
+const MAX_COOK_KEY="aislemate-max-cook-v1";
 const DAY_SHORT=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MON_SHORT=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
@@ -1118,7 +1231,7 @@ function slotDate(i){
   d.setHours(12,0,0,0);
   d.setDate(d.getDate()+1+i);
   const iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-  return{iso,day:DAY_SHORT[d.getDay()],label:`${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}`};
+  return{iso,day:DAY_SHORT[d.getDay()],label:`${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MON_SHORT[d.getMonth()]} ${d.getFullYear()}`};
 }
 function dinnerCatalogue(){
   const house=typeof HOUSE_MEALS!=="undefined"?HOUSE_MEALS:[];
@@ -1131,29 +1244,188 @@ function dinnerCatalogue(){
     merged.push(meal);
   }
   for(const meal of custom){if(meal)merged.push(meal);}
-  const filtered=merged.filter(m=>m&&!/breakfast/i.test(m.name||"")&&(!m.mealType||m.mealType==="dinner"||!/breakfast/i.test(String(m.mealType))));
+  const filtered=merged.filter(m=>{
+    if(!m)return false;
+    if(typeof ShoppingCore.isDinnerEligible==="function")return ShoppingCore.isDinnerEligible(m);
+    if(m.mealType&&String(m.mealType).toLowerCase()!=="dinner")return false;
+    return !/breakfast/i.test(String(m.name||""));
+  });
   return typeof ShoppingCore.deduplicateRecipes==="function"?ShoppingCore.deduplicateRecipes(filtered):filtered;
 }
 function rankedDinnerPool(){
   return ShoppingCore.rankRecipes(dinnerCatalogue(),store.preferences,store.dietaryRequirements).slice(0,120);
 }
+function loadMaxCookMins(){
+  try{
+    const stored=Number(localStorage.getItem(MAX_COOK_KEY));
+    if(stored===30||stored===45)return stored;
+  }catch{}
+  return 0;
+}
+function saveMaxCookMins(n){
+  maxCookMins=n===30||n===45?n:0;
+  try{localStorage.setItem(MAX_COOK_KEY,String(maxCookMins));}catch{}
+}
+function proteinLabel(p){
+  if(p==="chicken")return "Chicken";
+  if(p==="beef")return "Beef";
+  if(p==="pork")return "Pork";
+  if(p==="fish")return "Fish";
+  if(p==="veggie")return "Veggie";
+  return "";
+}
+function isProteinBucketLabel(val){
+  const s=String(val||"").trim().toLowerCase();
+  return /^(chicken & poultry|beef, pork & lamb|fish & seafood|seafood & fish|vegetarian & vegan|gluten-free & vegan|high-protein|50\/50 family|family classics|supermarket quick|freezer aisle|one-pan family|trending comfort|new ideas|kid-friendly|community classics)$/.test(s);
+}
+function detectProtein(meal){
+  if(!meal)return "";
+  const ingText=(meal.ingredients||[])
+    .filter(ing=>ing&&ing.include!==false)
+    .map(ing=>typeof ing==="string"?ing:String(ing.name||""))
+    .join(" ")
+    .toLowerCase();
+  const hay=`${String(meal.name||"").toLowerCase()} ${ingText}`;
+  const isVeggieMeal=Boolean(meal.dietary?.vegetarian||meal.dietary?.vegan);
+  if(!isVeggieMeal){
+    if(/\bchicken\b(?!\s+(?:stock|broth|bouillon|cube))/i.test(hay))return "chicken";
+    if(/\b(?:beef|steak|brisket|sirloin|ribeye|rump)\b(?!\s+(?:stock|broth|bouillon|cube))/i.test(hay))return "beef";
+    if(/\b(?:pork|bacon|ham|gammon|chorizo|sausage|sausages|chipolata|lardons|pancetta|pepperoni)\b/i.test(hay))return "pork";
+    if(/\b(?:salmon|cod|haddock|tuna|prawns?|shrimp|fish|mackerel|sea bass|hake|pollock)\b(?!\s+sauce)/i.test(hay))return "fish";
+  }
+  if(isVeggieMeal||/\b(?:tofu|halloumi|lentil|lentils|chickpea|chickpeas|black beans?|kidney beans?|butter beans?|cannellini|quorn|paneer)\b/i.test(hay))return "veggie";
+  return "";
+}
+function lookupPrefTier(prefsMap,keys){
+  if(!prefsMap||typeof prefsMap!=="object")return "";
+  const normKeys=new Set();
+  for(const k of keys){
+    const low=String(k||"").toLowerCase().trim();
+    if(!low)continue;
+    normKeys.add(low);
+    if(typeof ShoppingCore.canonicalBatchNorm==="function")normKeys.add(ShoppingCore.canonicalBatchNorm(low));
+    if(typeof ShoppingCore.canonicalIngredientId==="function")normKeys.add(ShoppingCore.canonicalIngredientId(low));
+  }
+  for(const [rawK,val] of Object.entries(prefsMap)){
+    const low=String(rawK||"").toLowerCase().trim();
+    const canon=typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(low):low;
+    if(normKeys.has(low)||normKeys.has(canon))return String(val||"");
+  }
+  return "";
+}
+function proteinDisliked(p){
+  const prefs=store.preferences?.ingredients||{};
+  const keys={
+    chicken:["chicken","chicken breast","chicken thigh","chicken breasts","chicken thighs"],
+    beef:["beef","beef mince","steak","minced beef"],
+    pork:["pork","pork mince","pork chops","bacon","sausage","sausages","ham"],
+    fish:["fish","salmon","cod","tuna","prawns","haddock"],
+    veggie:["tofu","chickpea","chickpeas","lentils","quorn"]
+  }[p]||[];
+  const tier=lookupPrefTier(prefs,keys);
+  return tier==="EXCLUDE"||tier==="DISLIKE";
+}
+function preferredProteinFromStore(){
+  const prefs=store.preferences?.ingredients||{};
+  const map=[
+    ["chicken",["chicken","chicken breast","chicken thigh","chicken breasts","chicken thighs"]],
+    ["beef",["beef","beef mince","steak","minced beef"]],
+    ["pork",["pork","pork mince","pork chops","sausage","sausages","bacon","chorizo"]],
+    ["fish",["fish","salmon","cod","tuna","prawns","haddock"]],
+    ["veggie",["tofu","chickpeas","chickpea","lentils","halloumi","beans","black beans","quorn"]],
+  ];
+  for(const tier of ["LOVE","LIKE"]){
+    for(const [protein,keys] of map){
+      for(const k of keys){
+        const low=k.toLowerCase();
+        const canon=typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(low):low;
+        const matched=Object.entries(prefs).some(([pk,pv])=>{
+          if(pv!==tier)return false;
+          const pLow=pk.toLowerCase();
+          const pCanon=typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(pLow):pLow;
+          return pLow===low||pCanon===canon;
+        });
+        if(matched)return protein;
+      }
+    }
+  }
+  return "";
+}
+function resolveBatchProtein(pool){
+  const safePool=(pool||[]).filter(Boolean);
+  const counts={chicken:0,beef:0,pork:0,fish:0,veggie:0};
+  for(const m of safePool){
+    const p=detectProtein(m);
+    if(p&&Object.prototype.hasOwnProperty.call(counts,p))counts[p]++;
+  }
+  const loved=preferredProteinFromStore();
+  if(loved&&counts[loved]>=2&&!proteinDisliked(loved))return loved;
+  const diet=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements.map(x=>String(x).toLowerCase()):[];
+  const vegOnly=diet.some(x=>x.includes("vegetarian")||x.includes("vegan"));
+  if(vegOnly&&counts.veggie>=2)return "veggie";
+  if(counts.chicken>=3&&!proteinDisliked("chicken"))return "chicken";
+  let best="",bestCount=0;
+  for(const p of ["chicken","beef","pork","veggie","fish"]){
+    if(counts[p]>bestCount&&!proteinDisliked(p)){best=p;bestCount=counts[p];}
+  }
+  return bestCount>=3?best:"";
+}
+function batchProteinSummary(list){
+  const counts={};
+  for(const m of (list||[])){
+    if(!m||m.leftoversOf)continue;
+    const p=detectProtein(m);
+    if(!p)continue;
+    counts[p]=(counts[p]||0)+1;
+  }
+  let top="",topCount=0;
+  for(const [p,c] of Object.entries(counts)){
+    if(c>topCount){top=p;topCount=c;}
+  }
+  return topCount>=2?{protein:top,label:proteinLabel(top),count:topCount}:null;
+}
 function ingredientIds(meal){
   return new Set((meal.ingredients||[]).map(ing=>{
+    if(!ing||ing.include===false||ing.inCupboard===true)return"";
     const name=typeof ing==="string"?ing:(ing&&ing.name)||"";
-    return ShoppingCore.canonicalIngredientId?ShoppingCore.canonicalIngredientId(name):ShoppingCore.normalizeName(name);
+    if(typeof ShoppingCore.isPantryStapleForBatching==="function"&&ShoppingCore.isPantryStapleForBatching(name))return"";
+    return ShoppingCore.canonicalBatchNorm?ShoppingCore.canonicalBatchNorm(name):(ShoppingCore.canonicalIngredientId?ShoppingCore.canonicalIngredientId(name):ShoppingCore.normalizeName(name));
   }).filter(Boolean));
 }
-function varietyScore(meal,picked){
+function mainIngredientIds(meal){
+  return new Set((meal.ingredients||[]).map(ing=>{
+    if(!ing||ing.include===false||ing.inCupboard===true)return"";
+    const name=typeof ing==="string"?ing:(ing&&ing.name)||"";
+    const isMain=typeof ShoppingCore.isMainBatchIngredient==="function"
+      ?ShoppingCore.isMainBatchIngredient(name)
+      :!(typeof ShoppingCore.isPantryStapleForBatching==="function"&&ShoppingCore.isPantryStapleForBatching(name));
+    if(!isMain)return"";
+    return ShoppingCore.canonicalBatchNorm?ShoppingCore.canonicalBatchNorm(name):ShoppingCore.normalizeName(name);
+  }).filter(Boolean));
+}
+function varietyScore(meal,picked,targetProtein=""){
   let score=Number(meal.rankRawScore)||0;
-  const ids=ingredientIds(meal);
-  let shared=0;
+  const mainIds=mainIngredientIds(meal);
+  const allIds=ingredientIds(meal);
+  let sharedMain=0;
+  let sharedOther=0;
   for(const p of picked){
-    const pids=ingredientIds(p);
-    for(const id of ids)if(pids.has(id))shared++;
+    const pMain=mainIngredientIds(p);
+    const pAll=ingredientIds(p);
+    for(const id of mainIds)if(pMain.has(id))sharedMain++;
+    for(const id of allIds)if(!mainIds.has(id)&&pAll.has(id))sharedOther++;
   }
-  score+=Math.min(6,2*shared);
-  if(picked.some(p=>p.category&&meal.category&&p.category===meal.category))score-=8;
-  if(picked.some(p=>p.method&&meal.method&&p.method===meal.method))score-=8;
+  // Batch cooking / bulk buying: reward shared main ingredients and group up to 3 dinners
+  // around the user's preferred/batch protein (in different styles/cuisines) to cut the food bill.
+  score+=Math.min(12,4*sharedMain)+Math.min(2,sharedOther);
+  const effectiveTarget=targetProtein||"";
+  const mealProtein=effectiveTarget?detectProtein(meal):"";
+  if(effectiveTarget&&mealProtein===effectiveTarget){
+    const sameProteinCount=picked.filter(p=>p&&!p.leftoversOf&&detectProtein(p)===effectiveTarget).length;
+    score+=sameProteinCount<3?14:-6;
+  }
+  if(meal.category&&!isProteinBucketLabel(meal.category)&&picked.some(p=>p.category&&p.category===meal.category))score-=8;
+  if(meal.method&&!isProteinBucketLabel(meal.method)&&picked.some(p=>p.method&&p.method===meal.method))score-=8;
   if(meal.cuisine&&picked.some(p=>p.cuisine&&p.cuisine===meal.cuisine))score-=6;
   const quickPicked=picked.filter(p=>(Number(p.totalTimeMins)||999)<=30).length;
   if((Number(meal.totalTimeMins)||999)<=30&&quickPicked<2)score+=2;
@@ -1168,26 +1440,68 @@ function betterPick(a,b){
 }
 function candidatePool(excludeIds){
   const onList=new Set((activeList().meals||[]).map(x=>x.recipeId).filter(Boolean));
-  return rankedDinnerPool().filter(m=>m&&m.id&&!onList.has(m.id)&&!excludeIds.has(m.id));
+  const pool=rankedDinnerPool().filter(m=>{
+    if(!m||!m.id||onList.has(m.id)||excludeIds.has(m.id))return false;
+    if(maxCookMins>0){
+      const mins=Number(m.totalTimeMins)||0;
+      if(!mins||mins>maxCookMins)return false;
+    }
+    return true;
+  });
+  return pool;
 }
-function pickDinners(n,excludeIds=new Set()){
+function pickDinners(n,excludeIds=new Set(),seedPicked=[]){
   const pool=candidatePool(excludeIds);
-  const picked=[];
-  while(picked.length<n&&pool.length){
-    let best=null;
+  const picked=seedPicked.filter(Boolean).map(p=>cloneMeal(p));
+  const targetProtein=resolveBatchProtein([...picked,...pool]);
+  const target=picked.length+n;
+  while(picked.length<target&&pool.length){
+    const ranked=[];
     for(const meal of pool){
       if(picked.some(p=>p.id===meal.id))continue;
       const scored=cloneMeal(meal);
       scored.rankScore=meal.rankScore;scored.rankRawScore=meal.rankRawScore;
-      scored._pickScore=varietyScore(meal,picked);
-      if(!best||betterPick(scored,best))best=scored;
+      scored._pickScore=varietyScore(meal,picked,targetProtein);
+      ranked.push(scored);
     }
-    if(!best)break;
+    if(!ranked.length)break;
+    ranked.sort((a,b)=>betterPick(a,b)?-1:betterPick(b,a)?1:0);
+    const windowSize=Math.min(ranked.length,rerollSeed>0?8:1);
+    const pickIdx=rerollSeed>0?(rerollSeed+picked.length)%windowSize:0;
+    const best=ranked[pickIdx]||ranked[0];
     picked.push(best);
     const idx=pool.findIndex(x=>x.id===best.id);
     if(idx>=0)pool.splice(idx,1);
   }
-  return picked;
+  return picked.slice(seedPicked.length);
+}
+function rerollUnlocked(){
+  const dinners=picks.filter(p=>!p.leftoversOf);
+  const targetCount=leftoversNight?4:5;
+  const locked=dinners.filter(p=>p&&p.id&&lockedIds.has(p.id));
+  const exclude=new Set(dinners.map(p=>p.id).filter(Boolean));
+  rerollSeed=(rerollSeed+1)%1000;
+  const needed=Math.max(0,targetCount-locked.length);
+  let replacements=pickDinners(needed,exclude,locked);
+  if(replacements.length<needed){
+    const fallbackExclude=new Set(locked.map(p=>p.id));
+    for(const r of replacements)fallbackExclude.add(r.id);
+    replacements=[...replacements,...pickDinners(needed-replacements.length,fallbackExclude,[...locked,...replacements])];
+  }
+  let rIdx=0;
+  const next=[];
+  for(let i=0;i<targetCount;i++){
+    const existing=dinners[i];
+    if(existing&&lockedIds.has(existing.id)){
+      next.push(existing);
+    }else if(rIdx<replacements.length){
+      next.push(replacements[rIdx++]);
+    }else if(existing){
+      next.push(existing);
+    }
+  }
+  picks=applyLeftoversPlan(next);
+  return picks;
 }
 function chooseBatchIndex(four){
   const withStorage=four.map((m,i)=>({m,i})).filter(x=>String(x.m.storage||"").trim());
@@ -1233,23 +1547,40 @@ function scaledPicks(opts={}){
   const hh=householdSize();
   const dropHave=opts.dropHave===true;
   const halveSome=opts.halveSome!==false;
-  return picks.filter(m=>!m.leftoversOf).map(m=>{
+  return picks.map((m,idx)=>({m,idx})).filter(({m})=>!m.leftoversOf).map(({m,idx})=>{
     const copy=cloneMeal(m);
+    copy.day=slotDate(idx).day;
     const base=Number(m.servings)||4;
     let mult=hh/base;
     if(m._batchCook)mult*=2;
-    copy.ingredients=(m.ingredients||[]).filter(ing=>ing&&ing.include!==false&&ing.inCupboard!==true).map(ing=>{
-      const parsed=ShoppingCore.shoppingIngredient(ing);
+    copy.ingredients=(m.ingredients||[]).filter(ing=>{
+      if(!ing||ing.include===false||ing.inCupboard===true)return false;
+      if(typeof ShoppingCore.isWaterIngredient==="function"&&ShoppingCore.isWaterIngredient(ing))return false;
+      return true;
+    }).map(ing=>{
+      const parsed=typeof ShoppingCore.canonicalizeIngredient==="function"
+        ?ShoppingCore.canonicalizeIngredient(ing)
+        :ShoppingCore.shoppingIngredient(ing);
       let qty=scaleQty(parsed.qty,parsed.unit||ing.unit,mult);
-      const norm=ShoppingCore.normalizeName(parsed.name);
-      if(halveSome&&cupboardSome.has(norm)){
+      const norm=parsed.canonicalId||(typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(parsed.name):ShoppingCore.normalizeName(parsed.name));
+      const baseNorm=ShoppingCore.normalizeName(parsed.name);
+      if(halveSome&&(cupboardSome.has(norm)||cupboardSome.has(baseNorm))){
         qty=isEachUnit(parsed.unit||ing.unit)?Math.max(1,Math.ceil(qty/2-1e-9)):Math.round((qty/2)*100)/100;
       }
-      return{...ing,name:parsed.name,qty,unit:parsed.unit||ing.unit||"each"};
+      return{
+        ...ing,
+        name:parsed.name,
+        qty,
+        unit:parsed.unit||ing.unit||"each",
+        ...(norm?{canonicalId:norm}:{}),
+        ...(parsed.prepNote?{prepNote:parsed.prepNote}:{}),
+      };
     }).filter(ing=>{
+      if(typeof ShoppingCore.isWaterIngredient==="function"&&ShoppingCore.isWaterIngredient(ing))return false;
       if(!dropHave)return true;
-      const parsed=ShoppingCore.shoppingIngredient(ing);
-      return !cupboardChecked.has(ShoppingCore.normalizeName(parsed.name));
+      const canonId=ing.canonicalId||(typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(ing.name):ShoppingCore.normalizeName(ing.name));
+      const baseNorm=ShoppingCore.normalizeName(ing.name);
+      return !(cupboardChecked.has(canonId)||cupboardChecked.has(baseNorm));
     });
     copy.servings=m._batchCook?hh*2:hh;
     return copy;
@@ -1263,10 +1594,11 @@ function bestSwapFor(index,preferCheaper){
   if(current.id)exclude.add(current.id);
   if(lastSwappedOutId)exclude.add(lastSwappedOutId);
   const pool=candidatePool(exclude);
+  const targetProtein=resolveBatchProtein([...others,...pool]);
   const scored=pool.map(meal=>{
     const copy=cloneMeal(meal);
     copy.rankScore=meal.rankScore;copy.rankRawScore=meal.rankRawScore;
-    copy._pickScore=varietyScore(meal,others);
+    copy._pickScore=varietyScore(meal,others,targetProtein);
     return copy;
   }).sort((a,b)=>betterPick(a,b)?-1:betterPick(b,a)?1:0);
   if(!preferCheaper)return scored[0]||null;
@@ -1297,46 +1629,52 @@ function bestSwapFor(index,preferCheaper){
   return best;
 }
 
-function getBatchSummary(){
+function computePlanState(){
   const estFn=typeof window.AisleMateEstimatePrice==="function"
     ?(item)=>window.AisleMateEstimatePrice(item)
     :null;
   const pricesMap=(typeof window.PRICES==="object"&&window.PRICES?.items)||{};
-  const meals=scaledPicks({dropHave:true,halveSome:true});
-  if(typeof ShoppingCore.computePlannerBatching==="function"){
-    return ShoppingCore.computePlannerBatching(meals,{
-      excludedNorms:new Set(),
-      estimatePriceFn:estFn,
-      pricesMap
-    });
-  }
-  return{mealCount:meals.length,consolidatedItems:[],sharedItems:[],sharedCount:0,excludedCount:0,estimatedTotal:null,estimatedSaving:null};
+  const allScaledMeals=scaledPicks({dropHave:false,halveSome:true});
+  const buyScaledMeals=scaledPicks({dropHave:true,halveSome:true});
+  const perMealCounts=new Map();
+  allScaledMeals.forEach(m=>{
+    if(m&&m.id){
+      perMealCounts.set(m.id,(m.ingredients||[]).length);
+    }
+  });
+  const batchAll=typeof ShoppingCore.computePlannerBatching==="function"
+    ?ShoppingCore.computePlannerBatching(allScaledMeals,{excludedNorms:new Set(),estimatePriceFn:estFn,pricesMap})
+    :{mealCount:allScaledMeals.length,consolidatedItems:[],sharedItems:[],sharedCount:0,stapleSharedCount:0,waterDroppedCount:0,excludedCount:0,estimatedTotal:null,estimatedSaving:null};
+  const batchBuy=typeof ShoppingCore.computePlannerBatching==="function"
+    ?ShoppingCore.computePlannerBatching(buyScaledMeals,{excludedNorms:new Set(),estimatePriceFn:estFn,pricesMap})
+    :{mealCount:buyScaledMeals.length,consolidatedItems:[],sharedItems:[],sharedCount:0,stapleSharedCount:0,waterDroppedCount:0,excludedCount:0,estimatedTotal:null,estimatedSaving:null};
+  const dinnerCount=picks.filter(p=>p&&!p.leftoversOf).length;
+  const totalCookMins=picks.reduce((sum,p)=>p&&!p.leftoversOf?sum+(Number(p.totalTimeMins)||0):sum,0);
+  const perDinnerEstimate=batchBuy.estimatedTotal!==null&&dinnerCount>0
+    ?Math.round((batchBuy.estimatedTotal/dinnerCount)*100)/100
+    :null;
+  return{
+    allScaledMeals,
+    buyScaledMeals,
+    perMealCounts,
+    cupboardItems:batchAll.consolidatedItems,
+    buyItems:batchBuy.consolidatedItems,
+    buyCount:batchBuy.consolidatedItems.length,
+    batch:batchBuy,
+    dinnerCount,
+    totalCookMins,
+    perDinnerEstimate,
+    waterDroppedCount:batchAll.waterDroppedCount||0,
+    excludedCount:Math.max(0,batchAll.consolidatedItems.length-batchBuy.consolidatedItems.length),
+  };
+}
+
+function getBatchSummary(){
+  return computePlanState().batch;
 }
 
 function getAllConsolidatedIngredients(){
-  const meals=scaledPicks({dropHave:false,halveSome:true});
-  if(typeof ShoppingCore.computePlannerBatching==="function"){
-    return ShoppingCore.computePlannerBatching(meals,{excludedNorms:new Set()}).consolidatedItems;
-  }
-  const map=new Map();
-  meals.forEach((meal)=>{
-    const ings=meal.ingredients||[];
-    ings.forEach((ing)=>{
-      const parsed=ShoppingCore.shoppingIngredient(ing);
-      const norm=ShoppingCore.normalizeName(parsed.name);
-      const dim=(parsed.unit==="kg"||parsed.unit==="g")?"mass":(parsed.unit==="l"||parsed.unit==="ml")?"vol":(parsed.unit||"each");
-      const key=norm+"|"+dim;
-      if(!map.has(key)){
-        map.set(key,{norm,name:parsed.name,qty:parsed.qty||1,unit:parsed.unit||"each",displayQty:`${parsed.qty||1}${parsed.unit&&parsed.unit!=="each"?" "+parsed.unit:""}`,meals:[meal.name]});
-      }else{
-        const entry=map.get(key);
-        entry.qty+=parsed.qty||1;
-        entry.displayQty=`${Math.round(entry.qty*100)/100}${entry.unit&&entry.unit!=="each"?" "+entry.unit:""}`;
-        if(!entry.meals.includes(meal.name))entry.meals.push(meal.name);
-      }
-    });
-  });
-  return [...map.values()];
+  return computePlanState().cupboardItems;
 }
 
 function getConsolidatedIngredients(){
@@ -1346,10 +1684,11 @@ function getConsolidatedIngredients(){
 function renderBatchCard(){
   const host=$("#weekBatchCard");
   if(!host)return;
-  if(!picks.length){host.hidden=true;host.replaceChildren();return;}
-  const summary=getBatchSummary();
+  if(!picks.length||activeWeekTab!=="cupboard"){host.hidden=true;if(!picks.length)host.replaceChildren();return;}
+  const planState=computePlanState();
+  const summary=planState.batch;
   const shared=summary.sharedItems||[];
-  const topShared=shared.slice(0,5);
+  const topShared=shared.slice(0,6);
   host.hidden=false;
 
   const head=document.createElement("div");
@@ -1369,17 +1708,20 @@ function renderBatchCard(){
   const parts=[];
   if(summary.estimatedTotal!==null){
     parts.push(`Estimated shop total: £${summary.estimatedTotal.toFixed(2)}`);
+    if(planState.perDinnerEstimate!==null){
+      parts.push(`~£${planState.perDinnerEstimate.toFixed(2)}/dinner (est.)`);
+    }
   }
   if(summary.estimatedSaving!==null&&summary.estimatedSaving>0){
-    parts.push(`Est. saving ~£${summary.estimatedSaving.toFixed(2)} by sharing packs`);
+    parts.push(`Est. saving ~£${summary.estimatedSaving.toFixed(2)} vs separate packs`);
   }
-  if(summary.excludedCount>0){
-    parts.push(`${summary.excludedCount} cupboard item${summary.excludedCount===1?"":"s"} excluded`);
+  if(planState.excludedCount>0){
+    parts.push(`${planState.excludedCount} cupboard item${planState.excludedCount===1?"":"s"} skipped`);
   }
   line.textContent=parts.length
     ?parts.join(" · ")
     :(shared.length
-      ?`These ${shared.length} ingredient${shared.length===1?" is":"s are"} combined across your 5 dinners so you buy once.`
+      ?`These ${shared.length} ingredient${shared.length===1?" is":"s are"} combined across your dinners so you buy once.`
       :"Swap a dinner to see overlapping ingredients combined automatically.");
 
   host.replaceChildren(head,line);
@@ -1387,14 +1729,12 @@ function renderBatchCard(){
   const explain=document.createElement("p");
   explain.className="am-batch-explain";
   const sharedCount=summary.sharedCount||shared.length||0;
-  explain.textContent=`Picked for you: different dinners that share ${sharedCount} ingredients, so you buy once and waste less`;
+  const proteinBatch=batchProteinSummary(picks);
+  const proteinText=proteinBatch?`Batched around ${proteinBatch.label.toLowerCase()} (${proteinBatch.count} dinners) so you can buy a larger value pack once. `:"";
+  explain.textContent=sharedCount>0
+    ?`${proteinText}Picked for you: different dinners that share ${sharedCount} main/fresh ingredient${sharedCount===1?"":"s"} (salt, pepper, oil and water excluded), so you buy bulk packs once and waste less.`
+    :`${proteinText}No shared fresh ingredients across these dinners — salt, pepper, oil and water are excluded from batching.`;
   host.append(explain);
-  if(summary.estimatedSaving!==null&&summary.estimatedSaving>0){
-    const saveLine=document.createElement("p");
-    saveLine.className="am-batch-saving";
-    saveLine.textContent=`Est. saving ~£${summary.estimatedSaving.toFixed(2)} by sharing packs`;
-    host.append(saveLine);
-  }
   const budget=Number(store.budgets?.[activeList().id])||0;
   if(summary.estimatedTotal!==null){
     if(budget>0){
@@ -1412,9 +1752,9 @@ function renderBatchCard(){
         swapPrice.textContent="Swap priciest dinner";
         swapPrice.style.minHeight="48px";
         swapPrice.onclick=()=>{
-          const dinnerPicks=picks.filter(p=>!p.leftoversOf);
-          let priciest=0,bestCost=-1;
-          dinnerPicks.forEach((meal,idx)=>{
+          let priciest=-1,bestCost=-1;
+          picks.forEach((meal,idx)=>{
+            if(!meal||meal.leftoversOf||lockedIds.has(meal.id))return;
             const hh=householdSize();
             const base=Number(meal.servings)||4;
             let mult=hh/base;if(meal._batchCook)mult*=2;
@@ -1430,6 +1770,10 @@ function renderBatchCard(){
               :null;
             if(cost!=null&&cost>bestCost){bestCost=cost;priciest=idx;}
           });
+          if(priciest<0){
+            if(typeof toast==="function")toast("Unlock a dinner to swap for a cheaper option");
+            return;
+          }
           const old=picks[priciest];
           const replacement=bestSwapFor(priciest,true);
           if(!replacement){
@@ -1465,10 +1809,20 @@ function renderBatchCard(){
       const qty=document.createElement("span");
       qty.textContent=item.displayQty||"";
       top.append(nm,qty);
+      if(item.bulkLabel){
+        const bulk=document.createElement("span");
+        bulk.className="am-batch-bulk";
+        bulk.textContent=item.estimatedSaving!=null&&item.estimatedSaving>0
+          ?`${item.bulkLabel} · est. ~£${item.estimatedSaving.toFixed(2)} saved vs separate packs`
+          :item.bulkLabel;
+        li.append(top,bulk);
+      }else{
+        li.append(top);
+      }
       const why=document.createElement("span");
       why.className="am-batch-why";
       why.textContent=`Shared by ${item.mealCount} dinners: ${item.meals.join(", ")}`;
-      li.append(top,why);
+      li.append(why);
       ul.append(li);
     });
     host.append(ul);
@@ -1482,30 +1836,255 @@ function renderBatchCard(){
   }
 }
 
+function swapPriciestDinner(){
+  let priciest=-1,bestCost=-1;
+  picks.forEach((meal,idx)=>{
+    if(!meal||meal.leftoversOf||lockedIds.has(meal.id))return;
+    const hh=householdSize();
+    const base=Number(meal.servings)||4;
+    let mult=hh/base;if(meal._batchCook)mult*=2;
+    const clone=cloneMeal(meal);
+    clone.ingredients=(meal.ingredients||[]).filter(ing=>ing.include!==false).map(ing=>{
+      const parsed=ShoppingCore.shoppingIngredient(ing);
+      return{...ing,qty:scaleQty(parsed.qty,parsed.unit,mult),unit:parsed.unit||"each",name:parsed.name};
+    });
+    const estFn=typeof window.AisleMateEstimatePrice==="function"?(item)=>window.AisleMateEstimatePrice(item):null;
+    const pricesMap=(typeof window.PRICES==="object"&&window.PRICES?.items)||{};
+    const cost=typeof ShoppingCore.computePlannerBatching==="function"
+      ?ShoppingCore.computePlannerBatching([clone],{excludedNorms:cupboardChecked,estimatePriceFn:estFn,pricesMap}).estimatedTotal
+      :null;
+    if(cost!=null&&cost>bestCost){bestCost=cost;priciest=idx;}
+  });
+  if(priciest<0){
+    if(typeof toast==="function")toast("Unlock a dinner to swap for a cheaper option");
+    return;
+  }
+  const old=picks[priciest];
+  const replacement=bestSwapFor(priciest,true);
+  if(!replacement){
+    if(typeof toast==="function")toast("No cheaper dinner fits this plan");
+    return;
+  }
+  picks[priciest]=replacement;
+  lastSwappedOutId=old.id;
+  picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+  draw();
+  if(typeof toast==="function")toast(`Swapped ${old.name} for ${replacement.name}`,()=>{
+    picks[priciest]=old;
+    lastSwappedOutId=null;
+    picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+    draw();
+  });
+}
+
+function renderActivePrefChips(){
+  const host=$("#weekActiveChips");
+  if(!host)return;
+  const hh=householdSize();
+  const budget=Number(store.budgets?.[activeList().id])||0;
+  const diet=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements.filter(Boolean):[];
+  const chips=[];
+  if(hh!==4)chips.push({label:`For ${hh===5?"5+":hh}`,action:()=>togglePrefsSheet(true)});
+  if(maxCookMins>0)chips.push({label:`≤ ${maxCookMins} min`,action:()=>togglePrefsSheet(true)});
+  if(budget>0)chips.push({label:`Cap £${budget}`,action:()=>togglePrefsSheet(true)});
+  if(diet.length)chips.push({label:diet.length>1?`${diet[0]} +${diet.length-1}`:diet[0],action:()=>togglePrefsSheet(true)});
+  host.hidden=!chips.length;
+  host.replaceChildren(...chips.map(ch=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="am-week-chip-btn";
+    b.textContent=ch.label;
+    b.onclick=ch.action;
+    return b;
+  }));
+}
+
+function togglePrefsSheet(forceOpen){
+  prefsSheetOpen=typeof forceOpen==="boolean"?forceOpen:!prefsSheetOpen;
+  if(!prefsSheetOpen){
+    if(prefsNeedReroll){
+      prefsNeedReroll=false;
+      rerollUnlocked();
+    }
+    draw();
+    return;
+  }
+  syncHouseholdButtons();
+  syncMaxTimeButtons();
+  syncDietaryButtons();
+  syncSavedPrefsNote();
+  syncBudgetInput();
+  syncButtons();
+}
+
 function syncButtons(){
-  const consolidated=getConsolidatedIngredients();
-  const buyCount=consolidated.filter(it=>!cupboardChecked.has(it.norm)).length;
+  const planState=computePlanState();
+  const buyCount=planState.buyCount;
   const weekAdd=$("#weekAdd");
+  const weekClose=$("#weekClose");
   const toggleBtn=$("#weekToggleReviewBtn");
+  const cupboardTab=$("#amWeekTabCupboard");
+  const dinnersTab=$("#amWeekTabDinners");
+  const summaryBar=$("#weekPlanSummary");
+  const summaryText=$("#weekPlanSummaryText");
+  const rerollBtn=$("#weekRerollBtn");
+  const subRow=$("#weekSubRow");
+  const prefsSheet=$("#weekPrefsSheet");
+  const prefsBtn=$("#weekPrefsBtn");
+  const mainBody=$("#weekMainBody");
+  const overBudgetBar=$("#weekOverBudgetBanner");
   renderBatchCard();
 
+  if(prefsSheet)prefsSheet.hidden=!prefsSheetOpen;
+  if(mainBody)mainBody.hidden=prefsSheetOpen;
+  if(prefsBtn)prefsBtn.setAttribute("aria-expanded",String(prefsSheetOpen));
+
+  if(dinnersTab){
+    dinnersTab.textContent=picks.length?`Dinners (${picks.length})`:"Dinners";
+  }
+  if(cupboardTab){
+    cupboardTab.textContent=`🛒 Cupboard Check (${buyCount})`;
+  }
+  if(summaryBar&&summaryText){
+    if(picks.length){
+      summaryBar.hidden=false;
+      const parts=[];
+      parts.push(`${planState.dinnerCount} dinner${planState.dinnerCount===1?"":"s"}`);
+      if(planState.batch.estimatedTotal!==null){
+        parts.push(`Est. £${planState.batch.estimatedTotal.toFixed(2)}`);
+      }
+      if(planState.batch.sharedCount>0){
+        parts.push(`${planState.batch.sharedCount} bulk buy${planState.batch.sharedCount===1?"":"s"}`);
+      }
+      summaryText.textContent=parts.join(" · ");
+    }else{
+      summaryBar.hidden=false;
+      summaryText.textContent=catalogLoading?"Finding your 5 dinners…":"No matching dinners found";
+    }
+  }
+  if(subRow)subRow.hidden=activeWeekTab!=="dinners"||!picks.length;
+  renderActivePrefChips();
+  if(rerollBtn){
+    const unlockedCount=picks.filter(p=>p&&!p.leftoversOf&&!lockedIds.has(p.id)).length;
+    rerollBtn.disabled=unlockedCount===0;
+  }
+  if(overBudgetBar){
+    const budget=Number(store.budgets?.[activeList().id])||0;
+    const estTotal=planState.batch.estimatedTotal;
+    if(activeWeekTab==="dinners"&&budget>0&&estTotal!==null&&estTotal>budget&&picks.length){
+      const over=estTotal-budget;
+      overBudgetBar.hidden=false;
+      const msg=document.createElement("span");
+      msg.textContent=`£${over.toFixed(2)} over £${budget.toFixed(0)} cap`;
+      const btn=document.createElement("button");
+      btn.type="button";
+      btn.className="list-btn";
+      btn.textContent="Swap priciest dinner";
+      btn.onclick=()=>swapPriciestDinner();
+      overBudgetBar.replaceChildren(msg,btn);
+    }else{
+      overBudgetBar.hidden=true;
+      overBudgetBar.replaceChildren();
+    }
+  }
+
+  if(prefsSheetOpen){
+    if(weekClose)weekClose.hidden=false;
+    if(toggleBtn)toggleBtn.hidden=true;
+    weekAdd.hidden=true;
+    return;
+  }
+  if(toggleBtn)toggleBtn.hidden=false;
   if(activeWeekTab==="dinners"){
     $("#weekList").hidden=false;
     $("#weekCupboardView").hidden=true;
     $("#amWeekTabDinners").classList.add("active");
     $("#amWeekTabCupboard").classList.remove("active");
-    if(toggleBtn)toggleBtn.textContent=`Review cupboard (${consolidated.length} items) →`;
-    weekAdd.textContent="Add all to my list";
+    if(weekClose)weekClose.hidden=false;
+    if(toggleBtn)toggleBtn.textContent=`Review cupboard (${buyCount} items) →`;
+    weekAdd.hidden=true;
+    weekAdd.textContent=buyCount?`Add ${buyCount} item${buyCount===1?"":"s"} to list`:"Nothing to add";
   }else{
     $("#weekList").hidden=true;
     $("#weekCupboardView").hidden=false;
     $("#amWeekTabDinners").classList.remove("active");
     $("#amWeekTabCupboard").classList.add("active");
+    if(weekClose)weekClose.hidden=true;
     if(toggleBtn)toggleBtn.textContent="← Back to dinners";
-    weekAdd.textContent=buyCount?`Commit to shopping list (${buyCount} items)`:"Nothing to add";
+    weekAdd.hidden=false;
+    weekAdd.textContent=buyCount?`Add ${buyCount} item${buyCount===1?"":"s"} to list`:"Nothing to add";
   }
   weekAdd.disabled=!picks.length||(activeWeekTab==="cupboard"&&buyCount===0);
-  if(!picks.length)$("#weekList").textContent="No new dinners fit this list and your dietary settings.";
+  if(!picks.length){
+    const empty=document.createElement("div");
+    empty.className="am-week-empty";
+    const msg=document.createElement("p");
+    msg.style.margin="0";
+    msg.textContent=catalogLoading
+      ?"Loading recipes for your week…"
+      :(maxCookMins>0
+        ?`No dinners under ${maxCookMins} min match your list and preferences.`
+        :"No dinners match your current list and preferences.");
+    empty.append(msg);
+    if(!catalogLoading){
+      const act=document.createElement("div");
+      act.className="am-week-empty-actions";
+      const prefsEmptyBtn=document.createElement("button");
+      prefsEmptyBtn.type="button";
+      prefsEmptyBtn.id="weekEmptyPrefsBtn";
+      prefsEmptyBtn.className="list-btn";
+      prefsEmptyBtn.textContent="Adjust preferences";
+      prefsEmptyBtn.onclick=()=>togglePrefsSheet(true);
+      act.append(prefsEmptyBtn);
+      if(maxCookMins>0||(store.budgets?.[activeList().id]>0)){
+        const resetBtn=document.createElement("button");
+        resetBtn.type="button";
+        resetBtn.id="weekResetFiltersBtn";
+        resetBtn.className="list-btn";
+        resetBtn.textContent="Reset filters";
+        resetBtn.onclick=()=>{
+          saveMaxCookMins(0);
+          if(store.budgets)delete store.budgets[activeList().id];
+          if(typeof saveStore==="function")saveStore();
+          rebuildPlan();
+          draw();
+        };
+        act.append(resetBtn);
+      }
+      empty.append(act);
+    }
+    $("#weekList").replaceChildren(empty);
+  }
+}
+
+const PLANNER_AISLE_ORDER=["fruit","meat","dairy","chilled","bakery","cupboard","breakfast","frozen","hotdrinks","drinks","treats","alcohol","house","health","baby","pets","other"];
+
+function openDinnerViewAt(m,i){
+  if(typeof openRecipe!=="function")return;
+  if(m.leftoversOf){
+    const donorIdx=picks.findIndex(p=>p&&p.id===m.leftoversOf);
+    const donor=donorIdx>=0?picks[donorIdx]:null;
+    if(donor){openDinnerViewAt(donor,donorIdx);return;}
+  }
+  openRecipe(m,{viewOnly:true,backLabel:"← Back",dinnerIndex:i});
+}
+
+function openDinnerRecipeAt(m,i){
+  if(typeof openRecipe!=="function")return;
+  if(m.leftoversOf){
+    const donorIdx=picks.findIndex(p=>p&&p.id===m.leftoversOf);
+    const donor=donorIdx>=0?picks[donorIdx]:null;
+    if(donor){openDinnerRecipeAt(donor,donorIdx);return;}
+  }
+  openRecipe(m,{
+    isDinnerPlan:true,
+    backLabel:"← Back",
+    dinnerIndex:i,
+    onDinnerPlanSave:(customizedMeal)=>{
+      picks[i]=customizedMeal;
+      draw();
+    }
+  });
 }
 
 function draw(){
@@ -1514,26 +2093,40 @@ function draw(){
   if(banner){
     if(customCount>0){
       banner.hidden=false;
-      banner.innerHTML=`✏️ <span><strong>${customCount}</strong> of 5 dinners customised with your ingredients</span>`;
+      banner.innerHTML=`✏️ <span><strong>${customCount}</strong> of ${picks.length} dinners customised</span>`;
     }else{
       banner.hidden=true;
     }
   }
 
+  const planState=computePlanState();
   $("#weekList").replaceChildren(...picks.map((m,i)=>{
+    const isLocked=!m.leftoversOf&&lockedIds.has(m.id);
+    const isMenuOpen=!m.leftoversOf&&expandedMenuIds.has(m.id);
     const card=document.createElement("article");
-    card.className="am-dinner-card";
+    card.className=`am-dinner-card${isLocked?" is-locked":""}`;
+
+    const mainRow=document.createElement("div");
+    mainRow.className="am-dinner-main";
+
+    const topRow=document.createElement("div");
+    topRow.className="am-dinner-top";
+    topRow.setAttribute("role","button");
+    topRow.setAttribute("tabindex","0");
+    topRow.setAttribute("aria-label",`View recipe for ${m.name}`);
+    topRow.onclick=()=>openDinnerViewAt(m,i);
+    topRow.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openDinnerViewAt(m,i);}};
 
     const media=document.createElement("div");
     media.className="am-dinner-media";
     const imgUrl=(typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[m.name])||m.thumbnail;
     if(imgUrl&&(imgUrl.startsWith("http")||imgUrl.startsWith("./")||imgUrl.startsWith("/"))){
       const img=document.createElement("img");
-      img.src=imgUrl;img.alt=m.name;img.loading="lazy";img.referrerPolicy="no-referrer";
-      img.onerror=()=>{media.innerHTML='<span class="placeholder">🍽️</span>'};
+      img.src=imgUrl;img.alt=m.name;img.loading="lazy";img.decoding="async";img.width=56;img.height=56;img.referrerPolicy="no-referrer";
+      img.onerror=()=>{media.innerHTML=`<span class="placeholder" aria-hidden="true">${m.emoji||"🍽️"}</span>`};
       media.append(img);
     }else{
-      media.innerHTML=`<span class="placeholder">${m.emoji||"🍽️"}</span>`;
+      media.innerHTML=`<span class="placeholder" aria-hidden="true">${m.emoji||"🍽️"}</span>`;
     }
 
     const info=document.createElement("div");
@@ -1546,149 +2139,209 @@ function draw(){
     dayPill.textContent=slotDate(i).label;
     head.append(dayPill);
 
-    if(typeof isRecipeBookmarked==="function"&&isRecipeBookmarked(m)){
-      const flag=document.createElement("span");
-      flag.className="am-recipe-saved-flag";
-      flag.textContent="★ Saved";
-      head.append(flag);
+    if(isLocked){
+      const lockBadge=document.createElement("span");
+      lockBadge.className="am-dinner-lock-badge";
+      lockBadge.textContent="🔒 Locked";
+      head.append(lockBadge);
     }
-    if(m.isCustomized){
-      const custBadge=document.createElement("span");
-      custBadge.className="am-recipe-saved-flag";
-      custBadge.style.cssText="background:var(--amber-soft);color:var(--on-amber-soft);";
-      custBadge.textContent="✏️ Customised";
-      head.append(custBadge);
+
+    const needsAccompaniments=!m.leftoversOf&&(typeof isMealIncomplete==="function"?isMealIncomplete(m):false);
+    if(needsAccompaniments){
+      const sideBadge=document.createElement("span");
+      sideBadge.className="am-dinner-side-badge";
+      sideBadge.textContent="⚠️ Needs accompaniments";
+      sideBadge.title=`${m.name} usually needs sides or accompaniments to make a full dinner`;
+      head.append(sideBadge);
     }
 
     const title=document.createElement("div");
     title.className="am-dinner-title";
     title.textContent=m.name;
 
+    const cleanCount=m.leftoversOf?0:(planState.perMealCounts.get(m.id)??(m.ingredients?.length||0));
+    const ingLabel=m.leftoversOf?"No extra shopping needed":`${cleanCount} ingredient${cleanCount===1?"":"s"}`;
     const meta=document.createElement("div");
     meta.className="am-dinner-meta";
-    meta.textContent=[m.cuisine,m.method||null,m.totalTimeMins?`${m.totalTimeMins} min`:null,`${m.ingredients?.length||0} ingredients`].filter(Boolean).join(" · ");
+    meta.textContent=[m.totalTimeMins?`${m.totalTimeMins} min`:null,ingLabel].filter(Boolean).join(" · ");
 
     info.append(head,title,meta);
-    if(m.leftoversOf){
-      const note=document.createElement("p");
-      note.className="am-dinner-meta";
-      note.textContent=m.note||`Leftovers ${slotDate(i).day} — reheat once`;
-      info.append(note);
-      if(m.storage){
-        const storage=document.createElement("p");
-        storage.className="catalog-note";
-        storage.textContent=m.storage;
-        info.append(storage);
-      }
-    } else if(m._batchCook){
-      const note=document.createElement("p");
-      note.className="am-dinner-meta";
-      const left=picks.find(p=>p.leftoversOf);
-      note.textContent=`Batch cook — leftovers ${left?slotDate(picks.indexOf(left)).day:slotDate(4).day}`;
-      info.append(note);
-    }
+    topRow.append(media,info);
+    mainRow.append(topRow);
 
-    const actions=document.createElement("div");
-    actions.className="am-dinner-actions";
+    if(!m.leftoversOf){
+      const moreBtn=document.createElement("button");
+      moreBtn.type="button";
+      moreBtn.className="list-btn am-dinner-more-btn";
+      moreBtn.textContent="⋯";
+      moreBtn.setAttribute("aria-label",`More actions for ${m.name}`);
+      moreBtn.setAttribute("aria-expanded",String(isMenuOpen));
+      moreBtn.onclick=e=>{
+        e.stopPropagation();
+        if(expandedMenuIds.has(m.id))expandedMenuIds.delete(m.id);
+        else{expandedMenuIds.clear();expandedMenuIds.add(m.id);}
+        draw();
+      };
+      mainRow.append(moreBtn);
 
-    const custBtn=document.createElement("button");
-    custBtn.type="button";
-    custBtn.className="list-btn";
-    custBtn.textContent="Customise";
-    custBtn.setAttribute("aria-label",`Customise ingredients for ${m.name}`);
-    custBtn.onclick=()=>{
-      openRecipe(m,{
-        isDinnerPlan:true,
-        dinnerIndex:i,
-        onDinnerPlanSave:(customizedMeal)=>{
-          picks[i]=customizedMeal;
-          draw();
-        }
-      });
-    };
+      const menu=document.createElement("div");
+      menu.className="am-dinner-menu";
+      menu.hidden=!isMenuOpen;
 
-    const swapBtn=document.createElement("button");
-    swapBtn.type="button";
-    swapBtn.className="list-btn";
-    swapBtn.textContent="Swap";
-    swapBtn.setAttribute("aria-label",`Swap meal ${m.name}`);
-    swapBtn.onclick=()=>{
-      if(m.leftoversOf)return;
-      const other=bestSwapFor(i,false);
-      if(!other)return;
-      const old=picks[i];
-      picks[i]=other;
-      lastSwappedOutId=old.id;
-      picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
-      draw();
-      if(typeof toast==="function")toast(`Swapped ${old.name} for ${other.name}`,()=>{
-        picks[i]=old;
-        lastSwappedOutId=null;
+      const swapBtn=document.createElement("button");
+      swapBtn.type="button";
+      swapBtn.className="list-btn";
+      swapBtn.textContent=isLocked?"Locked":"↻ Swap";
+      swapBtn.disabled=isLocked;
+      swapBtn.setAttribute("aria-label",`Swap meal ${m.name}`);
+      swapBtn.onclick=()=>{
+        if(m.leftoversOf||lockedIds.has(m.id))return;
+        const other=bestSwapFor(i,false);
+        if(!other)return;
+        const old=picks[i];
+        picks[i]=other;
+        lastSwappedOutId=old.id;
+        expandedMenuIds.delete(old.id);
         picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
         draw();
-      });
-    };
+        if(typeof toast==="function")toast(`Swapped ${old.name} for ${other.name}`,()=>{
+          picks[i]=old;
+          lastSwappedOutId=null;
+          picks=applyLeftoversPlan(picks.filter(p=>!p.leftoversOf));
+          draw();
+        });
+      };
 
-    if(!m.leftoversOf)actions.append(custBtn,swapBtn);
-    card.append(media,info,actions);
+      const lockBtn=document.createElement("button");
+      lockBtn.type="button";
+      lockBtn.className="list-btn";
+      lockBtn.textContent=isLocked?"🔓 Unlock":"🔒 Lock";
+      lockBtn.setAttribute("aria-pressed",String(isLocked));
+      lockBtn.setAttribute("aria-label",isLocked?`Unlock ${m.name}`:`Lock ${m.name}`);
+      lockBtn.onclick=()=>{
+        if(lockedIds.has(m.id))lockedIds.delete(m.id);
+        else lockedIds.add(m.id);
+        expandedMenuIds.delete(m.id);
+        draw();
+      };
+
+      const custBtn=document.createElement("button");
+      custBtn.type="button";
+      custBtn.className="list-btn";
+      custBtn.textContent="✏️ Customise";
+      custBtn.setAttribute("aria-label",`Customise ingredients for ${m.name}`);
+      custBtn.onclick=()=>{
+        expandedMenuIds.delete(m.id);
+        openDinnerRecipeAt(m,i);
+      };
+
+      menu.append(swapBtn,lockBtn,custBtn);
+      card.append(mainRow,menu);
+    }else{
+      card.append(mainRow);
+    }
     return card;
   }));
 
   const cupboardView=$("#weekCupboardView");
-  const consolidated=getConsolidatedIngredients();
+  const consolidated=planState.cupboardItems;
   const box=document.createElement("div");
   box.className="am-cupboard-box";
   box.innerHTML=`
     <h4>Check your cupboards & fridge</h4>
-    <p class="catalog-note" style="margin:0 0 .35rem">Mark what you already have. Buy stays on the list; Have it and Have some stay out of the shop.</p>
+    <p class="catalog-note" style="margin:0 0 .35rem">Grouped by aisle · Buy adds full amount · Have some halves it · Have it skips it.</p>
     <button type="button" class="am-cupboard-helper-btn" id="amQuickStaplesBtn">Mark oil, salt, pepper… as already have.</button>
     <div id="amCupboardItemsList"></div>
   `;
   const itemsContainer=box.querySelector("#amCupboardItemsList");
+  const grouped=new Map();
   consolidated.forEach(item=>{
-    const isHave=cupboardChecked.has(item.norm);
-    const isSome=cupboardSome.has(item.norm);
-    const row=document.createElement("div");
-    row.className="am-cupboard-item";
-    const label=document.createElement("label");
-    const cb=document.createElement("input");
-    cb.type="checkbox";
-    cb.checked=!isHave;
-    cb.onchange=()=>{
-      if(cb.checked){cupboardChecked.delete(item.norm);cupboardSome.delete(item.norm);}
-      else{cupboardChecked.add(item.norm);cupboardSome.delete(item.norm);}
-      saveCupboardMemory();
-      draw();
-    };
-    const qtyText=item.displayQty||`${Math.round((item.qty||1)*100)/100}${item.unit&&item.unit!=="each"?` ${item.unit}`:""}`;
-    label.append(cb,`${qtyText} ${item.name}`);
-    const chips=document.createElement("span");
-    chips.style.cssText="display:inline-flex;gap:.3rem;flex-wrap:wrap";
-    [["Buy",()=>{cupboardChecked.delete(item.norm);cupboardSome.delete(item.norm);}],
-     ["Have it",()=>{cupboardChecked.add(item.norm);cupboardSome.delete(item.norm);}],
-     ["Have some",()=>{cupboardChecked.delete(item.norm);cupboardSome.add(item.norm);}]].forEach(([txt,fn])=>{
-      const chip=document.createElement("button");
-      chip.type="button";
-      chip.className="list-btn";
-      chip.style.minHeight="48px";
-      chip.textContent=txt;
-      const selected=(txt==="Buy"&&!isHave&&!isSome)||(txt==="Have it"&&isHave)||(txt==="Have some"&&isSome);
-      chip.setAttribute("aria-pressed",String(selected));
-      chip.onclick=()=>{fn();saveCupboardMemory();draw();};
-      chips.append(chip);
+    const aid=item.aisleId||"other";
+    if(!grouped.has(aid))grouped.set(aid,[]);
+    grouped.get(aid).push(item);
+  });
+  const orderedAisles=[...grouped.keys()].sort((a,b)=>{
+    const ia=PLANNER_AISLE_ORDER.indexOf(a);
+    const ib=PLANNER_AISLE_ORDER.indexOf(b);
+    return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b);
+  });
+  let rowSeq=0;
+  orderedAisles.forEach(aid=>{
+    const groupEl=document.createElement("section");
+    groupEl.className="am-cupboard-aisle-group";
+    const aisleHead=document.createElement("div");
+    aisleHead.className="am-cupboard-aisle-head";
+    const aisleLabel=typeof ShoppingCore.getAisleLabel==="function"?ShoppingCore.getAisleLabel(aid):aid;
+    const itemsInAisle=grouped.get(aid)||[];
+    const hTitle=document.createElement("span");
+    hTitle.textContent=aisleLabel;
+    const hCount=document.createElement("span");
+    hCount.textContent=String(itemsInAisle.length);
+    aisleHead.append(hTitle,hCount);
+    groupEl.append(aisleHead);
+
+    itemsInAisle.forEach(item=>{
+      const isHave=cupboardChecked.has(item.norm);
+      const isSome=cupboardSome.has(item.norm);
+      const row=document.createElement("div");
+      row.className="am-cupboard-item";
+      const top=document.createElement("div");
+      top.className="am-cupboard-top";
+      const cbId=`amCup-${String(item.norm||"").replace(/[^a-z0-9]+/gi,"-")}-${rowSeq++}`;
+      const cb=document.createElement("input");
+      cb.type="checkbox";
+      cb.id=cbId;
+      cb.checked=!isHave;
+      cb.setAttribute("aria-label",`Buy ${item.name}`);
+      cb.onchange=()=>{
+        if(cb.checked){cupboardChecked.delete(item.norm);cupboardSome.delete(item.norm);}
+        else{cupboardChecked.add(item.norm);cupboardSome.delete(item.norm);}
+        saveCupboardMemory();
+        draw();
+      };
+      const textWrap=document.createElement("label");
+      textWrap.className="am-cupboard-text";
+      textWrap.htmlFor=cbId;
+      const qtyText=item.displayQty||`${Math.round((item.qty||1)*100)/100}${item.unit&&item.unit!=="each"?` ${item.unit}`:""}`;
+      const nameEl=document.createElement("span");
+      nameEl.className="am-cupboard-name";
+      nameEl.textContent=`${qtyText} ${item.name}`;
+      if(rememberedCupboard.has(item.norm)&&(isHave||isSome)){
+        const badge=document.createElement("span");
+        badge.className="am-cupboard-remembered";
+        badge.textContent="remembered";
+        nameEl.append(badge);
+      }
+      const mealsNote=document.createElement("span");
+      mealsNote.className="am-cupboard-meals";
+      mealsNote.textContent=item.meals.join(", ");
+      mealsNote.title=`Used in: ${item.meals.join(", ")}`;
+      textWrap.append(nameEl,mealsNote);
+      if(item.coversNote){
+        const bulkTag=document.createElement("span");
+        bulkTag.className="am-cupboard-bulk-tag";
+        bulkTag.textContent=item.coversNote;
+        textWrap.append(bulkTag);
+      }
+      top.append(cb,textWrap);
+      const chips=document.createElement("div");
+      chips.className="am-cupboard-chips";
+      [["Buy",()=>{cupboardChecked.delete(item.norm);cupboardSome.delete(item.norm);}],
+       ["Have it",()=>{cupboardChecked.add(item.norm);cupboardSome.delete(item.norm);}],
+       ["Have some",()=>{cupboardChecked.delete(item.norm);cupboardSome.add(item.norm);}]].forEach(([txt,fn])=>{
+        const chip=document.createElement("button");
+        chip.type="button";
+        chip.className="list-btn";
+        chip.textContent=txt;
+        const selected=(txt==="Buy"&&!isHave&&!isSome)||(txt==="Have it"&&isHave)||(txt==="Have some"&&isSome);
+        chip.setAttribute("aria-pressed",String(selected));
+        chip.onclick=()=>{fn();saveCupboardMemory();draw();};
+        chips.append(chip);
+      });
+      row.append(top,chips);
+      groupEl.append(row);
     });
-    if(rememberedCupboard.has(item.norm)&&(isHave||isSome)){
-      const badge=document.createElement("span");
-      badge.className="am-cupboard-remembered";
-      badge.textContent="remembered";
-      chips.append(badge);
-    }
-    const mealsNote=document.createElement("span");
-    mealsNote.className="am-cupboard-meals";
-    mealsNote.textContent=item.meals.join(", ");
-    mealsNote.title=`Used in: ${item.meals.join(", ")}`;
-    row.append(label,chips,mealsNote);
-    itemsContainer.append(row);
+    itemsContainer.append(groupEl);
   });
 
   const quickStaplesBtn=box.querySelector("#amQuickStaplesBtn");
@@ -1723,6 +2376,107 @@ $("#weekToggleReviewBtn").onclick=()=>{
 $("#weekCloseHeader").onclick=()=>$("#week").close();
 $("#weekClose").onclick=()=>$("#week").close();
 
+function commitPlanToList(targetList){
+  if(!targetList||targetList._isPlaceholder){
+    if(typeof toast==="function")toast("Please pick or create a shopping list first.");
+    return;
+  }
+  store.noListSelected=false;
+  store.activeId=targetList.id;
+  const planState=computePlanState();
+  const commitItemCount=planState.buyCount;
+  const bulkNotesByNorm=new Map();
+  (planState.batch.sharedItems||[]).forEach(item=>{
+    if(item.norm&&item.coversNote)bulkNotesByNorm.set(item.norm,item.coversNote);
+  });
+  const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
+  if(dlg&&origShow)dlg.showModal=()=>{};
+  const before=JSON.stringify(targetList);
+  const beforeCount=(targetList.meals||[]).length;
+  const scaled=planState.buyScaledMeals;
+  const preExistingRows=new Set();
+  (targetList.sections||[]).forEach(sec=>(sec.items||[]).forEach(it=>preExistingRows.add(it)));
+  try{
+    picks.forEach((m,i)=>{
+      const slot=slotDate(i);
+      if(m.leftoversOf){
+        addMealToList({...m,ingredients:[],day:slot.day,date:slot.iso,servings:householdSize()},{targetList,direct:true,leftovers:true,skipPairings:true});
+        return;
+      }
+      const scaledMeal=scaled.find(s=>s.id===m.id)||m;
+      const filteredIngredients=(scaledMeal.ingredients||[]).filter(ing=>{
+        if(!ing||ing.include===false||ing.inCupboard===true)return false;
+        if(typeof ShoppingCore.isWaterIngredient==="function"&&ShoppingCore.isWaterIngredient(ing))return false;
+        const parsed=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient(ing):ShoppingCore.shoppingIngredient(ing);
+        const norm=parsed.canonicalId||(typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(parsed.name):ShoppingCore.normalizeName(parsed.name));
+        return !(cupboardChecked.has(norm)||cupboardChecked.has(ShoppingCore.normalizeName(parsed.name)));
+      }).map(ing=>{
+        const parsed=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient(ing):ShoppingCore.shoppingIngredient(ing);
+        const norm=typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(parsed.name):ShoppingCore.normalizeName(parsed.name);
+        const coversNote=bulkNotesByNorm.get(norm);
+        return coversNote?{...ing,note:ing.note?`${ing.note} · ${coversNote}`:coversNote}:ing;
+      });
+      const batchNote=m._batchCook?`Batch cook — leftovers ${slotDate(picks.findIndex(p=>p.leftoversOf)>=0?picks.findIndex(p=>p.leftoversOf):4).day}`:(m.note||"");
+      addMealToList({...m,ingredients:filteredIngredients,day:slot.day,date:slot.iso,servings:m._batchCook?householdSize()*2:householdSize(),note:batchNote},{targetList,direct:true,skipPairings:true});
+    });
+    for(const buyItem of (planState.buyItems||[])){
+      if(!String(buyItem.displayQty||"").includes("+"))continue;
+      const hits=[];
+      for(const sec of (targetList.sections||[])){
+        for(let idx=0;idx<(sec.items||[]).length;idx++){
+          const it=sec.items[idx];
+          if(preExistingRows.has(it))continue;
+          const itCanon=typeof ShoppingCore.canonicalBatchNorm==="function"?ShoppingCore.canonicalBatchNorm(it.name):ShoppingCore.normalizeName(it.name);
+          if((it.canonicalId&&buyItem.canonicalId&&it.canonicalId===buyItem.canonicalId)||itCanon===buyItem.norm){
+            hits.push({sec,it});
+          }
+        }
+      }
+      if(hits.length>1){
+        const primaryNormUnit=ShoppingCore.normalizeUnit(buyItem.unit||"each").unit;
+        const primaryHit=hits.find(h=>ShoppingCore.normalizeUnit(h.it.unit).unit===primaryNormUnit)||hits[0];
+        const keep=primaryHit.it;
+        const mergedSources=[];
+        hits.forEach(h=>{
+          if(Array.isArray(h.it.sources))mergedSources.push(...h.it.sources);
+          else if(h.it.source)mergedSources.push(h.it.source);
+        });
+        keep.qty=buyItem.qty;
+        keep.unit=buyItem.unit||keep.unit;
+        const extraNote=[buyItem.displayQty,buyItem.coversNote].filter(Boolean).join(" · ");
+        if(extraNote)keep.note=extraNote;
+        if(mergedSources.length)keep.sources=mergedSources;
+        for(const h of hits){
+          if(h.it===keep)continue;
+          const pos=h.sec.items.indexOf(h.it);
+          if(pos>=0)h.sec.items.splice(pos,1);
+        }
+      }
+    }
+  }finally{
+    if(dlg&&origShow)dlg.showModal=origShow;
+  }
+  const n=(targetList.meals||[]).length-beforeCount;
+  saveStore();
+  updateHeader();
+  renderFullList();
+  if(typeof renderListsManager==="function")renderListsManager();
+  if(typeof renderPlannerSubtab==="function")renderPlannerSubtab();
+  $("#week").close();
+  if(n<=0){
+    if(typeof toast==="function")toast(`Those dinners are already on “${targetList.name}”`);
+    return;
+  }
+  aisleIndex=-1;showView("tour");
+  if(typeof toast==="function")toast(`${n} dinner${n===1?"":"s"} (${commitItemCount} item${commitItemCount===1?"":"s"}) added to “${targetList.name}”!`,()=>{
+    Object.assign(targetList,JSON.parse(before));
+    targetList._done=null;
+    saveStore();updateHeader();renderFullList();
+    if(typeof renderListsManager==="function")renderListsManager();
+    if(typeof renderPlannerSubtab==="function")renderPlannerSubtab();
+  });
+}
+
 $("#weekAdd").onclick=()=>{
   if(activeWeekTab==="dinners"&&!cupboardOpened){
     activeWeekTab="cupboard";
@@ -1732,45 +2486,26 @@ $("#weekAdd").onclick=()=>{
     if(typeof toast==="function")toast("Check the cupboard before adding everything to your list.");
     return;
   }
-  const dlg=$("#pairingDialog"),origShow=dlg?.showModal;
-  if(dlg&&origShow)dlg.showModal=()=>{};
-  const list=activeList();
-  const before=JSON.stringify(list);
-  const beforeCount=(list.meals||[]).length;
-  const scaled=scaledPicks({dropHave:true,halveSome:true});
-  try{
-    picks.forEach((m,i)=>{
-      const slot=slotDate(i);
-      if(m.leftoversOf){
-        addMealToList({...m,ingredients:[],day:slot.day,date:slot.iso,servings:householdSize()},{direct:true,leftovers:true,skipPairings:true});
-        return;
-      }
-      const scaledMeal=scaled.find(s=>s.id===m.id)||m;
-      const filteredIngredients=(scaledMeal.ingredients||[]).filter(ing=>{
-        if(ing.include===false||ing.inCupboard===true)return false;
-        const parsed=ShoppingCore.shoppingIngredient(ing);
-        const norm=ShoppingCore.normalizeName(parsed.name);
-        return !cupboardChecked.has(norm);
-      });
-      const batchNote=m._batchCook?`Batch cook — leftovers ${slotDate(picks.findIndex(p=>p.leftoversOf)>=0?picks.findIndex(p=>p.leftoversOf):4).day}`: (m.note||"");
-      addMealToList({...m,ingredients:filteredIngredients,day:slot.day,date:slot.iso,servings:m._batchCook?householdSize()*2:householdSize(),note:batchNote},{direct:true,skipPairings:true});
-    });
-  }finally{
-    if(dlg&&origShow)dlg.showModal=origShow;
-  }
-  const n=(activeList().meals||[]).length-beforeCount;
-  $("#week").close();
-  if(n<=0){
-    if(typeof toast==="function")toast("Those dinners are already on your list");
+  const planState=computePlanState();
+  const buyCount=planState.buyCount;
+  if(!buyCount){
+    if(typeof toast==="function")toast("Nothing left to add to a list.");
     return;
   }
-  aisleIndex=-1;showView("tour");
-  if(typeof toast==="function")toast(`${n} dinner${n===1?"":"s"} added to your shopping list!`,()=>{
-    Object.assign(list,JSON.parse(before));
-    list._done=null;
-    saveStore();updateHeader();renderFullList();
-    if(typeof renderPlannerSubtab==="function")renderPlannerSubtab();
-  });
+  if(typeof window._amPickTargetList==="function"){
+    window._amPickTargetList({
+      title:`Add ${buyCount} item${buyCount===1?"":"s"} to which list?`,
+      subtitle:"Choose a shopping list or create a new one. Your planned dinners and ingredients will be added there.",
+      onSelect:(chosenList)=>commitPlanToList(chosenList)
+    });
+    return;
+  }
+  const fallbackList=activeList();
+  if(!fallbackList||fallbackList._isPlaceholder){
+    if(typeof toast==="function")toast("Create or select a shopping list first.");
+    return;
+  }
+  commitPlanToList(fallbackList);
 };
 
 const plan=document.createElement("button");plan.type="button";plan.id="planWeek";plan.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg><span>Plan 5 dinners for me</span>';
@@ -1786,39 +2521,143 @@ function syncHouseholdButtons(){
     btn.setAttribute("aria-pressed",String(on));
   });
 }
+function syncMaxTimeButtons(){
+  const t=String(maxCookMins||0);
+  document.querySelectorAll(".am-time-btn").forEach(btn=>{
+    btn.setAttribute("aria-pressed",String(btn.getAttribute("data-maxtime")===t));
+  });
+}
+function syncDietaryButtons(){
+  const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
+  document.querySelectorAll(".am-diet-btn").forEach(btn=>{
+    const diet=btn.getAttribute("data-diet");
+    btn.setAttribute("aria-pressed",activeReqs.includes(diet)?"true":"false");
+  });
+}
+document.querySelectorAll(".am-diet-btn").forEach(btn=>{
+  btn.onclick=()=>{
+    const diet=btn.getAttribute("data-diet");
+    if(!Array.isArray(store.dietaryRequirements))store.dietaryRequirements=[];
+    const idx=store.dietaryRequirements.indexOf(diet);
+    if(idx>=0)store.dietaryRequirements.splice(idx,1);
+    else store.dietaryRequirements.push(diet);
+    if(typeof saveStore==="function")saveStore();
+    syncDietaryButtons();
+    syncSavedPrefsNote();
+    prefsNeedReroll=true;
+    if(typeof refreshMealsForDietaryChange==="function")refreshMealsForDietaryChange();
+  };
+});
+function syncSavedPrefsNote(){
+  const el=$("#weekLabelNote");
+  if(!el)return;
+  const diet=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements.filter(Boolean):[];
+  const ings=store.preferences?.ingredients||{};
+  const lovedIngs=Object.entries(ings).filter(([,v])=>v==="LOVE"||v==="LIKE").map(([k])=>k);
+  const avoidedIngs=Object.entries(ings).filter(([,v])=>v==="DISLIKE"||v==="EXCLUDE").map(([k])=>k);
+  const cues=Object.entries(store.preferences?.cuisines||{}).filter(([,v])=>v==="LOVE"||v==="LIKE"||v===true).map(([k])=>k);
+  const parts=[];
+  if(diet.length)parts.push(`Dietary: ${diet.join(", ")}`);
+  if(lovedIngs.length)parts.push(`Favourites: ${lovedIngs.slice(0,3).join(", ")}${lovedIngs.length>3?"…":""}`);
+  if(avoidedIngs.length)parts.push(`Avoiding: ${avoidedIngs.slice(0,3).join(", ")}${avoidedIngs.length>3?"…":""}`);
+  if(cues.length)parts.push(`Cuisines: ${cues.slice(0,2).join(", ")}`);
+  const summaryText=parts.length
+    ?`Using saved preferences (${parts.join(" · ")}) · `
+    :"Using your saved preferences · ";
+  el.replaceChildren(document.createTextNode(summaryText));
+  const editBtn=document.createElement("button");
+  editBtn.type="button";
+  editBtn.id="weekEditPrefsBtn";
+  editBtn.className="am-week-prefs-btn";
+  editBtn.textContent="Edit in Settings";
+  editBtn.onclick=()=>{
+    const wk=$("#week");
+    if(wk?.open)wk.close();
+    if(typeof showView==="function")showView("lists");
+    const panel=$("#preferenceDetails");
+    if(panel){
+      panel.open=true;
+      setTimeout(()=>panel.scrollIntoView({behavior:"smooth",block:"start"}),80);
+    }
+  };
+  el.append(editBtn,document.createTextNode(" · Always check the label."));
+}
+function syncBudgetInput(){
+  const input=$("#weekBudgetInput");
+  if(!input)return;
+  const val=Number(store.budgets?.[activeList().id])||0;
+  input.value=val>0?String(val):"";
+}
 document.querySelectorAll(".am-hh-btn").forEach(btn=>{
   btn.onclick=()=>{
     saveHouseholdSize(btn.getAttribute("data-hh"));
     syncHouseholdButtons();
-    draw();
   };
 });
-const leftoversToggle=$("#weekLeftoversNight");
-if(leftoversToggle){
-  leftoversToggle.onchange=()=>{
-    leftoversNight=!!leftoversToggle.checked;
-    const dinners=picks.filter(p=>!p.leftoversOf);
-    if(leftoversNight){
-      picks=applyLeftoversPlan(dinners.slice(0,4));
-    }else{
-      let next=dinners.slice(0,5);
-      if(next.length<5)next=[...next,...pickDinners(5-next.length,new Set(next.map(p=>p.id)))];
-      picks=applyLeftoversPlan(next);
-    }
+document.querySelectorAll(".am-time-btn").forEach(btn=>{
+  btn.onclick=()=>{
+    saveMaxCookMins(Number(btn.getAttribute("data-maxtime"))||0);
+    syncMaxTimeButtons();
+    prefsNeedReroll=true;
+  };
+});
+const weekBudgetInput=$("#weekBudgetInput");
+if(weekBudgetInput){
+  weekBudgetInput.onchange=()=>{
+    if(!store.budgets)store.budgets={};
+    const raw=Number(weekBudgetInput.value);
+    const lid=activeList().id;
+    if(Number.isFinite(raw)&&raw>0)store.budgets[lid]=Math.round(raw*100)/100;
+    else delete store.budgets[lid];
+    if(typeof saveStore==="function")saveStore();
+  };
+}
+const weekPrefsBtn=$("#weekPrefsBtn");
+if(weekPrefsBtn){
+  weekPrefsBtn.onclick=()=>togglePrefsSheet();
+}
+const weekPrefsDoneBtn=$("#weekPrefsDoneBtn");
+if(weekPrefsDoneBtn){
+  weekPrefsDoneBtn.onclick=()=>togglePrefsSheet(false);
+}
+const weekRerollBtn=$("#weekRerollBtn");
+if(weekRerollBtn){
+  weekRerollBtn.onclick=()=>{
+    rerollUnlocked();
     draw();
+    if(typeof toast==="function")toast("Updated unlocked dinners");
   };
 }
 plan.onclick=()=>{
   picks=[];
+  lockedIds.clear();
+  expandedMenuIds.clear();
+  rerollSeed=0;
   lastSwappedOutId=null;
   leftoversNight=false;
-  if(leftoversToggle)leftoversToggle.checked=false;
+  prefsSheetOpen=false;
+  prefsNeedReroll=false;
+  maxCookMins=loadMaxCookMins();
   loadCupboardMemory();
   activeWeekTab="dinners";
   cupboardOpened=false;
-  window.ensureRecipeCatalog?.().then(()=>{rebuildPlan();draw();}).catch(()=>{});
+  catalogLoading=Boolean(window.ensureRecipeCatalog&&!window.RECIPE_CATALOG);
+  window.ensureRecipeCatalog?.().then(()=>{
+    catalogLoading=false;
+    rebuildPlan();
+    syncSavedPrefsNote();
+    draw();
+  }).catch(()=>{
+    catalogLoading=false;
+    rebuildPlan();
+    draw();
+  });
   rebuildPlan();
+  if(picks.length||!window.ensureRecipeCatalog)catalogLoading=false;
   syncHouseholdButtons();
+  syncMaxTimeButtons();
+  syncSavedPrefsNote();
+  syncBudgetInput();
   draw();
   $("#week").showModal();
 };

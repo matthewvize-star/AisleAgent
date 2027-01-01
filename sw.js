@@ -1,19 +1,31 @@
-const CACHE = "aislemate-v135";
+const CACHE = "aislemate-v136";
 const EXTERNAL_CACHE = "aislemate-network-v1";
 const FOOD_PHOTOS = [
+  "./assets/food/baked-mostaccioli.jpg",
+  "./assets/food/bbq-chicken-sweet-potatoes.jpg",
   "./assets/food/beef-stew-dumplings.jpg",
+  "./assets/food/butter-chicken-masala.jpg",
+  "./assets/food/cacio-e-pepe.jpg",
   "./assets/food/carbonara.jpg",
   "./assets/food/chicken-fajitas.jpg",
+  "./assets/food/chicken-kiev-chips-peas.jpg",
   "./assets/food/chicken-leek-pie.jpg",
   "./assets/food/chicken-stir-fry.jpg",
   "./assets/food/chilli-con-carne.jpg",
+  "./assets/food/chorizo-chickpea-stew.jpg",
   "./assets/food/cottage-pie.jpg",
+  "./assets/food/crispy-pitta-pizzas.jpg",
+  "./assets/food/falafel-flatbreads.jpg",
   "./assets/food/fish-and-chips.jpg",
+  "./assets/food/fish-fingers-chips-peas.jpg",
   "./assets/food/full-english-breakfast.jpg",
+  "./assets/food/gnocchi-mushroom-bake.jpg",
   "./assets/food/jacket-potatoes.jpg",
   "./assets/food/lasagne.jpg",
+  "./assets/food/lemon-herb-roast-chicken.jpg",
   "./assets/food/mac-and-cheese.jpg",
   "./assets/food/margherita-pizza.jpg",
+  "./assets/food/meatball-garlic-bread-bake.jpg",
   "./assets/food/moussaka.jpg",
   "./assets/food/oven-bang-bang-chicken.jpg",
   "./assets/food/paprika-marry-me-chicken.jpg",
@@ -33,7 +45,11 @@ const CACHED_EXTERNAL_HOSTS = new Set([
   "images.pexels.com",
   "images.unsplash.com",
   "cdn.jsdelivr.net",
-  "storage.googleapis.com"
+  "storage.googleapis.com",
+  "thumb.wikimedia.org",
+  "upload.wikimedia.org",
+  "cdn.prod.website-files.com",
+  "burst.shopifycdn.com"
 ]);
 // Never intercept or cache Google Ads, AdMob, UMP consent, or Play endpoints.
 const NEVER_CACHE_HOST_SUFFIXES = [

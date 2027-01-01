@@ -59,11 +59,11 @@ test("T10 planner 0g source contracts", () => {
   assert.ok(src.includes("aislemate-household-size-v1"));
   assert.ok(src.includes("aislemate-cupboard-v1"));
   assert.ok(html.includes("Cooking for:"));
-  assert.ok(html.includes("One leftovers night"));
+  assert.equal(html.includes('id="weekLeftoversNight"'), false);
   assert.ok(html.includes("Swap priciest dinner"));
   assert.ok(html.includes("remembered"));
   assert.ok(html.includes("include===false") || html.includes("ing.include===false"));
-  assert.ok(html.includes("dinner${n===1?\"\":\"s\"} added to your shopping list!") || html.includes("added to your shopping list!"));
+  assert.ok(html.includes("added to “${targetList.name}”!") || html.includes("added to your shopping list!"));
   assert.ok(!html.includes("5 dinners added"));
   assert.ok(!/stapleRegex[^\\n]*butter/.test(html));
   assert.ok(!/stapleRegex[^\\n]*garlic/.test(html));
