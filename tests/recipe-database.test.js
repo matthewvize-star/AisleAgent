@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const core = require("../shopping-core.js");
 
 const root = path.resolve(__dirname, "..");
@@ -12,6 +13,15 @@ function loadCatalogJs() {
   new Function("window", src)(w);
   return w.RECIPE_CATALOG;
 }
+
+test("legacy image importer refuses to overwrite the verified pack", () => {
+  const result = spawnSync(process.execPath, ["scripts/import-recipe-images-pack.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /legacy image importer cannot apply the v2 verified pack safely/);
+});
 
 test("verified replacement images have correct credits and placeholders have none", () => {
   const json = JSON.parse(fs.readFileSync(path.join(root, "recipe-catalog.json"), "utf8"));
