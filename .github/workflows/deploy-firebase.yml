@@ -4,6 +4,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: deploy-firebase
@@ -24,21 +25,14 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Check the deploy secret exists
-        env:
-          HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
-        run: |
-          if [[ "$HAS_KEY" != "true" ]]; then
-            echo "::error::Add the FIREBASE_SERVICE_ACCOUNT secret (Settings > Secrets and variables > Actions), then run again."
-            exit 1
-          fi
       - name: Install and test the function
         run: |
           npm ci --prefix functions
           node --test tests/push-notifications.test.js
       - uses: google-github-actions/auth@v3
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          workload_identity_provider: projects/8462655381/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deploy@thinking-trees-x3zd3.iam.gserviceaccount.com
           project_id: ${{ env.PROJECT_ID }}
       # --force lets a non-interactive run set the build image cleanup policy. It is limited to
       # the targets in --only, so no other functions are deleted.
