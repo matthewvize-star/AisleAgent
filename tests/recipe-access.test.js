@@ -78,19 +78,13 @@ test("first open and existing-user 5-minute window both trigger rewarded offer a
 test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscreen gap, third expiry eligible, and kill switch", () => {
   let s = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: false });
   // Second launch clears first-session exemption.
-  s = RecipeAccess.clearDebtOnLaunch(s, BASE + MIN);
-  s = RecipeAccess.enterRecipes(s, BASE + MIN);
-
-  // Foreground time stops advancing in background or when ad-free.
-  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN, { foreground: false });
-  assert.equal(s.remainingMs, 5 * MIN);
-  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN, { adFree: true });
-  assert.equal(s.remainingMs, 5 * MIN);
+  s = RecipeAccess.clearDebtOnLaunch(s, BASE);
+  s = RecipeAccess.enterRecipes(s, BASE);
 
   // Expire 5 minutes across valid ticks.
-  s = RecipeAccess.advance(s, 2 * MIN, BASE + 3 * MIN);
-  s = RecipeAccess.advance(s, 2 * MIN, BASE + 5 * MIN);
-  s = RecipeAccess.advance(s, 1 * MIN, BASE + 6 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 2 * MIN);
+  s = RecipeAccess.advance(s, 2 * MIN, BASE + 4 * MIN);
+  s = RecipeAccess.advance(s, 1 * MIN, BASE + 5 * MIN);
   assert.equal(s.remainingMs, 0);
   assert.equal(s.debtArmed, true);
 
@@ -226,15 +220,16 @@ test("no repeat free auto-grant, permanent debt across restarts, no 12h decline 
   assert.equal(r1.state.remainingMs, 5 * MIN);
   const r2 = RecipeAccess.recordFirstRecipeAdd(r1.state, BASE + 24 * HOUR + 2 * MIN);
   assert.equal(r2.granted, false);
+  assert.equal(r2.state.remainingMs, 4 * MIN);
 
   // Negative tick (clock rollback) does not corrupt remainingMs.
   const afterBack = RecipeAccess.advance(r2.state, -3 * MIN, BASE + 24 * HOUR);
-  assert.equal(afterBack.remainingMs, 5 * MIN);
+  assert.equal(afterBack.remainingMs, 4 * MIN);
 
-  // Absurd jump (>2m single tick) forgives instead of draining window.
+  // A long elapsed interval expires the wall-clock window.
   const afterJump = RecipeAccess.advance(r2.state, 10 * MIN, BASE + 24 * HOUR + 20 * MIN);
-  assert.equal(afterJump.remainingMs, 5 * MIN);
-  assert.equal(afterJump.lastForgiveReason, "clock_jump");
+  assert.equal(afterJump.remainingMs, 0);
+  assert.equal(afterJump.debtArmed, true);
 
   // Countdown timer formatting for the Recipes tab (m:ss).
   assert.equal(RecipeAccess.formatTimer(5 * MIN), "5:00");
@@ -310,7 +305,7 @@ test("What's for dinner grants 3 free suggestions, counts only genuinely new pic
   assert.equal(adFreeStep.state.credits, 0);
 });
 
-test("clock always runs across all tabs while foreground and grant stacks directly to remainingMs", () => {
+test("clock runs across all tabs and grants stack with elapsed time deducted", () => {
   let s = RecipeAccess.ensureFirstOpen(null, BASE);
   assert.equal(s.remainingMs, 5 * MIN);
 
@@ -323,12 +318,51 @@ test("clock always runs across all tabs while foreground and grant stacks direct
 
   // Granting rewarded time outside Recipes stacks directly to remainingMs
   s = RecipeAccess.grant(s, 5 * MIN, BASE + 40 * 1000);
-  assert.equal(s.remainingMs, 10 * MIN - 39 * 1000); // 9:21 remaining!
-  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "9:21");
+  assert.equal(s.remainingMs, 10 * MIN - 40 * 1000);
+  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "9:20");
 
   // Clock continues to run
   s = RecipeAccess.advance(s, 21 * 1000, BASE + 61 * 1000, { foreground: true });
-  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "9:00");
+  assert.equal(RecipeAccess.formatTimer(s.remainingMs), "8:59");
+});
+
+test("active time elapses while backgrounded or closed; banked time survives until Recipes", () => {
+  const store = makeMemoryStorage();
+  let s = RecipeAccess.ensureFirstOpen(null, BASE);
+  s = RecipeAccess.advance(s, MIN, BASE + MIN, { foreground: false });
+  assert.equal(s.remainingMs, 4 * MIN);
+  s = RecipeAccess.save(s, store, BASE + MIN);
+  s = RecipeAccess.load(store, BASE + 3 * MIN);
+  assert.equal(s.remainingMs, 2 * MIN);
+  s = RecipeAccess.load(store, BASE + 20 * MIN);
+  assert.equal(s.remainingMs, 0);
+  assert.equal(s.debtArmed, true);
+  assert.equal(s.lastExpiryAt, BASE + 5 * MIN);
+  s = RecipeAccess.recordInterstitialShown(s, BASE + 20 * MIN);
+  s = RecipeAccess.save(s, store, BASE + 20 * MIN);
+  s = RecipeAccess.load(store, BASE + 24 * HOUR);
+  assert.equal(s.bankedMs, 5 * MIN);
+  assert.equal(s.debtArmed, false);
+  s = RecipeAccess.enterRecipes(s, BASE + 24 * HOUR);
+  assert.equal(s.bankedMs, 0);
+  assert.equal(s.remainingMs, 5 * MIN);
+  s = RecipeAccess.advance(s, MIN, BASE + 24 * HOUR + MIN, { foreground: false });
+  assert.equal(s.remainingMs, 4 * MIN);
+});
+
+test("legacy timer migration preserves saved active and banked time", () => {
+  const store = makeMemoryStorage();
+  store.setItem(RecipeAccess.STORAGE_KEY, JSON.stringify({
+    version: 1, firstOpenedAt: BASE, remainingMs: 2 * MIN,
+    bankedMs: 5 * MIN, lastClockSeenAt: BASE,
+  }));
+  let s = RecipeAccess.load(store, BASE + HOUR);
+  assert.equal(s.remainingMs, 2 * MIN);
+  assert.equal(s.bankedMs, 5 * MIN);
+  s = RecipeAccess.save(s, store, BASE + HOUR);
+  s = RecipeAccess.load(store, BASE + HOUR + MIN);
+  assert.equal(s.remainingMs, MIN);
+  assert.equal(s.bankedMs, 5 * MIN);
 });
 
 

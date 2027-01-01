@@ -39,7 +39,7 @@
 
   function defaultState(now = Date.now()) {
     return {
-      version: 1,
+      version: 2,
       firstOpenedAt: 0,
       isFirstSession: false,
       migrationGracePending: false,
@@ -74,19 +74,25 @@
       if (!Number.isFinite(n) || n <= 0) return 0;
       return n > safeNow ? safeNow : n;
     };
+    const previousClock = Number(raw.lastClockSeenAt);
+    const hasWallClock = raw.version === 2 && Number.isFinite(previousClock) && previousClock > 0;
+    const elapsed = hasWallClock ? Math.max(0, safeNow - previousClock) : 0;
+    const previousRemaining = clampNum(raw.remainingMs, 0, MAX_BANK_MS, 0);
+    const remaining = Math.max(0, previousRemaining - elapsed);
+    const expired = previousRemaining > 0 && remaining === 0;
     return {
-      version: 1,
+      version: 2,
       firstOpenedAt: clampPast(raw.firstOpenedAt),
       isFirstSession: false,
       migrationGracePending: false,
-      remainingMs: clampNum(raw.remainingMs, 0, MAX_BANK_MS, 0),
+      remainingMs: remaining,
       bankedMs: clampNum(raw.bankedMs, 0, MAX_BANK_MS, 0),
       inRecipes: Boolean(raw.inRecipes),
       entryAt: clampPast(raw.entryAt),
       entryElapsedMs: clampNum(raw.entryElapsedMs, 0, MAX_BANK_MS, 0),
-      debtArmed: Boolean(raw.debtArmed),
-      shownForExpiry: Boolean(raw.shownForExpiry),
-      lastExpiryAt: clampPast(raw.lastExpiryAt),
+      debtArmed: expired || Boolean(raw.debtArmed),
+      shownForExpiry: expired ? false : Boolean(raw.shownForExpiry),
+      lastExpiryAt: expired ? previousClock + previousRemaining : clampPast(raw.lastExpiryAt),
       lastAutoGrantAt: clampPast(raw.lastAutoGrantAt),
       lastInterstitialAt: clampPast(raw.lastInterstitialAt),
       lastFullScreenAdAt: clampPast(raw.lastFullScreenAdAt),
@@ -95,7 +101,7 @@
       rewardedDeclinedAt: clampPast(raw.rewardedDeclinedAt),
       firstRecipeAddUsed: Boolean(raw.firstRecipeAddUsed),
       lastForgiveReason: typeof raw.lastForgiveReason === "string" ? raw.lastForgiveReason.slice(0, 64) : "",
-      lastClockSeenAt: safeNow,
+      lastClockSeenAt: hasWallClock ? Math.max(safeNow, previousClock) : safeNow,
     };
   }
 
@@ -229,8 +235,7 @@
       return s;
     }
     if (rawElapsed > MAX_SINGLE_TICK_MS) {
-      // Absurd elapsed jump (device sleep / clock skip / DST): forgive instead of punishing.
-      s.lastForgiveReason = "clock_jump";
+      // Do not count a suspended session towards the foreground hop grace.
       return s;
     }
 
@@ -238,14 +243,6 @@
       s.entryElapsedMs = clampNum(s.entryElapsedMs + rawElapsed, 0, MAX_BANK_MS, s.entryElapsedMs);
     }
 
-    if (s.remainingMs > 0) {
-      s.remainingMs = Math.max(0, s.remainingMs - rawElapsed);
-      if (s.remainingMs === 0) {
-        s.debtArmed = true;
-        s.shownForExpiry = false;
-        s.lastExpiryAt = now;
-      }
-    }
     return s;
   }
 

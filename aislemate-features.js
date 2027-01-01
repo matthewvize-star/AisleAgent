@@ -11494,6 +11494,7 @@
     const importantChange = !prev
       || Boolean(opts.force)
       || (prev.remainingMs > 0 && next.remainingMs === 0)
+      || next.remainingMs > prev.remainingMs
       || prev.debtArmed !== next.debtArmed
       || prev.bankedMs !== next.bankedMs
       || prev.inRecipes !== next.inRecipes
@@ -11570,16 +11571,10 @@
     const st = readMonState();
     const now = Date.now();
     const offerIfExpired = opts.offerIfExpired !== false;
-    if (document.hidden || st.adFree) {
-      recipeLastTickAt = now;
-      if (forceSave) saveRecipeAccessState(recipeAccessState, { force: true });
-      else renderRecipeAccessChip();
-      return;
-    }
     const elapsed = recipeLastTickAt > 0 ? (now - recipeLastTickAt) : 0;
     recipeLastTickAt = now;
     const nextState = saveRecipeAccessState(recipeAccessApi.advance(recipeAccessState, elapsed, now, {
-      foreground: true,
+      foreground: !document.hidden,
       adFree: st.adFree,
     }), { force: Boolean(forceSave) });
 
@@ -11807,9 +11802,10 @@
     const modalTitle = pendingEnterRecipesAfterReward
       ? "Unlock 5 minutes in Recipes"
       : "Want 5 more ad-free minutes?";
-    const modalDesc = pendingEnterRecipesAfterReward
+    const modalDesc = (pendingEnterRecipesAfterReward
       ? "Watch a short ad to unlock 5 ad-free minutes in Recipes."
-      : "Watch a short ad for 5 more ad-free minutes in Recipes.";
+      : "Watch a short ad for 5 more ad-free minutes in Recipes.")
+      + " The timer keeps running when you leave the app.";
 
     const overlay = make("div", {
       className: "am-interstitial-overlay am-reward-overlay",
@@ -12154,7 +12150,7 @@
     syncAdBanner();
     const wasFullScreen = prevFullScreenShowing;
     prevFullScreenShowing = Boolean(st.fullScreenShowing);
-    // Grant +5 min Recipes foreground window strictly when a Recipes window reward was requested
+    // Grant +5 min Recipes time strictly when a Recipes window reward was requested
     // (Feature rewards like "What's for dinner?" or "Plan 5 dinners" do NOT alter the 5-min timer).
     if (st.native && st.rewardEarnCount > lastRewardEarnCountSeen) {
       const gained = st.rewardEarnCount - lastRewardEarnCountSeen;
@@ -12670,11 +12666,11 @@
               textContent: `🟢 ${timeText} ad-free remaining`,
             })
           ),
-          make("p", { className: "am-pro-note", textContent: "Ad-free time active. Optional short ads add 5 more minutes at a time (up to 60m)." })
+          make("p", { className: "am-pro-note", textContent: "Ad-free time keeps running when you leave the app. Optional short ads add 5 more minutes at a time (up to 60m)." })
         );
       } else {
         children.push(
-          make("p", { className: "am-pro-note", textContent: "Recipes stay open. Optional short ads add 5 more ad-free minutes at a time." })
+          make("p", { className: "am-pro-note", textContent: "Recipes stay open. Optional short ads add 5 more ad-free minutes at a time. The timer keeps running when you leave the app." })
         );
       }
       const actions = [
@@ -13254,6 +13250,7 @@
       const nextTab = String(which || "tour");
       const prevTab = currentMonTab;
       if (nextTab === "recipes" && prevTab !== "recipes") {
+        tickRecipeAccessForeground(false, { offerIfExpired: false });
         const monSt = readMonState();
         if (!monSt.adFree && navigator.onLine && !document.hidden && recipeAccessApi && recipeAccessState
             && recipeAccessApi.shouldOfferRewarded(recipeAccessState, Date.now(), { adFree: monSt.adFree, online: navigator.onLine })) {
