@@ -1,0 +1,71 @@
+{
+  "project_info": {
+    "project_number": "8462655381",
+    "project_id": "thinking-trees-x3zd3",
+    "storage_bucket": "thinking-trees-x3zd3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:8462655381:android:e15650b963ce840d34209c",
+        "android_client_info": {
+          "package_name": "app.aisleagent.shopping"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "8462655381-5ajag7c7d9s0cllhq1lu09ec7il22g12.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.aisleagent.shopping",
+            "certificate_hash": "9760f69365797f10cf8ab5df01b10373aae725ae"
+          }
+        },
+        {
+          "client_id": "8462655381-arc5da9d6b16fqafs1gb4c35d25r6fb5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.aisleagent.shopping",
+            "certificate_hash": "d2a7eaa60b1a63ca6d19663eb7adc2100a46f375"
+          }
+        },
+        {
+          "client_id": "8462655381-g6lah18q797dh5gmqmvr49bjhni8l9ed.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.aisleagent.shopping",
+            "certificate_hash": "ee872b3f0328d43079d805ea72491b3f044acbf8"
+          }
+        },
+        {
+          "client_id": "8462655381-kb21avsnd5up7mrbteeegc2l92lfr8kl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.aisleagent.shopping",
+            "certificate_hash": "4ab6a284bbeaa6c5c28f9f32a643e225b758be6c"
+          }
+        },
+        {
+          "client_id": "8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBKENVinLy0NPr9OGRUVIDVVYvFysuxFwQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

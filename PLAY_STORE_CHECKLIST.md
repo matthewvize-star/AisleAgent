@@ -103,6 +103,8 @@ Contact & support: matthewvize@gmail.com
 4. **Data types to declare:**
    - **Personal info → Name / Email address / User IDs (optional):** Collected when a user chooses Google Sign-In for cloud sync and household sharing (Firebase Auth & Firestore). Deletable in-app.
    - **Device or other IDs → Device or other IDs (Advertising ID):** Collected & Shared · Used for *Advertising or marketing* & *Analytics* (Google AdMob). Not ephemeral. Optional via UMP consent / Android settings.
+   - **Device or other IDs (FCM token, optional):** Collected · *App functionality* (shared list alerts). Deleted on mute, sign-out or account deletion.
+   - **Budget guard:** before deploying Cloud Functions (Blaze plan), set a budget alert in Google Cloud Console → Billing → Budgets & alerts.
    - **App activity → App interactions:** Collected & Shared · Used for *Advertising or marketing*, *Analytics*, *Fraud prevention* (Google AdMob).
    - **App info and performance → Crash logs / Diagnostics:** Collected & Shared · Used for *Analytics* & *App functionality* (Google AdMob / Play Billing).
    - **Financial info → Purchase history:** Collected · Used for *App functionality* (Google Play Billing auto-renewing `ad_free_monthly` subscription).

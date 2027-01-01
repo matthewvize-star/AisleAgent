@@ -194,6 +194,23 @@ service cloud.firestore {
       allow delete: if isOwner(owner) && isValidId(recipeId);
     }
 
+    // FCM device tokens: private to their owner (the Cloud Function reads them via Admin SDK)
+    function isValidDevice(data, owner) {
+      return data.keys().hasAll(['ownerId', 'token', 'platform', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'token', 'platform', 'updatedAt'])
+        && data.ownerId == owner
+        && data.token is string && data.token.size() >= 1 && data.token.size() <= 4096
+        && data.platform == 'android'
+        && data.updatedAt == request.time;
+    }
+
+    match /spaces/{owner}/devices/{deviceId} {
+      allow get, list: if isOwner(owner);
+      allow create, update: if isOwner(owner) && isValidId(deviceId)
+        && isValidDevice(incoming(), owner);
+      allow delete: if isOwner(owner);
+    }
+
     match /spaces/{owner}/profile/{docId} {
       allow get: if isOwner(owner) && docId == 'settings';
       allow list: if false;

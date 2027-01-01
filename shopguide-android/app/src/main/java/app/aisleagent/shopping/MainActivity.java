@@ -99,6 +99,7 @@ public class MainActivity extends Activity {
     private volatile boolean speechReady;
     private ExecutorService authExecutor;
     private CancellationSignal authCancelSignal;
+    private volatile String pendingOpenListId;
 
     private static boolean isBlockedAddress(java.net.InetAddress ip) {
         if (ip == null) return true;
@@ -447,6 +448,20 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean isSupported() {
             return true;
         }
+        @JavascriptInterface public void registerPush() {
+            SharedListMessagingService.register(getApplicationContext());
+        }
+        @JavascriptInterface public void unregisterPush() {
+            SharedListMessagingService.unregister(getApplicationContext());
+        }
+        @JavascriptInterface public String getPushDeviceId() {
+            return SharedListMessagingService.deviceId(getApplicationContext());
+        }
+        @JavascriptInterface public String consumeOpenListId() {
+            String id = pendingOpenListId;
+            pendingOpenListId = null;
+            return id == null ? "" : id;
+        }
         @JavascriptInterface public String getPermission() {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 return checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -492,10 +507,12 @@ public class MainActivity extends Activity {
                 if (listId != null && !listId.isEmpty()) {
                     openIntent.putExtra(EXTRA_OPEN_LIST_ID, listId);
                 }
-                int notifyId = tag != null && !tag.isEmpty() ? tag.hashCode() : (int) (System.currentTimeMillis() & 0x7fffffff);
+                int requestCode = tag != null && !tag.isEmpty() ? tag.hashCode() : (int) (System.currentTimeMillis() & 0x7fffffff);
+                // FCM posts tagged notifications with id 0; matching it makes list alerts replace, not stack.
+                int notifyId = tag != null && tag.startsWith("aislemate-list-") ? 0 : requestCode;
                 PendingIntent pending = PendingIntent.getActivity(
                     MainActivity.this,
-                    notifyId,
+                    requestCode,
                     openIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 );
@@ -506,6 +523,7 @@ public class MainActivity extends Activity {
                     .setContentTitle(title == null || title.isEmpty() ? "AisleAgent" : title)
                     .setContentText(body == null ? "" : body)
                     .setAutoCancel(true)
+                    .setOnlyAlertOnce(true)
                     .setContentIntent(pending);
                 if (body != null && body.length() > 48) {
                     builder.setStyle(new Notification.BigTextStyle().bigText(body));
@@ -712,18 +730,29 @@ public class MainActivity extends Activity {
                 }, 420);
             }
         }
+        // Set by both our local notifications and FCM notification taps (data payload extras).
         String listId = intent.getStringExtra(EXTRA_OPEN_LIST_ID);
         if (listId == null || listId.isEmpty()) return;
         intent.removeExtra(EXTRA_OPEN_LIST_ID);
-        String quoted = JSONObject.quote(listId);
+        // Held until the web layer consumes it, so a cold start can't lose the tap.
+        pendingOpenListId = listId;
         webView.postDelayed(() -> {
             if (webView != null && !isDestroyed()) {
-                webView.evaluateJavascript(
-                    "window.AisleHouseholdSync && window.AisleHouseholdSync.openListFromNotification && window.AisleHouseholdSync.openListFromNotification(" + quoted + ")",
-                    null
-                );
+                webView.evaluateJavascript("window.__amConsumeOpenList && window.__amConsumeOpenList()", null);
             }
         }, 350);
+    }
+
+    private void deliverPushToken(String token) {
+        runOnUiThread(() -> {
+            if (webView == null || isFinishing() || isDestroyed()) return;
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('aislemate-push-token',{detail:{token:"
+                    + JSONObject.quote(token) + ",deviceId:"
+                    + JSONObject.quote(SharedListMessagingService.deviceId(this)) + "}}))",
+                null
+            );
+        });
     }
 
     private WebResourceResponse localAsset(Uri uri) {
@@ -1185,6 +1214,11 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
         }
+        SharedListMessagingService.setTokenListener(this::deliverPushToken);
+        SharedListMessagingService.retryPendingDelete(getApplicationContext());
+        NotificationManager notificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        // Must exist before a closed-app FCM notification arrives.
+        if (notificationManager != null) ensureNotificationChannel(notificationManager);
         webView.loadUrl("https://" + HOST + "/index.html");
         WeeklyNudgeScheduler.ensureChannel(this);
         WeeklyNudgeScheduler.rescheduleAll(this);
@@ -1411,6 +1445,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        SharedListMessagingService.setTokenListener(null);
         if (android.os.Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
             try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback); } catch (Exception ignored) {}
             backInvokedCallback = null;

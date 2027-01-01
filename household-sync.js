@@ -382,6 +382,80 @@ async function requestNotifyPermission() {
   return 'unsupported';
 }
 
+function hasNativePush() {
+  return hasNativeNotify() && typeof window.NativeNotify.registerPush === 'function';
+}
+
+// Must match listNotifyKey in functions/notify.js: push payloads carry this instead of any uid.
+function listNotifyKey(localId) {
+  const s = String(localId || '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return 'k~' + h.toString(16);
+}
+
+let savedPushToken = '';
+
+function pushWanted() {
+  return isVerifiedGoogleUser(currentUser) && getNotifyPref() && getNotifyPermission() === 'granted';
+}
+
+function syncPushRegistration() {
+  if (!hasNativePush() || !isVerifiedGoogleUser(currentUser)) return;
+  if (pushWanted()) {
+    try { window.NativeNotify.registerPush(); } catch {}
+  } else if (!getNotifyPref()) {
+    removePushDevice().catch(() => {});
+  }
+}
+
+async function savePushToken(detail) {
+  if (!pushWanted()) return;
+  const token = String((detail && detail.token) || '');
+  const deviceId = String((detail && detail.deviceId) || '');
+  if (!token || token.length > 4096 || !deviceId) return;
+  const uid = currentUser.uid;
+  const key = uid + ':' + token;
+  if (key === savedPushToken) return;
+  savedPushToken = key;
+  try {
+    await setDoc(doc(db, 'spaces', uid, 'devices', safeDocId(deviceId, 'device')), {
+      ownerId: uid,
+      token,
+      platform: 'android',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    savedPushToken = '';
+    console.warn('Push token save failed:', err && err.code);
+  }
+}
+
+// Call while still signed in: the rules only let the owner delete their device doc.
+async function removePushDevice() {
+  if (!hasNativePush()) return;
+  savedPushToken = '';
+  const user = currentUser;
+  if (isVerifiedGoogleUser(user)) {
+    try {
+      const deviceId = safeDocId(window.NativeNotify.getPushDeviceId(), 'device');
+      await Promise.race([
+        deleteDoc(doc(db, 'spaces', user.uid, 'devices', deviceId)),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    } catch {}
+  }
+  try { window.NativeNotify.unregisterPush(); } catch {}
+}
+
+function consumeNativeOpenList() {
+  if (!window.NativeNotify || typeof window.NativeNotify.consumeOpenListId !== 'function') return;
+  try {
+    const id = window.NativeNotify.consumeOpenListId();
+    if (id) openListFromNotification(id);
+  } catch {}
+}
+
 function maybeAutoPromptAlerts(isUserGesture) {
   if (!isVerifiedGoogleUser(currentUser)) return;
   if (!getNotifyPref()) return;
@@ -496,12 +570,14 @@ function sendChangeNotification(title, body, localId) {
   // Always surface a friendly in-app toast when the app is visible
   if (document.visibilityState === 'visible') {
     notifyToast(title + ': ' + body);
+    return;
   }
   if (!getNotifyPref()) return;
   const perm = getNotifyPermission();
   if (perm !== 'granted') return;
 
-  const tag = 'aislemate-list-' + safeDocId(localId || 'shared', 'list');
+  // Same tag as the FCM notification, so the two replace each other.
+  const tag = 'aislemate-list-' + safeDocId(listNotifyKey(localId || 'shared'), 'list');
   if (hasNativeNotify()) {
     try { window.NativeNotify.show(title, body, tag, String(localId || '')); } catch {}
     return;
@@ -529,8 +605,14 @@ function sendChangeNotification(title, body, localId) {
 }
 
 function openListFromNotification(listId) {
-  const id = String(listId || '').trim();
+  let id = String(listId || '').trim();
   if (!id) return false;
+  if (id.indexOf('k~') === 0) {
+    const appStore = getAppStore();
+    const match = appStore && Array.isArray(appStore.lists)
+      && appStore.lists.find((l) => l && listNotifyKey(l.id) === id);
+    if (match) id = match.id;
+  }
   if (!isVerifiedGoogleUser(currentUser)) {
     if (id.indexOf('s~') === 0 || !guestMode) {
       pendingOpenListId = id;
@@ -1834,9 +1916,6 @@ async function performInitialSync(user) {
   if (pendingOpenListId) {
     openListFromNotification(pendingOpenListId);
   }
-
-  // Alerts default to on: request Android notification permission automatically once after sign-in
-  maybeAutoPromptAlerts(false);
 }
 
 // Entry point for Android App Link (www.aisleagent.co.uk/invite?code=)
@@ -1865,6 +1944,7 @@ async function redeemPendingInviteIfReady() {
     setPendingInviteCode('');
     updateAuthGate();
     notifyToast('Connected! You and ' + res.ownerName + ' can now share each other’s lists.');
+    maybeAutoPromptAlerts(false);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err || '');
     const isOffline = msg.toLowerCase().indexOf('offline') !== -1 || !navigator.onLine;
@@ -2028,6 +2108,7 @@ async function signOutUser(clearDeviceData) {
   cfg.ownerNames = {};
   cfg.lastInviteCode = '';
   saveCfg();
+  await removePushDevice();
   clearNativeGoogleAuthState();
   await signOut(auth);
   currentUser = null;
@@ -2092,6 +2173,9 @@ async function deleteAccountAndData() {
     await deleteCollectionDocs('lists');
     await deleteCollectionDocs('customRecipes');
     await deleteDoc(doc(db, 'spaces', uid, 'profile', 'settings')).catch(() => {});
+    // Best effort: invalidating the token below also makes any leftover doc unusable.
+    await deleteCollectionDocs('devices').catch(() => {});
+    await removePushDevice();
   } catch (err) {
     throw handleFirestoreError(err, OperationType.DELETE, 'spaces/' + uid);
   }
@@ -2889,6 +2973,7 @@ function renderCard() {
     btnToggleNotify.onclick = () => {
       const next = !getNotifyPref();
       setNotifyPref(next);
+      syncPushRegistration();
       notifyToast(next ? 'List change alerts turned on.' : 'List change alerts muted.');
       renderCard();
     };
@@ -2962,7 +3047,15 @@ function hookUiPrefEvents() {
   window.addEventListener('aislemate-voices-updated', () => schedulePush());
   window.addEventListener('aislemate-notify-permission', () => {
     if (getNotifyPermission() === 'granted') setNotifyPref(true);
+    syncPushRegistration();
     renderCard();
+  });
+  window.addEventListener('aislemate-push-token', (e) => {
+    savePushToken(e && e.detail).catch(() => {});
+  });
+  window.__amConsumeOpenList = consumeNativeOpenList;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncPushRegistration();
   });
   document.addEventListener('click', (e) => {
     const t = e && e.target;
@@ -3290,12 +3383,18 @@ onAuthStateChanged(auth, (user) => {
   if (isVerifiedGoogleUser(user)) {
     guestMode = false;
     authGateError = '';
+    syncPushRegistration();
     if (initialSyncDoneForUid !== user.uid) {
       performInitialSync(user).catch((err) => {
         console.warn('Sync start error:', err);
       });
     }
   } else {
+    savedPushToken = '';
+    // Covers sessions that ended without signOutUser (e.g. revoked or deleted elsewhere).
+    if (!user && hasNativePush()) {
+      try { window.NativeNotify.unregisterPush(); } catch {}
+    }
     if (requiresSignInForSharedList()) {
       guestMode = false;
     }
@@ -3318,6 +3417,7 @@ onAuthStateChanged(auth, (user) => {
 });
 
 function initDomHooks() {
+  consumeNativeOpenList();
   hookSaveStore();
   injectShareShortcut();
   ensureCardMounted();
