@@ -11461,7 +11461,7 @@
       if (st.rewardedReady) return { mode: "ready", disabled: false, label: readyLabel, status: "" };
       if (st.rewardedLoading) return { mode: "loading", disabled: true, label: "Loading ad…", status: "" };
       if (st.rewardedError) return { mode: "error", disabled: false, label: "Try again", status: "Could not load an ad right now. Tap Try again." };
-      return { mode: "loading", disabled: true, label: "Loading ad…", status: "" };
+      return { mode: "error", disabled: false, label: "Try again", status: "No ad is ready right now. Tap Try again." };
     }
     return { mode: "ready", disabled: false, label: readyLabel, status: "" };
   }

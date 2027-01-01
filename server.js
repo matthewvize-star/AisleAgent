@@ -1,6 +1,10 @@
 const path = require("path");
 const dns = require("dns").promises;
 const net = require("net");
+const http = require("http");
+const https = require("https");
+const { Transform, pipeline } = require("stream");
+const zlib = require("zlib");
 const express = require("express");
 const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
 
@@ -704,18 +708,21 @@ function isBlockedIpv4(ip) {
   return false;
 }
 
+const globalIpv6 = new net.BlockList();
+globalIpv6.addSubnet("2000::", 3, "ipv6");
+const restrictedIpv6 = new net.BlockList();
+restrictedIpv6.addSubnet("2001::", 23, "ipv6");
+restrictedIpv6.addSubnet("2001:db8::", 32, "ipv6");
+restrictedIpv6.addSubnet("2002::", 16, "ipv6");
+restrictedIpv6.addSubnet("3fff::", 20, "ipv6");
+
 function isBlockedIp(rawIp) {
   const ip = String(rawIp || "").trim().toLowerCase().split("%")[0];
   const ver = net.isIP(ip);
   if (ver === 4) return isBlockedIpv4(ip);
   if (ver !== 6) return true;
-  if (ip === "::" || ip === "::1") return true;
-  const v4Mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-  if (v4Mapped) return isBlockedIpv4(v4Mapped[1]);
-  if (/^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/i.test(ip)) return true;
-  if (/^(fc|fd|fe8|fe9|fea|feb|ff)/i.test(ip)) return true;
-  if (ip.startsWith("2001:db8:")) return true;
-  return false;
+  // Only global unicast IPv6, excluding special-purpose and tunnelling ranges.
+  return !globalIpv6.check(ip, "ipv6") || restrictedIpv6.check(ip, "ipv6");
 }
 
 function sanitizeHttpUrl(raw) {
@@ -751,7 +758,7 @@ async function assertSafePublicUrl(rawUrl) {
   }
   if (net.isIP(hostname)) {
     if (isBlockedIp(hostname)) throw new Error("Private IP addresses are not allowed");
-    return parsed;
+    return { url: parsed, address: hostname, family: net.isIP(hostname) };
   }
   let resolved;
   try {
@@ -762,7 +769,28 @@ async function assertSafePublicUrl(rawUrl) {
   if (!resolved.length || resolved.some((entry) => isBlockedIp(entry.address))) {
     throw new Error("Target host resolves to a restricted address");
   }
-  return parsed;
+  return { url: parsed, address: resolved[0].address, family: resolved[0].family };
+}
+
+function requestPinnedUrl({ url, address, family }, signal) {
+  const transport = url.protocol === "https:" ? https : http;
+  return new Promise((resolve, reject) => {
+    const request = transport.request(url, {
+      signal,
+      agent: false,
+      lookup(_hostname, options, callback) {
+        if (options.all) callback(null, [{ address, family }]);
+        else callback(null, address, family);
+      },
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AisleAgent/1.4 RecipeParser",
+        Accept: "text/html,application/xhtml+xml",
+        "Accept-Encoding": "identity",
+      },
+    }, resolve);
+    request.on("error", reject);
+    request.end();
+  });
 }
 
 async function fetchPublicHtml(initialUrl, signal) {
@@ -771,60 +799,68 @@ async function fetchPublicHtml(initialUrl, signal) {
   let currentUrl = initialUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const safeUrl = await assertSafePublicUrl(currentUrl);
-    const upstream = await fetch(safeUrl.href, {
-      signal,
-      redirect: "manual",
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AisleAgent/1.4 RecipeParser",
-        Accept: "text/html,application/xhtml+xml",
-      },
-    });
-    if (upstream.status >= 300 && upstream.status < 400) {
-      const location = upstream.headers.get("location");
+    const safe = await assertSafePublicUrl(currentUrl);
+    const upstream = await requestPinnedUrl(safe, signal);
+    if (upstream.statusCode >= 300 && upstream.statusCode < 400) {
+      const location = upstream.headers.location;
+      upstream.destroy();
       if (!location || hop === MAX_REDIRECTS) {
         throw new Error("Too many redirects");
       }
-      currentUrl = new URL(location, safeUrl).href;
+      currentUrl = new URL(location, safe.url).href;
       continue;
     }
-    if (!upstream.ok) {
-      const err = new Error(`Website returned HTTP ${upstream.status}`);
+    if (upstream.statusCode < 200 || upstream.statusCode >= 300) {
+      upstream.destroy();
+      const err = new Error(`Website returned HTTP ${upstream.statusCode}`);
       err.publicStatus = 502;
       throw err;
     }
-    const contentType = String(upstream.headers.get("content-type") || "").toLowerCase();
+    const contentType = String(upstream.headers["content-type"] || "").toLowerCase();
     if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      upstream.destroy();
       const err = new Error("Target URL is not a web page");
       err.publicStatus = 400;
       throw err;
     }
-    if (!upstream.body || typeof upstream.body.getReader !== "function") {
-      const text = await upstream.text();
-      if (Buffer.byteLength(text, "utf8") > MAX_BYTES) {
+    const encoding = String(upstream.headers["content-encoding"] || "identity").toLowerCase().trim();
+    const decoders = {
+      gzip: zlib.createGunzip,
+      deflate: zlib.createInflate,
+      br: zlib.createBrotliDecompress,
+    };
+    if (encoding !== "identity" && !Object.hasOwn(decoders, encoding)) {
+      upstream.destroy();
+      throw new Error("Unsupported page compression");
+    }
+    let received = 0;
+    const limiter = new Transform({
+      transform(chunk, _encoding, callback) {
+        received += chunk.length;
+        if (received > MAX_BYTES) {
+          const error = new Error("Page is too large to import");
+          error.publicStatus = 413;
+          callback(error);
+        } else {
+          callback(null, chunk);
+        }
+      },
+    });
+    const body = encoding === "identity" ? limiter : decoders[encoding]();
+    if (body === limiter) pipeline(upstream, limiter, () => {});
+    else pipeline(upstream, limiter, body, () => {});
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of body) {
+      total += chunk.length;
+      if (total > MAX_BYTES) {
+        body.destroy();
+        upstream.destroy();
         const err = new Error("Page is too large to import");
         err.publicStatus = 413;
         throw err;
       }
-      return text;
-    }
-    const reader = upstream.body.getReader();
-    const chunks = [];
-    let total = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > MAX_BYTES) {
-          const err = new Error("Page is too large to import");
-          err.publicStatus = 413;
-          throw err;
-        }
-        chunks.push(Buffer.from(value));
-      }
-    } finally {
-      try { await reader.cancel(); } catch {}
+      chunks.push(chunk);
     }
     return Buffer.concat(chunks).toString("utf8");
   }
@@ -1108,6 +1144,10 @@ app.use((req, res) => {
   return res.status(404).send("Not Found");
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`AisleAgent web app listening on http://${HOST}:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, HOST, () => {
+    console.log(`AisleAgent web app listening on http://${HOST}:${PORT}`);
+  });
+}
+
+module.exports = { app, assertSafePublicUrl, fetchPublicHtml };

@@ -335,6 +335,7 @@ test("Support card handles active timer cleanly without duplicate loading boxes,
   // No duplicate loading ad paragraph when button is already loading/ready
   assert.match(features, /if \(st\.rewardedLoading\) return \{ mode: "loading", disabled: true, label: "Loading ad…", status: "" \};/);
   assert.match(features, /if \(st\.rewardedReady\) return \{ mode: "ready", disabled: false, label: readyLabel, status: "" \};/);
+  assert.match(features, /return \{ mode: "error", disabled: false, label: "Try again", status: "No ad is ready right now\. Tap Try again\." \};/);
 });
 
 test("What's for dinner reward does not add 5 minutes to the 5-minute timer", () => {
