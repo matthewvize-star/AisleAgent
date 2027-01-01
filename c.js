@@ -1932,6 +1932,11 @@ function showRecipe(meal, opts = {}){
         const parts=[imgAttr.credit||imgAttr.source,imgAttr.license];
         if(isApprox)parts.push("(Serving suggestion / similar dish)");
         creditEl.textContent=parts.filter(Boolean).join(" · ");
+        if(/^https?:\/\//.test(imgAttr.url||"")){
+          const link=document.createElement("a");
+          link.href=imgAttr.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Source";
+          creditEl.append(document.createTextNode(" · "),link);
+        }
       }else{
         creditEl.hidden=true;
         creditEl.textContent="";

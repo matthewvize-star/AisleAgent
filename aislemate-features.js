@@ -12575,7 +12575,14 @@
   const cloudCardEl = document.getElementById("amCloudSyncCard");
   if (cloudCardEl) viewLists.prepend(cloudCardEl);
 
-  function openCreditsDialog() {
+  async function openCreditsDialog() {
+    try {
+      await window.ensureRecipeCatalog();
+    } catch (error) {
+      console.warn("Could not load recipe credits", error);
+      toast("Could not load recipe credits. Please try again.");
+      return;
+    }
     const dialog = make("dialog", { id: "amCreditsDialog", className: "am-dialog am-credits-dialog" });
     dialog.setAttribute("aria-labelledby", "amCreditsTitle");
     const catalog = window.RECIPE_CATALOG?.recipes || [];
@@ -12589,7 +12596,7 @@
     });
     const sections = [];
     for (const [key, recipes] of grouped) {
-      const rows = recipes.slice(0, 500).map((recipe) => {
+      const rows = recipes.map((recipe) => {
         const attr = recipe.imageAttribution || {};
         const credit = String(attr.credit || attr.source || "Unknown source");
         const pageUrl = String(attr.url || "");

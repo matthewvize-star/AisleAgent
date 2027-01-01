@@ -13,25 +13,26 @@ function loadCatalogJs() {
   return w.RECIPE_CATALOG;
 }
 
-test("corrected garlic recipe images use the intended credits or placeholder", () => {
+test("verified replacement images have correct credits and placeholders have none", () => {
   const json = JSON.parse(fs.readFileSync(path.join(root, "recipe-catalog.json"), "utf8"));
   for (const catalog of [json, loadCatalogJs()]) {
     const recipes = new Map(catalog.recipes.map((recipe) => [recipe.id, recipe]));
-    for (const [id, donorId] of [
-      ["am-r-263", "bc-pan-pizza"],
-      ["am-r-842", "am-r-811"],
-      ["am-r-175", "am-r-811"],
+    for (const [id, photo] of [
+      ["am-r-263", "9951852"],
+      ["am-r-842", "37417602"],
+      ["am-r-301", "14930760"],
+      ["am-r-175", "6419570"],
+      ["am-r-507", "3026801"],
     ]) {
       const recipe = recipes.get(id);
-      const donor = recipes.get(donorId);
-      assert.equal(recipe.thumbnail, donor.thumbnail);
-      for (const key of ["source", "license", "credit", "url"]) {
-        assert.equal(recipe.imageAttribution[key], donor.imageAttribution[key]);
-      }
-      assert.equal(recipe.imageAttribution.isApproximate, true);
+      assert.match(recipe.thumbnail, new RegExp(`/photos/${photo}/`));
+      assert.equal(recipe.imageAttribution.url, `https://www.pexels.com/photo/${photo}/`);
     }
-    assert.equal(recipes.get("am-r-301").thumbnail, "");
-    assert.equal(recipes.get("am-r-301").imageAttribution, null);
+    for (const id of ["am-r-883", "bc-cheddar-crusted-chicken"]) {
+      assert.equal(recipes.get(id).thumbnail, "");
+      assert.equal(recipes.get(id).imageAttribution, null);
+    }
+    assert.match(recipes.get("bc-maque-choux").imageAttribution.credit, /stu_spivack/);
   }
 });
 
