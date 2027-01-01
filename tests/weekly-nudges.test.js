@@ -121,8 +121,8 @@ test("nudges default on, auto-enable with permission, and ask once after the fir
   assert.equal(defaults.cook.enabled, true);
   assert.equal(defaults.plan.weekday, 0);
   assert.equal(defaults.plan.hour, 10);
-  assert.equal(defaults.cook.weekday, 3);
-  assert.equal(defaults.cook.hour, 17);
+  assert.equal(defaults.cook.weekday, 5);
+  assert.equal(defaults.cook.hour, 10);
 
   assert.equal(nudges.shouldAutoEnable("granted"), true);
   assert.equal(nudges.shouldAutoEnable("default"), false);
@@ -184,7 +184,7 @@ test("weekly reminder wiring stays Android-local, uses weekly_nudges, and keeps 
 
   assert.ok(html.includes('script src="weekly-nudges.js"'));
   assert.ok(sw.includes("./weekly-nudges.js"));
-  assert.match(sw, /const CACHE = "aislemate-v136";/);
+  assert.match(sw, /const CACHE = "aislemate-v137";/);
   assert.ok(features.includes("Asks what’s for dinner before the big shop."));
   assert.ok(features.includes("weekly dinner reminders"));
   assert.equal(features.includes("what’s for tea"), false);

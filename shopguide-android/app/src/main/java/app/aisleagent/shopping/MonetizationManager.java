@@ -679,6 +679,12 @@ final class MonetizationManager implements PurchasesUpdatedListener {
 
     void restorePurchases() {
         runOnUi(() -> {
+            if (adFree) {
+                billingBusy = false;
+                statusMessage = "Ad-free is already active on this device.";
+                notifyListener();
+                return;
+            }
             if (billingClient == null || !billingClient.isReady()) {
                 pendingUserRestore = true;
                 billingBusy = true;
@@ -1505,7 +1511,11 @@ final class MonetizationManager implements PurchasesUpdatedListener {
                 setSubscriptionEntitlementAuthoritative(nextSubActive, nextSubAutoRenew, System.currentTimeMillis());
 
                 if (adFree) {
-                    statusMessage = "";
+                    if (userRequestedRestore) {
+                        statusMessage = "Ad-free restored — thanks for subscribing.";
+                    } else {
+                        statusMessage = "";
+                    }
                 } else if (hasPending) {
                     statusMessage = "Subscription purchase is pending with Google Play.";
                 } else if (userRequestedRestore) {

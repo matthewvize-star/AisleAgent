@@ -38,7 +38,6 @@ test("constants and storage persistence match confirmed owner rules", () => {
   assert.equal(RecipeAccess.WINDOW_MS, 5 * MIN);
   assert.equal(RecipeAccess.REWARD_MS, 5 * MIN);
   assert.equal(RecipeAccess.GRACE_MS, 20 * 1000);
-  assert.equal(RecipeAccess.DAILY_CAP, 0);
   assert.equal(RecipeAccess.MIN_GAP_MS, 5 * MIN);
   assert.equal(RecipeAccess.FULLSCREEN_GAP_MS, 5 * MIN);
   assert.equal(RecipeAccess.AUTO_GRANT_COOLDOWN_MS, 0);
@@ -76,7 +75,7 @@ test("first open and existing-user 5-minute window both trigger rewarded offer a
   assert.equal(migDec.reason, "expired_leave");
 });
 
-test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscreen gap, no daily cap, and kill switch", () => {
+test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscreen gap, third expiry eligible, and kill switch", () => {
   let s = RecipeAccess.ensureFirstOpen(null, BASE, { existingUser: false });
   // Second launch clears first-session exemption.
   s = RecipeAccess.clearDebtOnLaunch(s, BASE + MIN);
@@ -141,7 +140,7 @@ test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscre
   assert.equal(gapDec.reason, "min_gap");
   assert.equal(gapDec.forgive, false);
 
-  // After 5m elapses, interstitial #2 is allowed immediately (5m fullscreen gap matches 5m interstitial gap).
+  // After 5m elapses, interstitial #2 is allowed immediately.
   s = RecipeAccess.advance(s, 2 * MIN, t2 + 2 * MIN);
   s = RecipeAccess.advance(s, 2 * MIN, t2 + 4 * MIN);
   s = RecipeAccess.advance(s, 1 * MIN, t2 + 5 * MIN);
@@ -170,7 +169,7 @@ test("5-minute window expires once, enforces 20s grace, 5m interstitial/fullscre
   assert.equal(fsGap.reason, "fullscreen_gap");
   assert.equal(fsGap.forgive, false);
 
-  // After 5m fullscreen gap passes, interstitial #3 is allowed (no 2/day cap).
+  // After the 5m fullscreen gap passes, interstitial #3 is allowed.
   const t4 = t3 + 8 * MIN + 1000;
   const dec3 = RecipeAccess.decideLeave(s, { preloaded: true, online: true, destination: "list" }, t4);
   assert.equal(dec3.show, true);

@@ -11,7 +11,6 @@
   const WINDOW_MS = 5 * 60 * 1000;
   const REWARD_MS = 5 * 60 * 1000;
   const GRACE_MS = 20 * 1000;
-  const DAILY_CAP = 0; // 0 = no daily cap (owner confirmed)
   const MIN_GAP_MS = 5 * 60 * 1000;
   const FULLSCREEN_GAP_MS = 5 * 60 * 1000;
   const AUTO_GRANT_COOLDOWN_MS = 0; // No repeat free auto-grant after the first window
@@ -278,7 +277,6 @@
     if (s.shownForExpiry) return skip("already_shown_for_expiry", false);
     // Temporary skips keep debtArmed so accidental hops / offline / cooldowns don't wipe an owed exit ad.
     if (isGraceHop) return skip("grace_hop", false);
-    if (DAILY_CAP > 0 && s.interstitialsToday >= DAILY_CAP) return skip("daily_cap", true);
     if (s.lastInterstitialAt > 0 && (now - s.lastInterstitialAt) < MIN_GAP_MS) {
       return skip("min_gap", false);
     }
@@ -459,7 +457,6 @@
     WINDOW_MS,
     REWARD_MS,
     GRACE_MS,
-    DAILY_CAP,
     MIN_GAP_MS,
     FULLSCREEN_GAP_MS,
     AUTO_GRANT_COOLDOWN_MS,

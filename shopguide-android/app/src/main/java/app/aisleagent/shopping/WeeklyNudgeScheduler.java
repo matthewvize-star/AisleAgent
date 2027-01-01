@@ -41,13 +41,13 @@ final class WeeklyNudgeScheduler {
     };
 
     static final String[] COOK_COPY = {
-        "There's still food in from the shop. Worth making dinner tonight.",
-        "Wednesday. Something from the last shop might do for dinner.",
+        "There's still food in from the shop. Worth making dinner this weekend.",
+        "Friday. Something from the last shop might do for dinner.",
         "If takeaway can wait, there's probably a dinner in the cupboard.",
-        "Midweek. Last shop's ingredients may still cover dinner.",
+        "Before the weekend shop, last shop's ingredients may still cover dinner.",
         "The fridge still has last shop's ingredients. A home-cooked dinner is an option.",
         "You've already got the makings of dinner from the last shop.",
-        "Wednesday evening. See what last shop can still make for dinner.",
+        "Friday morning. See what last shop can still make for dinner.",
     };
 
     private WeeklyNudgeScheduler() {}
@@ -66,7 +66,7 @@ final class WeeklyNudgeScheduler {
             "Weekly reminders",
             NotificationManager.IMPORTANCE_DEFAULT
         );
-        channel.setDescription("Optional Sunday dinner-planning and Wednesday cook-at-home reminders.");
+        channel.setDescription("Optional Sunday dinner-planning and Friday cook-at-home reminders.");
         nm.createNotificationChannel(channel);
     }
 
@@ -84,12 +84,12 @@ final class WeeklyNudgeScheduler {
         try {
             JSONObject obj = raw == null || raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
             writeNudge(editor, "plan", obj.optJSONObject("plan"), 0, 10, 0);
-            writeNudge(editor, "cook", obj.optJSONObject("cook"), 3, 17, 0);
+            writeNudge(editor, "cook", obj.optJSONObject("cook"), 5, 10, 0);
             if (obj.has("lastPlanLine")) editor.putString("lastPlanLine", obj.optString("lastPlanLine", ""));
             if (obj.has("lastCookLine")) editor.putString("lastCookLine", obj.optString("lastCookLine", ""));
         } catch (Exception ignored) {
             writeNudge(editor, "plan", null, 0, 10, 0);
-            writeNudge(editor, "cook", null, 3, 17, 0);
+            writeNudge(editor, "cook", null, 5, 10, 0);
         }
         editor.apply();
         rescheduleAll(context);
@@ -131,8 +131,8 @@ final class WeeklyNudgeScheduler {
             cancelOne(context, kind);
             return;
         }
-        int weekday = p.getInt(kind + "Weekday", ACTION_COOK.equals(kind) ? 3 : 0);
-        int hour = p.getInt(kind + "Hour", ACTION_COOK.equals(kind) ? 17 : 10);
+        int weekday = p.getInt(kind + "Weekday", ACTION_COOK.equals(kind) ? 5 : 0);
+        int hour = p.getInt(kind + "Hour", ACTION_COOK.equals(kind) ? 10 : 10);
         int minute = p.getInt(kind + "Minute", 0);
         long triggerAt = nextFireMillis(weekday, hour, minute, System.currentTimeMillis());
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);

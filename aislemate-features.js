@@ -11913,7 +11913,7 @@
     }
   }
 
-  const proStatusEl = make("p", { className: "am-pro-status" });
+  const proStatusEl = make("p", { className: "am-pro-status", "aria-live": "polite" });
   const proNoteEl = make("p", { className: "am-pro-note" });
   const proDisclosureEl = make("p", {
     className: "am-pro-note",
@@ -12056,9 +12056,20 @@
   });
 
   proRestoreBtn.addEventListener("click", () => {
+    if (proRestoreBtn.disabled) return;
     if (nativeMon && typeof nativeMon.restorePurchases === "function") {
-      localMonStatus = "";
-      try { nativeMon.restorePurchases(); } catch { localMonStatus = "Could not check Google Play right now."; renderAdFreeCard(); }
+      localMonStatus = "Restoring…";
+      proRestoreBtn.disabled = true;
+      proRestoreBtn.textContent = "Restoring…";
+      renderAdFreeCard();
+      try {
+        nativeMon.restorePurchases();
+      } catch {
+        localMonStatus = "Couldn't check just now — check your connection and try again.";
+        proRestoreBtn.disabled = false;
+        proRestoreBtn.textContent = "Restore subscription";
+        renderAdFreeCard();
+      }
       return;
     }
     if (isWebAdFreeSimulated()) {
@@ -12096,7 +12107,7 @@
       const renewText = st.subscriptionAutoRenewing ? "auto-renews monthly" : "cancelled (ends at period end)";
       adFreeDetails._setSub?.(`Monthly active · ${subPrice}/month (${renewText})`);
       proStatusEl.className = "am-pro-status active";
-      proStatusEl.textContent = `Ad-free monthly plan active (${subPrice}/month, ${renewText}).`;
+      proStatusEl.textContent = st.statusMessage || localMonStatus || `Ad-free monthly plan active (${subPrice}/month, ${renewText}).`;
       proNoteEl.textContent = "Banner, interstitial, and rewarded ads are disabled while your monthly subscription is active.";
       proDisclosureEl.textContent = st.native
         ? "Manage or cancel anytime in Google Play → Subscriptions. Your subscription is tied to your Google Play account, not your AisleAgent sign-in."
@@ -12284,7 +12295,7 @@
   const weeklyRemindersDetails = makeSettingCard(
     "amWeeklyRemindersDetails",
     "Weekly reminders",
-    weeklyNative ? "Sunday plan · Wednesday cook" : "Android app only",
+    weeklyNative ? "Sunday plan · Friday cook" : "Android app only",
     weeklyRemindersBody
   );
 
@@ -12314,7 +12325,7 @@
 
   function weeklySummaryText() {
     if (!weeklyNative) return "Android app only";
-    if (!weeklyPrefs) return "Sunday plan · Wednesday cook";
+    if (!weeklyPrefs) return "Sunday plan · Friday cook";
     const bits = [];
     if (weeklyPrefs.plan.enabled) bits.push(weeklyApi.formatNudgeWhen(weeklyPrefs.plan));
     if (weeklyPrefs.cook.enabled) bits.push(weeklyApi.formatNudgeWhen(weeklyPrefs.cook));
@@ -12563,6 +12574,72 @@
   const cloudCardEl = document.getElementById("amCloudSyncCard");
   if (cloudCardEl) viewLists.prepend(cloudCardEl);
 
+  function openCreditsDialog() {
+    const dialog = make("dialog", { id: "amCreditsDialog", className: "am-dialog am-credits-dialog" });
+    dialog.setAttribute("aria-labelledby", "amCreditsTitle");
+    const catalog = window.RECIPE_CATALOG?.recipes || [];
+    const grouped = new Map();
+    catalog.forEach((recipe) => {
+      const attr = recipe.imageAttribution;
+      if (!attr) return;
+      const key = `${attr.source || "Unknown"} · ${attr.license || "Licence not listed"}`;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(recipe);
+    });
+    const sections = [];
+    for (const [key, recipes] of grouped) {
+      const rows = recipes.slice(0, 500).map((recipe) => {
+        const attr = recipe.imageAttribution || {};
+        const credit = String(attr.credit || attr.source || "Unknown source");
+        const pageUrl = String(attr.url || "");
+        const line = make("li");
+        line.append(document.createTextNode(`${recipe.name} — ${credit}`));
+        if (/^https?:\/\//.test(pageUrl)) {
+          line.append(document.createTextNode(" · "), make("a", {
+            href: pageUrl,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            textContent: "Source",
+          }));
+        }
+        return line;
+      });
+      sections.push(
+        make("section", { style: "margin-bottom:.9rem" },
+          make("h4", { textContent: `${key} (${rows.length})` }),
+          make("ul", { style: "margin:.35rem 0 0;padding-left:1.1rem" }, ...rows)
+        )
+      );
+    }
+    if (!sections.length) {
+      sections.push(make("p", { textContent: "No attribution records are bundled for recipes." }));
+    }
+    dialog.replaceChildren(
+      make("h3", { id: "amCreditsTitle", textContent: "Credits & licences" }),
+      make("input", {
+        id: "amCreditsSearch",
+        type: "search",
+        placeholder: "Search credits",
+        ariaLabel: "Search recipe image credits",
+        style: "width:100%;min-height:48px;margin:.35rem 0 .7rem;padding:.55rem .7rem",
+      }),
+      make("div", { id: "amCreditsList", style: "max-height:55vh;overflow:auto" }, ...sections),
+      make("div", { className: "am-actions", style: "margin-top:.65rem" },
+        make("span", { className: "spacer" }),
+        btn("Close", () => dialog.close(), "add-btn")
+      )
+    );
+    document.body.append(dialog);
+    const search = dialog.querySelector("#amCreditsSearch");
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      dialog.querySelectorAll("#amCreditsList section").forEach((section) => {
+        section.hidden = q ? !section.textContent.toLowerCase().includes(q) : false;
+      });
+    });
+    dialog.showModal();
+  }
+
   function renderSupportCard() {
     if (!supportCardEl) return;
     const st = readMonState();
@@ -12644,8 +12721,15 @@
       renderSupportCard();
     }, "list-btn");
     fbToggleBtn.id = "amSupportFeedbackToggle";
+    const creditsBtn = make("button", {
+      type: "button",
+      id: "amCreditsLicencesBtn",
+      className: "list-btn",
+      textContent: "Credits & licences",
+      onclick: openCreditsDialog,
+    });
     children.push(
-      make("div", { className: "am-support-row" }, rateLink, fbToggleBtn)
+      make("div", { className: "am-support-row" }, rateLink, fbToggleBtn, creditsBtn)
     );
     if (supportFeedbackOpen) {
       if (supportFeedbackSent) {

@@ -20,13 +20,13 @@
   ];
 
   const COOK_COPY = [
-    "There's still food in from the shop. Worth making dinner tonight.",
-    "Wednesday. Something from the last shop might do for dinner.",
+    "There's still food in from the shop. Worth making dinner this weekend.",
+    "Friday. Something from the last shop might do for dinner.",
     "If takeaway can wait, there's probably a dinner in the cupboard.",
-    "Midweek. Last shop's ingredients may still cover dinner.",
+    "Before the weekend shop, last shop's ingredients may still cover dinner.",
     "The fridge still has last shop's ingredients. A home-cooked dinner is an option.",
     "You've already got the makings of dinner from the last shop.",
-    "Wednesday evening. See what last shop can still make for dinner.",
+    "Friday morning. See what last shop can still make for dinner.",
   ];
 
   const COPY = { plan: PLAN_COPY, cook: COOK_COPY };
@@ -39,7 +39,7 @@
 
   function defaultNudge(kind) {
     if (kind === "cook") {
-      return { enabled: true, userDisabled: false, weekday: 3, hour: 17, minute: 0 };
+      return { enabled: true, userDisabled: false, weekday: 5, hour: 10, minute: 0 };
     }
     return { enabled: true, userDisabled: false, weekday: 0, hour: 10, minute: 0 };
   }

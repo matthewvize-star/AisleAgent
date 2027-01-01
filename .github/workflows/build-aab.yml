@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           vc="${INPUT_VC// /}"
           if [[ -z "$vc" ]]; then
-            vc=$(( 11 + GITHUB_RUN_NUMBER ))
+            vc=$(( 39 + GITHUB_RUN_NUMBER ))
           elif [[ ! "$vc" =~ ^[0-9]+$ || "$vc" -lt 1 ]]; then
             echo "Invalid version_code '$vc': must be a positive integer." >&2
             exit 1

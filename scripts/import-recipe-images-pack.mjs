@@ -55,7 +55,7 @@ function parseCSV(text) {
   return lines;
 }
 
-const manifestPath = path.join(root, "public/assets/aistudio/manifest_2c2c3ccd.csv");
+const manifestPath = path.join(root, "public/assets/aistudio/aislemate-recipe-image-urls.csv");
 if (!fs.existsSync(manifestPath)) {
   console.error("Missing manifest at", manifestPath);
   process.exit(1);
@@ -107,16 +107,50 @@ catalog.recipes.forEach((rec) => {
     return;
   }
 
-  if (m.status === "existing_local" && m.local_file.startsWith("assets/food/")) {
-    rec.thumbnail = "./" + m.local_file;
+  if (m.status === "existing_local" && m.existing_local_path) {
+    let localPath = m.existing_local_path.replace(/^\.?\//, "");
+    if (localPath.startsWith("assets/meals/")) {
+      const fileName = path.basename(localPath);
+      const target = path.join(root, "assets", "food", fileName);
+      const sourceCandidates = [
+        path.join(root, "src", "assets", "images", "chicken_tikka_masala_1798023444144.jpg"),
+        path.join(root, "assets", "meals", fileName),
+      ];
+      const source = sourceCandidates.find((candidate) => fs.existsSync(candidate));
+      if (source && !fs.existsSync(target)) fs.copyFileSync(source, target);
+      localPath = `assets/food/${fileName}`;
+    }
+    rec.thumbnail = "./" + localPath;
     rec.imageAttribution = {
       source: "AisleAgent",
       license: m.licence || "AisleAgent curated original",
       credit: m.photographer || "AisleAgent Kitchen",
-      url: "./" + m.local_file,
+      url: "./" + m.existing_local_path.replace(/^\.?\//, ""),
       confidence: "high",
       isApproximate: false,
     };
+    return;
+  }
+
+  const licence = String(m.licence || "").trim();
+  const licenceAllowed =
+    !/non.?commercial|NC\b|no.?derivatives?|ND\b|watermark/i.test(licence) &&
+    (/Pexels/i.test(licence) ||
+      /CC0/i.test(licence) ||
+      /CC BY(?:-SA)?/i.test(licence) ||
+      /public domain/i.test(licence) ||
+      /AisleAgent/i.test(licence));
+  if (!licenceAllowed) {
+    countUsable--;
+    countMissing++;
+    rec.thumbnail = "";
+    rec.imageAttribution = null;
+    missingList.push({
+      id: rec.id,
+      name: rec.name,
+      status: "licence_removed",
+      notes: `Licence not approved: ${licence || "missing"}`,
+    });
     return;
   }
 

@@ -39,8 +39,11 @@ def admobRewardedInterstitialUnitId = useTestAdsFlag
 def adFreeSubscriptionProductId = (System.getenv('SHOPGUIDE_AD_FREE_SUB_ID') ?: findProperty('adFreeSubscriptionProductId') ?: 'ad_free_monthly').toString().trim()
 def googleWebClientId = (System.getenv('SHOPGUIDE_GOOGLE_WEB_CLIENT_ID') ?: findProperty('googleWebClientId') ?: '8462655381-54ut26vnu6gsqof3tsvvfpnm71t5pn52.apps.googleusercontent.com').toString().trim()
 
-def rawVersionCode = (System.getenv('SHOPGUIDE_VERSION_CODE') ?: findProperty('appVersionCode') ?: '11').toString().trim()
-def appVersionCode = rawVersionCode.isInteger() ? rawVersionCode.toInteger() : 11
+def rawVersionCode = (System.getenv('SHOPGUIDE_VERSION_CODE') ?: findProperty('appVersionCode') ?: '39').toString().trim()
+def appVersionCode = rawVersionCode.isInteger() ? rawVersionCode.toInteger() : 39
+if (appVersionCode <= 38) {
+    throw new GradleException("SHOPGUIDE_VERSION_CODE must be greater than 38")
+}
 def appVersionName = ((System.getenv('SHOPGUIDE_VERSION_NAME') ?: findProperty('appVersionName') ?: '1.5').toString().trim()) ?: '1.5'
 
 def isTestAds = useTestAdsFlag ||

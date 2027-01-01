@@ -235,7 +235,7 @@ test("UI wiring: drag handles, recipe list picker, long-press menu, barcode-only
   assert.ok(html.includes("Scan barcode"));
 
   // 5. Service worker cache bumped for Play Store release
-  assert.match(sw, /const CACHE = "aislemate-v136";/);
+  assert.match(sw, /const CACHE = "aislemate-v137";/);
 });
 
 test("Accessibility card exposes pinch-to-zoom toggle (off by default) synced to viewport, CSS, and Android WebView", () => {

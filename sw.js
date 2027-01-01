@@ -1,4 +1,4 @@
-const CACHE = "aislemate-v136";
+const CACHE = "aislemate-v137";
 const EXTERNAL_CACHE = "aislemate-network-v1";
 const FOOD_PHOTOS = [
   "./assets/food/baked-mostaccioli.jpg",
