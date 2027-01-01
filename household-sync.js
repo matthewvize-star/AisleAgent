@@ -30,6 +30,7 @@ import {
   limit,
   serverTimestamp,
 } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 
 try {
   setLogLevel('silent');
@@ -51,6 +52,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const functions = getFunctions(app, 'europe-west2');
 
 try {
   enableIndexedDbPersistence(db).catch((err) => {
@@ -2141,6 +2143,9 @@ async function deleteAccountAndData() {
     await reauthenticateWithPopup(user, provider);
   };
 
+  // Keep withdrawal possible even when account deletion removes private mappings.
+  await httpsCallable(functions, 'withdrawAllCommunityRecipes')({});
+
   // Delete pending invite, member links, lists, custom recipes, and settings
   if (cfg.lastInviteCode) {
     await deleteInviteDocBestEffort(cfg.lastInviteCode);
@@ -3618,6 +3623,69 @@ async function logAnonymousFeedback(input) {
   }
 }
 
+async function shareCommunityRecipe(recipeId, recipe) {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    throw new Error('Sign in with Google before sharing a recipe.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You are offline. Reconnect, then share again; your private recipe is unchanged.');
+  }
+  const rid = clampText(recipeId, 128, '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!rid) throw new Error('Could not identify this private recipe.');
+  const content = {};
+  for (const key of ['name', 'ingredients', 'instructions', 'servings', 'prepTimeMins', 'cookTimeMins', 'category', 'mealType', 'cuisine', 'dietary', 'allergenNotes']) {
+    if (recipe[key] !== undefined && recipe[key] !== null) content[key] = recipe[key];
+  }
+  if (Array.isArray(content.ingredients)) {
+    content.ingredients = content.ingredients.map((item) => typeof item === 'string' ? item :
+      item && typeof item === 'object' ? {
+        name: item.name || '', display: item.display || '', qty: item.qty || '', unit: item.unit || '',
+      } : item);
+  }
+  const call = httpsCallable(functions, 'shareCommunityRecipe');
+  const result = await call({ recipeId: rid, recipe: content, consentVersion: 'community-share-v1' });
+  return result && result.data ? result.data : null;
+}
+
+async function withdrawCommunityRecipe(recipeId) {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    throw new Error('Sign in with Google before withdrawing a recipe.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You are offline. Reconnect, then retry withdrawal; your private recipe is unchanged.');
+  }
+  const rid = clampText(recipeId, 128, '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!rid) throw new Error('Could not identify this private recipe.');
+  const call = httpsCallable(functions, 'withdrawCommunityRecipe');
+  const result = await call({ recipeId: rid });
+  return result && result.data ? result.data : null;
+}
+
+async function getCommunityRecipeShareStatus(recipeId) {
+  if (!isVerifiedGoogleUser(currentUser)) throw new Error('Sign in to check the community share.');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('Reconnect to check the community share.');
+  const rid = clampText(recipeId, 128, '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!rid) throw new Error('Could not identify this private recipe.');
+  const call = httpsCallable(functions, 'getCommunityRecipeShareStatus');
+  const result = await call({ recipeId: rid });
+  if (!result || !result.data) throw new Error('Could not check the community share.');
+  return result.data;
+}
+
+async function listPublishedCommunityRecipes() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline.');
+  const call = httpsCallable(functions, 'listPublishedCommunityRecipes', { timeout: 10000 });
+  const recipes = [];
+  let cursor = null;
+  do {
+    const result = await call({ cursor });
+    if (!result || !result.data || !Array.isArray(result.data.recipes)) throw new Error('Community recipes are unavailable.');
+    recipes.push(...result.data.recipes);
+    cursor = result.data.nextCursor;
+  } while (cursor);
+  return recipes;
+}
+
 window.AisleHouseholdSync = {
   isSignedIn,
   isGuestMode,
@@ -3627,6 +3695,10 @@ window.AisleHouseholdSync = {
   logAnonymousScan,
   logAnonymousShopTotal,
   logAnonymousFeedback,
+  shareCommunityRecipe,
+  withdrawCommunityRecipe,
+  getCommunityRecipeShareStatus,
+  listPublishedCommunityRecipes,
   enterGuestMode,
   openSignInGate,
   promptSignInForFeature,

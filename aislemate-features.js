@@ -6647,6 +6647,7 @@
     const targetId = src.recipeId || planned?.recipeId || "";
     const pools = [
       ...(typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []),
+      ...(typeof communityRecipes !== "undefined" ? communityRecipes : []),
       ...(Array.isArray(window.RECIPE_CATALOG?.recipes) ? window.RECIPE_CATALOG.recipes : []),
       ...(typeof customRecipeMeals === "function" ? customRecipeMeals("") : []),
     ];

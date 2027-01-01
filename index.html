@@ -45,7 +45,8 @@
     "imports": {
       "firebase/app": "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js",
       "firebase/auth": "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js",
-      "firebase/firestore": "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"
+      "firebase/firestore": "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js",
+      "firebase/functions": "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js"
     }
   }
 </script>
@@ -1238,7 +1239,7 @@ function dinnerCatalogue(){
   const catalog=Array.isArray(window.RECIPE_CATALOG?.recipes)?window.RECIPE_CATALOG.recipes:[];
   const custom=Array.isArray(store.customRecipes)?store.customRecipes:[];
   const covered=new Set(house.map(m=>m.catalogRecipeId).filter(Boolean));
-  const merged=[...house];
+  const merged=[...house,...(typeof communityRecipes!=="undefined"?communityRecipes:[])];
   for(const meal of catalog){
     if(!meal||!meal.id||covered.has(meal.id))continue;
     merged.push(meal);
@@ -2119,7 +2120,7 @@ function draw(){
 
     const media=document.createElement("div");
     media.className="am-dinner-media";
-    const imgUrl=(typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[m.name])||m.thumbnail;
+    const imgUrl=(m.source!=="user-community"&&typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[m.name])||m.thumbnail;
     if(imgUrl&&(imgUrl.startsWith("http")||imgUrl.startsWith("./")||imgUrl.startsWith("/"))){
       const img=document.createElement("img");
       img.src=imgUrl;img.alt=m.name;img.loading="lazy";img.decoding="async";img.width=56;img.height=56;img.referrerPolicy="no-referrer";
@@ -2680,7 +2681,7 @@ let teaSides=[];
 const teaSeen=new Set();
 const teaCandidates=()=>{
   const custom=typeof customRecipeMeals==="function"?customRecipeMeals(""):[];
-  const all=[...HOUSE_MEALS,...custom].filter(m=>!/breakfast/i.test(m.name));
+  const all=[...HOUSE_MEALS,...(typeof communityRecipes!=="undefined"?communityRecipes:[]),...custom].filter(m=>!/breakfast/i.test(m.name));
   const ranked=ShoppingCore.rankRecipes(all,store.preferences,store.dietaryRequirements);
   const notOnList=ranked.filter(m=>!(activeList().meals||[]).some(x=>x.recipeId===m.id));
   return notOnList.length?notOnList:ranked;

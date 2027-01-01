@@ -191,7 +191,25 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().recipeId == existing().recipeId
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'payload', 'updatedAt']);
-      allow delete: if isOwner(owner) && isValidId(recipeId);
+      allow delete: if isOwner(owner) && isValidId(recipeId)
+        && (!exists(/databases/$(database)/documents/spaces/$(owner)/communityRecipeShares/$(recipeId))
+          || get(/databases/$(database)/documents/spaces/$(owner)/communityRecipeShares/$(recipeId)).data.status == 'withdrawn');
+    }
+
+    // All community writes go through the rate-limited callable functions.
+    // Approved content is served by a callable that also checks withdrawal tombstones.
+    match /community_recipes/{submissionId} {
+      allow read, write: if false;
+    }
+
+    match /community_recipe_withdrawals/{submissionId} {
+      allow read, write: if false;
+    }
+
+    // Owner-only private submission mappings. Clients use callable functions;
+    // this collection remains inaccessible to the client even to the owner.
+    match /spaces/{owner}/communityRecipeShares/{recipeId} {
+      allow read, write: if false;
     }
 
     // FCM device tokens: private to their owner (the Cloud Function reads them via Admin SDK)
