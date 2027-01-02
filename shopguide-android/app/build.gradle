@@ -25,24 +25,6 @@ if (!gsFile.exists()) {
     }
 }
 
-tasks.register('copyGoogleServices', Copy) {
-    from(file("${projectDir}/google-services.json")) {
-        into projectDir
-    }
-    from(file("${rootProject.projectDir}/google-services.json")) {
-        into projectDir
-    }
-    from(file("${rootProject.projectDir.parentFile}/google-services.json")) {
-        into projectDir
-    }
-    include 'google-services.json'
-    includeEmptyDirs = false
-}
-
-tasks.matching { it.name.toLowerCase().contains('googleservices') }.configureEach {
-    dependsOn 'copyGoogleServices'
-}
-
 // Official Google AdMob test IDs (used automatically in debug builds and when SHOPGUIDE_USE_TEST_ADS=true)
 def testAdmobAppId = 'ca-app-pub-3940256099942544~3347511713'
 def testAdmobBannerId = 'ca-app-pub-3940256099942544/9214589741'
