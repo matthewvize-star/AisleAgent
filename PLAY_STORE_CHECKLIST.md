@@ -124,5 +124,5 @@ The app and functions need deployment and end-to-end verification before launch.
    - **Anonymous product/shop contributions (optional):** When signed in with scan sharing enabled in Settings (`More → Anonymous data sharing`, default ON), anonymous barcode scan logs (incl. aisle & store chain only), optional actual till totals, and anonymous feedback notes (no account ID, email, or list contents) are stored in Firestore. These anonymous records are undeletable by design.
    - **Location (optional, Overpass API):** Only sent to OpenStreetMap/Overpass when the user uses the nearby supermarket finder.
 5. **Permissions note:** Camera and Microphone are processed on-device/ephemerally only for user-triggered features (barcode scan, OCR, voice entry) and are not stored on AisleAgent servers.
-6. **Ads declaration:** **Yes, my app contains ads.** (Banner, voluntary rewarded, and Recipes-exit interstitial with warning first; never during Shop/List.)
+6. **Ads declaration:** **Yes, my app contains ads.** (Banner, voluntary rewarded, Recipes-exit interstitial with warning first, and occasional post-delete interstitial after deleting a list or saved recipe; never during Shop/end-of-shop.)
 7. **Target audience:** **18+** (or 13+ — general grocery utility, not directed at children under 13).

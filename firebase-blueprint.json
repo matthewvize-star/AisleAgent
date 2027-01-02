@@ -222,9 +222,38 @@
         "mealType": { "type": "string", "maxLength": 40 },
         "cuisine": { "type": "string", "maxLength": 60 },
         "dietary": { "type": "object" },
-        "allergenNotes": { "type": "string", "maxLength": 600 }
+        "allergenNotes": { "type": "string", "maxLength": 600 },
+        "hasPhoto": { "type": "boolean" },
+        "photoStatus": { "type": "string", "enum": ["approved", "hidden"] },
+        "photoReports": { "type": "integer", "minimum": 0 },
+        "photoModeration": { "type": "string", "enum": ["on-device-v1", "url-external", "server-verified"] }
       },
       "required": ["status"]
+    },
+    "CommunityRecipePhoto": {
+      "title": "CommunityRecipePhoto",
+      "description": "Separate meal photo document for a community recipe (EXIF-stripped compressed JPEG/WebP data URL <= 65000 chars or HTTPS URL)",
+      "type": "object",
+      "properties": {
+        "photoData": { "type": "string", "maxLength": 65000, "pattern": "^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$" },
+        "photoUrl": { "type": "string", "minLength": 8, "maxLength": 1000, "pattern": "^https://.*" },
+        "status": { "type": "string", "enum": ["approved", "hidden", "withdrawn"] },
+        "reports": { "type": "integer", "minimum": 0 },
+        "moderation": { "type": "string", "enum": ["on-device-v1", "url-external", "server-verified"] },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "reports", "moderation", "submittedAt"]
+    },
+    "CommunityRecipePhotoReport": {
+      "title": "CommunityRecipePhotoReport",
+      "description": "Per-user report flagging a community meal photo; auto-hides the photo at 2 reports",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "enum": ["inappropriate", "not-food", "spam", "copyright"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "reason", "createdAt"]
     },
     "CommunityRecipeVote": {
       "title": "CommunityRecipeVote",
@@ -309,6 +338,14 @@
     "/community_recipes/{submissionId}/votes/{voterId}": {
       "schema": { "$ref": "#/entities/CommunityRecipeVote" },
       "description": "Private per-user community recipe vote (+1/-1)"
+    },
+    "/community_recipe_photos/{submissionId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipePhoto" },
+      "description": "Compressed, EXIF-stripped meal photo for a community recipe (stored separately to keep feed reads small)"
+    },
+    "/community_recipe_photos/{submissionId}/reports/{reporterId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipePhotoReport" },
+      "description": "Private per-user photo report triggering auto-hide at 2 reports"
     },
     "/community_recipe_withdrawals/{submissionId}": {
       "schema": { "$ref": "#/entities/CommunityRecipeWithdrawal" },

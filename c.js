@@ -217,8 +217,8 @@ function requireSignInForFeature(title,desc){
 const COMMUNITY_SHARE_TERMS_HTML = `
   <p style="margin:.45rem 0;">An anonymised copy of this recipe will be published straight to the AisleAgent community. Your name and account details will not be attached.</p>
   <p style="margin:.45rem 0;">Recipes with a website link publish the ingredients and a link to the original site only — any imported method stays private to you.</p>
-  <p style="margin:.45rem 0;">Community recipes are self-moderated by user upvotes and downvotes and include a notice asking cooks to check ingredients and safety. Recipes with enough downvotes are automatically hidden.</p>
-  <p style="margin:.45rem 0;"><strong>Only share a recipe you created or have permission to share.</strong> Do not include personal information or copy text or photos from cookbooks, websites or other apps. No photos are shared.</p>
+  <p style="margin:.45rem 0;">Community recipes are self-moderated by user upvotes, downvotes, and photo reports, and include a notice asking cooks to check ingredients and safety. Recipes with enough downvotes or flagged photos are automatically hidden.</p>
+  <p style="margin:.45rem 0;"><strong>Only share a recipe and meal photo you created or have permission to share.</strong> Do not include personal information, people, nudity, or copy text or photos from cookbooks, websites or other apps. Uploaded photos are stripped of location metadata and checked on-device before publishing.</p>
   <p style="margin:.45rem 0;">Sharing grants AisleAgent the licence described in our Terms of Service, including use in the app and its paid ad-free tier, until you withdraw it.</p>
   <p style="margin:.45rem 0;">You can withdraw it later. Withdrawal removes it from the community feed, but copies already added to other users' lists may remain there.</p>
 `;
@@ -1126,7 +1126,14 @@ function cachedMealSuggestions(){
   }catch(error){console.warn("Saved recipes could not be loaded",error);return []}
 }
 function isValidMealImage(url){
+  if(typeof window!=="undefined"&&window.RecipePhotoGuard?.isValidMealImage){
+    return window.RecipePhotoGuard.isValidMealImage(url);
+  }
   const s=String(url||"").trim();
+  if(!s)return false;
+  if(s.startsWith("data:")){
+    return s.length<=65000&&/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
+  }
   return s.startsWith("https://")||s.startsWith("./")||s.startsWith("/");
 }
 function evaluateMealDietary(meal){
@@ -1266,7 +1273,10 @@ populateMealFilters();
 document.getElementById("amYourWeekLink")?.addEventListener("click",()=>window._amSwitchRecipeSubtab?.("planner"));
 function createMealCardElement(meal,activeReqs){
   const isCommCard=meal.source==="user-community"||String(meal.id||"").startsWith("community-");
-  const hasPhoto=isValidMealImage(meal.thumbnail);
+  const photoHiddenByReports=isCommCard&&meal.photoStatus==="hidden";
+  const hasLoadedPhoto=!photoHiddenByReports&&isValidMealImage(meal.thumbnail);
+  const expectsCommPhoto=isCommCard&&!photoHiddenByReports&&Boolean(meal.hasPhoto);
+  const hasPhoto=hasLoadedPhoto||expectsCommPhoto;
   const compactComm=isCommCard&&!hasPhoto;
   const card=document.createElement("article");card.className=compactComm?"meal-card am-community-card":"meal-card";
   card.dataset.recipeId=meal.id;
@@ -1337,12 +1347,38 @@ function createMealCardElement(meal,activeReqs){
   const openBtn=document.createElement("button");openBtn.type="button";openBtn.className="meal-card-open";
   openBtn.setAttribute("aria-label",`View recipe ${meal.name}`);
   openBtn.addEventListener("click",()=>openRecipe(meal));
-  if(hasPhoto){
-    const image=document.createElement("img");image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";image.referrerPolicy="no-referrer";
-    image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.prepend(placeholder);image.remove()};
-    openBtn.append(image)
+  const attachCardPhoto=url=>{
+    if(!isValidMealImage(url))return false;
+    const image=document.createElement("img");image.src=url;image.alt=meal.name;image.loading="lazy";image.referrerPolicy="no-referrer";
+    image.onerror=()=>{
+      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";
+      openBtn.replaceChildren(placeholder);
+      media.querySelector(".am-comm-media-flag")?.remove();
+    };
+    openBtn.replaceChildren(image);
+    if(isCommCard&&!media.querySelector(".am-comm-media-flag")){
+      const flagBtn=document.createElement("button");
+      flagBtn.type="button";
+      flagBtn.className="am-comm-media-flag";
+      flagBtn.setAttribute("aria-label",`Report photo for ${meal.name}`);
+      flagBtn.title="Report photo";
+      flagBtn.textContent="⚑ Report";
+      flagBtn.addEventListener("click",e=>{e.stopPropagation();openReportCommunityPhotoDialog(meal);});
+      media.append(flagBtn);
+    }
+    return true;
+  };
+  if(hasLoadedPhoto){
+    attachCardPhoto(meal.thumbnail);
   }else{
-    const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.append(placeholder)
+    const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.append(placeholder);
+    if(expectsCommPhoto){
+      ensureCommunityPhotoLoaded(meal).then(url=>{
+        if(url&&card.isConnected&&meal.photoStatus!=="hidden"){
+          attachCardPhoto(url);
+        }
+      }).catch(()=>{});
+    }
   }
   media.append(openBtn,starBtn);
   card.append(media);
@@ -1553,12 +1589,149 @@ let communityRecipesUnavailable = false;
 let communityNextCursor = null;
 let communityHasMore = false;
 let communityLoadingMore = false;
+const communityPhotoCache = new Map();
+const communityPhotoInFlight = new Map();
+function ensureCommunityPhotoLoaded(meal){
+  if(!meal||meal.photoStatus==="hidden"||!meal.hasPhoto)return Promise.resolve("");
+  const sid=String(meal.submissionId||String(meal.id||"").replace(/^community-/,""));
+  if(!/^[a-f0-9]{36}$/.test(sid))return Promise.resolve("");
+  if(isValidMealImage(meal.thumbnail))return Promise.resolve(meal.thumbnail);
+  if(communityPhotoCache.has(sid)){
+    const cached=communityPhotoCache.get(sid);
+    if(cached&&cached.status==="hidden"){
+      meal.photoStatus="hidden";
+      meal.thumbnail="";
+      return Promise.resolve("");
+    }
+    const url=cached&&cached.url||"";
+    if(url)meal.thumbnail=url;
+    return Promise.resolve(url);
+  }
+  if(communityPhotoInFlight.has(sid))return communityPhotoInFlight.get(sid);
+  if(!window.AisleHouseholdSync?.getCommunityRecipePhoto)return Promise.resolve("");
+  const task=window.AisleHouseholdSync.getCommunityRecipePhoto(sid).then(res=>{
+    if(!res){communityPhotoCache.set(sid,{url:"",status:"missing"});return "";}
+    if(res.status==="hidden"){
+      communityPhotoCache.set(sid,{url:"",status:"hidden"});
+      meal.photoStatus="hidden";
+      meal.thumbnail="";
+      return "";
+    }
+    const url=res.photoData||res.photoUrl||"";
+    if(isValidMealImage(url)){
+      communityPhotoCache.set(sid,{url,status:"approved"});
+      meal.thumbnail=url;
+      return url;
+    }
+    communityPhotoCache.set(sid,{url:"",status:"missing"});
+    return "";
+  }).catch(()=>"").finally(()=>{
+    communityPhotoInFlight.delete(sid);
+  });
+  communityPhotoInFlight.set(sid,task);
+  return task;
+}
+function openReportCommunityPhotoDialog(meal){
+  if(!meal)return;
+  const sid=String(meal.submissionId||String(meal.id||"").replace(/^community-/,""));
+  if(!/^[a-f0-9]{36}$/.test(sid)){
+    toast("Photo reporting is not available for this recipe.");
+    return;
+  }
+  if(!window.AisleHouseholdSync?.isSignedIn?.()){
+    requireSignInForFeature("Sign in to report a photo","Sign in with Google to flag inappropriate or non-food community photos.");
+    return;
+  }
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){
+    toast("You are offline. Reconnect to report this photo.");
+    return;
+  }
+  const reasons=(typeof window!=="undefined"&&window.RecipePhotoGuard?.PHOTO_REPORT_REASONS)||[
+    {id:"inappropriate",label:"Inappropriate or nudity"},
+    {id:"not-food",label:"Not a food or meal photo"},
+    {id:"spam",label:"Spam, ad, or misleading image"},
+    {id:"copyright",label:"Copied or copyrighted photo"}
+  ];
+  let dialog=document.getElementById("reportCommunityPhotoDialog");
+  if(!dialog){
+    dialog=document.createElement("dialog");
+    dialog.id="reportCommunityPhotoDialog";
+    dialog.className="am-dialog";
+    document.body.append(dialog);
+  }
+  dialog.style.cssText="position:fixed;inset:auto 0 0 0;width:100%;max-width:30rem;max-height:86dvh;overflow-y:auto;margin:0 auto;padding:0;border-radius:24px 24px 0 0;border:1px solid var(--line);border-bottom:none;background:var(--card);color:var(--ink);box-shadow:0 -10px 40px rgba(0,0,0,.3);z-index:96;";
+  dialog.replaceChildren(document.createRange().createContextualFragment(`
+    <div style="padding:1rem 1.1rem 1.25rem;">
+      <h3 style="margin:.1rem 0 .35rem;font-size:1.08rem;">Report meal photo</h3>
+      <p style="margin:0 0 .75rem;font-size:.82rem;line-height:1.4;color:var(--muted);">Tell us what's wrong with this photo on “${String(meal.name||"recipe").replace(/</g,"&lt;")}”. Flagged photos are automatically hidden after 2 reports.</p>
+      <div id="rcpReasons" style="display:grid;gap:.4rem;">
+        ${reasons.map((r,i)=>`
+          <label style="display:flex;align-items:center;gap:.55rem;min-height:48px;padding:.45rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--paper);cursor:pointer;font-size:.88rem;font-weight:650;">
+            <input type="radio" name="rcpReason" value="${r.id}" ${i===0?"checked":""} style="width:18px;height:18px;accent-color:var(--red);">
+            <span>${r.label}</span>
+          </label>
+        `).join("")}
+      </div>
+      <p id="rcpErr" hidden style="margin:.65rem 0 0;font-size:.8rem;color:var(--red);font-weight:650;"></p>
+      <div style="display:flex;gap:.55rem;margin-top:.95rem;">
+        <button type="button" id="rcpCancel" class="list-btn" style="flex:1;min-height:48px;">Cancel</button>
+        <button type="button" id="rcpSubmit" class="list-btn danger" style="flex:1;min-height:48px;font-weight:750;">Report photo</button>
+      </div>
+    </div>
+  `));
+  const close=()=>{if(dialog.open)dialog.close();};
+  dialog.querySelector("#rcpCancel").addEventListener("click",close);
+  dialog.oncancel=e=>{e.preventDefault();close();};
+  dialog.onclick=e=>{if(e.target===dialog)close();};
+  dialog.querySelector("#rcpSubmit").addEventListener("click",async()=>{
+    const btn=dialog.querySelector("#rcpSubmit");
+    const errEl=dialog.querySelector("#rcpErr");
+    const selected=dialog.querySelector('input[name="rcpReason"]:checked');
+    const reason=selected?selected.value:"inappropriate";
+    if(!window.AisleHouseholdSync?.reportCommunityRecipePhoto){
+      if(errEl){errEl.hidden=false;errEl.textContent="Photo reporting isn't available right now.";}
+      return;
+    }
+    btn.disabled=true;
+    btn.textContent="Sending…";
+    try{
+      const res=await window.AisleHouseholdSync.reportCommunityRecipePhoto(sid,reason);
+      if(res&&res.hidden){
+        meal.photoStatus="hidden";
+        meal.thumbnail="";
+        communityPhotoCache.set(sid,{url:"",status:"hidden"});
+        const live=communityRecipes.find(c=>c.submissionId===sid||c.id===meal.id);
+        if(live){live.photoStatus="hidden";live.thumbnail="";live.photoReports=res.reports||2;}
+        const imgEl=document.getElementById("recipeImage");
+        if(imgEl&&document.getElementById("recipeDialog")?.open)imgEl.hidden=true;
+        const repBtn=document.getElementById("recipePhotoReportBtn");
+        if(repBtn)repBtn.hidden=true;
+      }
+      close();
+      if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+      if(typeof mealSearch!=="undefined")searchMeals().catch(()=>{});
+      toast(res&&res.hidden?"Thanks — this photo has been hidden for review.":"Thanks — your photo report has been submitted.");
+    }catch(err){
+      btn.disabled=false;
+      btn.textContent="Report photo";
+      if(errEl){errEl.hidden=false;errEl.textContent=err&&err.message?err.message:"Could not send report right now.";}
+    }
+  });
+  dialog.showModal();
+}
 function mapCommunityRecipeToMeal(r){
+  const photoHidden=r.photoStatus==="hidden";
+  const initialThumb=photoHidden?"":(r.photoData||r.photoUrl||r.thumbnail||"");
   return {
     id:`community-${r.id}`,submissionId:r.id,name:r.title,cuisine:r.cuisine||"",category:"AisleAgent community",
     mealType:r.mealType||"",method:"Community recipe",source:"user-community",
     upvotes:Math.max(0,Number(r.upvotes)||0),downvotes:Math.max(0,Number(r.downvotes)||0),
-    thumbnail:"",emoji:"🍽️",servings:r.servings||4,prepTimeMins:r.prepTimeMins||null,
+    thumbnail:isValidMealImage(initialThumb)?initialThumb:"",
+    hasPhoto:Boolean(r.hasPhoto&&!photoHidden),
+    photoStatus:photoHidden?"hidden":(r.photoStatus||""),
+    photoReports:Math.max(0,Number(r.photoReports)||0),
+    photoModeration:r.photoModeration||null,
+    emoji:"🍽️",servings:r.servings||4,prepTimeMins:r.prepTimeMins||null,
     cookTimeMins:r.cookTimeMins||null,instructions:r.sourceUrl?"":(r.instructions||""),sourceUrl:r.sourceUrl||"",dietary:r.dietary||null,
     allergenNotes:r.allergenNotes||"",sides:[],
     ingredients:r.ingredients.map(text=>{
@@ -1664,6 +1837,7 @@ function customRecipeMeals(query){
     category:"Custom Recipe",
     method:"Custom recipe",
     thumbnail:r.thumbnail||"",
+    photoModeration:r.photoModeration||null,
     emoji:"🍳",
     servings:r.servings||4,
     prepTimeMins:r.prepTimeMins||null,
@@ -2222,6 +2396,16 @@ function showRecipe(meal, opts = {}){
     upBtn.addEventListener("click",()=>handleVote(1));
     downBtn.addEventListener("click",()=>handleVote(-1));
     voteRow.append(upBtn,downBtn);
+    if(meal.hasPhoto&&meal.photoStatus!=="hidden"){
+      const reportPhotoBtn=document.createElement("button");
+      reportPhotoBtn.type="button";
+      reportPhotoBtn.id="recipePhotoReportBtn";
+      reportPhotoBtn.className="am-comm-report-btn";
+      reportPhotoBtn.style.minHeight="48px";
+      reportPhotoBtn.textContent="⚑ Report photo";
+      reportPhotoBtn.addEventListener("click",()=>openReportCommunityPhotoDialog(meal));
+      voteRow.append(reportPhotoBtn);
+    }
     commBox.append(warnTitle,warnBody,voteRow,voteHint);
 
     if(/^[a-f0-9]{36}$/.test(sid)&&window.AisleHouseholdSync?.getMyCommunityRecipeVote&&window.AisleHouseholdSync?.isSignedIn?.()){
@@ -2276,10 +2460,24 @@ function showRecipe(meal, opts = {}){
   }
   const image=$("#recipeImage");
   const creditEl=$("#recipeImageCredit");
-  image.hidden=!isValidMealImage(meal.thumbnail);
+  const isCommHiddenPhoto=isCommunityMeal&&meal.photoStatus==="hidden";
+  const applyRecipeImage=url=>{
+    const valid=!isCommHiddenPhoto&&isValidMealImage(url);
+    image.hidden=!valid;
+    if(valid){
+      image.referrerPolicy="no-referrer";image.src=url;image.alt=meal.name;image.loading="lazy";
+      image.onerror=()=>{image.hidden=true;if(creditEl){creditEl.hidden=true;creditEl.textContent="";}};
+    }
+  };
+  applyRecipeImage(meal.thumbnail);
+  if(isCommunityMeal&&!isCommHiddenPhoto&&meal.hasPhoto&&!isValidMealImage(meal.thumbnail)){
+    ensureCommunityPhotoLoaded(meal).then(url=>{
+      if(url&&document.getElementById("recipeDialog")?.open&&$("#recipeTitle").textContent===meal.name){
+        applyRecipeImage(url);
+      }
+    }).catch(()=>{});
+  }
   if(!image.hidden){
-    image.referrerPolicy="no-referrer";image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";
-    image.onerror=()=>{image.hidden=true;if(creditEl){creditEl.hidden=true;creditEl.textContent="";}};
     const imgAttr=meal.imageAttribution||(typeof HOUSE_MEAL_IMAGE_ATTRIBUTION!=="undefined"?HOUSE_MEAL_IMAGE_ATTRIBUTION[meal.name]:null);
     if(creditEl){
       if(imgAttr&&(imgAttr.credit||imgAttr.source||imgAttr.license)){
@@ -4256,10 +4454,34 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
               Instructions
               <textarea id="crInstructions" placeholder="Cooking steps and preparation..." style="width:100%; min-height:5rem; margin:0; padding:.55rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink); line-height:1.4;">${editMeal?.instructions ? String(editMeal.instructions).replace(/</g, '&lt;') : ''}</textarea>
             </label>
-            <label style="display:grid; gap:.25rem; font-size:.82rem; font-weight:700; color:var(--muted);">
-              Image URL (optional)
-              <input type="url" id="crThumbnail" placeholder="https://images.pexels.com/..." value="${editMeal?.thumbnail ? String(editMeal.thumbnail).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:48px; padding:.5rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
-            </label>
+            <div class="am-photo-uploader" id="crPhotoUploader">
+              <div class="am-photo-head">
+                <span class="am-photo-title">Meal photo (optional)</span>
+                <span class="am-photo-badge is-busy" id="crPhotoBadge" hidden></span>
+              </div>
+              <input type="file" id="crPhotoFile" accept="image/jpeg,image/png,image/webp" hidden>
+              <input type="file" id="crPhotoCamera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+              <div class="am-photo-drop" id="crPhotoDrop" role="button" tabindex="0" aria-label="Upload a meal photo">
+                <img id="crPhotoPreview" alt="Meal photo preview" hidden>
+                <div class="am-photo-empty" id="crPhotoEmpty">
+                  <div class="am-photo-empty-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  </div>
+                  <strong>Add a photo of your dish</strong>
+                  <span>Checked on your device to block nudity &amp; non-food images. Location data is stripped automatically.</span>
+                </div>
+              </div>
+              <div class="am-photo-actions">
+                <button type="button" class="list-btn" id="crPhotoChooseBtn">Choose photo</button>
+                <button type="button" class="list-btn" id="crPhotoCamBtn">Take photo</button>
+                <button type="button" class="list-btn danger" id="crPhotoRemoveBtn" hidden>Remove</button>
+              </div>
+              <p class="am-photo-status" id="crPhotoStatus">JPG, PNG or WebP. Private unless you share this recipe.</p>
+              <details class="am-photo-url-details">
+                <summary>Or paste an image URL</summary>
+                <input type="url" id="crThumbnail" placeholder="https://images.pexels.com/..." value="${editMeal?.thumbnail && String(editMeal.thumbnail).startsWith('https://') ? String(editMeal.thumbnail).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:46px; margin-top:.35rem; padding:.5rem .75rem; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink);">
+              </details>
+            </div>
             <div style="padding:.65rem .85rem; border:1px solid var(--line); border-radius:14px; background:var(--paper); display:grid; gap:.3rem;">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:.5rem;">
                 <div style="display:flex; align-items:center; gap:.25rem; min-width:0; flex:1;">
@@ -4582,6 +4804,161 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     const cuisineInput = dialog.querySelector("#crCuisine");
     const instructionsInput = dialog.querySelector("#crInstructions");
     const thumbnailInput = dialog.querySelector("#crThumbnail");
+    const photoFileInput = dialog.querySelector("#crPhotoFile");
+    const photoCamInput = dialog.querySelector("#crPhotoCamera");
+    const photoDrop = dialog.querySelector("#crPhotoDrop");
+    const photoPreview = dialog.querySelector("#crPhotoPreview");
+    const photoEmpty = dialog.querySelector("#crPhotoEmpty");
+    const photoBadge = dialog.querySelector("#crPhotoBadge");
+    const photoStatus = dialog.querySelector("#crPhotoStatus");
+    const photoChooseBtn = dialog.querySelector("#crPhotoChooseBtn");
+    const photoCamBtn = dialog.querySelector("#crPhotoCamBtn");
+    const photoRemoveBtn = dialog.querySelector("#crPhotoRemoveBtn");
+    const submitRecipeBtn = dialog.querySelector('#customRecipeForm button[type="submit"]');
+
+    let uploadedPhotoData = (editMeal?.thumbnail && String(editMeal.thumbnail).startsWith("data:")) ? String(editMeal.thumbnail) : "";
+    let uploadedPhotoModeration = editMeal?.photoModeration || null;
+    let photoCheckBusy = false;
+
+    function syncPhotoUi(customStatusText, customStatusTone){
+      const urlVal = thumbnailInput ? thumbnailInput.value.trim() : "";
+      const activeSrc = uploadedPhotoData || (isValidMealImage(urlVal) ? urlVal : "");
+      if(photoPreview) photoPreview.hidden = !activeSrc;
+      if(photoPreview && activeSrc) photoPreview.src = activeSrc;
+      if(photoEmpty) photoEmpty.hidden = Boolean(activeSrc);
+      if(photoDrop) photoDrop.classList.toggle("has-photo", Boolean(activeSrc));
+      if(photoRemoveBtn) photoRemoveBtn.hidden = !activeSrc;
+
+      if(photoBadge){
+        if(photoCheckBusy){
+          photoBadge.hidden = false;
+          photoBadge.className = "am-photo-badge is-busy";
+          photoBadge.textContent = "Checking…";
+        } else if(uploadedPhotoData && uploadedPhotoModeration?.status === "approved"){
+          photoBadge.hidden = false;
+          photoBadge.className = "am-photo-badge is-ok";
+          photoBadge.textContent = "✓ Safety checked";
+        } else if(uploadedPhotoData && uploadedPhotoModeration?.status === "unverified"){
+          photoBadge.hidden = false;
+          photoBadge.className = "am-photo-badge is-warn";
+          photoBadge.textContent = "Private only";
+        } else if(customStatusTone === "err"){
+          photoBadge.hidden = false;
+          photoBadge.className = "am-photo-badge is-err";
+          photoBadge.textContent = "Blocked";
+        } else {
+          photoBadge.hidden = true;
+          photoBadge.textContent = "";
+        }
+      }
+      if(photoStatus){
+        photoStatus.className = "am-photo-status" + (customStatusTone ? ` is-${customStatusTone}` : "");
+        if(customStatusText){
+          photoStatus.textContent = customStatusText;
+        } else if(uploadedPhotoData && uploadedPhotoModeration?.status === "approved"){
+          const kb = window.RecipePhotoGuard?.formatBytes ? window.RecipePhotoGuard.formatBytes(window.RecipePhotoGuard.estimateDataUrlBytes(uploadedPhotoData)) : "";
+          photoStatus.className = "am-photo-status is-ok";
+          photoStatus.textContent = `Passed safety & food check${kb ? ` (${kb})` : ""}. Ready to save or share.`;
+        } else if(uploadedPhotoData && uploadedPhotoModeration?.status === "unverified"){
+          photoStatus.className = "am-photo-status is-warn";
+          photoStatus.textContent = "Saved privately only — reconnect and re-upload to publish this photo to Community.";
+        } else if(urlVal && isValidMealImage(urlVal)){
+          photoStatus.className = "am-photo-status";
+          photoStatus.textContent = "Using pasted image URL.";
+        } else {
+          photoStatus.className = "am-photo-status";
+          photoStatus.textContent = "JPG, PNG or WebP. Private unless you share this recipe.";
+        }
+      }
+      if(submitRecipeBtn) submitRecipeBtn.disabled = photoCheckBusy;
+    }
+
+    async function handleSelectedPhotoFile(file){
+      if(!file || photoCheckBusy) return;
+      if(!window.RecipePhotoGuard?.processAndCheckMealPhoto){
+        syncPhotoUi("Photo uploader is still loading. Try again in a moment.", "err");
+        return;
+      }
+      photoCheckBusy = true;
+      syncPhotoUi("Optimising photo & running safety check…", "");
+      try{
+        const result = await window.RecipePhotoGuard.processAndCheckMealPhoto(file, msg => {
+          if(photoStatus){
+            photoStatus.className = "am-photo-status";
+            photoStatus.textContent = msg;
+          }
+        });
+        photoCheckBusy = false;
+        if(!result.ok){
+          syncPhotoUi(result.error || "That photo couldn't be used. Please choose another meal photo.", "err");
+          toast(result.error || "Photo didn't pass the safety check.");
+          return;
+        }
+        uploadedPhotoData = result.dataUrl;
+        uploadedPhotoModeration = result.moderation;
+        if(thumbnailInput) thumbnailInput.value = "";
+        const tone = result.moderation.status === "approved" ? "ok" : "warn";
+        syncPhotoUi(result.moderation.message, tone);
+        toast(result.moderation.status === "approved" ? "Meal photo passed safety check!" : "Photo saved privately only.");
+      }catch(err){
+        photoCheckBusy = false;
+        syncPhotoUi((err && err.message) || "Could not process that photo.", "err");
+      }
+    }
+
+    if(photoChooseBtn && photoFileInput){
+      photoChooseBtn.onclick = () => photoFileInput.click();
+      photoFileInput.addEventListener("change", () => {
+        const f = photoFileInput.files && photoFileInput.files[0];
+        photoFileInput.value = "";
+        if(f) handleSelectedPhotoFile(f);
+      });
+    }
+    if(photoCamBtn && photoCamInput){
+      photoCamBtn.onclick = () => photoCamInput.click();
+      photoCamInput.addEventListener("change", () => {
+        const f = photoCamInput.files && photoCamInput.files[0];
+        photoCamInput.value = "";
+        if(f) handleSelectedPhotoFile(f);
+      });
+    }
+    if(photoDrop && photoFileInput){
+      photoDrop.addEventListener("click", () => {
+        if(!uploadedPhotoData && !(thumbnailInput?.value?.trim())) photoFileInput.click();
+      });
+      photoDrop.addEventListener("keydown", e => {
+        if((e.key === "Enter" || e.key === " ") && !uploadedPhotoData){
+          e.preventDefault();
+          photoFileInput.click();
+        }
+      });
+      photoDrop.addEventListener("dragover", e => { e.preventDefault(); photoDrop.classList.add("is-drag"); });
+      photoDrop.addEventListener("dragleave", () => photoDrop.classList.remove("is-drag"));
+      photoDrop.addEventListener("drop", e => {
+        e.preventDefault();
+        photoDrop.classList.remove("is-drag");
+        const f = e.dataTransfer?.files && e.dataTransfer.files[0];
+        if(f) handleSelectedPhotoFile(f);
+      });
+    }
+    if(photoRemoveBtn){
+      photoRemoveBtn.onclick = () => {
+        uploadedPhotoData = "";
+        uploadedPhotoModeration = null;
+        if(thumbnailInput) thumbnailInput.value = "";
+        syncPhotoUi();
+      };
+    }
+    if(thumbnailInput){
+      thumbnailInput.addEventListener("input", () => {
+        if(thumbnailInput.value.trim()){
+          uploadedPhotoData = "";
+          uploadedPhotoModeration = null;
+        }
+        syncPhotoUi();
+      });
+    }
+    syncPhotoUi();
 
     fetchBtn.onclick = async () => {
       let link = linkInput.value.trim();
@@ -4599,7 +4976,12 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         if (rec.name) nameInput.value = rec.name;
         if (rec.cuisine) cuisineInput.value = rec.cuisine;
         if (rec.instructions) instructionsInput.value = rec.instructions;
-        if (rec.thumbnail) thumbnailInput.value = rec.thumbnail;
+        if (rec.thumbnail) {
+          uploadedPhotoData = "";
+          uploadedPhotoModeration = null;
+          thumbnailInput.value = rec.thumbnail;
+          syncPhotoUi();
+        }
         if (Array.isArray(rec.ingredients) && rec.ingredients.length) {
           recipeIngredients = rec.ingredients.map(parseIngredientLine).filter(Boolean);
           renderIngredientsGallery();
@@ -4671,10 +5053,16 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         requireSignInForFeature("Sign in to save custom recipes","Creating and saving custom recipes is turned off when you’re not signed in.");
         return;
       }
+      if(photoCheckBusy){
+        toast("Please wait for the meal photo safety check to finish.");
+        return;
+      }
       const name = nameInput.value.trim();
       const cuisine = cuisineInput.value.trim();
       const instructions = instructionsInput.value.trim();
-      const thumbnail = thumbnailInput.value.trim();
+      const urlThumb = thumbnailInput ? thumbnailInput.value.trim() : "";
+      const thumbnail = uploadedPhotoData || (isValidMealImage(urlThumb) ? urlThumb : "");
+      const photoModeration = uploadedPhotoData ? uploadedPhotoModeration : null;
       const sourceUrl = sanitizeRecipeSourceUrl(linkInput ? linkInput.value : "");
       const included = recipeIngredients.filter(i => i.include);
 
@@ -4699,13 +5087,17 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         const matchIdx = store.customRecipes.findIndex(r => r.id === editMeal.id || `custom-${r.id}` === editMeal.id);
         if (matchIdx !== -1) {
           savedRec = { ...store.customRecipes[matchIdx], name, cuisine, ingredients, instructions, thumbnail, sourceUrl };
+          if (photoModeration) savedRec.photoModeration = photoModeration;
+          else delete savedRec.photoModeration;
           store.customRecipes[matchIdx] = savedRec;
         } else {
           savedRec = { id: `cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail, sourceUrl };
+          if (photoModeration) savedRec.photoModeration = photoModeration;
           store.customRecipes.push(savedRec);
         }
       } else {
         savedRec = { id: `cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail, sourceUrl };
+        if (photoModeration) savedRec.photoModeration = photoModeration;
         store.customRecipes.push(savedRec);
       }
 
@@ -4746,7 +5138,9 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
               if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
             }).catch(() => {});
             renderMyRecipesTab();
-            toast(`Saved “${name}” & published to community`);
+            toast(result.photoSkippedUnverified
+              ? `Saved “${name}” & published (photo kept private until checked online).`
+              : `Saved “${name}” & published to community`);
           }).catch(err => {
             const rawMsg = err && err.message ? String(err.message) : "";
             const msg = rawMsg && rawMsg.toLowerCase() !== "internal"
@@ -5242,6 +5636,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }
 
     function openDeleteRecipeDialog(m, raw, isSharedNow, onConfirm){
+      window._amPreloadDeleteInterstitial?.();
       let dlg = document.getElementById("amDeleteRecipeDialog");
       if(!dlg){
         dlg = document.createElement("dialog");
@@ -5287,6 +5682,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         try {
           await onConfirm();
           close();
+          setTimeout(() => window._amTriggerDeleteInterstitial?.("recipe"), 250);
         } catch(err) {
           confirmBtn.disabled = false;
           confirmBtn.textContent = isSharedNow ? "Withdraw & delete" : "Delete";
@@ -5352,7 +5748,24 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const rawShareStatus = raw && raw.communityShare ? raw.communityShare.status : null;
       const hasActiveOrDecided = rawShareStatus === "pending" || rawShareStatus === "approved" || rawShareStatus === "hidden" || rawShareStatus === "rejected";
       applyShareStatus(rawShareStatus);
+      const myThumb = raw.thumbnail || m.thumbnail;
+      if(isValidMealImage(myThumb)){
+        const thumbImg = document.createElement("img");
+        thumbImg.className = "am-my-card-thumb";
+        thumbImg.src = myThumb;
+        thumbImg.alt = m.name;
+        thumbImg.loading = "lazy";
+        thumbImg.referrerPolicy = "no-referrer";
+        thumbImg.onerror = () => thumbImg.remove();
+        head.append(thumbImg);
+      }
       info.append(title, meta, status);
+      if(raw.thumbnail && String(raw.thumbnail).startsWith("data:") && raw.photoModeration?.status === "unverified"){
+        const pvNote = document.createElement("div");
+        pvNote.className = "am-my-card-status is-warn";
+        pvNote.textContent = "Photo unverified · private only";
+        info.append(pvNote);
+      }
       head.append(info);
 
       const primaryRow = document.createElement("div");

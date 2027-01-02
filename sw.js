@@ -1,4 +1,4 @@
-const CACHE = "aislemate-v155";
+const CACHE = "aislemate-v157";
 const EXTERNAL_CACHE = "aislemate-network-v3";
 const FOOD_PHOTOS = [
   "./assets/food/baked-mostaccioli.jpg",
@@ -37,7 +37,7 @@ const FOOD_PHOTOS = [
   "./assets/food/tomato-soup.jpg",
   "./assets/food/tuna-pasta-bake.jpg"
 ];
-const ASSETS = ["./", "./index.html", "./household-sync.js", "./c.js", "./live-scan.js", "./recipe-access.js", "./aislemate-features.js", "./weekly-nudges.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./assets/add-product.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./branding/favicon.svg", "./favicon.ico", "./assets/favicon.png", "./assets/hero-aisles.jpg", "./assets/icon.png", "./assets/icon-192.png", "./assets/icon-512.png", "./assets/icon-512-maskable.png", "./assets/apple-touch-icon.png", "./assets/og-share.png", "./privacy-policy.html", "./terms-of-service.html", ...FOOD_PHOTOS];
+const ASSETS = ["./", "./index.html", "./household-sync.js", "./c.js", "./live-scan.js", "./recipe-access.js", "./recipe-photo-guard.js", "./aislemate-features.js", "./weekly-nudges.js", "./shopping-core.js", "./offline-data.js", "./product-catalog.js", "./assets/add-product.js", "./prices.js", "./photo-ocr.js", "./paddle-ocr.js", "./monetization-config.js", "./manifest.json", "./logo.svg", "./branding/favicon.svg", "./favicon.ico", "./assets/favicon.png", "./assets/hero-aisles.jpg", "./assets/icon.png", "./assets/icon-192.png", "./assets/icon-512.png", "./assets/icon-512-maskable.png", "./assets/apple-touch-icon.png", "./assets/og-share.png", "./privacy-policy.html", "./terms-of-service.html", ...FOOD_PHOTOS];
 const CACHED_EXTERNAL_HOSTS = new Set([
   "world.openfoodfacts.org",
   "images.openfoodfacts.org",

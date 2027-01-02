@@ -3723,6 +3723,49 @@ function formatCommunityError(err, fallback) {
 const COMMUNITY_CONSENT_VERSION = 'community-share-v1';
 const COMMUNITY_DAILY_LIMIT = 10;
 const COMMUNITY_DOWNVOTE_HIDE_THRESHOLD = 3;
+const COMMUNITY_PHOTO_REPORT_HIDE_THRESHOLD = 2;
+const COMMUNITY_PHOTO_REASONS = new Set(['inappropriate', 'not-food', 'spam', 'copyright']);
+const COMMUNITY_SAFE_DATA_RX = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+
+function buildCommunityPhotoPayload(recipe) {
+  if (!recipe || typeof recipe !== 'object') return { payload: null, skippedUnverified: false };
+  const rawThumb = typeof recipe.thumbnail === 'string' ? recipe.thumbnail.trim() : '';
+  if (!rawThumb) return { payload: null, skippedUnverified: false };
+  if (rawThumb.startsWith('data:')) {
+    const isSafe = rawThumb.length <= 65000 && COMMUNITY_SAFE_DATA_RX.test(rawThumb);
+    const mod = recipe.photoModeration;
+    const isApproved = Boolean(
+      isSafe && mod && mod.status === 'approved' && mod.communityEligible === true
+    );
+    if (!isApproved) {
+      return { payload: null, skippedUnverified: true };
+    }
+    return {
+      payload: {
+        photoData: rawThumb,
+        status: 'approved',
+        reports: 0,
+        moderation: 'on-device-v1',
+      },
+      skippedUnverified: false,
+    };
+  }
+  if (rawThumb.startsWith('https://') && rawThumb.length <= 1000) {
+    if (recipe.photoModeration && recipe.photoModeration.status === 'rejected') {
+      return { payload: null, skippedUnverified: true };
+    }
+    return {
+      payload: {
+        photoUrl: rawThumb,
+        status: 'approved',
+        reports: 0,
+        moderation: 'url-external',
+      },
+      skippedUnverified: false,
+    };
+  }
+  return { payload: null, skippedUnverified: false };
+}
 
 function generateCommunitySubmissionId() {
   const bytes = new Uint8Array(18);
@@ -3978,11 +4021,25 @@ async function shareCommunityRecipe(recipeId, recipe) {
     }
 
     const submissionId = generateCommunitySubmissionId();
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'community_recipes', submissionId), {
+    const { payload: photoPayload, skippedUnverified } = buildCommunityPhotoPayload(recipe);
+    const recipeDocData = {
       ...communityPayload,
       submittedAt: serverTimestamp(),
-    });
+    };
+    if (photoPayload) {
+      recipeDocData.hasPhoto = true;
+      recipeDocData.photoStatus = 'approved';
+      recipeDocData.photoReports = 0;
+      recipeDocData.photoModeration = photoPayload.moderation;
+    }
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'community_recipes', submissionId), recipeDocData);
+    if (photoPayload) {
+      batch.set(doc(db, 'community_recipe_photos', submissionId), {
+        ...photoPayload,
+        submittedAt: serverTimestamp(),
+      });
+    }
     batch.set(doc(db, 'spaces', uid, 'communityRecipeShares', submissionId), {
       ownerId: uid,
       recipeId: rid,
@@ -4004,7 +4061,7 @@ async function shareCommunityRecipe(recipeId, recipe) {
       ownShareCacheByRecipeId = buildOwnShareMap(ownShareCacheDocs);
       ownShareCacheAt = Date.now();
     }
-    return { submissionId, status: 'approved', duplicate: false };
+    return { submissionId, status: 'approved', duplicate: false, hasPhoto: Boolean(photoPayload), photoSkippedUnverified: skippedUnverified };
   } catch (err) {
     throw new Error(formatCommunityError(
       err,
@@ -4034,12 +4091,25 @@ async function withdrawCommunityRecipe(recipeId) {
       throw new Error('This recipe has no active community share.');
     }
     const withdrawnIds = new Set();
+    const photoChecks = await Promise.all(active.map(async (d) => {
+      const sid = d.data().submissionId;
+      try {
+        const snap = await getDoc(doc(db, 'community_recipe_photos', sid));
+        return snap.exists() ? sid : null;
+      } catch {
+        return null;
+      }
+    }));
+    const photoSids = new Set(photoChecks.filter(Boolean));
     const batch = writeBatch(db);
     for (const d of active) {
       const sid = d.data().submissionId;
       withdrawnIds.add(sid);
       batch.set(doc(db, 'community_recipe_withdrawals', sid), { withdrawnAt: serverTimestamp() });
       batch.update(doc(db, 'community_recipes', sid), { status: 'withdrawn' });
+      if (photoSids.has(sid)) {
+        batch.update(doc(db, 'community_recipe_photos', sid), { status: 'withdrawn' });
+      }
       batch.update(d.ref, { status: 'withdrawn', updatedAt: serverTimestamp() });
     }
     await batch.commit();
@@ -4133,6 +4203,10 @@ function parseCommunityRecipeDoc(d) {
     cuisine: data.cuisine ? String(data.cuisine) : undefined,
     dietary: data.dietary && typeof data.dietary === 'object' ? data.dietary : undefined,
     allergenNotes: data.allergenNotes ? String(data.allergenNotes) : undefined,
+    hasPhoto: Boolean(data.hasPhoto && data.photoStatus !== 'hidden'),
+    photoStatus: data.photoStatus ? String(data.photoStatus) : undefined,
+    photoReports: Math.max(0, Number(data.photoReports) || 0),
+    photoModeration: data.photoModeration ? String(data.photoModeration) : undefined,
   };
 }
 
@@ -4251,6 +4325,100 @@ async function voteCommunityRecipe(submissionId, desiredVote) {
   }
 }
 
+async function getCommunityRecipePhoto(submissionId) {
+  const sid = clampText(submissionId, 64, '').replace(/[^a-f0-9]/g, '');
+  if (!/^[a-f0-9]{36}$/.test(sid)) return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  try {
+    const snap = await getDoc(doc(db, 'community_recipe_photos', sid));
+    if (!snap.exists()) return null;
+    const data = snap.data() || {};
+    if (data.status === 'hidden') return { status: 'hidden', reports: Math.max(0, Number(data.reports) || 0) };
+    if (data.status !== 'approved') return null;
+    const photoData = typeof data.photoData === 'string' && COMMUNITY_SAFE_DATA_RX.test(data.photoData) && data.photoData.length <= 65000
+      ? data.photoData
+      : '';
+    const photoUrl = typeof data.photoUrl === 'string' && data.photoUrl.startsWith('https://') && data.photoUrl.length <= 1000
+      ? data.photoUrl
+      : '';
+    if (!photoData && !photoUrl) return null;
+    return {
+      status: 'approved',
+      photoData,
+      photoUrl,
+      moderation: data.moderation ? String(data.moderation) : '',
+      reports: Math.max(0, Number(data.reports) || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function reportCommunityRecipePhoto(submissionId, reason) {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    throw new Error('Sign in with Google to report a photo.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You are offline. Reconnect to report this photo.');
+  }
+  const sid = clampText(submissionId, 64, '').replace(/[^a-f0-9]/g, '');
+  if (!/^[a-f0-9]{36}$/.test(sid)) {
+    throw new Error('Could not identify this community photo.');
+  }
+  const cleanReason = COMMUNITY_PHOTO_REASONS.has(reason) ? reason : 'inappropriate';
+  const uid = currentUser.uid;
+  const photoRef = doc(db, 'community_recipe_photos', sid);
+  const reportRef = doc(db, 'community_recipe_photos', sid, 'reports', uid);
+  const recipeRef = doc(db, 'community_recipes', sid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const recipeSnap = await tx.get(recipeRef);
+      if (!recipeSnap.exists() || recipeSnap.data().status !== 'approved') {
+        throw new Error('This community recipe is no longer available.');
+      }
+      if (recipeSnap.data().photoStatus === 'hidden') {
+        return { submissionId: sid, reports: Math.max(0, Number(recipeSnap.data().photoReports) || 2), status: 'hidden', hidden: true, alreadyReported: false };
+      }
+      const [photoSnap, reportSnap] = await Promise.all([
+        tx.get(photoRef),
+        tx.get(reportRef),
+      ]);
+      if (!photoSnap.exists()) throw new Error('This photo is no longer available.');
+      const photo = photoSnap.data() || {};
+      if (photo.status === 'hidden') {
+        return { submissionId: sid, reports: Math.max(0, Number(photo.reports) || 0), status: 'hidden', hidden: true, alreadyReported: reportSnap.exists() };
+      }
+      if (photo.status !== 'approved') throw new Error('This photo is no longer published.');
+      if (reportSnap.exists()) {
+        return {
+          submissionId: sid,
+          reports: Math.max(0, Number(photo.reports) || 0),
+          status: photo.status,
+          hidden: false,
+          alreadyReported: true,
+        };
+      }
+      const nextReports = Math.max(0, Number(photo.reports) || 0) + 1;
+      const nextStatus = nextReports >= COMMUNITY_PHOTO_REPORT_HIDE_THRESHOLD ? 'hidden' : 'approved';
+      tx.set(reportRef, { ownerId: uid, reason: cleanReason, createdAt: serverTimestamp() });
+      tx.update(photoRef, { reports: nextReports, status: nextStatus });
+      if (recipeSnap.exists() && recipeSnap.data().status === 'approved') {
+        tx.update(recipeRef, { photoReports: nextReports, photoStatus: nextStatus });
+      }
+      return {
+        submissionId: sid,
+        reports: nextReports,
+        status: nextStatus,
+        hidden: nextStatus === 'hidden',
+        alreadyReported: false,
+      };
+    });
+  } catch (err) {
+    throw new Error(formatCommunityError(err, 'Could not submit your photo report right now. Please try again.'));
+  }
+}
+
 window.AisleHouseholdSync = {
   isSignedIn,
   isGuestMode,
@@ -4268,6 +4436,8 @@ window.AisleHouseholdSync = {
   listPublishedCommunityRecipesPage,
   getMyCommunityRecipeVote,
   voteCommunityRecipe,
+  getCommunityRecipePhoto,
+  reportCommunityRecipePhoto,
   enterGuestMode,
   openSignInGate,
   promptSignInForFeature,

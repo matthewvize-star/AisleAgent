@@ -213,7 +213,8 @@ service cloud.firestore {
           'title', 'ingredients', 'instructions', 'sourceUrl', 'status',
           'consentVersion', 'source', 'submittedAt', 'upvotes', 'downvotes',
           'servings', 'prepTimeMins', 'cookTimeMins', 'category',
-          'mealType', 'cuisine', 'dietary', 'allergenNotes'
+          'mealType', 'cuisine', 'dietary', 'allergenNotes',
+          'hasPhoto', 'photoStatus', 'photoReports', 'photoModeration'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.ingredients is list && data.ingredients.size() >= 1 && data.ingredients.size() <= 50
@@ -240,7 +241,65 @@ service cloud.firestore {
           data.dietary is map
           && data.dietary.keys().hasOnly(['vegetarian', 'vegan', 'glutenFree', 'dairyFree', 'nutFree', 'halal', 'kosher'])
         ))
-        && (!('allergenNotes' in data) || (data.allergenNotes is string && data.allergenNotes.size() <= 600));
+        && (!('allergenNotes' in data) || (data.allergenNotes is string && data.allergenNotes.size() <= 600))
+        && (!('hasPhoto' in data) || data.hasPhoto is bool)
+        && (!('photoStatus' in data) || data.photoStatus == 'approved')
+        && (!('photoReports' in data) || (data.photoReports is int && data.photoReports == 0))
+        && (!('photoModeration' in data) || data.photoModeration in ['on-device-v1', 'url-external', 'server-verified']);
+    }
+
+    function isValidCommunityRecipePhoto(data) {
+      return data.keys().hasAll(['status', 'reports', 'moderation', 'submittedAt'])
+        && data.keys().hasOnly(['photoData', 'photoUrl', 'status', 'reports', 'moderation', 'submittedAt'])
+        && data.status == 'approved'
+        && data.reports is int && data.reports == 0
+        && data.moderation in ['on-device-v1', 'url-external', 'server-verified']
+        && data.submittedAt == request.time
+        && (
+          (
+            'photoData' in data && !('photoUrl' in data)
+            && data.photoData is string && data.photoData.size() >= 30 && data.photoData.size() <= 65000
+            && data.photoData.matches('^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$')
+            && data.moderation in ['on-device-v1', 'server-verified']
+          )
+          || (
+            'photoUrl' in data && !('photoData' in data)
+            && data.photoUrl is string && data.photoUrl.size() >= 8 && data.photoUrl.size() <= 1000
+            && data.photoUrl.matches('^https://.*')
+          )
+        );
+    }
+
+    function isValidPhotoReportDoc(data, reporterId) {
+      return data.keys().hasAll(['ownerId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'reason', 'createdAt'])
+        && data.ownerId == reporterId
+        && data.ownerId == request.auth.uid
+        && data.reason in ['inappropriate', 'not-food', 'spam', 'copyright']
+        && data.createdAt == request.time;
+    }
+
+    function isValidPhotoReportUpdate(submissionId) {
+      return existing().status == 'approved'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reports', 'status'])
+        && incoming().reports is int
+        && incoming().reports == existing().get('reports', 0) + 1
+        && !exists(/databases/$(database)/documents/community_recipe_photos/$(submissionId)/reports/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/community_recipe_photos/$(submissionId)/reports/$(request.auth.uid))
+        && (
+          (incoming().reports < 2 && incoming().status == 'approved')
+          || (incoming().reports >= 2 && incoming().status == 'hidden')
+        );
+    }
+
+    function isValidRecipePhotoReportSync(submissionId) {
+      return existing().status == 'approved'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['photoReports', 'photoStatus'])
+        && incoming().photoReports is int
+        && incoming().photoReports == getAfter(/databases/$(database)/documents/community_recipe_photos/$(submissionId)).data.reports
+        && incoming().photoStatus == getAfter(/databases/$(database)/documents/community_recipe_photos/$(submissionId)).data.status
+        && incoming().photoStatus in ['approved', 'hidden']
+        && existsAfter(/databases/$(database)/documents/community_recipe_photos/$(submissionId)/reports/$(request.auth.uid));
     }
 
     function isValidCommunityVoteDoc(data, voterId) {
@@ -307,8 +366,8 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    // Anonymised self-moderated community recipes (no uid/email/displayName/photos stored here).
-    // Public users can read approved recipes; verified users can publish and vote (1 vote per user).
+    // Anonymised self-moderated community recipes (no uid/email/displayName stored here).
+    // Optional photo blobs live in /community_recipe_photos/{submissionId} to keep feed reads small.
     match /community_recipes/{submissionId} {
       allow get: if isValidSubmissionId(submissionId) && (
         (resource.data.status == 'approved'
@@ -325,6 +384,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId)).data.status == 'approved';
       allow update: if isVerified() && isValidSubmissionId(submissionId) && (
         isValidCommunityVoteUpdate(submissionId)
+        || isValidRecipePhotoReportSync(submissionId)
         || (
           exists(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId))
           && (
@@ -353,6 +413,43 @@ service cloud.firestore {
         allow delete: if isOwner(voterId)
           && isValidSubmissionId(submissionId)
           && exists(/databases/$(database)/documents/community_recipes/$(submissionId));
+      }
+    }
+
+    // Separate community meal photo documents (compressed JPEG/WebP <= ~48KB binary or HTTPS URL).
+    // Self-moderated via per-user reports subcollection; auto-hides at 2 reports.
+    match /community_recipe_photos/{submissionId} {
+      allow get: if isValidSubmissionId(submissionId) && (
+        (resource.data.status == 'approved'
+          && !exists(/databases/$(database)/documents/community_recipe_withdrawals/$(submissionId)))
+        || (isVerified()
+          && exists(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId)))
+      );
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidSubmissionId(submissionId)
+        && isValidCommunityRecipePhoto(incoming())
+        && existsAfter(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId))
+        && existsAfter(/databases/$(database)/documents/community_recipes/$(submissionId));
+      allow update: if isVerified() && isValidSubmissionId(submissionId) && (
+        isValidPhotoReportUpdate(submissionId)
+        || (
+          exists(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          && incoming().status == 'withdrawn'
+          && existsAfter(/databases/$(database)/documents/community_recipe_withdrawals/$(submissionId))
+        )
+      );
+      allow delete: if false;
+
+      match /reports/{reporterId} {
+        allow get: if isOwner(reporterId) && isValidSubmissionId(submissionId);
+        allow list: if false;
+        allow create: if isOwner(reporterId)
+          && isValidSubmissionId(submissionId)
+          && isValidPhotoReportDoc(incoming(), reporterId)
+          && existsAfter(/databases/$(database)/documents/community_recipe_photos/$(submissionId));
+        allow update, delete: if false;
       }
     }
 

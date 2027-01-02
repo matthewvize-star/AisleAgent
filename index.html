@@ -380,6 +380,39 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 #recipeClose{min-height:48px;padding:.4rem .95rem;font-size:.82rem;border-radius:999px;white-space:nowrap;flex:none}
 #recipeImage{display:block;width:100%;aspect-ratio:16/9;max-height:14rem;object-fit:cover;border-radius:14px;margin:.6rem 0 .25rem;background:var(--paper)}
 #recipeImage[hidden]{display:none}
+.am-photo-uploader{display:grid;gap:.55rem;padding:.78rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.am-photo-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.am-photo-title{font-size:.84rem;font-weight:750;color:var(--ink)}
+.am-photo-badge{display:inline-flex;align-items:center;gap:.28rem;padding:.18rem .52rem;border-radius:999px;font-size:.71rem;font-weight:750;line-height:1.25}
+.am-photo-badge.is-ok{background:var(--mint);color:var(--on-mint)}
+.am-photo-badge.is-warn{background:var(--amber-soft);color:var(--on-amber-soft)}
+.am-photo-badge.is-err{background:var(--danger-bg);color:var(--red)}
+.am-photo-badge.is-busy{background:var(--card);color:var(--muted);border:1px solid var(--line)}
+.am-photo-drop{position:relative;display:grid;place-items:center;min-height:8.5rem;aspect-ratio:16/9;border:1.5px dashed color-mix(in srgb,var(--primary) 38%,var(--line));border-radius:12px;background:var(--card);overflow:hidden;cursor:pointer;transition:border-color .15s,background .15s}
+.am-photo-drop:hover,.am-photo-drop.is-drag{border-color:var(--primary);background:color-mix(in srgb,var(--mint) 25%,var(--card))}
+.am-photo-drop.has-photo{border-style:solid;border-color:var(--line);cursor:default}
+.am-photo-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.am-photo-empty{display:grid;place-items:center;gap:.28rem;padding:1rem;text-align:center;color:var(--muted)}
+.am-photo-empty-ico{width:2.5rem;height:2.5rem;border-radius:999px;background:var(--mint);color:var(--on-mint);display:grid;place-items:center}
+.am-photo-empty strong{font-size:.86rem;color:var(--ink)}
+.am-photo-empty span{font-size:.74rem;line-height:1.35;max-width:19rem}
+.am-photo-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.am-photo-actions button{flex:1 1 auto;min-height:44px;padding:.4rem .65rem;font-size:.82rem;font-weight:700;border-radius:10px;white-space:nowrap}
+.am-photo-status{margin:0;font-size:.76rem;line-height:1.35;color:var(--muted)}
+.am-photo-status.is-err{color:var(--red);font-weight:650}
+.am-photo-status.is-warn{color:var(--amber);font-weight:650}
+.am-photo-status.is-ok{color:var(--primary);font-weight:650}
+.am-photo-url-details{border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);padding-top:.4rem}
+.am-photo-url-details summary{cursor:pointer;font-size:.76rem;font-weight:700;color:var(--muted);min-height:36px;display:flex;align-items:center;justify-content:space-between;gap:.4rem;list-style:none}
+.am-photo-url-details summary::-webkit-details-marker{display:none}
+.am-photo-url-details summary::after{content:"▸";font-size:.82rem;line-height:1;color:var(--muted);transition:transform .15s ease}
+.am-photo-url-details[open] summary::after{transform:rotate(90deg)}
+.am-my-card-thumb{width:4.4rem;height:4.4rem;border-radius:11px;object-fit:cover;flex:none;background:var(--card);border:1px solid var(--line)}
+.am-comm-report-btn{min-height:40px;padding:.25rem .65rem;font-size:.76rem;font-weight:700;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:.28rem}
+.am-comm-report-btn:hover{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,var(--line));background:var(--danger-bg)}
+.am-comm-report-btn:disabled{opacity:.55;cursor:default}
+.am-comm-media-flag{position:absolute;left:.5rem;bottom:.5rem;z-index:2;min-height:34px;padding:.2rem .55rem;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,20,.72);color:#fff;font:700 .71rem/1.2 system-ui;display:inline-flex;align-items:center;gap:.25rem;cursor:pointer;backdrop-filter:blur(4px);box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.am-comm-media-flag:hover{background:rgba(180,35,24,.9);border-color:rgba(255,255,255,.35)}
 .am-recipe-flags{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0 .45rem}
 .am-recipe-flags[hidden]{display:none}
 .am-recipe-flag{display:inline-flex;align-items:center;padding:.2rem .55rem;border-radius:6px;background:var(--mint);color:var(--on-mint);font-size:.76rem;font-weight:700;border:1px solid color-mix(in srgb,var(--primary) 22%,transparent)}
@@ -856,6 +889,7 @@ html.am-pinch-zoom-off,html.am-pinch-zoom-off body{touch-action:pan-x pan-y}
 <script src="paddle-ocr.js"></script>
 <script src="prices.js"></script>
 <script src="recipe-access.js"></script>
+<script src="recipe-photo-guard.js"></script>
 <script src="monetization-config.js"></script>
 <script src="c.js"></script>
 <style id="theme">

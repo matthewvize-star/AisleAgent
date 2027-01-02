@@ -638,6 +638,7 @@
   document.getElementById("listChangeLogBtn")?.addEventListener("click", openListChangeLog);
 
   window._amDeleteList = (list) => {
+    window._amPreloadDeleteInterstitial?.();
     const count = (list.sections || []).reduce((n, s) => n + (s.items || []).length, 0);
     showConfirm(
       `Delete “${list.name}”?`,
@@ -674,6 +675,7 @@
           if (typeof renderListChooser === "function" && $("#listChooser")?.open) renderListChooser();
           redrawAll();
         });
+        setTimeout(() => window._amTriggerDeleteInterstitial?.("list"), 250);
       },
       true
     );
@@ -10913,6 +10915,7 @@
   const REWARD_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.rewardFreeDurationMs) || 5 * 60 * 1000);
   const RECIPES_FREE_MS = Math.max(60 * 1000, Number(monetizationCfg.recipesFreeMs) || 5 * 60 * 1000);
   const RECIPES_INTERSTITIAL_ENABLED = monetizationCfg.recipesInterstitialEnabled !== false && monetizationCfg.interstitialsEnabled !== false;
+  const DELETE_INTERSTITIAL_ENABLED = monetizationCfg.deleteInterstitialEnabled !== false && monetizationCfg.interstitialsEnabled !== false;
   const REWARD_BTN_LABEL = "Watch a short ad for 5 more ad-free minutes in Recipes";
   const REWARD_INTRO_SECONDS = Math.max(1, Number(monetizationCfg.rewardIntroSeconds) || 5);
   const REWARD_PRELOAD_LEAD_MS = 2 * 60 * 1000;
@@ -11446,7 +11449,7 @@
 
   function preloadInterstitialAd() {
     const st = readMonState();
-    if (st.adFree || !RECIPES_INTERSTITIAL_ENABLED || !navigator.onLine) return false;
+    if (st.adFree || !(RECIPES_INTERSTITIAL_ENABLED || DELETE_INTERSTITIAL_ENABLED) || !navigator.onLine) return false;
     if (st.interstitialReady) return true;
     if (nativeMon && typeof nativeMon.prepareInterstitialAd === "function") {
       try { nativeMon.prepareInterstitialAd(); return true; } catch {}
@@ -12838,13 +12841,61 @@
     return true;
   }
 
-  function showWebInterstitialPreview(onDismiss) {
+  function triggerDeleteInterstitial(kind = "item") {
+    if (!DELETE_INTERSTITIAL_ENABLED) return false;
+    const st = readMonState();
+    const now = Date.now();
+    if (st.adFree || st.fullScreenShowing) return false;
+    if (document.hidden || !navigator.onLine || hasOpenBlockingDialog()) return false;
+    const cooldownMs = Math.max(INTERSTITIAL_COOLDOWN_MS, Number(recipeAccessApi?.FULLSCREEN_GAP_MS) || 0);
+    const lastAdAt = Math.max(
+      effectiveLastInterstitialAt(st),
+      Number(recipeAccessState?.lastFullScreenAdAt) || 0,
+      Number(recipeAccessState?.lastInterstitialAt) || 0
+    );
+    if (cooldownMs > 0 && lastAdAt > 0 && (now - lastAdAt) < cooldownMs) return false;
+
+    if (st.native) {
+      if (nativeMon && typeof nativeMon.showInterstitialAd === "function") {
+        try {
+          const started = Boolean(nativeMon.showInterstitialAd());
+          if (started) {
+            monTimers.lastInterstitialAt = now;
+            saveMonTimers(monTimers);
+            if (recipeAccessApi && recipeAccessState) {
+              saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(recipeAccessState, now), { force: true });
+            }
+          } else {
+            preloadInterstitialAd();
+          }
+          return started;
+        } catch {}
+      }
+      return false;
+    }
+
+    monTimers.lastInterstitialAt = now;
+    saveMonTimers(monTimers);
+    if (recipeAccessApi && recipeAccessState) {
+      saveRecipeAccessState(recipeAccessApi.recordFullScreenAd(recipeAccessState, now), { force: true });
+    }
+    const targetLabel = kind === "list" ? "a shopping list" : (kind === "recipe" ? "a saved recipe" : "an item");
+    showWebInterstitialPreview(undefined, {
+      description: `On Android this shows occasionally after deleting ${targetLabel} (never more than once every 5 minutes, and never for ad-free subscribers).`,
+    });
+    return true;
+  }
+
+  function showWebInterstitialPreview(onDismiss, opts = {}) {
     const st = readMonState();
     if (st.adFree || document.querySelector(".am-interstitial-overlay")) {
       if (typeof onDismiss === "function") onDismiss();
       return;
     }
     const price = `${st.subscriptionPriceLabel || FALLBACK_SUB_PRICE_LABEL}/month`;
+    const previewDesc = (opts && typeof opts.description === "string" && opts.description)
+      ? opts.description
+      : "On Android this shows only after a 5-minute ad-free Recipes period has ended and you deliberately tap away from Recipes (with a confirmation warning first), or after deleting a list or saved recipe.";
     const interstitialStatusEl = make("p", { className: "am-pro-status", hidden: true });
     let closed = false;
     const dismiss = () => {
@@ -12872,7 +12923,7 @@
         make("div", { className: "am-popup-ad-body" },
           make("div", { className: "am-popup-ad-pill", textContent: "Android AdMob slot" }),
           make("h3", { className: "am-interstitial-title", textContent: "Full-screen interstitial ad" }),
-          make("p", { className: "am-interstitial-desc", textContent: "On Android this shows only after a 5-minute ad-free Recipes period has ended and you deliberately tap away from Recipes (with a confirmation warning first)." })
+          make("p", { className: "am-interstitial-desc", textContent: previewDesc })
         ),
         interstitialStatusEl,
         make("div", { className: "am-interstitial-actions" },
@@ -13245,6 +13296,8 @@
   window.AisleMateShowUpgrade = () => triggerInterstitial(true);
   window.AisleMateShowPopUpAd = () => triggerInterstitial(true);
   window.AisleMateShowRewardOffer = (force = true) => showRewardOffer(Boolean(force));
+  window._amPreloadDeleteInterstitial = () => preloadInterstitialAd();
+  window._amTriggerDeleteInterstitial = (kind) => triggerDeleteInterstitial(kind);
 
   if (typeof showView === "function") {
     const baseMonShowView = showView;

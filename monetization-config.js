@@ -8,9 +8,11 @@ window.AisleMateMonetizationConfig = {
   // Recipes never locks. Users get a 5-minute foreground ad-free window; when it expires,
   // leaving Recipes via a deliberate tab tap shows a warning before one interstitial ad
   // (5-min interstitial & full-screen gap, 20s hop grace, once-per-expiry).
+  // Deleting a list or saved recipe can also show one interstitial (same 5-min gap & ad-free bypass).
   // Shop, List, Add, Scanner, end-of-shop, open, exit, and Back never trigger ads.
   interstitialsEnabled: true,
   recipesInterstitialEnabled: true,        // Kill switch: false stops Recipes-exit interstitial
+  deleteInterstitialEnabled: true,         // Kill switch: false stops post-delete interstitial
   recipesFreeMs: 5 * 60 * 1000,            // 5-minute foreground ad-free Recipes window
   interstitialCooldownMs: 5 * 60 * 1000,   // Minimum 5 minutes between interstitials
   rewardIntervalMs: 5 * 60 * 1000,         // Legacy setting (kept for compatibility)

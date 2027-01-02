@@ -487,3 +487,170 @@ exports.expirePendingCommunityRecipes = onSchedule(
     }
   }
 );
+
+const SAFE_PHOTO_DATA_RX = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+const PHOTO_REPORT_HIDE_THRESHOLD = 2;
+const PHOTO_REPORT_REASONS = new Set(['inappropriate', 'not-food', 'spam', 'copyright']);
+
+function hasValidImageMagicBytes(mime, buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
+  if (mime === 'jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'webp') {
+    return buf.subarray(0, 4).toString('ascii') === 'RIFF'
+      && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+  }
+  return false;
+}
+
+function validateCommunityPhotoPayload(data) {
+  if (!data || typeof data !== 'object') return { ok: false, reason: 'invalid' };
+  if (typeof data.photoData === 'string') {
+    if (data.photoData.length > 65000) return { ok: false, reason: 'oversized' };
+    const m = SAFE_PHOTO_DATA_RX.exec(data.photoData);
+    if (!m) return { ok: false, reason: 'mime' };
+    const buf = Buffer.from(m[2], 'base64');
+    if (!hasValidImageMagicBytes(m[1], buf)) return { ok: false, reason: 'magic' };
+    return { ok: true, kind: 'data', mime: m[1], base64: m[2] };
+  }
+  if (typeof data.photoUrl === 'string' && data.photoUrl.startsWith('https://') && data.photoUrl.length <= 1000) {
+    return { ok: true, kind: 'url', url: data.photoUrl };
+  }
+  return { ok: false, reason: 'missing' };
+}
+
+async function runOptionalServerPhotoModeration(photoInfo) {
+  const visionKey = process.env.GOOGLE_CLOUD_VISION_API_KEY || '';
+  if (visionKey && photoInfo.kind === 'data') {
+    const resp = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(visionKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requests: [{
+          image: { content: photoInfo.base64 },
+          features: [{ type: 'SAFE_SEARCH_DETECTION' }],
+        }],
+      }),
+    });
+    if (!resp.ok) throw new Error(`Vision HTTP ${resp.status}`);
+    const body = await resp.json();
+    const safe = body?.responses?.[0]?.safeSearchAnnotation || {};
+    const bad = new Set(['LIKELY', 'VERY_LIKELY']);
+    if (bad.has(safe.adult) || bad.has(safe.violence) || bad.has(safe.racy)) {
+      return { checked: true, safe: false, provider: 'vision-safesearch' };
+    }
+    return { checked: true, safe: true, provider: 'vision-safesearch' };
+  }
+  const geminiKey = process.env.GEMINI_API_KEY || '';
+  if (geminiKey && photoInfo.kind === 'data') {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: 'Reply ONLY with JSON {"safe":boolean,"isFood":boolean}. safe=false if nudity, sexual, violent, gore, or offensive. isFood=true if this shows food, a cooked meal, dish, drink, or ingredients.' },
+            { inline_data: { mime_type: `image/${photoInfo.mime}`, data: photoInfo.base64 } },
+          ],
+        }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+      }),
+    });
+    if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
+    const body = await resp.json();
+    const text = body?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const parsed = JSON.parse(text);
+    return {
+      checked: true,
+      safe: Boolean(parsed.safe && parsed.isFood),
+      provider: 'gemini-2.5-flash',
+    };
+  }
+  // Honest no-op when neither optional server API key is configured.
+  return { checked: false, safe: null, provider: 'none' };
+}
+
+exports.moderateCommunityRecipePhoto = onDocumentWritten(
+  { document: 'community_recipe_photos/{submissionId}', database: DATABASE, region: 'europe-west2', maxInstances: 10 },
+  async (event) => {
+    const after = event.data && event.data.after;
+    if (!after || !after.exists) return;
+    if (event.data.before && event.data.before.exists) return;
+    const data = after.data() || {};
+    if (data.status !== 'approved') return;
+    const sid = event.params.submissionId;
+    if (!/^[a-f0-9]{36}$/.test(sid)) return;
+
+    const photoCheck = validateCommunityPhotoPayload(data);
+    if (!photoCheck.ok) {
+      await db.runTransaction(async (tx) => {
+        tx.update(after.ref, { status: 'hidden', photoData: FieldValue.delete() });
+        tx.update(db.doc(`community_recipes/${sid}`), { photoStatus: 'hidden' });
+      });
+      logger.warn('Rejected invalid community photo bytes', { reason: photoCheck.reason });
+      return;
+    }
+
+    try {
+      const verdict = await runOptionalServerPhotoModeration(photoCheck);
+      if (!verdict.checked) return;
+      if (verdict.safe === false) {
+        await db.runTransaction(async (tx) => {
+          tx.update(after.ref, { status: 'hidden', moderation: 'server-verified' });
+          tx.update(db.doc(`community_recipes/${sid}`), { photoStatus: 'hidden', photoModeration: 'server-verified' });
+        });
+        logger.info('Community photo hidden by server moderation', { provider: verdict.provider });
+      } else {
+        await db.runTransaction(async (tx) => {
+          tx.update(after.ref, { moderation: 'server-verified' });
+          tx.update(db.doc(`community_recipes/${sid}`), { photoModeration: 'server-verified' });
+        });
+      }
+    } catch (err) {
+      logger.warn('Optional server photo moderation skipped on error', { message: err && err.message });
+    }
+  }
+);
+
+exports.reportCommunityRecipePhoto = onCall(
+  { region: 'europe-west2', cors: true, maxInstances: 10 },
+  async (request) => {
+    const uid = requireVerifiedGoogleUser(request);
+    const submissionId = request.data && request.data.submissionId;
+    const rawReason = request.data && request.data.reason;
+    if (typeof submissionId !== 'string' || !/^[a-f0-9]{36}$/.test(submissionId)) {
+      throw new HttpsError('invalid-argument', 'Invalid community photo id.');
+    }
+    const reason = PHOTO_REPORT_REASONS.has(rawReason) ? rawReason : 'inappropriate';
+    const photoRef = db.doc(`community_recipe_photos/${submissionId}`);
+    const reportRef = db.doc(`community_recipe_photos/${submissionId}/reports/${uid}`);
+    const recipeRef = db.doc(`community_recipes/${submissionId}`);
+
+    return db.runTransaction(async (tx) => {
+      const [photoSnap, reportSnap, recipeSnap] = await Promise.all([
+        tx.get(photoRef),
+        tx.get(reportRef),
+        tx.get(recipeRef),
+      ]);
+      if (!photoSnap.exists) throw new HttpsError('not-found', 'This photo is no longer available.');
+      const photo = photoSnap.data() || {};
+      if (photo.status === 'hidden') {
+        return { submissionId, reports: Math.max(0, Number(photo.reports) || 0), status: 'hidden', hidden: true, alreadyReported: reportSnap.exists };
+      }
+      if (photo.status !== 'approved') throw new HttpsError('failed-precondition', 'This photo is no longer published.');
+      if (reportSnap.exists) {
+        return { submissionId, reports: Math.max(0, Number(photo.reports) || 0), status: photo.status, hidden: false, alreadyReported: true };
+      }
+      const nextReports = Math.max(0, Number(photo.reports) || 0) + 1;
+      const nextStatus = nextReports >= PHOTO_REPORT_HIDE_THRESHOLD ? 'hidden' : 'approved';
+      tx.set(reportRef, { ownerId: uid, reason, createdAt: FieldValue.serverTimestamp() });
+      tx.update(photoRef, { reports: nextReports, status: nextStatus });
+      if (recipeSnap.exists && recipeSnap.data().status === 'approved') {
+        tx.update(recipeRef, { photoReports: nextReports, photoStatus: nextStatus });
+      }
+      return { submissionId, reports: nextReports, status: nextStatus, hidden: nextStatus === 'hidden', alreadyReported: false };
+    });
+  }
+);
+

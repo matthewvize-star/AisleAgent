@@ -46,6 +46,7 @@ test('monetization-config.js matches spec pacing and ad unit IDs', async () => {
 
   assert.equal(cfg.interstitialsEnabled, true);
   assert.equal(cfg.recipesInterstitialEnabled, true);
+  assert.equal(cfg.deleteInterstitialEnabled, true);
   assert.equal(cfg.recipesFreeMs, 5 * 60 * 1000);
   assert.equal(cfg.interstitialCooldownMs, 5 * 60 * 1000);
   assert.equal(cfg.rewardIntervalMs, 5 * 60 * 1000);
@@ -367,3 +368,101 @@ test('sw.js never caches Google Ads, DoubleClick, or UMP consent hosts', async (
   assert.equal(isNeverCacheHost('storage.googleapis.com'), false);
   assert.equal(isNeverCacheHost('world.openfoodfacts.org'), false);
 });
+
+test('delete interstitial triggers after list/recipe deletion with cooldown, ad-free bypass, and without altering Recipes debt', async () => {
+  const js = await readFile(path.join(root, 'aislemate-features.js'), 'utf8');
+  const cjs = await readFile(path.join(root, 'c.js'), 'utf8');
+
+  assert.ok(js.includes('DELETE_INTERSTITIAL_ENABLED'));
+  assert.ok(js.includes('!(RECIPES_INTERSTITIAL_ENABLED || DELETE_INTERSTITIAL_ENABLED)'));
+  assert.ok(js.includes('window._amPreloadDeleteInterstitial?.()'));
+  assert.ok(js.includes('window._amTriggerDeleteInterstitial?.("list")'));
+  assert.ok(cjs.includes('window._amPreloadDeleteInterstitial?.()'));
+  assert.ok(cjs.includes('window._amTriggerDeleteInterstitial?.("recipe")'));
+
+  const start = js.indexOf('  function triggerDeleteInterstitial(');
+  const end = js.indexOf('  function showWebInterstitialPreview(', start);
+  assert.ok(start >= 0 && end > start);
+  const fnSrc = js.slice(start, end);
+  assert.ok(!fnSrc.includes('recordInterstitialShown'), 'Delete interstitial must not forgive Recipes debt or bank free minutes');
+  assert.ok(fnSrc.includes('recordFullScreenAd'), 'Delete interstitial must share the full-screen ad gap');
+
+  const runScenario = (overrides = {}) => {
+    let now = 10_000_000;
+    let shownNative = 0;
+    let preloaded = 0;
+    let webShown = null;
+    let savedTimers = 0;
+    let fullScreenRecorded = 0;
+    const state = {
+      adFree: false,
+      fullScreenShowing: false,
+      native: false,
+      lastInterstitialShownAt: 0,
+      ...overrides.st,
+    };
+    const recipeAccessState = {
+      lastFullScreenAdAt: 0,
+      lastInterstitialAt: 0,
+      ...overrides.recipeAccessState,
+    };
+    const monTimers = { lastInterstitialAt: 0, ...overrides.monTimers };
+    const ctx = {
+      DELETE_INTERSTITIAL_ENABLED: overrides.enabled !== false,
+      INTERSTITIAL_COOLDOWN_MS: 5 * 60 * 1000,
+      readMonState: () => state,
+      Date: { now: () => now },
+      document: { hidden: Boolean(overrides.hidden) },
+      navigator: { onLine: overrides.online !== false },
+      hasOpenBlockingDialog: () => Boolean(overrides.blockingDialog),
+      recipeAccessApi: {
+        FULLSCREEN_GAP_MS: 5 * 60 * 1000,
+        recordFullScreenAd: (s, t) => { fullScreenRecorded++; return { ...s, lastFullScreenAdAt: t }; },
+      },
+      recipeAccessState,
+      effectiveLastInterstitialAt: (s) => Math.max(monTimers.lastInterstitialAt || 0, s.lastInterstitialShownAt || 0),
+      nativeMon: overrides.nativeMon || { showInterstitialAd: () => { shownNative++; return overrides.nativeStart !== false; } },
+      monTimers,
+      saveMonTimers: () => { savedTimers++; },
+      saveRecipeAccessState: (next) => Object.assign(recipeAccessState, next),
+      preloadInterstitialAd: () => { preloaded++; },
+      showWebInterstitialPreview: (_cb, opts) => { webShown = opts?.description || ''; },
+    };
+    const res = vm.runInNewContext(`${fnSrc}; triggerDeleteInterstitial(${JSON.stringify(overrides.kind || 'list')});`, ctx);
+    return { res, shownNative, preloaded, webShown, savedTimers, fullScreenRecorded, monTimers, recipeAccessState };
+  };
+
+  assert.equal(runScenario({ enabled: false }).res, false);
+  assert.equal(runScenario({ st: { adFree: true } }).res, false);
+  assert.equal(runScenario({ st: { fullScreenShowing: true } }).res, false);
+  assert.equal(runScenario({ hidden: true }).res, false);
+  assert.equal(runScenario({ online: false }).res, false);
+  assert.equal(runScenario({ blockingDialog: true }).res, false);
+
+  // Blocked by recent full-screen ad within 5 minutes
+  assert.equal(runScenario({ recipeAccessState: { lastFullScreenAdAt: 10_000_000 - 60_000 } }).res, false);
+  // Blocked by recent interstitial within 5 minutes
+  assert.equal(runScenario({ monTimers: { lastInterstitialAt: 10_000_000 - 60_000 } }).res, false);
+
+  // Allowed on web after cooldown
+  const webOk = runScenario({ kind: 'recipe', monTimers: { lastInterstitialAt: 10_000_000 - 6 * 60_000 } });
+  assert.equal(webOk.res, true);
+  assert.match(webOk.webShown, /saved recipe/);
+  assert.equal(webOk.fullScreenRecorded, 1);
+  assert.equal(webOk.savedTimers, 1);
+
+  // Allowed on native when ready; updates timestamps
+  const nativeOk = runScenario({ kind: 'list', st: { native: true }, nativeStart: true });
+  assert.equal(nativeOk.res, true);
+  assert.equal(nativeOk.shownNative, 1);
+  assert.equal(nativeOk.fullScreenRecorded, 1);
+  assert.equal(nativeOk.savedTimers, 1);
+
+  // Native unavailable preloads and does not consume cooldown
+  const nativeMiss = runScenario({ kind: 'list', st: { native: true }, nativeStart: false });
+  assert.equal(nativeMiss.res, false);
+  assert.equal(nativeMiss.preloaded, 1);
+  assert.equal(nativeMiss.fullScreenRecorded, 0);
+  assert.equal(nativeMiss.savedTimers, 0);
+});
+
