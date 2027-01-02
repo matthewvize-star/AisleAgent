@@ -193,12 +193,14 @@ test("scan outcomes C, C2 and E keep the required prompts, banners and naming pa
   assert.match(features, /if \(!nm\) \{ nameInput\.focus\(\); return; \}/);
 });
 
-test("same barcode within 2000ms is ignored and scan sounds stay at the specified tones", () => {
+test("same barcode within 2000ms is ignored and scanner sounds use distinct, clear tones", () => {
   const features = read("aislemate-features.js");
   assert.ok(features.includes("now-_amLastScan.at<2000"));
-  assert.ok(features.includes("tone(880,0,120)"));
-  assert.ok(features.includes("tone(880,0,110);tone(880,160,110)"));
-  assert.ok(features.includes("tone(440,0,150);tone(330,180,200)"));
+  assert.ok(features.includes("tone(740,0,95);tone(988,105,155)"));
+  assert.ok(features.includes("tone(660,0,90);tone(880,110,90);tone(1175,220,150)"));
+  assert.ok(features.includes("tone(554,0,135);tone(415,165,190)"));
+  assert.ok(features.includes('o.type="triangle"'));
+  assert.ok(features.includes("exponentialRampToValueAtTime(0.24,t+0.01)"));
   assert.ok(features.includes('aislemate-scanner-sounds-v1")!=="0"'));
   assert.ok(features.includes("window._amPlayScanSound=playScanSound"));
 });
