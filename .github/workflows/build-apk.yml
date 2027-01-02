@@ -49,6 +49,32 @@ jobs:
           cp ort/package/dist/{ort.wasm.min.js,ort-wasm-simd-threaded.mjs,ort-wasm-simd-threaded.wasm} ../ocr/
           mkdir zx && tar xzf zxing-library-0.21.3.tgz -C zx
           cp zx/package/umd/index.min.js ../ocr/zxing.js
+      - name: Restore Firebase Android config
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+            echo "Missing GitHub Actions secret: GOOGLE_SERVICES_JSON_BASE64" >&2
+            echo "Store the contents of shopguide-android/app/google-services.json as a base64-encoded repository secret." >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 --decode > shopguide-android/app/google-services.json
+          unset GOOGLE_SERVICES_JSON_BASE64
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("shopguide-android/app/google-services.json")
+          config = json.loads(path.read_text())
+          package_names = [
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          ]
+          if "app.aisleagent.shopping" not in package_names:
+              raise SystemExit("google-services.json does not contain app.aisleagent.shopping")
+          PY
       - name: Compile debug APK (Google test ads forced)
         run: gradle -p shopguide-android --no-daemon -Dorg.gradle.dependency.verification=lenient assembleDebug
       - name: Build and verify signed APK
