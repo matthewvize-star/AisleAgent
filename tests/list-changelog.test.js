@@ -73,3 +73,59 @@ test("shared-list change-log button uses a history clock SVG instead of the info
   assert.ok(!block.includes('textContent: "ⓘ"'));
 });
 
+test("diffListForChangeLog formats qty/units cleanly without [object Object] and avoids spurious diffs on tick", () => {
+  const base = {
+    id: "l1",
+    name: "New Year's Shop",
+    sections: [
+      {
+        id: "cupboard",
+        title: "Food Cupboard",
+        items: [
+          { name: "GOLDEN VEGETABLE RICE", qty: 2, unit: "each" },
+          { name: "Flour", qty: 250, unit: "g" },
+        ],
+      },
+    ],
+    done: [],
+  };
+  const snap = ShoppingCore.snapshotListForChangeLog(base);
+  assert.equal(snap.items.get("golden vegetable rice").unit, "each");
+  assert.equal(snap.items.get("flour").unit, "g");
+
+  const next = {
+    ...base,
+    sections: [
+      {
+        id: "cupboard",
+        title: "Food Cupboard",
+        items: [
+          { name: "GOLDEN VEGETABLE RICE", qty: 1, unit: "each" },
+          { name: "Flour", qty: 500, unit: "g" },
+        ],
+      },
+    ],
+    done: ["cupboard|Flour"],
+  };
+  const diffs = ShoppingCore.diffListForChangeLog(snap, next, { actor: "You", now: 3000 });
+  assert.ok(diffs.some((d) => d.text === "Changed GOLDEN VEGETABLE RICE from 2 to 1"));
+  assert.ok(diffs.some((d) => d.text === "Changed Flour from 250 g to 500 g"));
+  assert.equal(diffs.some((d) => d.text.includes("[object Object]")), false);
+
+  // Ticking an item without changing qty/unit must not produce a fake qty diff.
+  const tickOnlyNext = { ...base, done: ["cupboard|GOLDEN VEGETABLE RICE"] };
+  const tickDiffs = ShoppingCore.diffListForChangeLog(snap, tickOnlyNext, { actor: "You", now: 4000 });
+  assert.equal(tickDiffs.some((d) => d.type === "qty"), false);
+
+  // Legacy entries saved with [object Object] are scrubbed on normalize.
+  const cleaned = ShoppingCore.normalizeChangeLog([
+    { id: "old1", type: "qty", text: "Changed GOLDEN VEGETABLE RICE from 2 [object Object] to 1 [object Object]", actor: "You", at: 5000 },
+  ]);
+  assert.equal(cleaned[0].text, "Changed GOLDEN VEGETABLE RICE from 2 to 1");
+});
+
+test("header puts list switcher left (order:0) and change-log button right (order:1)", () => {
+  const features = fs.readFileSync(path.join(root, "aislemate-features.js"), "utf8");
+  assert.match(features, /#listName,\.list-switch\{[^}]*order:0!important/);
+  assert.match(features, /#amListLogBtn\{[^}]*order:1!important/);
+});

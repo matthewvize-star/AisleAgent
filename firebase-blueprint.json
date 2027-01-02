@@ -115,7 +115,7 @@
         },
         "payload": {
           "type": "object",
-          "description": "Native Firestore map with cuisine, ingredients, instructions, and thumbnail URL"
+          "description": "Native Firestore map with cuisine, ingredients, instructions, sourceUrl, and thumbnail URL"
         },
         "updatedAt": {
           "type": "string",
@@ -154,10 +154,12 @@
       "description": "Create-only anonymous barcode lookup contribution (no uid, email, device, or household identifiers)",
       "type": "object",
       "properties": {
-        "barcode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[0-9A-Za-z\\-]+$" },
+        "barcode": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[0-9A-Za-z\\-]+$" },
         "productName": { "type": "string", "minLength": 1, "maxLength": 160 },
         "brand": { "type": "string", "maxLength": 100 },
         "category": { "type": "string", "maxLength": 100 },
+        "aisle": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "store": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
         "scannedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["barcode", "productName", "brand", "category", "scannedAt"]
@@ -186,6 +188,89 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["message", "context", "createdAt"]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "FCM push notification registration token for shared list updates",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "platform": { "type": "string", "enum": ["android"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "updatedAt"]
+    },
+    "CommunityRecipe": {
+      "title": "CommunityRecipe",
+      "description": "Anonymised self-moderated community recipe document (no user UID, email, displayName, or photos)",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ingredients": { "type": "array", "minItems": 1, "maxItems": 50 },
+        "instructions": { "type": "string", "minLength": 1, "maxLength": 5000, "description": "Cooking steps for user-written recipes; omitted when sourceUrl is provided" },
+        "sourceUrl": { "type": "string", "minLength": 8, "maxLength": 1000, "description": "Original website URL (http/https) for web-imported recipes; when present, instructions are kept privately in CustomRecipe" },
+        "status": { "type": "string", "enum": ["approved", "hidden", "withdrawn", "pending", "rejected"] },
+        "consentVersion": { "type": "string", "enum": ["community-share-v1"] },
+        "source": { "type": "string", "enum": ["user-community"] },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "upvotes": { "type": "integer", "minimum": 0 },
+        "downvotes": { "type": "integer", "minimum": 0 },
+        "servings": { "type": "number", "minimum": 1, "maximum": 20 },
+        "prepTimeMins": { "type": "number", "minimum": 0, "maximum": 1440 },
+        "cookTimeMins": { "type": "number", "minimum": 0, "maximum": 1440 },
+        "category": { "type": "string", "maxLength": 40 },
+        "mealType": { "type": "string", "maxLength": 40 },
+        "cuisine": { "type": "string", "maxLength": 60 },
+        "dietary": { "type": "object" },
+        "allergenNotes": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["status"]
+    },
+    "CommunityRecipeVote": {
+      "title": "CommunityRecipeVote",
+      "description": "Per-user private vote (+1 upvote / -1 downvote) backing self-moderation counts",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vote": { "type": "integer", "enum": [1, -1] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "vote", "updatedAt"]
+    },
+    "CommunityRecipeWithdrawal": {
+      "title": "CommunityRecipeWithdrawal",
+      "description": "Withdrawal tombstone preventing stale approvals from republishing withdrawn submissions",
+      "type": "object",
+      "properties": {
+        "withdrawnAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["withdrawnAt"]
+    },
+    "CommunityRecipeShare": {
+      "title": "CommunityRecipeShare",
+      "description": "Private owner-managed mapping between a custom recipe and a community submissionId",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submissionId": { "type": "string", "pattern": "^[a-f0-9]{36}$" },
+        "status": { "type": "string", "enum": ["approved", "hidden", "withdrawn", "pending", "rejected"] },
+        "consentVersion": { "type": "string", "enum": ["community-share-v1"] },
+        "sharedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "recipeId", "submissionId", "status", "consentVersion"]
+    },
+    "CommunitySubmissionLimit": {
+      "title": "CommunitySubmissionLimit",
+      "description": "Server-only daily community recipe submission rate-limit counter per user",
+      "type": "object",
+      "properties": {
+        "day": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "count": { "type": "integer", "minimum": 0 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["day", "count", "updatedAt"]
     }
   },
   "firestore": {
@@ -205,9 +290,33 @@
       "schema": { "$ref": "#/entities/CustomRecipe" },
       "description": "Private per-user custom recipes synced across devices"
     },
+    "/spaces/{owner}/communityRecipeShares/{submissionId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipeShare" },
+      "description": "Owner-private mapping linking custom recipes to anonymised community submissions (keyed by 36-char hex submissionId)"
+    },
     "/spaces/{owner}/profile/{docId}": {
       "schema": { "$ref": "#/entities/ProfileSettings" },
       "description": "Private per-user settings document (docId='settings') storing customisations and joined household references"
+    },
+    "/spaces/{owner}/devices/{tokenId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "Registered FCM notification devices for shared household lists"
+    },
+    "/community_recipes/{submissionId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipe" },
+      "description": "Anonymised self-moderated community recipe store (no PII)"
+    },
+    "/community_recipes/{submissionId}/votes/{voterId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipeVote" },
+      "description": "Private per-user community recipe vote (+1/-1)"
+    },
+    "/community_recipe_withdrawals/{submissionId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipeWithdrawal" },
+      "description": "Withdrawal tombstones preventing republication after withdrawal or account deletion"
+    },
+    "/communitySubmissionLimits/{uid}": {
+      "schema": { "$ref": "#/entities/CommunitySubmissionLimit" },
+      "description": "Server-only per-user daily submission quota tracking"
     },
     "/scans/{scanId}": {
       "schema": { "$ref": "#/entities/AnonymousScan" },

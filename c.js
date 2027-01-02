@@ -214,6 +214,54 @@ function requireSignInForFeature(title,desc){
   }
 }
 
+const COMMUNITY_SHARE_TERMS_HTML = `
+  <p style="margin:.45rem 0;">An anonymised copy of this recipe will be published straight to the AisleAgent community. Your name and account details will not be attached.</p>
+  <p style="margin:.45rem 0;">Recipes with a website link publish the ingredients and a link to the original site only — any imported method stays private to you.</p>
+  <p style="margin:.45rem 0;">Community recipes are self-moderated by user upvotes and downvotes and include a notice asking cooks to check ingredients and safety. Recipes with enough downvotes are automatically hidden.</p>
+  <p style="margin:.45rem 0;"><strong>Only share a recipe you created or have permission to share.</strong> Do not include personal information or copy text or photos from cookbooks, websites or other apps. No photos are shared.</p>
+  <p style="margin:.45rem 0;">Sharing grants AisleAgent the licence described in our Terms of Service, including use in the app and its paid ad-free tier, until you withdraw it.</p>
+  <p style="margin:.45rem 0;">You can withdraw it later. Withdrawal removes it from the community feed, but copies already added to other users' lists may remain there.</p>
+`;
+
+function sanitizeRecipeSourceUrl(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000 || !/^https?:\/\//i.test(trimmed)) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    const href = parsed.toString();
+    return href.length >= 8 && href.length <= 1000 ? href : "";
+  } catch {
+    return "";
+  }
+}
+
+function openCommunityRecipeShareInfoDialog() {
+  let dialog = document.getElementById("communityRecipeShareInfoDialog");
+  if (!dialog) {
+    dialog = document.createElement("dialog");
+    dialog.id = "communityRecipeShareInfoDialog";
+    dialog.className = "am-dialog";
+    document.body.append(dialog);
+  }
+  dialog.style.cssText = "position:fixed; inset:auto 0 0 0; width:100%; max-width:34rem; max-height:88dvh; overflow-y:auto; margin:0 auto; padding:0; border-radius:24px 24px 0 0; border:1px solid var(--line); border-bottom:none; background:var(--card); color:var(--ink); box-shadow:0 -10px 40px rgba(0,0,0,.3); z-index:95;";
+  dialog.replaceChildren(document.createRange().createContextualFragment(`
+    <div style="padding:1rem 1.1rem 1.25rem;">
+      <h3 style="margin:.15rem 0 .75rem;font-size:1.12rem;">Share with AisleAgent community</h3>
+      ${COMMUNITY_SHARE_TERMS_HTML}
+      <div style="display:flex;margin-top:1rem;">
+        <button type="button" id="communityShareInfoClose" class="list-btn primary" style="flex:1;min-height:48px;">Got it</button>
+      </div>
+    </div>
+  `));
+  const close = () => { if (dialog.open) dialog.close(); };
+  dialog.querySelector("#communityShareInfoClose").addEventListener("click", close);
+  dialog.oncancel = e => { e.preventDefault(); close(); };
+  dialog.onclick = e => { if (e.target === dialog) close(); };
+  dialog.showModal();
+}
+
 function openCommunityRecipeShareDialog(recipe, refresh) {
   if(!recipe) return;
   if(typeof window==="undefined" || !window.AisleHouseholdSync) {
@@ -231,8 +279,12 @@ function openCommunityRecipeShareDialog(recipe, refresh) {
 
   const existing = recipe.communityShare && recipe.communityShare.status;
   if(existing && existing !== "withdrawn") {
-    const labels={pending:"Sent for review",approved:"Published",rejected:"Not published",withdrawn:"Withdrawn"};
-    toast(labels[existing] || "This recipe is already submitted.");
+    const labels={pending:"Published",approved:"Published",hidden:"Hidden by community votes",rejected:"Hidden by community votes",withdrawn:"Withdrawn"};
+    toast(labels[existing] || "This recipe is already shared.");
+    return;
+  }
+  if(!String(recipe.instructions || recipe.method || "").trim() && !sanitizeRecipeSourceUrl(recipe.sourceUrl)) {
+    toast("Add cooking instructions or a source recipe link (Edit) before sharing with the community.");
     return;
   }
 
@@ -247,11 +299,8 @@ function openCommunityRecipeShareDialog(recipe, refresh) {
   dialog.replaceChildren(document.createRange().createContextualFragment(`
     <div style="padding:1rem 1.1rem 1.25rem;">
       <h3 style="margin:.15rem 0 .75rem;font-size:1.12rem;">Share with AisleAgent community</h3>
-      <p style="margin:.45rem 0;">An anonymised copy of this recipe will be sent for moderation. Your name and account details will not be attached.</p>
-      <p style="margin:.45rem 0;">If approved, it may appear in AisleAgent recipes or meal plans for other users. AisleAgent may edit it for clarity, quantities, allergens and formatting.</p>
-      <p style="margin:.45rem 0;"><strong>Only share a recipe you created or have permission to share.</strong> Do not include personal information or copy text or photos from cookbooks, websites or other apps. No photos are shared.</p>
-      <p style="margin:.45rem 0;">Sharing grants AisleAgent the licence described in our Terms of Service, including use in the app and its paid ad-free tier, until you withdraw it.</p>
-      <p style="margin:.45rem 0;">You can withdraw it later. Withdrawal removes it from future publication, but copies already added to other users' lists may remain there.</p>
+      ${COMMUNITY_SHARE_TERMS_HTML}
+      <p id="communityShareErr" hidden style="margin:.75rem 0 0;padding:.65rem .8rem;border-radius:12px;border:1px solid color-mix(in srgb,var(--danger,#c62828) 45%,transparent);background:color-mix(in srgb,var(--danger,#c62828) 12%,transparent);color:var(--ink);font-size:.88rem;line-height:1.35;"></p>
       <div style="display:flex;gap:.55rem;margin-top:1rem;">
         <button type="button" id="communityShareCancel" class="list-btn" style="flex:1;min-height:48px;">Not now</button>
         <button type="button" id="communityShareConfirm" class="list-btn primary" style="flex:1;min-height:48px;">Share anonymously</button>
@@ -264,21 +313,31 @@ function openCommunityRecipeShareDialog(recipe, refresh) {
   dialog.onclick=e=>{if(e.target===dialog)close();};
   dialog.querySelector("#communityShareConfirm").addEventListener("click",async()=>{
     const btn=dialog.querySelector("#communityShareConfirm");
+    const errEl=dialog.querySelector("#communityShareErr");
+    if(errEl){errEl.hidden=true;errEl.textContent="";}
     btn.disabled=true;
-    btn.textContent="Sending…";
+    btn.textContent="Publishing…";
     try {
       const result=await window.AisleHouseholdSync.shareCommunityRecipe(recipe.id,recipe);
-      if(!result || !result.submissionId) throw new Error("The recipe was not submitted.");
-      recipe.communityShare={submissionId:result.submissionId,status:result.status||"pending",consentVersion:"community-share-v1",sharedAt:Date.now()};
+      if(!result || !result.submissionId) throw new Error("The recipe was not published.");
+      recipe.communityShare={submissionId:result.submissionId,status:result.status||"approved",consentVersion:"community-share-v1",sharedAt:Date.now()};
       saveStore();
       close();
+      refreshCommunityRecipes().then(()=>{
+        if(typeof mealSearch!=="undefined")searchMeals().catch(()=>{});
+        if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+      }).catch(()=>{});
       refresh();
-      const labels={pending:"Sent for review",approved:"Published",rejected:"Not published",withdrawn:"Withdrawn"};
-      toast(labels[result.status] || "Sent for review");
+      const labels={pending:"Published to community",approved:"Published to community",hidden:"Hidden by community votes",rejected:"Hidden by community votes",withdrawn:"Withdrawn"};
+      toast(labels[result.status] || "Published to community");
     } catch(err) {
       btn.disabled=false;
       btn.textContent="Share anonymously";
-      toast(err && err.message ? err.message : "Could not send the recipe. Please retry.");
+      const msg=err && err.message && err.message.toLowerCase() !== "internal"
+        ? err.message
+        : "Could not publish to the community right now. Your private recipe is still saved.";
+      if(errEl){errEl.textContent=msg;errEl.hidden=false;}
+      else toast(msg);
     }
   });
   dialog.showModal();
@@ -286,20 +345,55 @@ function openCommunityRecipeShareDialog(recipe, refresh) {
 
 async function withdrawCommunityRecipeAction(recipe, refresh) {
   if(!recipe) return;
-  if(!window.confirm("Withdraw this shared recipe? It will be removed from future publication. Copies already added to other users' lists may remain.")) return;
-  try {
-    const result=await window.AisleHouseholdSync.withdrawCommunityRecipe(recipe.id);
-    if(!result || result.status!=="withdrawn") throw new Error("Withdrawal did not complete.");
-    recipe.communityShare={...(recipe.communityShare||{}),status:"withdrawn",withdrawnAt:Date.now()};
-    saveStore();
-    communityRefreshSequence++;
-    communityRefreshPromise=null;
-    communityRecipes=[];
-    refresh();
-    toast("Recipe withdrawn");
-  } catch(err) {
-    toast(err && err.message ? err.message : "Could not withdraw the recipe. Please retry.");
+  const performWithdrawal = async () => {
+    try {
+      const result=await window.AisleHouseholdSync.withdrawCommunityRecipe(recipe.id);
+      if(!result || result.status!=="withdrawn") throw new Error("Withdrawal did not complete.");
+      const prevSid = recipe.communityShare?.submissionId;
+      recipe.communityShare={...(recipe.communityShare||{}),status:"withdrawn",withdrawnAt:Date.now()};
+      saveStore();
+      communityRefreshSequence++;
+      communityRefreshPromise=null;
+      communityRecipes=prevSid ? communityRecipes.filter(c=>c.submissionId!==prevSid&&c.id!==`community-${prevSid}`) : [];
+      refreshCommunityRecipes().then(()=>{
+        if(typeof mealSearch!=="undefined")searchMeals().catch(()=>{});
+        if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+      }).catch(()=>{});
+      if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+      refresh();
+      toast("Recipe withdrawn");
+    } catch(err) {
+      toast(err && err.message ? err.message : "Could not withdraw the recipe. Please retry.");
+    }
+  };
+  const msg = "Withdraw this shared recipe? It will be removed from future publication. Copies already added to other users' lists may remain.";
+  if(typeof window._amConfirm === "function") {
+    window._amConfirm("Withdraw community recipe", msg, "Withdraw", performWithdrawal, true, "Cancel");
+    return;
   }
+  let dlg=document.getElementById("communityWithdrawConfirmDialog");
+  if(!dlg) {
+    dlg=document.createElement("dialog");
+    dlg.id="communityWithdrawConfirmDialog";
+    dlg.className="am-dialog";
+    document.body.append(dlg);
+  }
+  const msgEl=document.createElement("p");
+  msgEl.className="catalog-status";
+  msgEl.textContent=msg;
+  const h3=document.createElement("h3");
+  h3.textContent="Withdraw community recipe";
+  const cancelBtn=document.createElement("button");
+  cancelBtn.type="button"; cancelBtn.className="list-btn"; cancelBtn.textContent="Cancel";
+  cancelBtn.onclick=()=>{if(dlg.open)dlg.close();};
+  const okBtn=document.createElement("button");
+  okBtn.type="button"; okBtn.className="list-btn danger-solid"; okBtn.textContent="Withdraw";
+  okBtn.onclick=()=>{if(dlg.open)dlg.close(); performWithdrawal();};
+  const actions=document.createElement("div");
+  actions.className="am-exit-actions";
+  actions.append(cancelBtn, okBtn);
+  dlg.replaceChildren(h3, msgEl, actions);
+  dlg.showModal();
 }
 function syncListMealsWithSections(targetList){
   if(!targetList||targetList._isPlaceholder||typeof ShoppingCore?.syncPlannedMealsWithList!=="function")return null;
@@ -571,7 +665,7 @@ function updateHeader(){
   listNameEl.textContent=list.name;
   listNameEl.classList.toggle("shared",Boolean(ownerInfo.isShared));
   if(headerLabelEl){
-    headerLabelEl.textContent=ownerInfo.isShared?`Shared · ${ownerInfo.ownerName}’s list`:"Current shopping list";
+    headerLabelEl.textContent=ownerInfo.isShared?`${ownerInfo.ownerName}’s list`:"Current shopping list";
     headerLabelEl.classList.toggle("shared",Boolean(ownerInfo.isShared));
   }
   listNameEl.setAttribute("aria-label",ownerInfo.isShared?`Current shared list from ${ownerInfo.ownerName}: ${list.name}. Switch or add a list`:`Current list: ${list.name}. Switch or add a list`);
@@ -1112,6 +1206,7 @@ function toggleRecipeBookmark(meal){
   saveStore();
   searchMeals();
   if(typeof window.renderMyRecipesTab==="function")window.renderMyRecipesTab();
+  if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
 }
 window.isRecipeBookmarked=isRecipeBookmarked;
 window.toggleRecipeBookmark=toggleRecipeBookmark;
@@ -1169,77 +1264,59 @@ function populateMealFilters(){
 }
 populateMealFilters();
 document.getElementById("amYourWeekLink")?.addEventListener("click",()=>window._amSwitchRecipeSubtab?.("planner"));
-function renderMealResults(meals){
-  mealResults.replaceChildren();
-  const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
-  const filtered=[...new Map(meals.map(m=>[m.id,m])).values()].filter(m=>!activeReqs.length||evaluateMealDietary(m).allowed);
-  if(!filtered.length){
-    const empty=document.createElement("p");empty.className="catalog-note";
-    empty.textContent=activeReqs.length
-      ?"No meals match all selected dietary requirements (Always check the label)."
-      :"No matching meals found.";
-    mealResults.append(empty);
-    updateMealSelectionIndicators();
-    return;
-  }
-  const frag=document.createDocumentFragment();
-  for(const meal of filtered){
-    const card=document.createElement("article");card.className="meal-card";
-    card.dataset.recipeId=meal.id;
-    const media=document.createElement("div");media.className="meal-card-media";
-    const openBtn=document.createElement("button");openBtn.type="button";openBtn.className="meal-card-open";
-    openBtn.setAttribute("aria-label",`View recipe ${meal.name}`);
-    openBtn.addEventListener("click",()=>openRecipe(meal));
-    if(isValidMealImage(meal.thumbnail)){
-      const image=document.createElement("img");image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";image.referrerPolicy="no-referrer";
-      image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.prepend(placeholder);image.remove()};
-      openBtn.append(image)
-    }else{
-      const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.append(placeholder)
-    }
-    media.append(openBtn);
-    const starBtn=document.createElement("button");starBtn.type="button";
-    const saved=isRecipeBookmarked(meal);
-    starBtn.className="am-bookmark-btn meal-card-fav"+(saved?" on":"");
-    starBtn.setAttribute("aria-label",saved?`Remove ${meal.name} from My Recipes`:`Save ${meal.name} to My Recipes`);
-    starBtn.setAttribute("aria-pressed",saved?"true":"false");
-    starBtn.setAttribute("title",saved?"In My Recipes (tap to remove)":"Save to My Recipes");
-    starBtn.innerHTML=saved
-      ?'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'
-      :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
-    starBtn.addEventListener("click",e=>{e.stopPropagation();toggleRecipeBookmark(meal)});
-    media.append(starBtn);
-    const body=document.createElement("div");body.className="meal-card-body";
-    const copy=document.createElement("div");copy.className="meal-card-copy";
-    const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;
+function createMealCardElement(meal,activeReqs){
+  const isCommCard=meal.source==="user-community"||String(meal.id||"").startsWith("community-");
+  const hasPhoto=isValidMealImage(meal.thumbnail);
+  const compactComm=isCommCard&&!hasPhoto;
+  const card=document.createElement("article");card.className=compactComm?"meal-card am-community-card":"meal-card";
+  card.dataset.recipeId=meal.id;
+  const starBtn=document.createElement("button");starBtn.type="button";
+  const saved=isRecipeBookmarked(meal);
+  starBtn.className="am-bookmark-btn"+(compactComm?"":" meal-card-fav")+(saved?" on":"");
+  starBtn.setAttribute("aria-label",saved?`Remove ${meal.name} from My Recipes`:`Save ${meal.name} to My Recipes`);
+  starBtn.setAttribute("aria-pressed",saved?"true":"false");
+  starBtn.setAttribute("title",saved?"In My Recipes (tap to remove)":"Save to My Recipes");
+  starBtn.innerHTML=saved
+    ?'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'
+    :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
+  starBtn.addEventListener("click",e=>{e.stopPropagation();toggleRecipeBookmark(meal)});
+
+  if(compactComm){
+    const body=document.createElement("div");body.className="meal-card-body am-comm-body";
+    const head=document.createElement("div");head.className="am-comm-title-row";
+    const name=document.createElement("button");name.type="button";name.className="am-comm-title-btn";name.textContent=meal.name;
+    name.setAttribute("aria-label",`View recipe ${meal.name}`);
     name.addEventListener("click",()=>openRecipe(meal));
-    copy.append(name);
+    head.append(name,starBtn);
     const meta=document.createElement("div");meta.className="meal-card-meta";
     const metaParts=[];
-    if(meal.category||meal.cuisine)metaParts.push(meal.category||meal.cuisine);
+    if(meal.cuisine)metaParts.push(meal.cuisine);
     metaParts.push(`${meal.servings||4} servings`,`${meal.ingredients.length} ingredients`);
     if(typeof isMealIncomplete==="function"&&isMealIncomplete(meal))metaParts.push("⚠️ Needs accompaniments");
     if(activeReqs.length)metaParts.push("Check label");
     meta.textContent=metaParts.join(" · ");
-    copy.append(meta);
+    body.append(head,meta);
+    if(Array.isArray(meal.ingredients)&&meal.ingredients.length){
+      const previewNames=meal.ingredients.slice(0,4).map(i=>i?.name||i?.display||String(i||"")).filter(Boolean);
+      if(previewNames.length){
+        const preview=document.createElement("div");preview.className="am-comm-card-preview";
+        preview.textContent=`${previewNames.join(", ")}${meal.ingredients.length>4?"…":""}`;
+        body.append(preview);
+      }
+    }
     if(meal.preferenceExplanation?.length){
       const explanation=document.createElement("div");explanation.className="meal-card-note";
-      explanation.textContent=meal.preferenceExplanation.join(" · ");copy.append(explanation)
+      explanation.textContent=meal.preferenceExplanation.join(" · ");body.append(explanation);
     }
-    const footer=document.createElement("div");footer.className="meal-card-footer";
-    const stats=document.createElement("div");stats.className="meal-card-stats";
-    const price=document.createElement("div");price.className="meal-card-price";
-    stats.append(price);
-    const prepMins=Number(meal.prepTimeMins)||0;
-    const cookOnlyMins=Number(meal.cookTimeMins)||0;
-    const cookMins=(prepMins>0&&cookOnlyMins>0)?prepMins+cookOnlyMins:(Number(meal.totalTimeMins)||cookOnlyMins||prepMins||0);
-    if(cookMins>0){
-      const time=document.createElement("div");time.className="meal-card-time";
-      const label=cookMins>=2880?`${Math.round(cookMins/1440)} days`:cookMins>=60?(cookMins%60?`${Math.floor(cookMins/60)}h ${cookMins%60}m`:`${Math.floor(cookMins/60)}h`):`${cookMins} min`;
-      time.innerHTML=`<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>${label}</span>`;
-      time.setAttribute("aria-label",`Total time ${label}`);
-      stats.append(time);
-    }
+    const statusRow=document.createElement("div");statusRow.className="am-comm-meta-line";
+    const warnTag=document.createElement("span");warnTag.className="am-comm-inline-warn";
+    warnTag.textContent="⚠️ Check ingredients";
+    const up=Math.max(0,Number(meal.upvotes)||0),down=Math.max(0,Number(meal.downvotes)||0);
+    const voteTag=document.createElement("span");voteTag.className="am-comm-inline-vote";
+    voteTag.textContent=(up||down)?`👍 ${up} · 👎 ${down}`:"New";
+    statusRow.append(warnTag,voteTag);
+    body.append(statusRow);
+    const footer=document.createElement("div");footer.className="meal-card-footer am-comm-footer";
     const actions=document.createElement("div");actions.className="meal-card-actions";
     const view=document.createElement("button");view.type="button";view.className="list-btn";view.textContent="View";
     view.setAttribute("aria-label",`View recipe ${meal.name}`);
@@ -1250,24 +1327,122 @@ function renderMealResults(meals){
     if(already){add.textContent="Add more";add.setAttribute("aria-label",`Add more ${meal.name} — top up ingredients`);}
     add.addEventListener("click",()=>addMealToList(meal, already?{direct:true,topUp:true}:{}));
     actions.append(view,add);
-    footer.append(stats,actions);
-    body.append(copy,footer);
-    card.append(media,body);frag.append(card)
+    footer.append(actions);
+    body.append(footer);
+    card.append(body);
+    return card;
+  }
+
+  const media=document.createElement("div");media.className="meal-card-media";
+  const openBtn=document.createElement("button");openBtn.type="button";openBtn.className="meal-card-open";
+  openBtn.setAttribute("aria-label",`View recipe ${meal.name}`);
+  openBtn.addEventListener("click",()=>openRecipe(meal));
+  if(hasPhoto){
+    const image=document.createElement("img");image.src=meal.thumbnail;image.alt=meal.name;image.loading="lazy";image.referrerPolicy="no-referrer";
+    image.onerror=()=>{const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.prepend(placeholder);image.remove()};
+    openBtn.append(image)
+  }else{
+    const placeholder=document.createElement("div");placeholder.className="meal-placeholder";placeholder.textContent=meal.emoji||"🍽️";openBtn.append(placeholder)
+  }
+  media.append(openBtn,starBtn);
+  card.append(media);
+
+  const body=document.createElement("div");body.className="meal-card-body";
+  const copy=document.createElement("div");copy.className="meal-card-copy";
+  const name=document.createElement("div");name.className="meal-card-name";name.textContent=meal.name;
+  name.addEventListener("click",()=>openRecipe(meal));
+  copy.append(name);
+  const meta=document.createElement("div");meta.className="meal-card-meta";
+  const metaParts=[];
+  if(meal.category||meal.cuisine)metaParts.push(meal.category||meal.cuisine);
+  metaParts.push(`${meal.servings||4} servings`,`${meal.ingredients.length} ingredients`);
+  if(isCommCard){
+    const netVotes=(Number(meal.upvotes)||0)-(Number(meal.downvotes)||0);
+    if(netVotes!==0)metaParts.push(netVotes>0?`👍 +${netVotes}`:`👎 ${netVotes}`);
+    metaParts.push("⚠️ Community · please check");
+  }
+  if(typeof isMealIncomplete==="function"&&isMealIncomplete(meal))metaParts.push("⚠️ Needs accompaniments");
+  if(activeReqs.length)metaParts.push("Check label");
+  meta.textContent=metaParts.join(" · ");
+  copy.append(meta);
+  if(meal.preferenceExplanation?.length){
+    const explanation=document.createElement("div");explanation.className="meal-card-note";
+    explanation.textContent=meal.preferenceExplanation.join(" · ");copy.append(explanation)
+  }
+  const footer=document.createElement("div");footer.className="meal-card-footer";
+  const stats=document.createElement("div");stats.className="meal-card-stats";
+  const price=document.createElement("div");price.className="meal-card-price";
+  stats.append(price);
+  const prepMins=Number(meal.prepTimeMins)||0;
+  const cookOnlyMins=Number(meal.cookTimeMins)||0;
+  const cookMins=(prepMins>0&&cookOnlyMins>0)?prepMins+cookOnlyMins:(Number(meal.totalTimeMins)||cookOnlyMins||prepMins||0);
+  if(cookMins>0){
+    const time=document.createElement("div");time.className="meal-card-time";
+    const label=cookMins>=2880?`${Math.round(cookMins/1440)} days`:cookMins>=60?(cookMins%60?`${Math.floor(cookMins/60)}h ${cookMins%60}m`:`${Math.floor(cookMins/60)}h`):`${cookMins} min`;
+    time.innerHTML=`<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>${label}</span>`;
+    time.setAttribute("aria-label",`Total time ${label}`);
+    stats.append(time);
+  }
+  const actions=document.createElement("div");actions.className="meal-card-actions";
+  const view=document.createElement("button");view.type="button";view.className="list-btn";view.textContent="View";
+  view.setAttribute("aria-label",`View recipe ${meal.name}`);
+  view.addEventListener("click",()=>openRecipe(meal));
+  const add=document.createElement("button");add.type="button";add.className="add-btn";add.textContent="+ Add";
+  add.setAttribute("aria-label",`Add meal ${meal.name}`);
+  const already=(activeList().meals||[]).some(item=>item.recipeId===meal.id);
+  if(already){add.textContent="Add more";add.setAttribute("aria-label",`Add more ${meal.name} — top up ingredients`);}
+  add.addEventListener("click",()=>addMealToList(meal, already?{direct:true,topUp:true}:{}));
+  actions.append(view,add);
+  footer.append(stats,actions);
+  body.append(copy,footer);
+  card.append(body);
+  return card;
+}
+function renderMealResults(meals){
+  mealResults.replaceChildren();
+  const activeReqs=Array.isArray(store.dietaryRequirements)?store.dietaryRequirements:[];
+  const deduped=[...new Map(meals.map(m=>[m.id,m])).values()].filter(m=>!activeReqs.length||evaluateMealDietary(m).allowed);
+  const isComm=m=>m.source==="user-community"||String(m.id||"").startsWith("community-");
+  const filtered=[...deduped.filter(m=>!isComm(m)),...deduped.filter(isComm)];
+  if(!filtered.length){
+    const empty=document.createElement("p");empty.className="catalog-note";
+    empty.textContent=activeReqs.length
+      ?"No meals match all selected dietary requirements (Always check the label)."
+      :"No matching meals found.";
+    mealResults.append(empty);
+    updateMealSelectionIndicators();
+    return;
+  }
+  const frag=document.createDocumentFragment();
+  let insertedCommunityDivider=false;
+  const hasCurated=filtered.some(m=>!isComm(m));
+  for(const meal of filtered){
+    if(isComm(meal)&&hasCurated&&!insertedCommunityDivider){
+      insertedCommunityDivider=true;
+      const div=document.createElement("div");
+      div.className="am-community-search-divider";
+      div.textContent="🌍 Community recipes — always check ingredients & steps";
+      frag.append(div);
+    }
+    frag.append(createMealCardElement(meal,activeReqs));
   }
   mealResults.append(frag);
   updateMealSelectionIndicators()
 }
 function updateMealSelectionIndicators(){
   const order=ShoppingCore.mealSelectionOrder(activeList().meals||[]);
-  for(const card of mealResults.querySelectorAll(".meal-card")){
-    card.querySelector(".meal-selection")?.remove();
-    const position=order.get(card.dataset.recipeId);
-    if(position===undefined)continue;
-    const badge=document.createElement("span");badge.className="meal-selection";
-    badge.textContent=`#${position}`;badge.setAttribute("aria-label",`Selection ${position}`);
-    const media=card.querySelector(".meal-card-media");
-    if(media)media.append(badge);
-    else card.querySelector(".meal-card-name")?.append(badge);
+  for(const container of [mealResults, document.getElementById("amCommunityGrid")]){
+    if(!container)continue;
+    for(const card of container.querySelectorAll(".meal-card")){
+      card.querySelector(".meal-selection")?.remove();
+      const position=order.get(card.dataset.recipeId);
+      if(position===undefined)continue;
+      const badge=document.createElement("span");badge.className="meal-selection";
+      badge.textContent=`#${position}`;badge.setAttribute("aria-label",`Selection ${position}`);
+      const media=card.querySelector(".meal-card-media");
+      if(media)media.append(badge);
+      else card.querySelector(".meal-card-name")?.append(badge);
+    }
   }
 }
 function renderPlannedMeals(){
@@ -1324,7 +1499,7 @@ function addMealToList(meal,opts={}){
   }
   const mealId=`${meal.id}-${Date.now()}`;
   const ingredients=(meal.ingredients||[]).map(item=>({...item}));
-  const record={id:mealId,recipeId:meal.id,name:meal.name,thumbnail:meal.thumbnail||"",imageAttribution:meal.imageAttribution||null,servings:meal.servings||4,prepTimeMins:meal.prepTimeMins||null,cookTimeMins:meal.cookTimeMins||null,totalTimeMins:meal.totalTimeMins||null,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",category:meal.category||"",method:meal.method||"",instructions:meal.instructions||"",tips:meal.tips||"",storage:meal.storage||"",equipment:meal.equipment||"",dietary:meal.dietary||null,allergenNotes:meal.allergenNotes||"",untested:Boolean(meal.untested),verificationStatus:meal.verificationStatus||"",verificationNote:meal.verificationNote||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||"",day:meal.day||"Any day",date:meal.date||null,note:meal.note||"",leftoversOf:meal.leftoversOf||null};
+  const record={id:mealId,recipeId:meal.id,name:meal.name,source:meal.source||"",thumbnail:meal.thumbnail||"",imageAttribution:meal.imageAttribution||null,servings:meal.servings||4,prepTimeMins:meal.prepTimeMins||null,cookTimeMins:meal.cookTimeMins||null,totalTimeMins:meal.totalTimeMins||null,ingredientCount:ingredients.length,ingredients,cuisine:meal.cuisine||"",category:meal.category||"",method:meal.method||"",instructions:meal.instructions||"",tips:meal.tips||"",storage:meal.storage||"",equipment:meal.equipment||"",dietary:meal.dietary||null,allergenNotes:meal.allergenNotes||"",untested:Boolean(meal.untested),verificationStatus:meal.verificationStatus||"",verificationNote:meal.verificationNote||"",video:meal.video||"",sourceUrl:meal.sourceUrl||meal.attribution?.url||"",day:meal.day||"Any day",date:meal.date||null,note:meal.note||"",leftoversOf:meal.leftoversOf||null};
   const sid=list.storeId||selectedSupermarket||"tesco";
   const additions=ingredients.map(item=>{
     const canon=typeof ShoppingCore.canonicalizeIngredient==="function"?ShoppingCore.canonicalizeIngredient(item):ShoppingCore.shoppingIngredient(item);
@@ -1375,33 +1550,89 @@ let communityRecipes = [];
 let communityRefreshSequence = 0;
 let communityRefreshPromise = null;
 let communityRecipesUnavailable = false;
-async function refreshCommunityRecipes(){
+let communityNextCursor = null;
+let communityHasMore = false;
+let communityLoadingMore = false;
+function mapCommunityRecipeToMeal(r){
+  return {
+    id:`community-${r.id}`,submissionId:r.id,name:r.title,cuisine:r.cuisine||"",category:"AisleAgent community",
+    mealType:r.mealType||"",method:"Community recipe",source:"user-community",
+    upvotes:Math.max(0,Number(r.upvotes)||0),downvotes:Math.max(0,Number(r.downvotes)||0),
+    thumbnail:"",emoji:"🍽️",servings:r.servings||4,prepTimeMins:r.prepTimeMins||null,
+    cookTimeMins:r.cookTimeMins||null,instructions:r.sourceUrl?"":(r.instructions||""),sourceUrl:r.sourceUrl||"",dietary:r.dietary||null,
+    allergenNotes:r.allergenNotes||"",sides:[],
+    ingredients:r.ingredients.map(text=>{
+      const p=ShoppingCore.parseIngredient(text);
+      return {name:p.name,qty:p.qty,unit:p.unit,display:text};
+    })
+  };
+}
+async function refreshCommunityRecipes(options){
+  const append = Boolean(options && options.append);
+  const signedInNow = Boolean(window.AisleHouseholdSync?.isSignedIn?.() && window.AisleHouseholdSync?.canSaveAndShare?.());
+  if(!signedInNow){
+    communityRecipes = [];
+    communityNextCursor = null;
+    communityHasMore = false;
+    communityLoadingMore = false;
+    communityRecipesUnavailable = false;
+    return;
+  }
+  if(append){
+    if(communityLoadingMore || !communityHasMore || !communityNextCursor) return;
+    if(!window.AisleHouseholdSync?.listPublishedCommunityRecipesPage) return;
+    const sequence = communityRefreshSequence;
+    communityLoadingMore = true;
+    try{
+      const page = await window.AisleHouseholdSync.listPublishedCommunityRecipesPage({ pageSize: 25, cursor: communityNextCursor });
+      if(sequence !== communityRefreshSequence) return;
+      const seen = new Set(communityRecipes.map(c => c.submissionId || c.id));
+      for(const r of (page.recipes || [])){
+        if(seen.has(r.id) || seen.has(`community-${r.id}`)) continue;
+        seen.add(r.id);
+        communityRecipes.push(mapCommunityRecipeToMeal(r));
+      }
+      communityNextCursor = page.nextCursor || null;
+      communityHasMore = Boolean(page.hasMore && page.nextCursor);
+    }catch(error){
+      console.warn("Could not load more community recipes", error);
+    }finally{
+      communityLoadingMore = false;
+    }
+    return;
+  }
   if(communityRefreshPromise)return communityRefreshPromise;
   const sequence=++communityRefreshSequence;
   communityRecipes=[];
-  if(!window.AisleHouseholdSync?.listPublishedCommunityRecipes) {
+  communityNextCursor=null;
+  communityHasMore=false;
+  communityLoadingMore=false;
+  if(!window.AisleHouseholdSync?.listPublishedCommunityRecipesPage && !window.AisleHouseholdSync?.listPublishedCommunityRecipes) {
     communityRecipesUnavailable=true;
     return;
   }
   const task=(async()=>{
    try{
-    const recipes=await window.AisleHouseholdSync.listPublishedCommunityRecipes();
-    if(sequence!==communityRefreshSequence) return;
+    let recipes=[];
+    if(window.AisleHouseholdSync?.listPublishedCommunityRecipesPage){
+      const page=await window.AisleHouseholdSync.listPublishedCommunityRecipesPage({ pageSize: 25 });
+      if(sequence!==communityRefreshSequence) return;
+      recipes=Array.isArray(page?.recipes)?page.recipes:[];
+      communityNextCursor=page?.nextCursor||null;
+      communityHasMore=Boolean(page?.hasMore && page?.nextCursor);
+    } else {
+      recipes=await window.AisleHouseholdSync.listPublishedCommunityRecipes();
+      if(sequence!==communityRefreshSequence) return;
+      communityNextCursor=null;
+      communityHasMore=false;
+    }
     communityRecipesUnavailable=false;
-    communityRecipes=recipes.map(r=>({
-      id:`community-${r.id}`,name:r.title,cuisine:r.cuisine||"",category:"AisleAgent community",
-      mealType:r.mealType||"",method:"Community recipe",source:"user-community",
-      thumbnail:"",emoji:"🍽️",servings:r.servings||4,prepTimeMins:r.prepTimeMins||null,
-      cookTimeMins:r.cookTimeMins||null,instructions:r.instructions,dietary:r.dietary||null,
-      allergenNotes:r.allergenNotes||"",sides:[],
-      ingredients:r.ingredients.map(text=>{
-        const p=ShoppingCore.parseIngredient(text);
-        return {name:p.name,qty:p.qty,unit:p.unit,display:text};
-      })
-    }));
+    communityRecipes=recipes.map(mapCommunityRecipeToMeal);
    }catch(error){
     if(sequence===communityRefreshSequence){
       communityRecipesUnavailable=true;
+      communityNextCursor=null;
+      communityHasMore=false;
       console.warn("Community recipes unavailable",error);
     }
    }
@@ -1410,8 +1641,19 @@ async function refreshCommunityRecipes(){
   try{await task}finally{if(communityRefreshPromise===task)communityRefreshPromise=null}
 }
 window.addEventListener("offline",()=>{
-  communityRefreshSequence++;communityRecipes=[];communityRefreshPromise=null;communityRecipesUnavailable=true;
+  communityRefreshSequence++;communityRecipes=[];communityRefreshPromise=null;communityRecipesUnavailable=true;communityNextCursor=null;communityHasMore=false;communityLoadingMore=false;
   if(typeof mealSearch!=="undefined")searchMeals().catch(error=>console.warn("Recipe search unavailable",error));
+  if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+});
+window.addEventListener("online",()=>{
+  communityRecipesUnavailable=false;
+  communityRefreshPromise=null;
+  refreshCommunityRecipes().then(()=>{
+    if(typeof mealSearch!=="undefined")searchMeals().catch(()=>{});
+    if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+    if(typeof renderMyRecipesTab==="function"&&!$("#recipes")?.hidden)renderMyRecipesTab();
+    if(typeof window._amRefreshPlannerSubtabIfActive==="function")window._amRefreshPlannerSubtabIfActive();
+  }).catch(()=>{});
 });
 function customRecipeMeals(query){
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1433,6 +1675,7 @@ function customRecipeMeals(query){
     dietary:r.dietary||null,
     allergenNotes:r.allergenNotes||"Check product labels for any custom ingredients.",
     instructions:r.instructions||"",
+    sourceUrl:r.sourceUrl||"",
     sides:[],
     ingredients:(r.ingredients||[]).map(text=>{
       const p=ShoppingCore.parseIngredient(text);
@@ -1459,9 +1702,11 @@ function houseMeals(query){
   const ranked=ShoppingCore.rankRecipes(ShoppingCore.deduplicateRecipes([...custom,...found,...weekly]),store.preferences,store.dietaryRequirements);
   if(!words.length)return ranked.slice(0,40);
   return ranked.sort((a,b)=>{
+    const isCommA=a.source==="user-community"||String(a.id||"").startsWith("community-")?1:0;
+    const isCommB=b.source==="user-community"||String(b.id||"").startsWith("community-")?1:0;
     const aText=`${a.name} ${a.reviewedName||""} ${a.cuisine||""} ${a.category||""}`.toLowerCase(),bText=`${b.name} ${b.reviewedName||""} ${b.cuisine||""} ${b.category||""}`.toLowerCase();
     const aHits=words.filter(w=>aText.includes(w)).length,bHits=words.filter(w=>bText.includes(w)).length;
-    return bHits-aHits||(b.rankScore||0)-(a.rankScore||0)||String(a.name).localeCompare(String(b.name));
+    return isCommA-isCommB||bHits-aHits||(b.rankScore||0)-(a.rankScore||0)||String(a.name).localeCompare(String(b.name));
   });
 }
 // Partners for single items added by hand
@@ -1691,9 +1936,9 @@ async function searchMeals(){
   }
   if(query.length<2){
     const saved=cachedMealSuggestions();
-    renderMealResults(filterMealsByChip([...houseMeals(""),...saved]).slice(0, window._amMealShown||40));
+    const browseDefaults=houseMeals("").filter(m=>m.source!=="user-community");
+    renderMealResults(filterMealsByChip([...browseDefaults,...saved]).slice(0, window._amMealShown||40));
     mealStatus.textContent=query?"Type 1 more letter to search.":"";
-    if(communityRecipesUnavailable)mealStatus.textContent+=" Community recipes unavailable; connect and retry.";
     mealRetry.hidden=true;return
   }
   const hasEnabledProviders=Object.values(recipeProviders).some(provider=>provider.enabled);
@@ -1706,11 +1951,14 @@ async function searchMeals(){
     const shown=activeReqs.length?localMatches.filter(m=>evaluateMealDietary(m).allowed):localMatches;
     const filteredShown=filterMealsByChip(shown);
     const cap=window._amMealShown||40;
-    renderMealResults(filteredShown.slice(0,cap));
-    mealStatus.textContent=filteredShown.length
-      ?`Showing ${Math.min(cap,filteredShown.length)} of ${filteredShown.length} matching recipes`
+    const isComm=m=>m.source==="user-community"||String(m.id||"").startsWith("community-");
+    const curatedShown=filteredShown.filter(m=>!isComm(m));
+    const commShown=filteredShown.filter(isComm);
+    const shownResults=[...curatedShown.slice(0,cap),...commShown];
+    renderMealResults(shownResults);
+    mealStatus.textContent=shownResults.length
+      ?`Showing ${shownResults.length} of ${filteredShown.length} matching recipes`
       :"No suitable recipes found. Try a different search.";
-    if(communityRecipesUnavailable)mealStatus.textContent+=" Community recipes unavailable; connect and retry.";
     if(!filteredShown.length&&query)offerNearestMeals(query);
     mealRetry.hidden=true;return
   }
@@ -1768,7 +2016,6 @@ async function searchMeals(){
     mealRetry.hidden=false
   }finally{
     clearTimeout(timeout);
-    if(sequence===mealSearchSequence&&communityRecipesUnavailable)mealStatus.textContent+=" Community recipes unavailable; connect and retry.";
   }
 }
 function scheduleMealSearch(){
@@ -1880,6 +2127,115 @@ function showRecipe(meal, opts = {}){
       warnEl.hidden=true;warnEl.textContent=""
     }
   }
+  const isCommunityMeal=meal.source==="user-community"||String(meal.id||"").startsWith("community-");
+  let commBox=document.getElementById("recipeCommunityBox");
+  if(!commBox){
+    commBox=document.createElement("div");
+    commBox.id="recipeCommunityBox";
+    commBox.style.cssText="margin:.65rem 0;padding:.75rem .9rem;border-radius:14px;border:1px solid color-mix(in srgb,var(--amber,#B86800) 45%,transparent);background:color-mix(in srgb,var(--amber,#B86800) 10%,transparent);display:grid;gap:.55rem;";
+    ($("#recipeLabelNote")||$("#recipeMeta"))?.after(commBox);
+  }
+  if(isCommunityMeal){
+    const sid=String(meal.submissionId||String(meal.id||"").replace(/^community-/,""));
+    const liveMatch=communityRecipes.find(c=>c.id===meal.id||(sid&&c.submissionId===sid));
+    let upCount=Math.max(0,Number(liveMatch?liveMatch.upvotes:meal.upvotes)||0);
+    let downCount=Math.max(0,Number(liveMatch?liveMatch.downvotes:meal.downvotes)||0);
+    let myVote=0;
+    try{
+      const savedVotes=JSON.parse(localStorage.getItem("aislemate-community-votes-v1")||"{}");
+      if(savedVotes&&typeof savedVotes[sid]==="number")myVote=savedVotes[sid];
+    }catch{}
+    commBox.hidden=false;
+    commBox.replaceChildren();
+    const warnTitle=document.createElement("div");
+    warnTitle.style.cssText="font-size:.86rem;font-weight:800;color:var(--ink);";
+    warnTitle.textContent="⚠️ Community-created recipe — please check";
+    const warnBody=document.createElement("p");
+    warnBody.style.cssText="margin:0;font-size:.8rem;line-height:1.4;color:var(--ink);";
+    warnBody.textContent="Shared by an AisleAgent user and not tested or moderated by AisleAgent. Please check ingredients, measurements, allergens, and cooking safety before cooking.";
+
+    const voteRow=document.createElement("div");
+    voteRow.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.15rem;";
+    const upBtn=document.createElement("button");
+    upBtn.type="button";upBtn.id="recipeVoteUpBtn";upBtn.className="list-btn";
+    upBtn.style.cssText="min-height:48px;padding:.45rem .85rem;font-weight:750;";
+    const downBtn=document.createElement("button");
+    downBtn.type="button";downBtn.id="recipeVoteDownBtn";downBtn.className="list-btn";
+    downBtn.style.cssText="min-height:48px;padding:.45rem .85rem;font-weight:750;";
+    const voteHint=document.createElement("span");
+    voteHint.id="recipeCommunityVoteHint";
+    voteHint.style.cssText="font-size:.76rem;color:var(--muted);";
+    voteHint.textContent="Upvotes highlight helpful recipes; enough downvotes auto-hide a recipe.";
+
+    const syncVoteButtons=()=>{
+      upBtn.textContent=`👍 Helpful (${upCount})`;
+      downBtn.textContent=`👎 Downvote (${downCount})`;
+      upBtn.setAttribute("aria-pressed",myVote===1?"true":"false");
+      downBtn.setAttribute("aria-pressed",myVote===-1?"true":"false");
+      upBtn.className=myVote===1?"list-btn primary":"list-btn";
+      downBtn.className=myVote===-1?"list-btn danger":"list-btn";
+    };
+    syncVoteButtons();
+
+    const handleVote=async(desired)=>{
+      if(!window.AisleHouseholdSync?.isSignedIn?.()){
+        requireSignInForFeature("Sign in to vote on community recipes","Sign in with Google to upvote or downvote community recipes.");
+        return;
+      }
+      if(!window.AisleHouseholdSync?.voteCommunityRecipe||!/^[a-f0-9]{36}$/.test(sid)){
+        toast("Voting is not available for this recipe.");
+        return;
+      }
+      upBtn.disabled=true;downBtn.disabled=true;
+      try{
+        const res=await window.AisleHouseholdSync.voteCommunityRecipe(sid,desired);
+        upCount=Math.max(0,Number(res?.upvotes)||0);
+        downCount=Math.max(0,Number(res?.downvotes)||0);
+        myVote=res&&typeof res.userVote==="number"?res.userVote:0;
+        meal.upvotes=upCount;meal.downvotes=downCount;
+        if(liveMatch){liveMatch.upvotes=upCount;liveMatch.downvotes=downCount;}
+        try{
+          const savedVotes=JSON.parse(localStorage.getItem("aislemate-community-votes-v1")||"{}");
+          if(myVote===0)delete savedVotes[sid];
+          else savedVotes[sid]=myVote;
+          localStorage.setItem("aislemate-community-votes-v1",JSON.stringify(savedVotes));
+        }catch{}
+        syncVoteButtons();
+        if(res&&res.hidden){
+          communityRecipes=communityRecipes.filter(c=>c.id!==meal.id&&c.submissionId!==sid);
+          const dlg=document.getElementById("recipeDialog");
+          if(dlg?.open)dlg.close();
+          if(typeof mealSearch!=="undefined")searchMeals().catch(()=>{});
+          if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+          toast("Vote saved — this recipe was automatically hidden by community downvotes.");
+          return;
+        }
+        if(typeof mealSearch!=="undefined")searchMeals().catch(()=>{});
+        if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+        toast(myVote===1?"Upvoted recipe":myVote===-1?"Downvoted recipe":"Vote removed");
+      }catch(err){
+        toast(err&&err.message?err.message:"Could not save your vote right now.");
+      }finally{
+        upBtn.disabled=false;downBtn.disabled=false;
+      }
+    };
+    upBtn.addEventListener("click",()=>handleVote(1));
+    downBtn.addEventListener("click",()=>handleVote(-1));
+    voteRow.append(upBtn,downBtn);
+    commBox.append(warnTitle,warnBody,voteRow,voteHint);
+
+    if(/^[a-f0-9]{36}$/.test(sid)&&window.AisleHouseholdSync?.getMyCommunityRecipeVote&&window.AisleHouseholdSync?.isSignedIn?.()){
+      window.AisleHouseholdSync.getMyCommunityRecipeVote(sid).then(remoteVote=>{
+        if(typeof remoteVote==="number"&&remoteVote!==myVote){
+          myVote=remoteVote;
+          syncVoteButtons();
+        }
+      }).catch(()=>{});
+    }
+  }else{
+    commBox.hidden=true;
+    commBox.replaceChildren();
+  }
   const incompleteAlert=$("#recipeIncompleteAlert");
   if(incompleteAlert){
     const isIncomplete=isMealIncomplete(meal);
@@ -1958,9 +2314,40 @@ function showRecipe(meal, opts = {}){
     return li
   }));
   const steps=String(meal.instructions||"").split(/\r?\n+/).map(line=>line.trim()).filter(line=>line&&!/^(step\s*)?\d+[.)]?$/i.test(line));
-  $("#recipeSteps").replaceChildren(...(steps.length?steps:["No method saved for this recipe."]).map(text=>{
-    const li=document.createElement("li");li.textContent=text;return li
-  }));
+  const safeSourceUrl=sanitizeRecipeSourceUrl(meal.sourceUrl||meal.attribution?.url);
+  const stepsEl=$("#recipeSteps");
+  let sourceMethodBox=document.getElementById("recipeSourceMethodBox");
+  if(!sourceMethodBox && stepsEl){
+    sourceMethodBox=document.createElement("div");
+    sourceMethodBox.id="recipeSourceMethodBox";
+    sourceMethodBox.style.cssText="margin:.35rem 0 .65rem;padding:.75rem .9rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);display:grid;gap:.55rem;";
+    stepsEl.before(sourceMethodBox);
+  }
+  if(!steps.length && safeSourceUrl){
+    if(stepsEl){stepsEl.hidden=true;stepsEl.replaceChildren();}
+    if(sourceMethodBox){
+      sourceMethodBox.hidden=false;
+      const msg=document.createElement("p");
+      msg.style.cssText="margin:0;color:var(--muted);font-size:.9rem;line-height:1.4;";
+      msg.textContent="Method is on the original website.";
+      const linkBtn=document.createElement("a");
+      linkBtn.className="list-btn primary";
+      linkBtn.href=safeSourceUrl;
+      linkBtn.target="_blank";
+      linkBtn.rel="noopener noreferrer";
+      linkBtn.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:48px;text-decoration:none;padding:.55rem 1rem;";
+      linkBtn.textContent="View method on website ↗";
+      sourceMethodBox.replaceChildren(msg,linkBtn);
+    }
+  }else{
+    if(sourceMethodBox){sourceMethodBox.hidden=true;sourceMethodBox.replaceChildren();}
+    if(stepsEl){
+      stepsEl.hidden=false;
+      stepsEl.replaceChildren(...(steps.length?steps:["No method saved for this recipe."]).map(text=>{
+        const li=document.createElement("li");li.textContent=text;return li
+      }));
+    }
+  }
   const closeBtnEl=$("#recipeClose");
   if(closeBtnEl)closeBtnEl.textContent=opts.backLabel||(opts.viewOnly||opts.isDinnerPlan?"← Back":"Close");
   let cookBtn=document.getElementById("amCookModeBtn");
@@ -1968,7 +2355,7 @@ function showRecipe(meal, opts = {}){
     cookBtn=document.createElement("button");cookBtn.type="button";cookBtn.id="amCookModeBtn";cookBtn.className="list-btn";cookBtn.textContent="Cook mode";
     $("#recipeSteps")?.before(cookBtn);
   }
-  cookBtn.hidden=Boolean(opts&&(opts.readOnly||opts.viewOnly));
+  cookBtn.hidden=Boolean((opts&&(opts.readOnly||opts.viewOnly))||!steps.length);
   cookBtn.onclick=()=>{
     const dlg=document.getElementById("recipeDialog");
     if(dlg?.open)dlg.close();
@@ -1991,12 +2378,12 @@ function showRecipe(meal, opts = {}){
   }
   const links=[
     ["Watch video",meal.video],
-    ["Original recipe",meal.sourceUrl||meal.attribution?.url],
+    ["Original recipe",safeSourceUrl],
     ["Google Recipes",`https://www.google.com/search?q=${encodeURIComponent(meal.name+" recipe")}`],
     ["YouTube Cooking",`https://www.youtube.com/results?search_query=${encodeURIComponent(meal.name+" recipe how to cook")}`]
-  ].filter(([,url])=>String(url||"").startsWith("https://"));
+  ].filter(([,url])=>/^https?:\/\//i.test(String(url||"")));
   $("#recipeLinks").replaceChildren(...links.map(([label,url])=>{
-    const a=document.createElement("a");a.textContent=label;a.href=url;a.target="_blank";a.rel="noopener";return a
+    const a=document.createElement("a");a.textContent=label;a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a
   }));
   let headBookmarkBtn = $("#recipeBookmarkToggle");
   if(!headBookmarkBtn){
@@ -2542,7 +2929,7 @@ async function openRecipe(meal, opts = {}){
     startHandsFreeCookMode(meal);
     return;
   }
-  if(!meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
+  if(meal.source!=="user-community" && !String(meal.id||"").startsWith("community-") && !meal.thumbnail && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[meal.name]) meal.thumbnail = HOUSE_MEAL_PHOTOS[meal.name];
   try{
     const id=meal.id||meal.name;
     let recents=JSON.parse(localStorage.getItem("aislemate-recent-recipes-v1")||"[]");
@@ -3570,11 +3957,58 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   #tabs button.on{color:var(--primary);box-shadow:inset 0 3px var(--primary)}
   .chips{display:flex;flex-wrap:wrap;gap:.5rem}.chips button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:.5rem .9rem;font-weight:700;color:var(--primary)}
   #restoreText{width:100%;min-height:5.5rem;margin:.6rem 0;padding:.65rem .85rem}label.item{min-height:3.8rem}
-  .am-recipe-subtabs{display:flex;gap:.25rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .75rem}
+  .am-recipe-subtabs{display:flex;gap:.25rem;padding:.3rem;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 .75rem;max-width:100%;box-sizing:border-box;min-width:0}
   .am-subtab-btn{flex:1 1 auto;min-width:0;min-height:48px;padding:.4rem .4rem;border:0;border-radius:10px;background:none;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;transition:all .15s ease}
+  @media(max-width:520px){.am-recipe-subtabs{flex-wrap:wrap;gap:.25rem;padding:.28rem}.am-subtab-btn{flex:1 1 calc(50% - .25rem);font-size:.76rem;padding:.42rem .4rem;gap:.2rem}}
   @media(max-width:420px){.am-recipe-subtabs{gap:.22rem;padding:.28rem}.am-subtab-btn{font-size:.72rem;padding:.4rem .3rem;gap:.18rem;letter-spacing:-.01em}}
-  @media(max-width:360px){.am-recipe-subtabs{flex-wrap:wrap}.am-subtab-btn{flex:1 1 auto}}
-  .am-subtab-btn.active{background:var(--card);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  @media(max-width:360px){.am-recipe-subtabs{flex-wrap:wrap}.am-subtab-btn{flex:1 1 calc(50% - .22rem)}}
+  .am-subtab-btn.active{background:var(--card);color:var(--primary);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);box-shadow:0 2px 6px rgba(0,0,0,.1);font-weight:800}
+  .am-comm-banner{margin:0 0 .55rem;padding:.38rem .65rem;border-radius:10px;background:color-mix(in srgb,var(--amber,#B86800) 11%,transparent);border:1px solid color-mix(in srgb,var(--amber,#B86800) 28%,transparent);font-size:.75rem;font-weight:650;line-height:1.3;color:var(--ink)}
+  .am-comm-body{padding:.7rem .85rem .75rem!important;display:flex;flex-direction:column;gap:.24rem}
+  .am-comm-title-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+  .am-comm-title-btn{flex:1 1 auto;min-width:0;padding:0;margin:0;border:0;background:transparent;color:var(--ink);font:800 1.02rem/1.25 system-ui;text-align:left;cursor:pointer;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .am-comm-title-btn:hover{color:var(--primary)}
+  .am-comm-card-preview{font-size:.8rem;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .am-comm-meta-line{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .6rem;font-size:.73rem;font-weight:700;padding-top:.1rem}
+  .am-comm-inline-warn{color:var(--amber,#B86800)}
+  .am-comm-inline-vote{color:var(--muted)}
+  .am-comm-footer{margin-top:.25rem!important;padding-top:0!important;border-top:0!important}
+  .am-comm-footer .meal-card-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+  .am-comm-footer .meal-card-actions button{min-height:44px!important;width:100%}
+  .am-community-search-divider{grid-column:1/-1;margin:.35rem 0 .1rem;padding:.5rem .75rem;border-radius:10px;border:1px solid color-mix(in srgb,var(--amber,#B86800) 35%,transparent);background:color-mix(in srgb,var(--amber,#B86800) 8%,transparent);font-size:.8rem;font-weight:750;color:var(--ink)}
+  #amCommunityGrid{display:grid;grid-template-columns:1fr;gap:.7rem;min-width:0;max-width:100%}
+  @media(min-width:600px){#amCommunityGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  #amMyRecipesSection,#amMyRecipesContainer,#amMySavedPane,#amMyCustomPane,#amMyWebPane,#savedRecipesGrid,#customRecipesGrid,#webImportedRecipesGrid{min-width:0;max-width:100%;box-sizing:border-box}
+  .am-my-subtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.22rem;padding:.25rem;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:0 0 .85rem;width:100%;max-width:100%;box-sizing:border-box;min-width:0}
+  .am-my-subtab-btn{min-width:0;width:100%;min-height:52px;padding:.38rem .2rem;border:0;border-radius:9px;background:none;color:var(--muted);font:700 .7rem/1.15 system-ui;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18rem;text-align:center;white-space:normal;overflow-wrap:break-word;box-sizing:border-box;transition:all .15s ease}
+  .am-my-subtab-btn .am-my-subtab-ico{font-size:.95rem;line-height:1}
+  .am-my-subtab-btn.active{background:var(--card);color:var(--primary);border:1px solid color-mix(in srgb,var(--primary) 35%,transparent);box-shadow:0 2px 6px rgba(0,0,0,.08);font-weight:800}
+  .am-my-pane-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0 0 .65rem;min-width:0}
+  .am-my-pane-head h4{margin:0;font-size:.98rem;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .am-my-pane-head .list-btn{flex:none;min-height:40px!important;padding:.35rem .8rem!important;font-size:.82rem!important;white-space:nowrap}
+  .am-dinner-actions{display:flex;flex-wrap:wrap;gap:.45rem;min-width:0;max-width:100%}
+  .am-my-card{display:flex;flex-direction:column;gap:.5rem;padding:.82rem .88rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+  .am-my-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem;min-width:0}
+  .am-my-card-title{flex:1 1 auto;min-width:0;margin:0;padding:0;border:0;background:transparent;color:var(--ink);font:800 .98rem/1.25 system-ui;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+  .am-my-card-title:hover{color:var(--primary)}
+  .am-my-card-meta{font-size:.79rem;line-height:1.3;color:var(--muted);overflow-wrap:anywhere;margin-top:.12rem}
+  .am-my-card-status{display:inline-flex;align-items:center;gap:.3rem;font-size:.74rem;font-weight:700;color:var(--primary);margin-top:.22rem}
+  .am-my-card-status.is-muted{color:var(--muted)}
+  .am-my-card-status.is-warn{color:var(--amber,#B86800)}
+  .am-my-card-status-dot{width:6px;height:6px;border-radius:999px;background:currentColor;flex:none}
+  .am-my-card-primary{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;width:100%;min-width:0}
+  .am-my-card-primary button{min-height:42px!important;width:100%;min-width:0;border-radius:10px!important;font-size:.84rem!important;font-weight:700;padding:.35rem .6rem!important}
+  .am-my-card-utility{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding-top:.38rem;border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent);min-width:0}
+  .am-my-link-btn{min-height:40px;padding:.25rem .35rem;border:0;background:transparent;color:var(--muted);font:700 .78rem system-ui;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;border-radius:8px;min-width:0;text-align:left}
+  .am-my-link-btn:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+  .am-my-link-btn.is-share{color:var(--primary)}
+  .am-my-link-btn.is-danger{color:color-mix(in srgb,var(--danger,#e05252) 92%,var(--ink))}
+  .am-my-link-btn:disabled{opacity:.5;cursor:not-allowed}
+  .am-web-details{margin-top:.85rem;padding:.68rem .85rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0;max-width:100%;box-sizing:border-box}
+  .am-web-details summary{cursor:pointer;font-size:.86rem;font-weight:750;color:var(--ink);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-height:36px}
+  .am-web-details summary>span:first-child{min-width:0;line-height:1.3}
+  .am-web-details summary>span:last-child{flex:none;white-space:nowrap}
+  .am-web-details summary::-webkit-details-marker{display:none}
   .am-recipe-saved-flag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--mint);color:var(--on-mint);margin-left:6px;vertical-align:middle;box-shadow:0 1px 2px rgba(0,0,0,0.05)}
   .am-bookmark-btn{width:48px;height:48px;min-width:48px;min-height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:all .15s ease;padding:0}
   .am-bookmark-btn:hover{color:var(--ink);border-color:var(--ink)}
@@ -3582,7 +4016,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   document.head.append(css);
   $(".brand-mark").textContent="A";
   const panel=(title,html="")=>{const el=document.createElement("div");el.className="add-panel";el.innerHTML=`<h3>${title}</h3>${html}`;return el};
-  const recipes=document.createElement("div");recipes.hidden=true;$("#app").append(recipes);
+  const recipes=document.createElement("div");recipes.hidden=true;recipes.style.cssText="min-width:0;max-width:100%;overflow-x:clip";$("#app").append(recipes);
 
   const subtabsBar = document.createElement("div");
   subtabsBar.className = "am-recipe-subtabs";
@@ -3590,8 +4024,32 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     <button type="button" class="am-subtab-btn active" data-sub="browse">🍽️ Browse</button>
     <button type="button" class="am-subtab-btn" data-sub="planner">🗓️ Dinner Planner</button>
     <button type="button" class="am-subtab-btn" data-sub="myrecipes">🔖 My Recipes</button>
+    <button type="button" class="am-subtab-btn" data-sub="community">🌍 Community</button>
   `;
   recipes.append(subtabsBar);
+
+  const browseCommunityFooter = document.getElementById("amCommunityFooterLink") || (() => {
+    const p = document.createElement("p");
+    p.className = "catalog-note";
+    p.id = "amCommunityFooterRow";
+    p.style.cssText = "margin:.5rem 0 0;padding-top:.55rem;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "am-link-btn";
+    btn.id = "amCommunityFooterLink";
+    btn.textContent = "🌍 Explore community-shared recipes →";
+    btn.onclick = () => switchRecipeSubtab("community");
+    p.append(btn);
+    $(".meal-panel")?.append(p);
+    return btn;
+  })();
+  void browseCommunityFooter;
+
+  const communityCard = document.createElement("div");
+  communityCard.className = "add-panel";
+  communityCard.innerHTML = `<div id="amCommunityContainer"></div>`;
+  communityCard.id = "amCommunitySection";
+  communityCard.hidden = true;
 
   const plannerCard = panel("5-Day Dinner Planner", `
     <p class="catalog-note" style="margin:0 0 .75rem">Five dinners picked for you, matched to your preferences. Customise any recipe and check your cupboard before shopping.</p>
@@ -3601,7 +4059,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   plannerCard.id = "amPlannerSection";
   plannerCard.hidden = true;
 
-  const myRecipesCard = panel("My Recipes & Web Inspiration", `
+  const myRecipesCard = panel("My Recipes", `
     <div id="amMyRecipesContainer"></div>
   `);
   myRecipesCard.id = "amMyRecipesSection";
@@ -3685,9 +4143,9 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   }
   window._amRenderRecipesReadyCard = renderRecipesReadyCard;
 
-  recipes.append(recipesReadyCard, $(".meal-panel"), plannerCard, myRecipesCard);
+  recipes.append(recipesReadyCard, $(".meal-panel"), communityCard, plannerCard, myRecipesCard);
 
-  function openCustomRecipeDialog(editMeal = null){
+  function openCustomRecipeDialog(editMeal = null, opts = {}){
     let dialog = document.getElementById("customRecipeDialog");
     if(!dialog){
       dialog = document.createElement("dialog");
@@ -3802,6 +4260,22 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
               Image URL (optional)
               <input type="url" id="crThumbnail" placeholder="https://images.pexels.com/..." value="${editMeal?.thumbnail ? String(editMeal.thumbnail).replace(/"/g, '&quot;') : ''}" style="width:100%; min-height:48px; padding:.5rem .75rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink);">
             </label>
+            <div style="padding:.65rem .85rem; border:1px solid var(--line); border-radius:14px; background:var(--paper); display:grid; gap:.3rem;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:.5rem;">
+                <div style="display:flex; align-items:center; gap:.25rem; min-width:0; flex:1;">
+                  <label id="crShareLabel" for="crShareToggle" style="font-size:.86rem; font-weight:750; color:var(--ink); cursor:pointer;">Share with AisleAgent community</label>
+                  <button type="button" id="crShareInfoBtn" aria-label="Information about sharing with AisleAgent community" title="Sharing info and terms" style="min-width:48px; min-height:48px; margin:-10px 0 -10px -6px; border:none; background:transparent; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;">
+                    <span aria-hidden="true" style="width:22px; height:22px; border-radius:999px; border:1.5px solid var(--muted); color:var(--muted); font-size:.76rem; font-weight:800; line-height:1; display:inline-flex; align-items:center; justify-content:center;">i</span>
+                  </button>
+                </div>
+                <button type="button" id="crShareToggle" role="switch" aria-checked="true" aria-labelledby="crShareLabel" style="min-width:48px; min-height:48px; padding:0; border:none; background:transparent; display:inline-flex; align-items:center; justify-content:flex-end; cursor:pointer; flex-shrink:0;">
+                  <span class="am-cr-switch-track" style="width:46px; height:26px; border-radius:999px; background:var(--primary-btn, var(--primary)); padding:3px; display:inline-flex; align-items:center; transition:background .15s ease;">
+                    <span class="am-cr-switch-knob" style="width:20px; height:20px; border-radius:999px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transform:translateX(20px); transition:transform .15s ease;"></span>
+                  </span>
+                </button>
+              </div>
+              <p id="crShareNote" style="margin:0; font-size:.76rem; color:var(--muted); line-height:1.35;">Anonymised copy publishes immediately — self-moderated by community votes (requires instructions).</p>
+            </div>
             <div class="photo-actions" style="display:flex; gap:.55rem; justify-content:flex-end; margin-top:.4rem;">
               <button type="button" class="list-btn" id="crCancel" style="min-height:48px">Cancel</button>
               <button type="submit" class="add-btn" style="min-height:48px">Save recipe</button>
@@ -4131,10 +4605,62 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
           renderIngredientsGallery();
         }
         statusEl.textContent = `✓ Auto-filled “${rec.name || "recipe"}” with ${recipeIngredients.length} ingredients! Customise below.`;
+        if (typeof syncShareToggleUi === "function") syncShareToggleUi();
       } catch (err) {
         statusEl.textContent = "Could not auto-fill: " + (err.message || "network error");
       }
     };
+
+    const existingRawEdit = editMeal && editMeal.id
+      ? (store.customRecipes || []).find(r => r.id === editMeal.id || `custom-${r.id}` === editMeal.id)
+      : null;
+    if (linkInput) {
+      linkInput.value = existingRawEdit?.sourceUrl || editMeal?.sourceUrl || "";
+    }
+    const existingShareStatus = existingRawEdit?.communityShare?.status || editMeal?.communityShare?.status || null;
+    const isAlreadyShared = existingShareStatus === "pending" || existingShareStatus === "approved" || existingShareStatus === "hidden" || existingShareStatus === "rejected";
+    const shareToggleBtn = dialog.querySelector("#crShareToggle");
+    const shareInfoBtn = dialog.querySelector("#crShareInfoBtn");
+    const shareNoteEl = dialog.querySelector("#crShareNote");
+    let shareWithCommunity = !editMeal;
+
+    function syncShareToggleUi() {
+      if (!shareToggleBtn) return;
+      const track = shareToggleBtn.querySelector(".am-cr-switch-track");
+      const knob = shareToggleBtn.querySelector(".am-cr-switch-knob");
+      const on = isAlreadyShared ? true : Boolean(shareWithCommunity);
+      const hasSourceLink = Boolean(sanitizeRecipeSourceUrl(linkInput ? linkInput.value : ""));
+      shareToggleBtn.setAttribute("aria-checked", on ? "true" : "false");
+      shareToggleBtn.disabled = isAlreadyShared;
+      shareToggleBtn.style.opacity = isAlreadyShared ? ".65" : "1";
+      shareToggleBtn.style.cursor = isAlreadyShared ? "default" : "pointer";
+      if (track) track.style.background = on ? "var(--primary-btn, var(--primary))" : "var(--line)";
+      if (knob) knob.style.transform = on ? "translateX(20px)" : "translateX(0)";
+      if (shareNoteEl) {
+        if (isAlreadyShared) {
+          const labels = { pending: "Published", approved: "Published", hidden: "Hidden by community votes", rejected: "Hidden by community votes" };
+          shareNoteEl.textContent = `Community status: ${labels[existingShareStatus] || existingShareStatus}. Manage or withdraw from My Recipes.`;
+        } else if (on && hasSourceLink) {
+          shareNoteEl.textContent = "Only ingredients & the website link will be published — your saved method stays private.";
+        } else if (on) {
+          shareNoteEl.textContent = "Anonymised copy publishes immediately — self-moderated by community votes (requires instructions or a link).";
+        } else {
+          shareNoteEl.textContent = "Private only — stays in your account unless you share it later.";
+        }
+      }
+    }
+    syncShareToggleUi();
+    if (linkInput) linkInput.addEventListener("input", syncShareToggleUi);
+    if (shareToggleBtn) {
+      shareToggleBtn.onclick = () => {
+        if (isAlreadyShared) return;
+        shareWithCommunity = !shareWithCommunity;
+        syncShareToggleUi();
+      };
+    }
+    if (shareInfoBtn) {
+      shareInfoBtn.onclick = () => openCommunityRecipeShareInfoDialog();
+    }
 
     dialog.querySelector("#crCloseTop").onclick = () => dialog.close();
     dialog.querySelector("#crCancel").onclick = () => dialog.close();
@@ -4149,6 +4675,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       const cuisine = cuisineInput.value.trim();
       const instructions = instructionsInput.value.trim();
       const thumbnail = thumbnailInput.value.trim();
+      const sourceUrl = sanitizeRecipeSourceUrl(linkInput ? linkInput.value : "");
       const included = recipeIngredients.filter(i => i.include);
 
       if(!name) {
@@ -4167,33 +4694,84 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       });
 
       store.customRecipes = store.customRecipes || [];
+      let savedRec = null;
       if (editMeal && editMeal.id) {
         const matchIdx = store.customRecipes.findIndex(r => r.id === editMeal.id || `custom-${r.id}` === editMeal.id);
         if (matchIdx !== -1) {
-          store.customRecipes[matchIdx] = { ...store.customRecipes[matchIdx], name, cuisine, ingredients, instructions, thumbnail };
+          savedRec = { ...store.customRecipes[matchIdx], name, cuisine, ingredients, instructions, thumbnail, sourceUrl };
+          store.customRecipes[matchIdx] = savedRec;
         } else {
-          store.customRecipes.push({ id: `cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail });
+          savedRec = { id: `cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail, sourceUrl };
+          store.customRecipes.push(savedRec);
         }
       } else {
-        store.customRecipes.push({ id: `cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail });
+        savedRec = { id: `cr-${Date.now()}`, name, cuisine, ingredients, instructions, thumbnail, sourceUrl };
+        store.customRecipes.push(savedRec);
       }
 
       saveStore();
       dialog.close();
       searchMeals();
       mealStatus.textContent = `Saved custom recipe “${name}”!`;
+      const targetMyTab = sourceUrl ? "web" : "custom";
+      activeMyRecipesTab = targetMyTab;
+      try{sessionStorage.setItem("aislemate-active-myrecipes-tab-v1", targetMyTab);}catch{}
       renderMyRecipesTab();
+      if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+
+      if (shareWithCommunity && !isAlreadyShared) {
+        if (!instructions && !sourceUrl) {
+          toast(`Saved “${name}”. Add cooking instructions or a source link (Edit) to share with the community.`);
+          return;
+        }
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          toast(`Saved “${name}”. Reconnect to share with the community from My Recipes.`);
+          return;
+        }
+        if (window.AisleHouseholdSync && typeof window.AisleHouseholdSync.shareCommunityRecipe === "function") {
+          toast(sourceUrl
+            ? `Saved “${name}” — publishing ingredients & link to community…`
+            : `Saved “${name}” — publishing to community…`);
+          window.AisleHouseholdSync.shareCommunityRecipe(savedRec.id, savedRec).then(result => {
+            if (!result || !result.submissionId) return;
+            savedRec.communityShare = {
+              submissionId: result.submissionId,
+              status: result.status || "approved",
+              consentVersion: "community-share-v1",
+              sharedAt: Date.now(),
+            };
+            saveStore();
+            refreshCommunityRecipes().then(() => {
+              searchMeals().catch(() => {});
+              if(typeof window.renderCommunityTab==="function")window.renderCommunityTab();
+            }).catch(() => {});
+            renderMyRecipesTab();
+            toast(`Saved “${name}” & published to community`);
+          }).catch(err => {
+            const rawMsg = err && err.message ? String(err.message) : "";
+            const msg = rawMsg && rawMsg.toLowerCase() !== "internal"
+              ? rawMsg
+              : "Could not publish to the community right now.";
+            toast(`Saved “${name}”. ${msg}`);
+          });
+          return;
+        }
+      }
+
       toast(`Saved custom recipe “${name}”!`);
     };
 
     dialog.showModal();
+    if (opts && opts.focusLink && linkInput) {
+      setTimeout(() => { try { linkInput.focus(); } catch {} }, 60);
+    }
   }
 
   const customRecipeBtn = document.createElement("button");
   customRecipeBtn.type = "button";
   customRecipeBtn.className = "list-btn";
   customRecipeBtn.style.cssText = "min-height:48px;padding:.4rem .95rem;font-size:.84rem";
-  customRecipeBtn.textContent = canSaveAndShare() ? "+ Add custom recipe" : "🔒 Add custom recipe (Sign in)";
+  customRecipeBtn.textContent = canSaveAndShare() ? "+ Add recipe" : "🔒 Add recipe (Sign in)";
   customRecipeBtn.onclick = () => {
     if (!canSaveAndShare()) {
       requireSignInForFeature("Sign in to save custom recipes", "Creating and saving custom recipes requires Google Sign-In.");
@@ -4268,7 +4846,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
 
         const media = document.createElement("div");
         media.className = "am-dinner-media";
-        const imgUrl = (typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[m.name]) || m.thumbnail;
+        const isCommMeal = m.source === "user-community" || String(m.recipeId || m.id || "").startsWith("community-");
+        const imgUrl = (!isCommMeal && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[m.name]) || m.thumbnail;
         if(isValidMealImage(imgUrl)){
           const img = document.createElement("img");
           img.src = imgUrl;
@@ -4359,7 +4938,12 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         viewBtn.textContent = ready ? "Cook" : "View";
         viewBtn.setAttribute("aria-label", ready ? `Cook ${m.name}` : `View ${m.name}`);
         viewBtn.addEventListener("click", () => {
-          const matched = (typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).find(x => x.id === m.recipeId || x.name === m.name);
+          const isComm = m.source === "user-community" || String(m.recipeId || "").startsWith("community-");
+          const pool = [
+            ...(typeof communityRecipes !== "undefined" ? communityRecipes : []),
+            ...(typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []),
+          ];
+          const matched = pool.find(x => x.id === m.recipeId || (!isComm && x.name === m.name));
           openRecipe(matched || { ...m, id: m.recipeId }, ready ? { cook: true } : {});
         });
 
@@ -4444,54 +5028,123 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     summary.replaceChildren(section);
   }
 
+  let activeMyRecipesTab = "saved";
+  try{
+    const savedMyTab = sessionStorage.getItem("aislemate-active-myrecipes-tab-v1");
+    if(savedMyTab === "saved" || savedMyTab === "custom" || savedMyTab === "web") activeMyRecipesTab = savedMyTab;
+  }catch{}
+
+  function getRecipeSourceHost(rawUrl){
+    const safe = sanitizeRecipeSourceUrl(rawUrl);
+    if(!safe) return "";
+    try{ return new URL(safe).hostname.replace(/^www\./i, ""); }catch{ return ""; }
+  }
+
   function renderMyRecipesTab(){
     const container = $("#amMyRecipesContainer");
     if(!container) return;
     const bookmarks = store.bookmarkedRecipes || [];
     const customs = store.customRecipes || [];
+    const allCustomMeals = customRecipeMeals("");
+    const webMeals = allCustomMeals.filter(m => {
+      const raw = customs.find(r => `custom-${r.id}` === m.id || r.id === m.id);
+      return Boolean(sanitizeRecipeSourceUrl((raw && raw.sourceUrl) || m.sourceUrl));
+    });
+    const ownMeals = allCustomMeals.filter(m => {
+      const raw = customs.find(r => `custom-${r.id}` === m.id || r.id === m.id);
+      return !sanitizeRecipeSourceUrl((raw && raw.sourceUrl) || m.sourceUrl);
+    });
     const coveredIds = new Set((typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []).map(m => m.catalogRecipeId).filter(Boolean));
     const catalogMeals = (Array.isArray(window.RECIPE_CATALOG?.recipes) ? window.RECIPE_CATALOG.recipes : []).filter(m => m && !coveredIds.has(m.id));
     const allMeals = [
       ...(typeof HOUSE_MEALS !== "undefined" ? HOUSE_MEALS : []),
       ...communityRecipes,
       ...catalogMeals,
-      ...customRecipeMeals("")
+      ...allCustomMeals
     ];
     const saved = allMeals.filter(m => isRecipeBookmarked(m));
 
     const signedIn = canSaveAndShare();
     const section = document.createElement("div");
+    const isSavedActive = activeMyRecipesTab === "saved";
+    const isWebActive = activeMyRecipesTab === "web";
+    const isCustomActive = activeMyRecipesTab === "custom";
     section.innerHTML = `
       ${signedIn ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.65rem">
-          <h4 style="margin:0;font-size:1rem;font-weight:750">Saved Recipes (${saved.length})</h4>
-          <span class="catalog-note" style="margin:0">${bookmarks.length} bookmarked</span>
+        <div class="am-my-subtabs" role="tablist" aria-label="My Recipes sections">
+          <button type="button" role="tab" class="am-my-subtab-btn${isSavedActive ? " active" : ""}" data-mytab="saved" aria-selected="${isSavedActive}"><span class="am-my-subtab-ico" aria-hidden="true">★</span><span>Saved (${saved.length})</span></button>
+          <button type="button" role="tab" class="am-my-subtab-btn${isCustomActive ? " active" : ""}" data-mytab="custom" aria-selected="${isCustomActive}"><span class="am-my-subtab-ico" aria-hidden="true">🍳</span><span>Created By Me (${ownMeals.length})</span></button>
+          <button type="button" role="tab" class="am-my-subtab-btn${isWebActive ? " active" : ""}" data-mytab="web" aria-selected="${isWebActive}"><span class="am-my-subtab-ico" aria-hidden="true">🌐</span><span>Saved from Web (${webMeals.length})</span></button>
         </div>
-        <div id="savedRecipesGrid" style="display:grid;gap:.65rem;margin-bottom:1.25rem"></div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.65rem">
-          <h4 style="margin:0;font-size:1rem;font-weight:750">Your Custom Recipes (${customs.length})</h4>
-          <span id="amMyCustomBtnSlot"></span>
+        <div id="amMySavedPane" ${!isSavedActive ? "hidden" : ""}>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.65rem">
+            <h4 style="margin:0;font-size:1rem;font-weight:750">Saved Recipes (${saved.length})</h4>
+            <span class="catalog-note" style="margin:0">${bookmarks.length} bookmarked</span>
+          </div>
+          <div id="savedRecipesGrid" style="display:grid;gap:.65rem;margin-bottom:.5rem"></div>
         </div>
-        <div id="customRecipesGrid" style="display:grid;gap:.65rem;margin-bottom:1.25rem"></div>
+
+        <div id="amMyCustomPane" ${!isCustomActive ? "hidden" : ""}>
+          <div class="am-my-pane-head">
+            <h4>Created By Me (${ownMeals.length})</h4>
+            <span id="amMyCustomBtnSlot"></span>
+          </div>
+          <div id="customRecipesGrid" style="display:grid;gap:.65rem;margin-bottom:.35rem;min-width:0"></div>
+        </div>
+
+        <div id="amMyWebPane" ${!isWebActive ? "hidden" : ""}>
+          <div class="am-my-pane-head">
+            <h4>Saved from Web (${webMeals.length})</h4>
+            <button type="button" class="list-btn" id="amMyWebImportBtn">+ Import</button>
+          </div>
+          <p class="catalog-note" style="margin:0 0 .6rem;font-size:.78rem;line-height:1.35">Methods stay private to you. Sharing publishes only ingredients &amp; the source link.</p>
+          <div id="webImportedRecipesGrid" style="display:grid;gap:.65rem;margin-bottom:.35rem;min-width:0"></div>
+        </div>
       ` : `
-        <div class="am-guest-lock-card" style="margin-bottom:1.15rem">
+        <div class="am-guest-lock-card" style="margin-bottom:1rem">
           <strong>Saving recipes is turned off</strong>
-          <p>Sign in with Google to bookmark recipes to My Recipes or create your own custom recipes.</p>
+          <p>Sign in with Google to bookmark saved recipes, import web recipes, or create your own custom recipes.</p>
           <button type="button" class="add-btn primary" id="amMyRecipesSignInBtn" style="min-height:48px;justify-self:start">Sign in with Google</button>
         </div>
       `}
 
-      <h4 style="margin:0 0 .35rem;font-size:1rem;font-weight:750">Search Recipe Websites & Inspiration</h4>
-      <p class="catalog-note" style="margin:0 0 .65rem">Find original recipes and video guides from leading cooking sites.</p>
-      <div style="display:flex;gap:.5rem;margin-bottom:.75rem">
-        <input type="search" id="webRecipeQuery" placeholder="Search recipe, e.g. Sunday roast" style="flex:1;min-width:0;min-height:48px;padding:.55rem .85rem;border:1px solid var(--line);border-radius:12px;font-size:.92rem">
-        <button type="button" class="add-btn" id="btnWebRecipeSearch" style="min-height:48px;padding:.45rem 1rem;font-size:.86rem">Search</button>
-      </div>
-      <div id="webSearchLinkButtons" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.9rem"></div>
-      <div style="font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:.45rem">Popular oven dish ideas:</div>
-      <div id="popularWebChips" style="display:flex;flex-wrap:wrap;gap:.45rem"></div>
+      <details class="am-web-details">
+        <summary>
+          <span>🌐 Search recipe websites</span>
+          <span class="catalog-note" style="margin:0">Open ▾</span>
+        </summary>
+        <div style="margin-top:.7rem">
+          <p class="catalog-note" style="margin:0 0 .65rem">Find original recipes and video guides from leading cooking sites.</p>
+          <div style="display:flex;gap:.5rem;margin-bottom:.75rem">
+            <input type="search" id="webRecipeQuery" placeholder="Search recipe, e.g. Sunday roast" style="flex:1;min-width:0;min-height:48px;padding:.55rem .85rem;border:1px solid var(--line);border-radius:12px;font-size:.92rem">
+            <button type="button" class="add-btn" id="btnWebRecipeSearch" style="min-height:48px;padding:.45rem 1rem;font-size:.86rem">Search</button>
+          </div>
+          <div id="webSearchLinkButtons" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.9rem"></div>
+          <div style="font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:.45rem">Popular oven dish ideas:</div>
+          <div id="popularWebChips" style="display:flex;flex-wrap:wrap;gap:.45rem"></div>
+        </div>
+      </details>
     `;
+
+    section.querySelectorAll(".am-my-subtab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.mytab === "custom" ? "custom" : btn.dataset.mytab === "web" ? "web" : "saved";
+        activeMyRecipesTab = next;
+        try{sessionStorage.setItem("aislemate-active-myrecipes-tab-v1", next);}catch{}
+        section.querySelectorAll(".am-my-subtab-btn").forEach(b => {
+          const on = b.dataset.mytab === next;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        const sp = section.querySelector("#amMySavedPane");
+        const cp = section.querySelector("#amMyCustomPane");
+        const wp = section.querySelector("#amMyWebPane");
+        if(sp) sp.hidden = (next !== "saved");
+        if(cp) cp.hidden = (next !== "custom");
+        if(wp) wp.hidden = (next !== "web");
+      });
+    });
 
     const savedGrid = section.querySelector("#savedRecipesGrid");
     if(savedGrid && !saved.length){
@@ -4527,7 +5180,8 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         card.style.margin = "0";
         const media = document.createElement("div");
         media.className = "am-dinner-media";
-        const imgUrl = (typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[m.name]) || m.thumbnail;
+        const isCommSaved = m.source === "user-community" || String(m.id || "").startsWith("community-");
+        const imgUrl = (!isCommSaved && typeof HOUSE_MEAL_PHOTOS !== "undefined" && HOUSE_MEAL_PHOTOS[m.name]) || m.thumbnail;
         if(isValidMealImage(imgUrl)){
           const img = document.createElement("img");
           img.src = imgUrl;
@@ -4587,107 +5241,265 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       });
     }
 
+    function openDeleteRecipeDialog(m, raw, isSharedNow, onConfirm){
+      let dlg = document.getElementById("amDeleteRecipeDialog");
+      if(!dlg){
+        dlg = document.createElement("dialog");
+        dlg.id = "amDeleteRecipeDialog";
+        dlg.className = "am-dialog";
+        document.body.append(dlg);
+      }
+      dlg.style.cssText = "position:fixed;inset:auto 0 0 0;width:100%;max-width:28rem;margin:0 auto;padding:0;border-radius:22px 22px 0 0;border:1px solid var(--line);border-bottom:none;background:var(--card);color:var(--ink);box-shadow:0 -10px 40px rgba(0,0,0,.35);z-index:95;";
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "padding:1rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));display:grid;gap:.65rem;";
+      const h = document.createElement("h3");
+      h.style.cssText = "margin:0;font-size:1.06rem;font-weight:800;";
+      h.textContent = isSharedNow ? "Withdraw & delete recipe?" : "Delete recipe?";
+      const p = document.createElement("p");
+      p.style.cssText = "margin:0;font-size:.88rem;line-height:1.4;color:var(--muted);";
+      p.textContent = isSharedNow
+        ? `“${m.name}” is shared in Community. Deleting it will withdraw it from the community feed first and remove your saved copy.`
+        : `Remove “${m.name}” from your recipes? This can’t be undone.`;
+      const errEl = document.createElement("p");
+      errEl.hidden = true;
+      errEl.style.cssText = "margin:0;padding:.55rem .7rem;border-radius:10px;border:1px solid color-mix(in srgb,var(--danger,#c62828) 45%,transparent);background:color-mix(in srgb,var(--danger,#c62828) 12%,transparent);color:var(--ink);font-size:.82rem;line-height:1.35;";
+      const row = document.createElement("div");
+      row.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin-top:.2rem;";
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "list-btn";
+      cancelBtn.style.cssText = "min-height:46px;border-radius:12px;";
+      cancelBtn.textContent = "Cancel";
+      const confirmBtn = document.createElement("button");
+      confirmBtn.type = "button";
+      confirmBtn.className = "list-btn danger";
+      confirmBtn.style.cssText = "min-height:46px;border-radius:12px;font-weight:800;";
+      confirmBtn.textContent = isSharedNow ? "Withdraw & delete" : "Delete";
+      const close = () => { if(dlg.open) dlg.close(); };
+      cancelBtn.onclick = close;
+      dlg.oncancel = e => { e.preventDefault(); close(); };
+      dlg.onclick = e => { if(e.target === dlg) close(); };
+      confirmBtn.onclick = async () => {
+        errEl.hidden = true;
+        errEl.textContent = "";
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = isSharedNow ? "Removing…" : "Deleting…";
+        try {
+          await onConfirm();
+          close();
+        } catch(err) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = isSharedNow ? "Withdraw & delete" : "Delete";
+          errEl.textContent = (err && err.message) ? err.message : "Could not delete this recipe right now.";
+          errEl.hidden = false;
+        }
+      };
+      row.append(cancelBtn, confirmBtn);
+      wrap.append(h, p, errEl, row);
+      dlg.replaceChildren(wrap);
+      dlg.showModal();
+    }
+
+    const cardShareControls = new Map();
+    function renderPrivateRecipeCard(m, targetGrid){
+      const raw = customs.find(r => `custom-${r.id}` === m.id || r.id === m.id);
+      if (!raw) return;
+      const card = document.createElement("article");
+      card.className = "am-my-card";
+      const head = document.createElement("div");
+      head.className = "am-my-card-head";
+      const info = document.createElement("div");
+      info.style.cssText = "min-width:0;flex:1 1 auto";
+      const title = document.createElement("button");
+      title.type = "button";
+      title.className = "am-my-card-title";
+      title.textContent = m.name;
+      title.addEventListener("click", () => openRecipe(m));
+      const meta = document.createElement("div");
+      meta.className = "am-my-card-meta";
+      const sourceHost = getRecipeSourceHost(raw.sourceUrl || m.sourceUrl);
+      meta.textContent = sourceHost
+        ? `${sourceHost} · ${m.ingredients?.length || 0} ingredients`
+        : `${m.cuisine || "Custom"} · ${m.ingredients?.length || 0} ingredients`;
+      const status = document.createElement("div");
+      status.className = "am-my-card-status";
+      const statusDot = document.createElement("span");
+      statusDot.className = "am-my-card-status-dot";
+      statusDot.setAttribute("aria-hidden", "true");
+      const statusText = document.createElement("span");
+      status.append(statusDot, statusText);
+      const statusLabels={pending:"Published",approved:"Published",hidden:"Hidden by votes",rejected:"Hidden by votes",withdrawn:"Withdrawn"};
+      const applyShareStatus = (st) => {
+        if(!st || st === "withdrawn"){
+          if(st === "withdrawn"){
+            status.hidden = false;
+            status.className = "am-my-card-status is-muted";
+            statusText.textContent = "Withdrawn from Community";
+          } else {
+            status.hidden = true;
+            statusText.textContent = "";
+          }
+          return;
+        }
+        status.hidden = false;
+        status.className = (st === "hidden" || st === "rejected")
+          ? "am-my-card-status is-warn"
+          : "am-my-card-status";
+        statusText.textContent = st === "pending" || st === "approved"
+          ? "Published to Community"
+          : (statusLabels[st] || st);
+      };
+      const rawShareStatus = raw && raw.communityShare ? raw.communityShare.status : null;
+      const hasActiveOrDecided = rawShareStatus === "pending" || rawShareStatus === "approved" || rawShareStatus === "hidden" || rawShareStatus === "rejected";
+      applyShareStatus(rawShareStatus);
+      info.append(title, meta, status);
+      head.append(info);
+
+      const primaryRow = document.createElement("div");
+      primaryRow.className = "am-my-card-primary";
+      const viewBtn = document.createElement("button");
+      viewBtn.type = "button";
+      viewBtn.className = "list-btn";
+      viewBtn.textContent = "View";
+      viewBtn.addEventListener("click", () => openRecipe(m));
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "list-btn";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        const currentRaw = (store.customRecipes || []).find(r => `custom-${r.id}` === m.id || r.id === m.id);
+        openCustomRecipeDialog(currentRaw || m);
+      });
+      primaryRow.append(viewBtn, editBtn);
+
+      const utilityRow = document.createElement("div");
+      utilityRow.className = "am-my-card-utility";
+      const leftSlot = document.createElement("div");
+      leftSlot.style.cssText = "display:flex;align-items:center;min-width:0";
+      const shareBtn = document.createElement("button");
+      shareBtn.type = "button";
+      shareBtn.className = "am-my-link-btn is-share";
+      shareBtn.textContent = sourceHost ? "↗ Share link to community" : "↗ Share to community";
+      shareBtn.hidden = hasActiveOrDecided;
+      shareBtn.addEventListener("click", () => openCommunityRecipeShareDialog(raw, renderMyRecipesTab));
+
+      const withdrawBtn = document.createElement("button");
+      withdrawBtn.type = "button";
+      withdrawBtn.className = "am-my-link-btn";
+      withdrawBtn.textContent = "Withdraw share";
+      withdrawBtn.hidden = !hasActiveOrDecided;
+      withdrawBtn.addEventListener("click", () => withdrawCommunityRecipeAction(raw, renderMyRecipesTab));
+      leftSlot.append(shareBtn, withdrawBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "am-my-link-btn is-danger";
+      delBtn.textContent = "Delete";
+      delBtn.title = `Delete ${m.name}`;
+      delBtn.addEventListener("click", async () => {
+        const signedInNow = Boolean(window.AisleHouseholdSync?.isSignedIn?.());
+        if(signedInNow && typeof navigator !== "undefined" && navigator.onLine === false) {
+          toast("You are offline. Reconnect to delete synced recipes.");
+          return;
+        }
+        delBtn.disabled = true;
+        let isSharedNow = raw.communityShare && raw.communityShare.status && raw.communityShare.status !== "withdrawn";
+        let remoteCheckFailed = false;
+        try {
+          if(signedInNow && window.AisleHouseholdSync?.getCommunityRecipeShareStatus){
+            const remote = await window.AisleHouseholdSync.getCommunityRecipeShareStatus(raw.id);
+            isSharedNow = Boolean(remote && remote.status && remote.status !== "withdrawn");
+            if(remote && remote.submissionId && isSharedNow){
+              raw.communityShare = { ...(raw.communityShare || {}), submissionId: remote.submissionId, status: remote.status };
+            }
+          }
+        } catch(error) {
+          remoteCheckFailed = true;
+          console.warn("Community share check failed before delete", error);
+        } finally {
+          delBtn.disabled = false;
+        }
+        if(remoteCheckFailed && isSharedNow){
+          toast("Could not check the community share. Reconnect and try deleting again.");
+          return;
+        }
+        openDeleteRecipeDialog(m, raw, Boolean(isSharedNow), async () => {
+          if(isSharedNow && window.AisleHouseholdSync?.withdrawCommunityRecipe){
+            const prevSid = raw.communityShare?.submissionId;
+            await window.AisleHouseholdSync.withdrawCommunityRecipe(raw.id);
+            communityRefreshSequence++;
+            communityRefreshPromise = null;
+            communityRecipes = prevSid
+              ? communityRecipes.filter(c => c.submissionId !== prevSid && c.id !== `community-${prevSid}`)
+              : communityRecipes;
+          }
+          store.customRecipes = (store.customRecipes || []).filter(r => `custom-${r.id}` !== m.id && r.id !== m.id);
+          saveStore();
+          renderMyRecipesTab();
+          if(typeof window.renderCommunityTab === "function") window.renderCommunityTab();
+          searchMeals();
+          toast(isSharedNow ? `Withdrew & deleted “${m.name}”` : `Deleted “${m.name}”`);
+        });
+      });
+
+      utilityRow.append(leftSlot, delBtn);
+      card.append(head, primaryRow, utilityRow);
+      targetGrid.append(card);
+      if(raw && raw.id) {
+        cardShareControls.set(String(raw.id), { raw, applyShareStatus, shareBtn, withdrawBtn });
+      }
+    }
+
     const customGrid = section.querySelector("#customRecipesGrid");
-    if(customGrid && !customs.length){
+    if(customGrid && !ownMeals.length){
       const p = document.createElement("p");
       p.className = "catalog-note";
       p.style.margin = "0";
-      p.textContent = 'No custom recipes added yet. Tap "+ Add custom recipe" to create one.';
+      p.textContent = 'No recipes created by you yet. Tap "+ Add recipe" to create one.';
       customGrid.replaceChildren(p);
     } else if(customGrid) {
-      customRecipeMeals("").forEach(m => {
-        const raw = customs.find(r => `custom-${r.id}` === m.id || r.id === m.id);
-        if (!raw) return;
-        const card = document.createElement("article");
-        card.className = "am-dinner-card";
-        card.style.margin = "0";
-        const info = document.createElement("div");
-        info.className = "am-dinner-info";
-        const title = document.createElement("div");
-        title.className = "am-dinner-title";
-        title.textContent = m.name;
-        const meta = document.createElement("div");
-        meta.className = "am-dinner-meta";
-        meta.textContent = `${m.cuisine || "Custom"} · ${m.ingredients?.length || 0} ingredients`;
-        const status = document.createElement("div");
-        status.className = "am-dinner-meta";
-        const rawShareStatus = raw && raw.communityShare ? raw.communityShare.status : null;
-        const statusLabels={pending:"Sent for review",approved:"Published",rejected:"Not published",withdrawn:"Withdrawn"};
-        status.textContent=rawShareStatus ? `Community status: ${statusLabels[rawShareStatus] || rawShareStatus}` : "";
-        if(!status.textContent) status.hidden=true;
-        info.append(title, meta, status);
-        const actions = document.createElement("div");
-        actions.className = "am-dinner-actions";
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "list-btn";
-        viewBtn.textContent = "View";
-        viewBtn.addEventListener("click", () => openRecipe(m));
+      ownMeals.forEach(m => renderPrivateRecipeCard(m, customGrid));
+    }
 
-        const shareBtn = document.createElement("button");
-        shareBtn.type = "button";
-        shareBtn.className = "list-btn";
-        shareBtn.textContent = "Share with AisleAgent community";
-        shareBtn.addEventListener("click", () => openCommunityRecipeShareDialog(raw, renderMyRecipesTab));
+    const webImportedGrid = section.querySelector("#webImportedRecipesGrid");
+    if(webImportedGrid && !webMeals.length){
+      const p = document.createElement("p");
+      p.className = "catalog-note";
+      p.style.margin = "0";
+      p.textContent = 'No web recipes saved yet. Tap "+ Import" and paste any recipe URL.';
+      webImportedGrid.replaceChildren(p);
+    } else if(webImportedGrid) {
+      webMeals.forEach(m => renderPrivateRecipeCard(m, webImportedGrid));
+    }
 
-        const withdrawBtn = document.createElement("button");
-        withdrawBtn.type = "button";
-        withdrawBtn.className = "list-btn";
-        withdrawBtn.textContent = "Withdraw community share";
-        withdrawBtn.hidden = !(rawShareStatus === "pending" || rawShareStatus === "approved" || rawShareStatus === "rejected");
-        withdrawBtn.addEventListener("click", () => withdrawCommunityRecipeAction(raw, renderMyRecipesTab));
-
-        const editBtn = document.createElement("button");
-        editBtn.type = "button";
-        editBtn.className = "list-btn";
-        editBtn.textContent = "Edit";
-        editBtn.addEventListener("click", () => {
-          const raw = (store.customRecipes || []).find(r => `custom-${r.id}` === m.id || r.id === m.id);
-          openCustomRecipeDialog(raw || m);
-        });
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "list-btn danger";
-        delBtn.textContent = "Delete";
-        delBtn.title = `Delete ${m.name}`;
-        delBtn.addEventListener("click", async () => {
-          delBtn.disabled=true;
-          try {
-            const remote=await window.AisleHouseholdSync.getCommunityRecipeShareStatus(raw.id);
-            if (remote.status && remote.status !== "withdrawn") {
-              toast("Withdraw the community share before deleting this recipe.");
-              return;
+    if(cardShareControls.size > 0 && window.AisleHouseholdSync?.isSignedIn?.() && typeof window.AisleHouseholdSync.listOwnCommunityRecipeShares === "function"){
+      window.AisleHouseholdSync.listOwnCommunityRecipeShares().then(shareMap => {
+        if(!shareMap || typeof shareMap !== "object") return;
+        let dirty = false;
+        for(const [rid, ctrl] of cardShareControls.entries()){
+          const remote = shareMap[rid];
+          if(!remote || !remote.status){
+            ctrl.withdrawBtn.hidden = true;
+            ctrl.shareBtn.hidden = false;
+            if(ctrl.raw.communityShare){
+              delete ctrl.raw.communityShare;
+              dirty = true;
             }
-            store.customRecipes = (store.customRecipes || []).filter(r => `custom-${r.id}` !== m.id && r.id !== m.id);
-            saveStore();
-            renderMyRecipesTab();
-            searchMeals();
-            toast(`Deleted custom recipe “${m.name}”`);
-          } catch(error) {
-            toast("Could not check the community share. Connect and retry deletion.");
-          } finally {
-            delBtn.disabled=false;
+            ctrl.applyShareStatus(null);
+            continue;
           }
-        });
-
-        actions.append(viewBtn, shareBtn, withdrawBtn, editBtn, delBtn);
-        card.append(info, actions);
-        customGrid.append(card);
-        if(raw && raw.id && window.AisleHouseholdSync && typeof window.AisleHouseholdSync.getCommunityRecipeShareStatus==="function") {
-          window.AisleHouseholdSync.getCommunityRecipeShareStatus(raw.id).then(remote=>{
-            if(!remote || !remote.status) return;
-            const remoteStatus=remote.status;
-            status.hidden=false;
-            status.textContent=`Community status: ${statusLabels[remoteStatus] || remoteStatus}`;
-            withdrawBtn.hidden=!(remoteStatus==="pending" || remoteStatus==="approved" || remoteStatus==="rejected");
-            if(!raw.communityShare || raw.communityShare.status!==remoteStatus || raw.communityShare.submissionId!==remote.submissionId) {
-              raw.communityShare={submissionId:remote.submissionId,status:remoteStatus};
-              saveStore();
-            }
-          }).catch(error=>console.warn("Community share status unavailable",error));
+          const remoteStatus = remote.status;
+          const remoteActiveOrDecided = remoteStatus === "pending" || remoteStatus === "approved" || remoteStatus === "hidden" || remoteStatus === "rejected";
+          ctrl.applyShareStatus(remoteStatus);
+          ctrl.withdrawBtn.hidden = !remoteActiveOrDecided;
+          ctrl.shareBtn.hidden = remoteActiveOrDecided;
+          if(!ctrl.raw.communityShare || ctrl.raw.communityShare.status !== remoteStatus || ctrl.raw.communityShare.submissionId !== remote.submissionId){
+            ctrl.raw.communityShare = { submissionId: remote.submissionId, status: remoteStatus };
+            dirty = true;
+          }
         }
-      });
+        if(dirty) saveStore();
+      }).catch(error => console.warn("Community share statuses unavailable", error));
     }
 
     const myRecipesSignInBtn = section.querySelector("#amMyRecipesSignInBtn");
@@ -4696,8 +5508,19 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }
     const customBtnSlot = section.querySelector("#amMyCustomBtnSlot");
     if(customBtnSlot){
-      customRecipeBtn.textContent = canSaveAndShare() ? "+ Add custom recipe" : "🔒 Add custom recipe (Sign in)";
+      customRecipeBtn.textContent = canSaveAndShare() ? "+ Add recipe" : "🔒 Add";
       customBtnSlot.replaceChildren(customRecipeBtn);
+    }
+    const webImportBtn = section.querySelector("#amMyWebImportBtn");
+    if(webImportBtn){
+      webImportBtn.textContent = canSaveAndShare() ? "+ Import" : "🔒 Import";
+      webImportBtn.onclick = () => {
+        if(!canSaveAndShare()){
+          requireSignInForFeature("Sign in to import recipes", "Importing and saving web recipes requires Google Sign-In.");
+          return;
+        }
+        openCustomRecipeDialog(null, { focusLink: true });
+      };
     }
 
     const webQuery = section.querySelector("#webRecipeQuery");
@@ -4734,6 +5557,187 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   }
   window.renderMyRecipesTab = renderMyRecipesTab;
 
+  let communitySearchQuery = "";
+  function renderCommunityListInto(grid, statusEl, retryBtn, loadMoreBtn){
+    if(!grid) return;
+    const q = communitySearchQuery.trim().toLowerCase();
+    const words = q.split(/\s+/).filter(Boolean);
+    const activeReqs = Array.isArray(store.dietaryRequirements) ? store.dietaryRequirements : [];
+    const sortedCommunity = [...communityRecipes]
+      .filter(m => !activeReqs.length || evaluateMealDietary(m).allowed)
+      .filter(m => !words.length || words.every(w => `${m.name} ${m.cuisine||""} ${recipeIngredientText(m)}`.toLowerCase().includes(w)))
+      .sort((a, b) => {
+        const netA = (Number(a.upvotes)||0) - (Number(a.downvotes)||0);
+        const netB = (Number(b.upvotes)||0) - (Number(b.downvotes)||0);
+        return netB - netA || String(a.name).localeCompare(String(b.name));
+      });
+
+    if(retryBtn) retryBtn.hidden = !communityRecipesUnavailable;
+    if(loadMoreBtn){
+      loadMoreBtn.hidden = communityRecipesUnavailable || !communityHasMore;
+      loadMoreBtn.disabled = communityLoadingMore;
+      loadMoreBtn.textContent = communityLoadingMore ? "Loading…" : "Load more recipes";
+    }
+
+    grid.replaceChildren();
+    if(communityRecipesUnavailable){
+      if(statusEl) statusEl.textContent = "Community recipes unavailable; connect and retry.";
+      const offlineBox = document.createElement("div");
+      offlineBox.style.cssText = "grid-column:1/-1;padding:1.15rem;border:1px dashed var(--line);border-radius:14px;background:var(--paper);text-align:center;";
+      const p1 = document.createElement("p");
+      p1.style.cssText = "margin:0 0 .35rem;font-weight:750;color:var(--ink)";
+      p1.textContent = "Could not load community recipes right now";
+      const p2 = document.createElement("p");
+      p2.className = "catalog-note";
+      p2.style.margin = "0";
+      p2.textContent = "Check your connection and tap Retry above, or search the main recipe database in Browse.";
+      offlineBox.append(p1, p2);
+      grid.append(offlineBox);
+      return;
+    }
+
+    if(!sortedCommunity.length){
+      if(statusEl){
+        statusEl.textContent = words.length
+          ? "No community recipes match your search."
+          : "No community recipes published yet.";
+      }
+      const emptyBox = document.createElement("div");
+      emptyBox.style.cssText = "grid-column:1/-1;padding:1.15rem;border:1px dashed var(--line);border-radius:14px;background:var(--paper);text-align:center;";
+      const p1 = document.createElement("p");
+      p1.style.cssText = "margin:0 0 .35rem;font-weight:750;color:var(--ink)";
+      p1.textContent = words.length ? "No matching community recipes" : "Be the first to share a recipe";
+      const p2 = document.createElement("p");
+      p2.className = "catalog-note";
+      p2.style.cssText = "margin:0 0 .75rem";
+      p2.textContent = words.length
+        ? "Try fewer words, or search the full recipe database on Browse."
+        : "Create a custom recipe with 'Share with AisleAgent community' switched on.";
+      const actBtn = document.createElement("button");
+      actBtn.type = "button";
+      actBtn.className = "add-btn";
+      actBtn.style.minHeight = "48px";
+      if(words.length){
+        actBtn.textContent = "Search all recipes in Browse";
+        actBtn.onclick = () => {
+          mealSearch.value = communitySearchQuery.trim();
+          switchRecipeSubtab("browse");
+          searchMeals();
+        };
+      } else {
+        actBtn.textContent = canSaveAndShare() ? "+ Create & share a recipe" : "🔒 Sign in to share a recipe";
+        actBtn.onclick = () => openCustomRecipeDialog();
+      }
+      emptyBox.append(p1, p2, actBtn);
+      grid.append(emptyBox);
+      return;
+    }
+
+    if(statusEl){
+      if(words.length){
+        statusEl.hidden = false;
+        statusEl.textContent = `${sortedCommunity.length} match${sortedCommunity.length === 1 ? "" : "es"}`;
+      } else {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+      }
+    }
+    const frag = document.createDocumentFragment();
+    for(const meal of sortedCommunity){
+      frag.append(createMealCardElement(meal, activeReqs));
+    }
+    grid.append(frag);
+    updateMealSelectionIndicators();
+  }
+
+  function renderCommunityTab(){
+    const container = $("#amCommunityContainer");
+    if(!container) return;
+    let searchEl = container.querySelector("#amCommunitySearch");
+    let grid = container.querySelector("#amCommunityGrid");
+    let statusEl = container.querySelector("#amCommunityStatus");
+    let retryBtn = container.querySelector("#amCommunityRetry");
+    let shareBtn = container.querySelector("#amCommunityShareBtn");
+    let loadMoreBtn = container.querySelector("#amCommunityLoadMoreBtn");
+
+    if(!searchEl || !grid){
+      const signedIn = Boolean(window.AisleHouseholdSync?.isSignedIn?.() && canSaveAndShare());
+      container.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:0 0 .55rem">
+          <h3 style="margin:0">Community Recipes</h3>
+          <button type="button" class="add-btn" id="amCommunityShareBtn" style="flex:0 0 auto;min-height:44px;padding:.4rem .85rem;font-size:.86rem;white-space:nowrap">+ Add mine</button>
+        </div>
+        ${signedIn ? '' : `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;margin-bottom:.75rem;border:1px solid var(--line);border-radius:14px;background:var(--paper)">
+            <div>
+              <p style="margin:0 0 .15rem;font-weight:750;color:var(--ink);font-size:.9rem">Sign in to share &amp; vote</p>
+              <p style="margin:0;font-size:.8rem;color:var(--muted)">Publish your own recipes and upvote community favorites.</p>
+            </div>
+            <button type="button" class="add-btn primary" id="amCommunityTabSignInBtn" style="flex:0 0 auto;min-height:40px;padding:.4rem .9rem;font-size:.82rem;white-space:nowrap">Sign in</button>
+          </div>
+        `}
+        <div class="am-comm-banner">⚠️ User-shared — check before cooking.</div>
+        <div style="display:flex;gap:.5rem;align-items:center;margin-bottom:.65rem">
+          <input type="search" id="amCommunitySearch" placeholder="Search community recipes…" aria-label="Search community recipes" style="flex:1 1 0;min-width:0;min-height:48px;padding:.55rem .85rem;border:1px solid var(--line);border-radius:12px;font-size:.92rem">
+          <button type="button" class="list-btn" id="amCommunityRetry" style="flex:0 0 auto;min-height:48px;padding:.45rem .85rem;white-space:nowrap" hidden>Retry</button>
+        </div>
+        <p class="catalog-status" id="amCommunityStatus" style="margin:0 0 .5rem" hidden></p>
+        <div class="meal-results" id="amCommunityGrid"></div>
+        <div style="display:flex;justify-content:center;margin-top:.75rem">
+          <button type="button" class="list-btn" id="amCommunityLoadMoreBtn" style="min-height:48px;padding:.55rem 1.15rem" hidden>Load more recipes</button>
+        </div>
+      `;
+      searchEl = container.querySelector("#amCommunitySearch");
+      grid = container.querySelector("#amCommunityGrid");
+      statusEl = container.querySelector("#amCommunityStatus");
+      retryBtn = container.querySelector("#amCommunityRetry");
+      shareBtn = container.querySelector("#amCommunityShareBtn");
+      loadMoreBtn = container.querySelector("#amCommunityLoadMoreBtn");
+      const signInBannerBtn = container.querySelector("#amCommunityTabSignInBtn");
+      if(signInBannerBtn){
+        signInBannerBtn.onclick = () => requireSignInForFeature("Sign in to share & vote", "Sign in with Google to publish your custom recipes and vote on community recipes.");
+      }
+      searchEl.value = communitySearchQuery;
+      searchEl.addEventListener("input", () => {
+        communitySearchQuery = searchEl.value;
+        renderCommunityListInto(grid, statusEl, retryBtn, loadMoreBtn);
+      });
+      retryBtn.addEventListener("click", async () => {
+        retryBtn.disabled = true;
+        communityRecipesUnavailable = false;
+        communityRefreshPromise = null;
+        if(statusEl) statusEl.textContent = "Loading community recipes…";
+        try {
+          await refreshCommunityRecipes();
+        } finally {
+          retryBtn.disabled = false;
+          renderCommunityListInto(grid, statusEl, retryBtn, loadMoreBtn);
+          if(typeof mealSearch !== "undefined") searchMeals().catch(() => {});
+        }
+      });
+      loadMoreBtn.addEventListener("click", async () => {
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.textContent = "Loading…";
+        try {
+          await refreshCommunityRecipes({ append: true });
+        } finally {
+          renderCommunityListInto(grid, statusEl, retryBtn, loadMoreBtn);
+          if(typeof mealSearch !== "undefined") searchMeals().catch(() => {});
+        }
+      });
+      shareBtn.addEventListener("click", () => {
+        activeMyRecipesTab = "custom";
+        try { sessionStorage.setItem("aislemate-active-myrecipes-tab-v1", "custom"); } catch {}
+        switchRecipeSubtab("myrecipes");
+      });
+    }
+    if(shareBtn){
+      shareBtn.textContent = canSaveAndShare() ? "+ Add mine" : "🔒 Add mine";
+    }
+    renderCommunityListInto(grid, statusEl, retryBtn, loadMoreBtn);
+  }
+  window.renderCommunityTab = renderCommunityTab;
+
   function switchRecipeSubtab(tab){
     activeRecipeSubtab = tab;
     subtabsBar.querySelectorAll(".am-subtab-btn").forEach(b => {
@@ -4747,15 +5751,27 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
         quickBar.hidden = false;
         mealPanel.before(quickBar);
       }
+      communityCard.hidden = true;
       plannerCard.hidden = true;
       myRecipesCard.hidden = true;
+    } else if(tab === "community"){
+      mealPanel.hidden = true;
+      if(quickBar) quickBar.hidden = true;
+      communityCard.hidden = false;
+      plannerCard.hidden = true;
+      myRecipesCard.hidden = true;
+      renderCommunityTab();
     } else if(tab === "planner"){
       mealPanel.hidden = true;
+      if(quickBar) quickBar.hidden = false;
+      communityCard.hidden = true;
       plannerCard.hidden = false;
       myRecipesCard.hidden = true;
       renderPlannerSubtab();
     } else if(tab === "myrecipes"){
       mealPanel.hidden = true;
+      if(quickBar) quickBar.hidden = true;
+      communityCard.hidden = true;
       plannerCard.hidden = true;
       myRecipesCard.hidden = false;
       renderMyRecipesTab();
@@ -4765,7 +5781,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   window._amSwitchRecipeSubtab = switchRecipeSubtab;
   try{
     const savedSub=sessionStorage.getItem("aislemate-active-recipe-subtab-v1");
-    if(savedSub&&["browse","planner","myrecipes"].includes(savedSub))activeRecipeSubtab=savedSub;
+    if(savedSub&&["browse","community","planner","myrecipes"].includes(savedSub))activeRecipeSubtab=savedSub;
   }catch{}
   subtabsBar.onclick = (e) => {
     const btn = e.target.closest(".am-subtab-btn");
@@ -4825,18 +5841,22 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       switchRecipeSubtab(activeRecipeSubtab);
       refreshCommunityRecipes().then(()=>{
         if(recipes.hidden)return;
+        if(activeRecipeSubtab==="community")renderCommunityTab();
         if(activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
         if(activeRecipeSubtab==="planner")renderPlannerSubtab();
-        if(!mealSearch.value.trim())renderMealResults(houseMeals(""));
+        if(!mealSearch.value.trim())renderMealResults(houseMeals("").filter(m=>m.source!=="user-community"));
+        else if(mealSearch.value.trim().length>=2)searchMeals();
       });
       window.ensureRecipeCatalog?.().then(()=>{
         renderRecipesReadyCard();
         renderPlannedMeals();
+        if(activeRecipeSubtab==="community")renderCommunityTab();
         if(activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
         if(activeRecipeSubtab==="planner")renderPlannerSubtab();
         if(mealSearch?.value?.trim().length>=2)searchMeals();
       }).catch(()=>{});
       renderPlannedMeals();
+      if(activeRecipeSubtab==="community")renderCommunityTab();
       if(activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
       if(activeRecipeSubtab==="planner")renderPlannerSubtab();
     }
@@ -4996,7 +6016,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }catch{status("That isn’t a complete AisleAgent backup.")}
   };
   window.addEventListener("aislemate-cloud-state-changed",()=>{
-    customRecipeBtn.textContent=canSaveAndShare()?"+ Add custom recipe":"🔒 Add custom recipe (Sign in)";
+    customRecipeBtn.textContent=canSaveAndShare()?"+ Add recipe":"🔒 Add recipe (Sign in)";
     syncAppSharePanel();
     if(!recipes.hidden&&activeRecipeSubtab==="myrecipes")renderMyRecipesTab();
     if(view==="list")renderUsuals();

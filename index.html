@@ -432,9 +432,10 @@ input[type=checkbox]:checked::after{font-size:.85rem}
 .am-auth-note{margin:1rem 0 0;font-size:.76rem;line-height:1.4;color:var(--muted)}
 .am-auth-spinner{width:2rem;height:2rem;margin:.25rem auto .85rem;border-radius:50%;border:3px solid var(--line);border-top-color:var(--primary);animation:amAuthSpin .8s linear infinite}
 .am-auth-invite-note{margin:0 0 1rem;padding:.65rem .85rem;border-radius:12px;background:var(--mint);color:var(--on-mint);font-size:.84rem;font-weight:750;line-height:1.4}
-header .header-list-label.shared{color:var(--on-amber-soft)!important;background:var(--amber-soft)!important;padding:.14rem .5rem!important;border-radius:6px!important;font-weight:800!important}
-.list-switch.shared{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))!important;background:var(--amber-soft)!important;color:var(--on-amber-soft)!important}
-.list-switch.shared:before,.list-switch.shared:after{background:var(--on-amber-soft)!important}
+header .header-list-label.shared{color:var(--on-amber-soft)!important;background:var(--amber-soft)!important;padding:.12rem .48rem!important;border-radius:6px!important;font-weight:750!important}
+.list-switch.shared{border:0!important;background:transparent!important;color:var(--ink)!important}
+.list-switch.shared:before{background:var(--amber)!important}
+.list-switch.shared:after{background:var(--muted)!important}
 .am-shared-badge{display:inline-flex;align-items:center;gap:.22rem;margin-left:.4rem;padding:.1rem .44rem;border-radius:6px;background:var(--amber-soft);color:var(--on-amber-soft);font-size:.72rem;font-weight:800;line-height:1.35;vertical-align:middle;white-space:nowrap}
 .am-chooser-group-label{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:.4rem .2rem .1rem}
 #listChoices .am-chooser-row.shared{border-left:4px solid var(--amber)}
@@ -2736,7 +2737,7 @@ function drawTea(){
   $("#teaView").disabled=false;
   const hero=document.createElement("article");hero.className="am-tea-hero";
   const media=document.createElement("div");media.className="am-tea-media";
-  const imgUrl=(typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[teaPick.name])||teaPick.thumbnail;
+  const imgUrl=(teaPick.source!=="user-community"&&!String(teaPick.id||"").startsWith("community-")&&typeof HOUSE_MEAL_PHOTOS!=="undefined"&&HOUSE_MEAL_PHOTOS[teaPick.name])||teaPick.thumbnail;
   if(imgUrl&&(imgUrl.startsWith("http")||imgUrl.startsWith("./")||imgUrl.startsWith("/"))){
     const img=document.createElement("img");
     img.src=imgUrl;img.alt=teaPick.name;img.referrerPolicy="no-referrer";

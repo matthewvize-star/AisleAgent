@@ -39,10 +39,10 @@ jobs:
           token_format: access_token
       # --force lets a non-interactive run set the build image cleanup policy. It is limited to
       # the targets in --only, so no other functions are deleted.
-      - name: Deploy Firestore rules and notifySharedListChange
+      - name: Deploy Firestore rules and Cloud Functions
         run: |
           npx --yes "$FIREBASE_TOOLS" deploy \
-            --only "firestore:$FIRESTORE_DB,functions:notifySharedListChange" \
+            --only "firestore:$FIRESTORE_DB,functions" \
             --project "$PROJECT_ID" --non-interactive --force
       - name: Verify the function is live
         run: |

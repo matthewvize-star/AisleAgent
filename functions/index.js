@@ -80,6 +80,17 @@ function canonicalIngredients(value) {
     if (Object.keys(item).some((key) => !['name', 'display', 'qty', 'unit'].includes(key))) {
       throw new HttpsError('invalid-argument', 'An ingredient contains unsupported fields.');
     }
+    for (const textKey of ['name', 'display', 'unit']) {
+      if (item[textKey] !== undefined && item[textKey] !== null && typeof item[textKey] !== 'string') {
+        throw new HttpsError('invalid-argument', 'An ingredient field has an invalid type.');
+      }
+    }
+    if (item.qty !== undefined && item.qty !== null && typeof item.qty !== 'number' && typeof item.qty !== 'string') {
+      throw new HttpsError('invalid-argument', 'An ingredient quantity has an invalid type.');
+    }
+    if (typeof item.qty === 'number' && !Number.isFinite(item.qty)) {
+      throw new HttpsError('invalid-argument', 'An ingredient quantity is invalid.');
+    }
     const display = clampText(item.display, 300);
     const name = clampText(item.name, 200);
     const qty = typeof item.qty === 'number' || typeof item.qty === 'string'
@@ -122,23 +133,29 @@ function canonicalDietary(value) {
     }
     out[key] = flag;
   }
-  return out;
+  return Object.keys(out).length ? out : null;
 }
 
 function buildCommunityRecipe(recipe) {
   if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe)) {
     throw new HttpsError('invalid-argument', 'A private recipe could not be read.');
   }
-  const title = clampText(recipe.name || recipe.title, 160);
+  const rawTitle = recipe.name !== undefined ? recipe.name : recipe.title;
+  if (typeof rawTitle !== 'string') throw new HttpsError('invalid-argument', 'The recipe needs a name.');
+  const title = clampText(rawTitle, 160);
   if (title.length < 1) throw new HttpsError('invalid-argument', 'The recipe needs a name.');
-  const instructions = clampText(recipe.instructions || recipe.method, 5000);
+  const rawInstructions = recipe.instructions !== undefined ? recipe.instructions : recipe.method;
+  if (typeof rawInstructions !== 'string') throw new HttpsError('invalid-argument', 'The recipe needs a method.');
+  const instructions = clampText(rawInstructions, 5000);
   if (!instructions) throw new HttpsError('invalid-argument', 'The recipe needs a method.');
 
   const data = {
     title,
     ingredients: canonicalIngredients(recipe.ingredients),
     instructions,
-    status: 'pending',
+    status: 'approved',
+    upvotes: 0,
+    downvotes: 0,
     consentVersion: CONSENT_VERSION,
     submittedAt: FieldValue.serverTimestamp(),
     source: 'user-community',
@@ -176,6 +193,8 @@ function publishedRecipe(id, input) {
   delete clean.submittedAt;
   delete clean.consentVersion;
   clean.status = 'approved';
+  clean.upvotes = Math.max(0, Number(input.upvotes) || 0);
+  clean.downvotes = Math.max(0, Number(input.downvotes) || 0);
   return { id, ...clean };
 }
 
@@ -183,9 +202,12 @@ exports.shareCommunityRecipe = onCall(
   { region: 'europe-west2', cors: true, maxInstances: 10 },
   async (request) => {
     const uid = requireVerifiedGoogleUser(request);
-    const recipeId = request.data && request.data.recipeId;
+    if (!request.data || typeof request.data !== 'object' || Array.isArray(request.data)) {
+      throw new HttpsError('invalid-argument', 'The recipe request is invalid.');
+    }
+    const recipeId = request.data.recipeId;
     if (!validRecipeId(recipeId)) throw new HttpsError('invalid-argument', 'Could not identify this private recipe.');
-    if (!request.data || request.data.consentVersion !== CONSENT_VERSION) {
+    if (request.data.consentVersion !== CONSENT_VERSION) {
       throw new HttpsError('invalid-argument', 'Please confirm the current sharing terms.');
     }
     const allowedRecipeFields = ['name', 'ingredients', 'instructions', 'servings', 'prepTimeMins',
@@ -206,14 +228,19 @@ exports.shareCommunityRecipe = onCall(
         const existing = await transaction.get(mappingRef);
         if (existing.exists) {
           const mapping = existing.data();
-          if (mapping.status !== 'withdrawn') {
-            const existingCommunity = await transaction.get(db.doc(`community_recipes/${mapping.submissionId}`));
+          if (mapping.status !== 'withdrawn' && /^[a-f0-9]{36}$/.test(mapping.submissionId || '')) {
+            const [existingCommunity, tombstone] = await Promise.all([
+              transaction.get(db.doc(`community_recipes/${mapping.submissionId}`)),
+              transaction.get(db.doc(`community_recipe_withdrawals/${mapping.submissionId}`)),
+            ]);
             const existingStatus = existingCommunity.exists ? existingCommunity.data().status : mapping.status;
-            return {
-              submissionId: mapping.submissionId,
-              status: ['pending', 'approved', 'rejected'].includes(existingStatus) ? existingStatus : mapping.status,
-              duplicate: true,
-            };
+            if (!tombstone.exists && existingStatus !== 'withdrawn') {
+              return {
+                submissionId: mapping.submissionId,
+                status: ['pending', 'approved', 'rejected'].includes(existingStatus) ? existingStatus : mapping.status,
+                duplicate: true,
+              };
+            }
           }
         }
 
@@ -240,13 +267,13 @@ exports.shareCommunityRecipe = onCall(
           ownerId: uid,
           recipeId,
           submissionId,
-          status: 'pending',
+          status: 'approved',
           consentVersion: CONSENT_VERSION,
           sharedAt: now,
           updatedAt: now,
         });
         transaction.set(limitRef, { day, count: count + 1, updatedAt: now });
-        return { submissionId, status: 'pending', duplicate: false };
+        return { submissionId, status: 'approved', duplicate: false };
       });
       return result;
     } catch (err) {
@@ -271,7 +298,7 @@ exports.withdrawCommunityRecipe = onCall(
         if (!mappingSnap.exists) throw new HttpsError('not-found', 'This recipe has no community submission.');
         const mapping = mappingSnap.data();
         if (mapping.ownerId !== uid) throw new HttpsError('permission-denied', 'You cannot withdraw this recipe.');
-        if (!mapping.submissionId || typeof mapping.submissionId !== 'string') {
+        if (!/^[a-f0-9]{36}$/.test(mapping.submissionId || '')) {
           throw new HttpsError('failed-precondition', 'The community submission could not be found.');
         }
         const communityRef = db.doc(`community_recipes/${mapping.submissionId}`);
@@ -330,14 +357,16 @@ exports.getCommunityRecipeShareStatus = onCall(
     const mapping = mappingSnap.data();
     if (mapping.ownerId !== uid) throw new HttpsError('permission-denied', 'This submission is not yours.');
     if (mapping.status === 'withdrawn') return { status: 'withdrawn', submissionId: mapping.submissionId };
-    if (!mapping.submissionId) return { status: mapping.status || null };
-    const communitySnap = await db.doc(`community_recipes/${mapping.submissionId}`).get();
+    if (!/^[a-f0-9]{36}$/.test(mapping.submissionId || '')) return { status: mapping.status || null };
+    const [communitySnap, tombstone] = await Promise.all([
+      db.doc(`community_recipes/${mapping.submissionId}`).get(),
+      db.doc(`community_recipe_withdrawals/${mapping.submissionId}`).get(),
+    ]);
+    if (tombstone.exists) return { status: 'withdrawn', submissionId: mapping.submissionId };
     if (!communitySnap.exists) return { status: 'rejected', submissionId: mapping.submissionId };
     const status = communitySnap.data().status;
-    if (!['pending', 'approved', 'rejected', 'withdrawn'].includes(status)) return { status: mapping.status || null };
+    if (!['pending', 'approved', 'hidden', 'rejected', 'withdrawn'].includes(status)) return { status: mapping.status || null };
     if (status === 'approved') {
-      const tombstone = await db.doc(`community_recipe_withdrawals/${mapping.submissionId}`).get();
-      if (tombstone.exists) return { status: 'withdrawn', submissionId: mapping.submissionId };
       try {
         if (!publishedRecipe(mapping.submissionId, communitySnap.data())) {
           return { status: 'rejected', submissionId: mapping.submissionId };
@@ -348,6 +377,41 @@ exports.getCommunityRecipeShareStatus = onCall(
       }
     }
     return { status, submissionId: mapping.submissionId };
+  }
+);
+
+exports.voteCommunityRecipe = onCall(
+  { region: 'europe-west2', cors: true, maxInstances: 10 },
+  async (request) => {
+    const uid = requireVerifiedGoogleUser(request);
+    const submissionId = request.data && request.data.submissionId;
+    const vote = request.data && request.data.vote;
+    if (typeof submissionId !== 'string' || !/^[a-f0-9]{36}$/.test(submissionId)) {
+      throw new HttpsError('invalid-argument', 'Could not identify this community recipe.');
+    }
+    if (vote !== 1 && vote !== -1 && vote !== 0) {
+      throw new HttpsError('invalid-argument', 'Vote must be 1, -1, or 0.');
+    }
+    const recipeRef = db.doc(`community_recipes/${submissionId}`);
+    const voteRef = db.doc(`community_recipes/${submissionId}/votes/${uid}`);
+    return db.runTransaction(async (transaction) => {
+      const [recipeSnap, voteSnap] = await Promise.all([
+        transaction.get(recipeRef),
+        transaction.get(voteRef),
+      ]);
+      if (!recipeSnap.exists) throw new HttpsError('not-found', 'Recipe not found.');
+      const recipe = recipeSnap.data();
+      if (recipe.status !== 'approved') throw new HttpsError('failed-precondition', 'Recipe is no longer published.');
+      const oldVote = voteSnap.exists && (voteSnap.data().vote === 1 || voteSnap.data().vote === -1) ? voteSnap.data().vote : 0;
+      const nextVote = vote === oldVote ? 0 : vote;
+      const upvotes = Math.max(0, (Number(recipe.upvotes) || 0) + (nextVote === 1 ? 1 : 0) - (oldVote === 1 ? 1 : 0));
+      const downvotes = Math.max(0, (Number(recipe.downvotes) || 0) + (nextVote === -1 ? 1 : 0) - (oldVote === -1 ? 1 : 0));
+      const status = (downvotes >= 3 && (downvotes - upvotes) >= 3) ? 'hidden' : 'approved';
+      if (nextVote === 0) transaction.delete(voteRef);
+      else transaction.set(voteRef, { ownerId: uid, vote: nextVote, updatedAt: FieldValue.serverTimestamp() });
+      transaction.update(recipeRef, { upvotes, downvotes, status });
+      return { submissionId, upvotes, downvotes, userVote: nextVote, status, hidden: status === 'hidden' };
+    });
   }
 );
 

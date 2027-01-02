@@ -3996,7 +3996,7 @@
     for (const entry of raw) {
       if (!entry || typeof entry !== "object") continue;
       const id = sanitizeLogText(entry.id, 80);
-      const text = sanitizeLogText(entry.text, 180);
+      const text = sanitizeLogText(String(entry.text || "").replace(/\s*\[object Object\]/g, ""), 180);
       const at = Number(entry.at) || 0;
       if (!id || !text || !Number.isFinite(at) || at <= 0) continue;
       if (seen.has(id)) continue;
@@ -4028,7 +4028,8 @@
         const norm = normalizeName(it.name);
         const key = `${aisleId}|${norm}`;
         const qty = Number(it.qty) > 0 ? Number(it.qty) : 1;
-        const unit = normalizeUnit(it.unit || "each");
+        const unitInfo = normalizeUnit(it.unit || "each");
+        const unit = typeof unitInfo === "string" ? unitInfo : String(unitInfo?.unit || "each");
         const ticked = done.has(`${aisleId}|${it.name}`) || done.has(key);
         items.set(norm, {
           name: sanitizeLogText(it.name, 80),
@@ -4053,7 +4054,8 @@
   }
   function fmtLogQty(qty, unit) {
     const q = formatQtyValue(qty);
-    return unit && unit !== "each" ? `${q} ${unit}` : q;
+    const u = typeof unit === "object" && unit ? String(unit.unit || "") : String(unit || "");
+    return u && u !== "each" ? `${q} ${u}` : q;
   }
   function diffListForChangeLog(prevSnap, nextList, options = {}) {
     if (!nextList || typeof nextList !== "object") return [];

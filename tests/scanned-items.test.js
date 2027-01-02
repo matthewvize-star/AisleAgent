@@ -55,12 +55,14 @@ test("scan queue payload includes aisle and store, sanitised, no PII", () => {
 
 test("firestore rules allow optional aisle/store, old clients still valid", () => {
   const rules = read("firestore.rules");
+  const helper = rules.slice(rules.indexOf("function isValidAnonymousScan"), rules.indexOf("match /scans/{scanId}"));
   const block = rules.slice(rules.indexOf("match /scans/{scanId}"), rules.indexOf("match /shop_totals"));
-  assert.match(block, /hasOnly\(\s*\['barcode','productName','brand','category','aisle','store','scannedAt'\]/);
-  assert.match(block, /hasAll\(\s*\['barcode','productName','brand','category','scannedAt'\]/);
-  assert.match(block, /!\('aisle' in incoming\(\)\)/);
-  assert.match(block, /incoming\(\)\.aisle\.size\(\) <= 40/);
+  assert.match(helper, /hasAll\(\['barcode', 'productName', 'brand', 'category', 'scannedAt'\]\)/);
+  assert.match(helper, /hasOnly\(\['barcode', 'productName', 'brand', 'category', 'aisle', 'store', 'scannedAt'\]\)/);
+  assert.match(helper, /!\('aisle' in data\)/);
+  assert.match(helper, /data\.aisle\.size\(\) <= 40/);
+  assert.match(block, /allow create: if isVerified\(\) && isValidId\(scanId\) && isValidAnonymousScan\(incoming\(\)\);/);
   assert.match(block, /allow get, list, update, delete: if false;/);
-  assert.doesNotMatch(block, /uid|email|device|household|location|price/);
+  assert.doesNotMatch(helper + block, /uid|email|device|household|location|price/);
   assert.match(read("privacy-policy.html"), /category, aisle, supermarket chain, and timestamp/);
 });

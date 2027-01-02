@@ -25,10 +25,16 @@ import {
   getDocFromServer,
   getDocs,
   onSnapshot,
+  runTransaction,
   writeBatch,
   query,
+  where,
+  orderBy,
+  startAfter,
+  documentId,
   limit,
   serverTimestamp,
+  Timestamp,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
@@ -295,6 +301,7 @@ let initialSyncDoneForUid = null;
 let initialLoadSucceeded = false;
 let initialSyncFailedForUid = null;
 let pushInFlight = false;
+let pushInFlightPromise = null;
 let pushQueued = false;
 let cachedMembers = [];
 let membersListenerInitialized = false;
@@ -1181,6 +1188,7 @@ function clearSyncTracking() {
   initialSyncDoneForUid = null;
   initialLoadSucceeded = false;
   initialSyncFailedForUid = null;
+  if (typeof invalidateOwnCommunityShareCache === 'function') invalidateOwnCommunityShareCache();
 }
 
 function setStatus(status, errText) {
@@ -1254,7 +1262,7 @@ async function pushChanges() {
   if (initialSyncDoneForUid && initialSyncDoneForUid !== currentUser.uid) return;
   if (pushInFlight) {
     pushQueued = true;
-    return;
+    return pushInFlightPromise;
   }
   const s = getAppStore();
   if (!s) return;
@@ -1264,7 +1272,48 @@ async function pushChanges() {
   let wroteAnything = false;
   let oversizedError = '';
 
+  const runPromise = (async () => {
   try {
+    const pendingOps = [];
+    const MAX_BATCH_OPS = 400;
+    const MAX_BATCH_BYTES = 4 * 1024 * 1024;
+    const flushBatchOps = async () => {
+      if (!pendingOps.length) return;
+      let cursor = 0;
+      while (cursor < pendingOps.length) {
+        const chunk = [];
+        let chunkBytes = 0;
+        while (cursor < pendingOps.length && chunk.length < MAX_BATCH_OPS) {
+          const op = pendingOps[cursor];
+          const opBytes = op.approxBytes || 1024;
+          if (chunk.length > 0 && (chunkBytes + opBytes) > MAX_BATCH_BYTES) break;
+          chunk.push(op);
+          chunkBytes += opBytes;
+          cursor++;
+        }
+        const batch = writeBatch(db);
+        for (let k = 0; k < chunk.length; k++) {
+          const op = chunk[k];
+          if (op.type === 'delete') batch.delete(op.ref);
+          else batch.set(op.ref, op.data);
+        }
+        try {
+          await batch.commit();
+          for (let k = 0; k < chunk.length; k++) {
+            if (typeof chunk[k].onCommit === 'function') chunk[k].onCommit();
+          }
+          wroteAnything = true;
+        } catch (err) {
+          for (let k = 0; k < chunk.length; k++) {
+            if (typeof chunk[k].rollback === 'function') chunk[k].rollback();
+          }
+          const firstOp = chunk[0] || {};
+          throw handleFirestoreError(err, firstOp.opType || OperationType.WRITE, firstOp.path || ('spaces/' + uid));
+        }
+      }
+      pendingOps.length = 0;
+    };
+
     // 1. Sync shopping lists (own + joined household lists)
     const presentListIds = new Set();
     const lists = Array.isArray(s.lists) ? s.lists : [];
@@ -1275,7 +1324,7 @@ async function pushChanges() {
       presentListIds.add(l.id);
       let payloadObj = Object.assign({}, l, { id: loc.listId });
       if (Array.isArray(payloadObj.changeLog) && window.ShoppingCore?.normalizeChangeLog) {
-        payloadObj.changeLog = window.ShoppingCore.normalizeChangeLog(payloadObj.changeLog, 100);
+        payloadObj.changeLog = window.ShoppingCore.normalizeChangeLog(payloadObj.changeLog, 50);
       }
       let cleanPayload = sanitizeForFirestore(payloadObj);
       let fp = canonicalStringify(cleanPayload);
@@ -1296,23 +1345,27 @@ async function pushChanges() {
       }
 
       const prevFp = seenLists.get(l.id);
-      seenLists.set(l.id, fp);
-      const listPath = 'spaces/' + loc.owner + '/lists/' + loc.listId;
-      try {
-        await setDoc(doc(db, 'spaces', loc.owner, 'lists', loc.listId), {
+      const localId = l.id;
+      seenLists.set(localId, fp);
+      pendingOps.push({
+        type: 'set',
+        ref: doc(db, 'spaces', loc.owner, 'lists', loc.listId),
+        data: {
           ownerId: loc.owner,
           listId: loc.listId,
           name: clampText(l.name, 80, 'Shopping list'),
           payload: cleanPayload,
           updatedBy: uid,
           updatedAt: serverTimestamp(),
-        });
-        wroteAnything = true;
-      } catch (err) {
-        if (prevFp !== undefined) seenLists.set(l.id, prevFp);
-        else seenLists.delete(l.id);
-        throw handleFirestoreError(err, OperationType.WRITE, listPath);
-      }
+        },
+        approxBytes: fp.length,
+        opType: OperationType.WRITE,
+        path: 'spaces/' + loc.owner + '/lists/' + loc.listId,
+        rollback: () => {
+          if (prevFp !== undefined) seenLists.set(localId, prevFp);
+          else seenLists.delete(localId);
+        },
+      });
     }
 
     // Only delete owner's own deleted lists from Firestore
@@ -1326,15 +1379,17 @@ async function pushChanges() {
       }
       const loc = parseListLocation(localId, uid);
       const prevFp = seenLists.get(localId);
-      const delPath = 'spaces/' + loc.owner + '/lists/' + loc.listId;
-      try {
-        await deleteDoc(doc(db, 'spaces', loc.owner, 'lists', loc.listId));
-        seenLists.delete(localId);
-        wroteAnything = true;
-      } catch (err) {
-        if (prevFp !== undefined) seenLists.set(localId, prevFp);
-        throw handleFirestoreError(err, OperationType.DELETE, delPath);
-      }
+      pendingOps.push({
+        type: 'delete',
+        ref: doc(db, 'spaces', loc.owner, 'lists', loc.listId),
+        approxBytes: 256,
+        opType: OperationType.DELETE,
+        path: 'spaces/' + loc.owner + '/lists/' + loc.listId,
+        onCommit: () => { seenLists.delete(localId); },
+        rollback: () => {
+          if (prevFp !== undefined) seenLists.set(localId, prevFp);
+        },
+      });
     }
 
     // 2. Sync custom recipes (one doc per recipe, owner-private)
@@ -1357,21 +1412,24 @@ async function pushChanges() {
 
       const prevFp = seenRecipes.get(rid);
       seenRecipes.set(rid, fp);
-      const recPath = 'spaces/' + uid + '/customRecipes/' + rid;
-      try {
-        await setDoc(doc(db, 'spaces', uid, 'customRecipes', rid), {
+      pendingOps.push({
+        type: 'set',
+        ref: doc(db, 'spaces', uid, 'customRecipes', rid),
+        data: {
           ownerId: uid,
           recipeId: rid,
           name: clampText(r.name, 160, 'Custom recipe'),
           payload: cleanRecipe,
           updatedAt: serverTimestamp(),
-        });
-        wroteAnything = true;
-      } catch (err) {
-        if (prevFp !== undefined) seenRecipes.set(rid, prevFp);
-        else seenRecipes.delete(rid);
-        throw handleFirestoreError(err, OperationType.WRITE, recPath);
-      }
+        },
+        approxBytes: fp.length,
+        opType: OperationType.WRITE,
+        path: 'spaces/' + uid + '/customRecipes/' + rid,
+        rollback: () => {
+          if (prevFp !== undefined) seenRecipes.set(rid, prevFp);
+          else seenRecipes.delete(rid);
+        },
+      });
     }
 
     const existingRecipeIds = Array.from(seenRecipes.keys());
@@ -1379,15 +1437,17 @@ async function pushChanges() {
       const rid = existingRecipeIds[i];
       if (presentRecipeIds.has(rid)) continue;
       const prevFp = seenRecipes.get(rid);
-      const delRecPath = 'spaces/' + uid + '/customRecipes/' + rid;
-      try {
-        await deleteDoc(doc(db, 'spaces', uid, 'customRecipes', rid));
-        seenRecipes.delete(rid);
-        wroteAnything = true;
-      } catch (err) {
-        if (prevFp !== undefined) seenRecipes.set(rid, prevFp);
-        throw handleFirestoreError(err, OperationType.DELETE, delRecPath);
-      }
+      pendingOps.push({
+        type: 'delete',
+        ref: doc(db, 'spaces', uid, 'customRecipes', rid),
+        approxBytes: 256,
+        opType: OperationType.DELETE,
+        path: 'spaces/' + uid + '/customRecipes/' + rid,
+        onCommit: () => { seenRecipes.delete(rid); },
+        rollback: () => {
+          if (prevFp !== undefined) seenRecipes.set(rid, prevFp);
+        },
+      });
     }
 
     // 3. Sync profile settings (all customisations + joined household owner UIDs)
@@ -1405,21 +1465,24 @@ async function pushChanges() {
       } else {
         const prevSettingsFp = seenSettingsFingerprint;
         seenSettingsFingerprint = settingsFp;
-        const settingsPath = 'spaces/' + uid + '/profile/settings';
-        try {
-          await setDoc(doc(db, 'spaces', uid, 'profile', 'settings'), {
+        pendingOps.push({
+          type: 'set',
+          ref: doc(db, 'spaces', uid, 'profile', 'settings'),
+          data: {
             ownerId: uid,
             settings: settingsPayload,
             joinedOwners,
             updatedAt: serverTimestamp(),
-          });
-          wroteAnything = true;
-        } catch (err) {
-          seenSettingsFingerprint = prevSettingsFp;
-          throw handleFirestoreError(err, OperationType.WRITE, settingsPath);
-        }
+          },
+          approxBytes: settingsFp.length,
+          opType: OperationType.WRITE,
+          path: 'spaces/' + uid + '/profile/settings',
+          rollback: () => { seenSettingsFingerprint = prevSettingsFp; },
+        });
       }
     }
+
+    await flushBatchOps();
 
     if (wroteAnything || !cfg.lastSyncAt) {
       cfg.lastSyncAt = Date.now();
@@ -1433,11 +1496,15 @@ async function pushChanges() {
     setStatus(isOffline ? 'offline' : 'error', isOffline ? 'Offline — changes are saved on this device and will sync automatically.' : 'Sync couldn’t finish right now. Tap Retry sync or wait for the next save.');
   } finally {
     pushInFlight = false;
+    pushInFlightPromise = null;
     if (pushQueued) {
       pushQueued = false;
       schedulePush(600);
     }
   }
+  })();
+  pushInFlightPromise = runPromise;
+  return runPromise;
 }
 
 function attachSpaceListsListener(ownerUid) {
@@ -2144,7 +2211,7 @@ async function deleteAccountAndData() {
   };
 
   // Keep withdrawal possible even when account deletion removes private mappings.
-  await httpsCallable(functions, 'withdrawAllCommunityRecipes')({});
+  await withdrawAllOwnCommunityRecipes(uid);
 
   // Delete pending invite, member links, lists, custom recipes, and settings
   if (cfg.lastInviteCode) {
@@ -2158,9 +2225,17 @@ async function deleteAccountAndData() {
     const memSnap = await getDocs(query(collection(db, 'spaces', uid, 'members'), limit(50)));
     memSnap.forEach((d) => memberIds.add(d.id));
   } catch {}
-  for (const partnerUid of Array.from(memberIds)) {
-    if (!partnerUid || partnerUid === uid) continue;
-    try { await deleteDoc(doc(db, 'spaces', uid, 'members', partnerUid)); } catch {}
+  const partnerUids = Array.from(memberIds).filter((partnerUid) => partnerUid && partnerUid !== uid);
+  for (let i = 0; i < partnerUids.length; i += 400) {
+    try {
+      const ownMemBatch = writeBatch(db);
+      partnerUids.slice(i, i + 400).forEach((partnerUid) => {
+        ownMemBatch.delete(doc(db, 'spaces', uid, 'members', partnerUid));
+      });
+      await ownMemBatch.commit();
+    } catch {}
+  }
+  for (const partnerUid of partnerUids) {
     try { await deleteDoc(doc(db, 'spaces', partnerUid, 'members', uid)); } catch {}
   }
 
@@ -3278,11 +3353,11 @@ function updateAuthGate() {
         ? '  <p class="am-auth-invite-note">Someone invited you to share their shopping lists. Sign in with Google to connect—guests cannot view someone else’s list.</p>'
         : pendingSharedList
         ? '  <p class="am-auth-invite-note">Sign in with Google to open this shared shopping list—guests cannot view someone else’s list.</p>'
-        : '  <p class="am-auth-desc">Your shopping list stays on this device. Sign in with Google to back up lists, custom recipes, and customisations across devices.</p>'
+        : '  <p class="am-auth-desc">Back up your shopping lists, custom recipes, and store customisations securely in the cloud and keep everything perfectly in sync across all your phones and tablets.</p>'
           + '  <ul class="am-auth-points">'
-          + '    <li>Keep your list on this phone without an account</li>'
-          + '    <li>Back up &amp; sync across your devices</li>'
-          + '    <li>Share lists live with your household</li>'
+          + '    <li>Automatic cloud backups &amp; multi-device sync</li>'
+          + '    <li>Publish your custom recipes &amp; vote in the community</li>'
+          + '    <li>Live household list sharing with family &amp; partners</li>'
           + '  </ul>')
     + '  <button type="button" class="am-auth-google-btn" id="btnAuthGateGoogle"' + (authGateBusy ? ' disabled' : '') + '>'
     +      GOOGLE_LOGO_SVG
@@ -3623,6 +3698,235 @@ async function logAnonymousFeedback(input) {
   }
 }
 
+function formatCommunityError(err, fallback) {
+  const code = String((err && err.code) || '').toLowerCase();
+  const msg = String((err && err.message) || '').trim();
+  const low = msg.toLowerCase();
+  if (
+    !msg ||
+    low === 'internal' ||
+    low === 'unavailable' ||
+    low === 'unknown' ||
+    low === 'missing or insufficient permissions.' ||
+    code === 'functions/internal' ||
+    code === 'functions/unavailable' ||
+    code === 'internal' ||
+    code === 'unavailable' ||
+    code === 'permission-denied' ||
+    code === 'firestore/permission-denied'
+  ) {
+    return fallback;
+  }
+  return msg;
+}
+
+const COMMUNITY_CONSENT_VERSION = 'community-share-v1';
+const COMMUNITY_DAILY_LIMIT = 10;
+const COMMUNITY_DOWNVOTE_HIDE_THRESHOLD = 3;
+
+function generateCommunitySubmissionId() {
+  const bytes = new Uint8Array(18);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function sanitizeRecipeSourceUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000 || !/^https?:\/\//i.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    const href = parsed.toString();
+    if (href.length < 8 || href.length > 1000) return '';
+    return href;
+  } catch {
+    return '';
+  }
+}
+
+function buildSanitizedCommunityRecipe(recipe) {
+  if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe)) {
+    throw new Error('Could not read the recipe details.');
+  }
+  const title = clampText(recipe.name !== undefined ? recipe.name : recipe.title, 160, '');
+  if (!title) throw new Error('Add a recipe name before sharing with the community.');
+  const sourceUrl = sanitizeRecipeSourceUrl(recipe.sourceUrl || (recipe.attribution && recipe.attribution.url));
+  const instructions = sourceUrl
+    ? ''
+    : clampText(recipe.instructions !== undefined ? recipe.instructions : recipe.method, 5000, '');
+  if (!sourceUrl && !instructions) {
+    throw new Error('Add cooking instructions or a source recipe link before sharing with the community.');
+  }
+  const rawIngs = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+  const ingredients = rawIngs
+    .map((item) => {
+      if (typeof item === 'string') return clampText(item, 300, '');
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const display = clampText(item.display, 300, '');
+        if (display) return display;
+        const qty = item.qty !== undefined && item.qty !== null ? clampText(String(item.qty), 20, '') : '';
+        const unit = clampText(item.unit, 30, '');
+        const name = clampText(item.name, 200, '');
+        return clampText([qty, unit, name].filter(Boolean).join(' ').trim(), 300, '');
+      }
+      return '';
+    })
+    .filter(Boolean)
+    .slice(0, 50);
+  if (!ingredients.length) throw new Error('Add at least one ingredient before sharing with the community.');
+
+  const docData = {
+    title,
+    ingredients,
+    status: 'approved',
+    upvotes: 0,
+    downvotes: 0,
+    consentVersion: COMMUNITY_CONSENT_VERSION,
+    source: 'user-community',
+  };
+  if (sourceUrl) docData.sourceUrl = sourceUrl;
+  else docData.instructions = instructions;
+
+  if (typeof recipe.servings === 'number' && Number.isFinite(recipe.servings) && recipe.servings >= 1 && recipe.servings <= 20) {
+    docData.servings = recipe.servings;
+  }
+  if (typeof recipe.prepTimeMins === 'number' && Number.isFinite(recipe.prepTimeMins) && recipe.prepTimeMins >= 0 && recipe.prepTimeMins <= 1440) {
+    docData.prepTimeMins = recipe.prepTimeMins;
+  }
+  if (typeof recipe.cookTimeMins === 'number' && Number.isFinite(recipe.cookTimeMins) && recipe.cookTimeMins >= 0 && recipe.cookTimeMins <= 1440) {
+    docData.cookTimeMins = recipe.cookTimeMins;
+  }
+  const category = clampText(recipe.category, 40, '');
+  const mealType = clampText(recipe.mealType, 40, '');
+  const cuisine = clampText(recipe.cuisine, 60, '');
+  const allergenNotes = clampText(recipe.allergenNotes, 600, '');
+  if (category) docData.category = category;
+  if (mealType) docData.mealType = mealType;
+  if (cuisine) docData.cuisine = cuisine;
+  if (allergenNotes) docData.allergenNotes = allergenNotes;
+
+  if (recipe.dietary && typeof recipe.dietary === 'object' && !Array.isArray(recipe.dietary)) {
+    const allowedFlags = ['vegetarian', 'vegan', 'glutenFree', 'dairyFree', 'nutFree', 'halal', 'kosher'];
+    const cleanDietary = {};
+    for (const k of allowedFlags) {
+      if (typeof recipe.dietary[k] === 'boolean') cleanDietary[k] = recipe.dietary[k];
+    }
+    if (Object.keys(cleanDietary).length) docData.dietary = cleanDietary;
+  }
+  return docData;
+}
+
+async function withdrawAllOwnCommunityRecipes(uid) {
+  if (!uid) return;
+  const sharesSnap = await getDocs(query(collection(db, 'spaces', uid, 'communityRecipeShares'), limit(100)));
+  if (sharesSnap.empty) return;
+  const docs = sharesSnap.docs || [];
+  for (let i = 0; i < docs.length; i += 100) {
+    const batch = writeBatch(db);
+    docs.slice(i, i + 100).forEach((d) => {
+      const data = d.data() || {};
+      const sid = /^[a-f0-9]{36}$/.test(data.submissionId || '') ? data.submissionId : d.id;
+      if (/^[a-f0-9]{36}$/.test(sid)) {
+        batch.update(doc(db, 'community_recipes', sid), { status: 'withdrawn' });
+        batch.set(doc(db, 'community_recipe_withdrawals', sid), { withdrawnAt: serverTimestamp() });
+      }
+      batch.delete(d.ref);
+    });
+    await batch.commit();
+  }
+}
+
+let ownShareCacheUid = null;
+let ownShareCacheAt = 0;
+let ownShareCacheByRecipeId = null;
+let ownShareCacheDocs = null;
+let ownShareCachePromise = null;
+const OWN_SHARE_CACHE_TTL_MS = 60 * 1000;
+
+function invalidateOwnCommunityShareCache() {
+  ownShareCacheUid = null;
+  ownShareCacheAt = 0;
+  ownShareCacheByRecipeId = null;
+  ownShareCacheDocs = null;
+  ownShareCachePromise = null;
+}
+
+function buildOwnShareMap(docs) {
+  const byRecipeId = {};
+  for (const entry of docs) {
+    if (!entry || !entry.recipeId) continue;
+    const prev = byRecipeId[entry.recipeId];
+    if (!prev || (entry.sharedAtMs || 0) >= (prev.sharedAtMs || 0)) {
+      byRecipeId[entry.recipeId] = {
+        submissionId: entry.submissionId,
+        status: entry.status,
+        sharedAtMs: entry.sharedAtMs || 0,
+      };
+    }
+  }
+  return byRecipeId;
+}
+
+async function loadOwnCommunityShareEntries(forceRefresh = false) {
+  if (!isVerifiedGoogleUser(currentUser)) return [];
+  const uid = currentUser.uid;
+  const fresh = !forceRefresh
+    && ownShareCacheUid === uid
+    && Array.isArray(ownShareCacheDocs)
+    && (Date.now() - ownShareCacheAt) < OWN_SHARE_CACHE_TTL_MS;
+  if (fresh) return ownShareCacheDocs;
+  if (ownShareCachePromise && ownShareCacheUid === uid && !forceRefresh) return ownShareCachePromise;
+  ownShareCacheUid = uid;
+  const task = (async () => {
+    const sharesSnap = await getDocs(query(collection(db, 'spaces', uid, 'communityRecipeShares'), limit(100)));
+    const entries = (sharesSnap.docs || []).map((d) => {
+      const m = d.data() || {};
+      const sharedAtMs = m.sharedAt && typeof m.sharedAt.toMillis === 'function' ? m.sharedAt.toMillis() : 0;
+      return {
+        id: d.id,
+        recipeId: m.recipeId ? String(m.recipeId) : '',
+        submissionId: m.submissionId ? String(m.submissionId) : d.id,
+        status: m.status ? String(m.status) : 'approved',
+        sharedAtMs,
+      };
+    });
+    if (ownShareCacheUid === uid) {
+      ownShareCacheDocs = entries;
+      ownShareCacheByRecipeId = buildOwnShareMap(entries);
+      ownShareCacheAt = Date.now();
+    }
+    return entries;
+  })();
+  ownShareCachePromise = task;
+  try {
+    return await task;
+  } finally {
+    if (ownShareCachePromise === task) ownShareCachePromise = null;
+  }
+}
+
+async function listOwnCommunityRecipeShares(forceRefresh = false) {
+  if (!isVerifiedGoogleUser(currentUser)) return {};
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return ownShareCacheUid === currentUser.uid && ownShareCacheByRecipeId
+      ? { ...ownShareCacheByRecipeId }
+      : {};
+  }
+  try {
+    await loadOwnCommunityShareEntries(forceRefresh);
+    return ownShareCacheUid === currentUser.uid && ownShareCacheByRecipeId
+      ? { ...ownShareCacheByRecipeId }
+      : {};
+  } catch (err) {
+    throw new Error(formatCommunityError(err, 'Could not check your shared recipes right now.'));
+  }
+}
+
 async function shareCommunityRecipe(recipeId, recipe) {
   if (!isVerifiedGoogleUser(currentUser)) {
     throw new Error('Sign in with Google before sharing a recipe.');
@@ -3630,21 +3934,83 @@ async function shareCommunityRecipe(recipeId, recipe) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new Error('You are offline. Reconnect, then share again; your private recipe is unchanged.');
   }
+  const uid = currentUser.uid;
   const rid = clampText(recipeId, 128, '').replace(/[^a-zA-Z0-9_-]/g, '');
   if (!rid) throw new Error('Could not identify this private recipe.');
-  const content = {};
-  for (const key of ['name', 'ingredients', 'instructions', 'servings', 'prepTimeMins', 'cookTimeMins', 'category', 'mealType', 'cuisine', 'dietary', 'allergenNotes']) {
-    if (recipe[key] !== undefined && recipe[key] !== null) content[key] = recipe[key];
+  if (pushTimer) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
   }
-  if (Array.isArray(content.ingredients)) {
-    content.ingredients = content.ingredients.map((item) => typeof item === 'string' ? item :
-      item && typeof item === 'object' ? {
-        name: item.name || '', display: item.display || '', qty: item.qty || '', unit: item.unit || '',
-      } : item);
+  if (pushInFlightPromise) {
+    await pushInFlightPromise.catch(() => {});
   }
-  const call = httpsCallable(functions, 'shareCommunityRecipe');
-  const result = await call({ recipeId: rid, recipe: content, consentVersion: 'community-share-v1' });
-  return result && result.data ? result.data : null;
+  if (!seenRecipes.has(rid)) {
+    await pushChanges();
+  }
+  if (!seenRecipes.has(rid)) {
+    throw new Error('Wait for your private recipe to sync, then try sharing again.');
+  }
+
+  const communityPayload = buildSanitizedCommunityRecipe(recipe);
+
+  try {
+    const shareEntries = await loadOwnCommunityShareEntries(false);
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    let todayCount = 0;
+
+    for (const mapping of shareEntries) {
+      if (mapping.sharedAtMs && new Date(mapping.sharedAtMs).toISOString().slice(0, 10) === todayPrefix) todayCount++;
+
+      if (mapping.recipeId === rid && mapping.status !== 'withdrawn' && /^[a-f0-9]{36}$/.test(mapping.submissionId || '')) {
+        let liveStatus = mapping.status || 'approved';
+        try {
+          const liveSnap = await getDoc(doc(db, 'community_recipes', mapping.submissionId));
+          if (liveSnap.exists() && liveSnap.data().status) liveStatus = liveSnap.data().status;
+        } catch {}
+        if (liveStatus !== 'withdrawn') {
+          return { submissionId: mapping.submissionId, status: liveStatus, duplicate: true };
+        }
+      }
+    }
+
+    if (todayCount >= COMMUNITY_DAILY_LIMIT) {
+      throw new Error('Daily community recipe limit reached. Please try again tomorrow.');
+    }
+
+    const submissionId = generateCommunitySubmissionId();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'community_recipes', submissionId), {
+      ...communityPayload,
+      submittedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'spaces', uid, 'communityRecipeShares', submissionId), {
+      ownerId: uid,
+      recipeId: rid,
+      submissionId,
+      status: 'approved',
+      consentVersion: COMMUNITY_CONSENT_VERSION,
+      sharedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    const entry = { id: submissionId, recipeId: rid, submissionId, status: 'approved', sharedAtMs: Date.now() };
+    if (ownShareCacheUid === uid && Array.isArray(ownShareCacheDocs)) {
+      ownShareCacheDocs = [...ownShareCacheDocs, entry];
+      ownShareCacheByRecipeId = buildOwnShareMap(ownShareCacheDocs);
+      ownShareCacheAt = Date.now();
+    } else {
+      ownShareCacheUid = uid;
+      ownShareCacheDocs = [entry];
+      ownShareCacheByRecipeId = buildOwnShareMap(ownShareCacheDocs);
+      ownShareCacheAt = Date.now();
+    }
+    return { submissionId, status: 'approved', duplicate: false };
+  } catch (err) {
+    throw new Error(formatCommunityError(
+      err,
+      'Could not publish to the community right now. Check your connection and Firestore rules, then try again.'
+    ));
+  }
 }
 
 async function withdrawCommunityRecipe(recipeId) {
@@ -3654,36 +4020,235 @@ async function withdrawCommunityRecipe(recipeId) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new Error('You are offline. Reconnect, then retry withdrawal; your private recipe is unchanged.');
   }
+  const uid = currentUser.uid;
   const rid = clampText(recipeId, 128, '').replace(/[^a-zA-Z0-9_-]/g, '');
   if (!rid) throw new Error('Could not identify this private recipe.');
-  const call = httpsCallable(functions, 'withdrawCommunityRecipe');
-  const result = await call({ recipeId: rid });
-  return result && result.data ? result.data : null;
+
+  try {
+    const sharesSnap = await getDocs(query(collection(db, 'spaces', uid, 'communityRecipeShares'), where('recipeId', '==', rid), limit(20)));
+    const active = (sharesSnap.docs || []).filter((d) => {
+      const s = d.data() || {};
+      return s.status !== 'withdrawn' && /^[a-f0-9]{36}$/.test(s.submissionId || '');
+    });
+    if (!active.length) {
+      throw new Error('This recipe has no active community share.');
+    }
+    const withdrawnIds = new Set();
+    const batch = writeBatch(db);
+    for (const d of active) {
+      const sid = d.data().submissionId;
+      withdrawnIds.add(sid);
+      batch.set(doc(db, 'community_recipe_withdrawals', sid), { withdrawnAt: serverTimestamp() });
+      batch.update(doc(db, 'community_recipes', sid), { status: 'withdrawn' });
+      batch.update(d.ref, { status: 'withdrawn', updatedAt: serverTimestamp() });
+    }
+    await batch.commit();
+    if (ownShareCacheUid === uid && Array.isArray(ownShareCacheDocs)) {
+      ownShareCacheDocs = ownShareCacheDocs.map((e) => (
+        withdrawnIds.has(e.submissionId) || e.recipeId === rid ? { ...e, status: 'withdrawn' } : e
+      ));
+      ownShareCacheByRecipeId = buildOwnShareMap(ownShareCacheDocs);
+      ownShareCacheAt = Date.now();
+    } else {
+      invalidateOwnCommunityShareCache();
+    }
+    return { status: 'withdrawn' };
+  } catch (err) {
+    throw new Error(formatCommunityError(
+      err,
+      'Could not withdraw the community recipe right now. Please try again shortly.'
+    ));
+  }
 }
 
 async function getCommunityRecipeShareStatus(recipeId) {
   if (!isVerifiedGoogleUser(currentUser)) throw new Error('Sign in to check the community share.');
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('Reconnect to check the community share.');
+  const uid = currentUser.uid;
   const rid = clampText(recipeId, 128, '').replace(/[^a-zA-Z0-9_-]/g, '');
   if (!rid) throw new Error('Could not identify this private recipe.');
-  const call = httpsCallable(functions, 'getCommunityRecipeShareStatus');
-  const result = await call({ recipeId: rid });
-  if (!result || !result.data) throw new Error('Could not check the community share.');
-  return result.data;
+
+  try {
+    let latest = null;
+    if (ownShareCacheUid === uid && ownShareCacheByRecipeId && (Date.now() - ownShareCacheAt) < OWN_SHARE_CACHE_TTL_MS) {
+      latest = ownShareCacheByRecipeId[rid] || null;
+      if (!latest) return { status: null };
+    } else {
+      const sharesSnap = await getDocs(query(collection(db, 'spaces', uid, 'communityRecipeShares'), where('recipeId', '==', rid), limit(20)));
+      if (sharesSnap.empty) return { status: null };
+      const sorted = [...sharesSnap.docs].sort((a, b) => {
+        const am = a.data().sharedAt && typeof a.data().sharedAt.toMillis === 'function' ? a.data().sharedAt.toMillis() : 0;
+        const bm = b.data().sharedAt && typeof b.data().sharedAt.toMillis === 'function' ? b.data().sharedAt.toMillis() : 0;
+        return bm - am;
+      });
+      const raw = sorted[0].data() || {};
+      latest = { status: raw.status || null, submissionId: raw.submissionId || sorted[0].id };
+    }
+    const sid = latest.submissionId;
+    if (latest.status === 'withdrawn') return { status: 'withdrawn', submissionId: sid };
+    if (!/^[a-f0-9]{36}$/.test(sid)) return { status: latest.status || null };
+    const [communitySnap, tombstone] = await Promise.all([
+      getDoc(doc(db, 'community_recipes', sid)),
+      getDoc(doc(db, 'community_recipe_withdrawals', sid)),
+    ]);
+    if (tombstone.exists()) return { status: 'withdrawn', submissionId: sid };
+    if (!communitySnap.exists()) return { status: latest.status || 'approved', submissionId: sid };
+    const cdata = communitySnap.data() || {};
+    return {
+      status: cdata.status || latest.status || 'approved',
+      submissionId: sid,
+      upvotes: Math.max(0, Number(cdata.upvotes) || 0),
+      downvotes: Math.max(0, Number(cdata.downvotes) || 0),
+    };
+  } catch (err) {
+    throw new Error(formatCommunityError(err, 'Could not check the community share right now.'));
+  }
+}
+
+function parseCommunityRecipeDoc(d) {
+  if (!d || !/^[a-f0-9]{36}$/.test(d.id)) return null;
+  const data = d.data() || {};
+  if (data.status !== 'approved' || data.source !== 'user-community' || data.consentVersion !== COMMUNITY_CONSENT_VERSION) return null;
+  const sourceUrl = sanitizeRecipeSourceUrl(data.sourceUrl);
+  const hasInstructions = Boolean(data.instructions && String(data.instructions).trim());
+  if (!data.title || !Array.isArray(data.ingredients) || !data.ingredients.length || (!sourceUrl && !hasInstructions)) return null;
+  const upvotes = Math.max(0, Number(data.upvotes) || 0);
+  const downvotes = Math.max(0, Number(data.downvotes) || 0);
+  if (downvotes >= COMMUNITY_DOWNVOTE_HIDE_THRESHOLD && (downvotes - upvotes) >= COMMUNITY_DOWNVOTE_HIDE_THRESHOLD) return null;
+  return {
+    id: d.id,
+    title: String(data.title),
+    ingredients: data.ingredients.map((item) => String(item)),
+    instructions: sourceUrl ? '' : String(data.instructions),
+    sourceUrl: sourceUrl || undefined,
+    status: 'approved',
+    source: 'user-community',
+    upvotes,
+    downvotes,
+    servings: typeof data.servings === 'number' ? data.servings : undefined,
+    prepTimeMins: typeof data.prepTimeMins === 'number' ? data.prepTimeMins : undefined,
+    cookTimeMins: typeof data.cookTimeMins === 'number' ? data.cookTimeMins : undefined,
+    category: data.category ? String(data.category) : undefined,
+    mealType: data.mealType ? String(data.mealType) : undefined,
+    cuisine: data.cuisine ? String(data.cuisine) : undefined,
+    dietary: data.dietary && typeof data.dietary === 'object' ? data.dietary : undefined,
+    allergenNotes: data.allergenNotes ? String(data.allergenNotes) : undefined,
+  };
+}
+
+async function listPublishedCommunityRecipesPage(options = {}) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline.');
+  const rawSize = Number(options && options.pageSize);
+  const pageSize = Number.isFinite(rawSize) ? Math.min(100, Math.max(1, Math.floor(rawSize))) : 25;
+  const cursor = options && options.cursor ? options.cursor : null;
+  const colRef = collection(db, 'community_recipes');
+  const buildIndexedQuery = () => {
+    const constraints = [where('status', '==', 'approved'), orderBy('upvotes', 'desc'), orderBy(documentId())];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize));
+    return query(colRef, ...constraints);
+  };
+  const buildFallbackQuery = () => {
+    const constraints = [where('status', '==', 'approved'), orderBy(documentId())];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize));
+    return query(colRef, ...constraints);
+  };
+  try {
+    let snap;
+    try {
+      snap = await getDocs(buildIndexedQuery());
+    } catch (indexErr) {
+      if (indexErr && indexErr.code === 'failed-precondition') {
+        snap = await getDocs(buildFallbackQuery());
+      } else {
+        throw indexErr;
+      }
+    }
+    const rawDocs = snap.docs || [];
+    const recipes = [];
+    for (const d of rawDocs) {
+      const parsed = parseCommunityRecipeDoc(d);
+      if (parsed) recipes.push(parsed);
+    }
+    recipes.sort((a, b) => ((b.upvotes - b.downvotes) - (a.upvotes - a.downvotes)) || a.title.localeCompare(b.title));
+    return {
+      recipes,
+      nextCursor: rawDocs.length ? rawDocs[rawDocs.length - 1] : null,
+      hasMore: rawDocs.length === pageSize,
+    };
+  } catch (err) {
+    throw new Error(formatCommunityError(err, 'Community recipes are unavailable right now.'));
+  }
 }
 
 async function listPublishedCommunityRecipes() {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline.');
-  const call = httpsCallable(functions, 'listPublishedCommunityRecipes', { timeout: 10000 });
-  const recipes = [];
-  let cursor = null;
-  do {
-    const result = await call({ cursor });
-    if (!result || !result.data || !Array.isArray(result.data.recipes)) throw new Error('Community recipes are unavailable.');
-    recipes.push(...result.data.recipes);
-    cursor = result.data.nextCursor;
-  } while (cursor);
-  return recipes;
+  const page = await listPublishedCommunityRecipesPage({ pageSize: 25 });
+  return page.recipes;
+}
+
+async function getMyCommunityRecipeVote(submissionId) {
+  if (!isVerifiedGoogleUser(currentUser)) return 0;
+  const sid = clampText(submissionId, 64, '').replace(/[^a-f0-9]/g, '');
+  if (!/^[a-f0-9]{36}$/.test(sid)) return 0;
+  try {
+    const snap = await getDoc(doc(db, 'community_recipes', sid, 'votes', currentUser.uid));
+    if (!snap.exists()) return 0;
+    const v = snap.data() && snap.data().vote;
+    return v === 1 || v === -1 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function voteCommunityRecipe(submissionId, desiredVote) {
+  if (!isVerifiedGoogleUser(currentUser)) {
+    throw new Error('Sign in with Google to vote on community recipes.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You are offline. Reconnect to save your vote.');
+  }
+  const sid = clampText(submissionId, 64, '').replace(/[^a-f0-9]/g, '');
+  if (!/^[a-f0-9]{36}$/.test(sid)) {
+    throw new Error('Could not identify this community recipe.');
+  }
+  if (desiredVote !== 1 && desiredVote !== -1 && desiredVote !== 0) {
+    throw new Error('Vote must be helpful or poor.');
+  }
+  const uid = currentUser.uid;
+  const recipeRef = doc(db, 'community_recipes', sid);
+  const voteRef = doc(db, 'community_recipes', sid, 'votes', uid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const [recipeSnap, voteSnap] = await Promise.all([tx.get(recipeRef), tx.get(voteRef)]);
+      if (!recipeSnap.exists()) throw new Error('This community recipe is no longer available.');
+      const recipe = recipeSnap.data() || {};
+      if (recipe.status !== 'approved') throw new Error('This community recipe is no longer published.');
+      const oldVote = voteSnap.exists() && (voteSnap.data().vote === 1 || voteSnap.data().vote === -1) ? voteSnap.data().vote : 0;
+      const nextVote = desiredVote === oldVote ? 0 : desiredVote;
+      const upvotes = Math.max(0, (Number(recipe.upvotes) || 0) + (nextVote === 1 ? 1 : 0) - (oldVote === 1 ? 1 : 0));
+      const downvotes = Math.max(0, (Number(recipe.downvotes) || 0) + (nextVote === -1 ? 1 : 0) - (oldVote === -1 ? 1 : 0));
+      const nextStatus = (downvotes >= COMMUNITY_DOWNVOTE_HIDE_THRESHOLD && (downvotes - upvotes) >= COMMUNITY_DOWNVOTE_HIDE_THRESHOLD)
+        ? 'hidden'
+        : 'approved';
+
+      if (nextVote === 0) tx.delete(voteRef);
+      else tx.set(voteRef, { ownerId: uid, vote: nextVote, updatedAt: serverTimestamp() });
+      tx.update(recipeRef, { upvotes, downvotes, status: nextStatus });
+
+      return {
+        submissionId: sid,
+        upvotes,
+        downvotes,
+        userVote: nextVote,
+        status: nextStatus,
+        hidden: nextStatus === 'hidden',
+      };
+    });
+  } catch (err) {
+    throw new Error(formatCommunityError(err, 'Could not save your vote right now. Please try again.'));
+  }
 }
 
 window.AisleHouseholdSync = {
@@ -3698,7 +4263,11 @@ window.AisleHouseholdSync = {
   shareCommunityRecipe,
   withdrawCommunityRecipe,
   getCommunityRecipeShareStatus,
+  listOwnCommunityRecipeShares,
   listPublishedCommunityRecipes,
+  listPublishedCommunityRecipesPage,
+  getMyCommunityRecipeVote,
+  voteCommunityRecipe,
   enterGuestMode,
   openSignInGate,
   promptSignInForFeature,

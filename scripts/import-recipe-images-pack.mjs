@@ -13,7 +13,10 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-if (fs.existsSync(path.join(root, "public/assets/aistudio/aislemate-recipe-image-urls-v2.csv"))) {
+if (
+  fs.existsSync(path.join(root, "public/assets/aistudio/aislemate-recipe-image-urls-v2.csv")) ||
+  !fs.existsSync(path.join(root, "public/assets/aistudio/aislemate-recipe-image-urls.csv"))
+) {
   throw new Error("The legacy image importer cannot apply the v2 verified pack safely. Do not overwrite the current catalog with it.");
 }
 

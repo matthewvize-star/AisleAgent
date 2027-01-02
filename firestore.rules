@@ -36,8 +36,10 @@ service cloud.firestore {
     }
 
     function isSpaceMember(owner) {
-      return request.auth.uid == owner
-        || exists(/databases/$(database)/documents/spaces/$(owner)/members/$(request.auth.uid));
+      return isVerified() && (
+        request.auth.uid == owner
+        || exists(/databases/$(database)/documents/spaces/$(owner)/members/$(request.auth.uid))
+      );
     }
 
     function isValidInvite(data) {
@@ -191,25 +193,195 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().recipeId == existing().recipeId
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'payload', 'updatedAt']);
+      // Client delete checks and withdraws active communityRecipeShares (keyed by submissionId) first.
+      // Legacy guard retained for any share doc keyed by recipeId.
       allow delete: if isOwner(owner) && isValidId(recipeId)
         && (!exists(/databases/$(database)/documents/spaces/$(owner)/communityRecipeShares/$(recipeId))
           || get(/databases/$(database)/documents/spaces/$(owner)/communityRecipeShares/$(recipeId)).data.status == 'withdrawn');
     }
 
-    // All community writes go through the rate-limited callable functions.
-    // Approved content is served by a callable that also checks withdrawal tombstones.
+    function isValidSubmissionId(id) {
+      return id is string && id.size() == 36 && id.matches('^[a-f0-9]{36}$');
+    }
+
+    function isValidCommunityRecipe(data) {
+      return data.keys().hasAll([
+          'title', 'ingredients', 'status',
+          'consentVersion', 'source', 'submittedAt', 'upvotes', 'downvotes'
+        ])
+        && data.keys().hasOnly([
+          'title', 'ingredients', 'instructions', 'sourceUrl', 'status',
+          'consentVersion', 'source', 'submittedAt', 'upvotes', 'downvotes',
+          'servings', 'prepTimeMins', 'cookTimeMins', 'category',
+          'mealType', 'cuisine', 'dietary', 'allergenNotes'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.ingredients is list && data.ingredients.size() >= 1 && data.ingredients.size() <= 50
+        && data.ingredients[0] is string && data.ingredients[0].size() >= 1 && data.ingredients[0].size() <= 300
+        && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() >= 8 && data.sourceUrl.size() <= 1000 && data.sourceUrl.matches('^https?://.*')))
+        && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 5000))
+        && (
+          ('sourceUrl' in data && !('instructions' in data))
+          || (!('sourceUrl' in data) && 'instructions' in data && data.instructions.size() >= 1)
+        )
+        && data.status == 'approved'
+        && data.consentVersion == 'community-share-v1'
+        && data.source == 'user-community'
+        && data.submittedAt == request.time
+        && data.upvotes is int && data.upvotes == 0
+        && data.downvotes is int && data.downvotes == 0
+        && (!('servings' in data) || ((data.servings is int || data.servings is float) && data.servings >= 1 && data.servings <= 20))
+        && (!('prepTimeMins' in data) || ((data.prepTimeMins is int || data.prepTimeMins is float) && data.prepTimeMins >= 0 && data.prepTimeMins <= 1440))
+        && (!('cookTimeMins' in data) || ((data.cookTimeMins is int || data.cookTimeMins is float) && data.cookTimeMins >= 0 && data.cookTimeMins <= 1440))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 40))
+        && (!('mealType' in data) || (data.mealType is string && data.mealType.size() <= 40))
+        && (!('cuisine' in data) || (data.cuisine is string && data.cuisine.size() <= 60))
+        && (!('dietary' in data) || (
+          data.dietary is map
+          && data.dietary.keys().hasOnly(['vegetarian', 'vegan', 'glutenFree', 'dairyFree', 'nutFree', 'halal', 'kosher'])
+        ))
+        && (!('allergenNotes' in data) || (data.allergenNotes is string && data.allergenNotes.size() <= 600));
+    }
+
+    function isValidCommunityVoteDoc(data, voterId) {
+      return data.keys().hasAll(['ownerId', 'vote', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'vote', 'updatedAt'])
+        && data.ownerId == voterId
+        && data.ownerId == request.auth.uid
+        && data.vote is int
+        && (data.vote == 1 || data.vote == -1)
+        && data.updatedAt == request.time;
+    }
+
+    function isVoteUpBefore(submissionId) {
+      return exists(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid))
+        && get(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid)).data.vote == 1;
+    }
+
+    function isVoteDownBefore(submissionId) {
+      return exists(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid))
+        && get(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid)).data.vote == -1;
+    }
+
+    function isVoteUpAfter(submissionId) {
+      return existsAfter(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid)).data.vote == 1;
+    }
+
+    function isVoteDownAfter(submissionId) {
+      return existsAfter(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/community_recipes/$(submissionId)/votes/$(request.auth.uid)).data.vote == -1;
+    }
+
+    function isValidCommunityVoteUpdate(submissionId) {
+      return existing().status == 'approved'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['upvotes', 'downvotes', 'status'])
+        && incoming().upvotes is int && incoming().upvotes >= 0
+        && incoming().downvotes is int && incoming().downvotes >= 0
+        && (
+          (!isVoteUpBefore(submissionId) && isVoteUpAfter(submissionId) && incoming().upvotes == existing().get('upvotes', 0) + 1)
+          || (isVoteUpBefore(submissionId) && !isVoteUpAfter(submissionId) && incoming().upvotes == existing().get('upvotes', 0) - 1)
+          || (isVoteUpBefore(submissionId) == isVoteUpAfter(submissionId) && incoming().upvotes == existing().get('upvotes', 0))
+        )
+        && (
+          (!isVoteDownBefore(submissionId) && isVoteDownAfter(submissionId) && incoming().downvotes == existing().get('downvotes', 0) + 1)
+          || (isVoteDownBefore(submissionId) && !isVoteDownAfter(submissionId) && incoming().downvotes == existing().get('downvotes', 0) - 1)
+          || (isVoteDownBefore(submissionId) == isVoteDownAfter(submissionId) && incoming().downvotes == existing().get('downvotes', 0))
+        )
+        && (
+          incoming().status == 'approved'
+          || (incoming().status == 'hidden' && incoming().downvotes >= 3 && (incoming().downvotes - incoming().upvotes) >= 3)
+        );
+    }
+
+    function isValidCommunityRecipeShare(data, owner, shareId) {
+      return data.keys().hasAll(['ownerId', 'recipeId', 'submissionId', 'status', 'consentVersion', 'sharedAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'recipeId', 'submissionId', 'status', 'consentVersion', 'sharedAt', 'updatedAt'])
+        && data.ownerId == owner
+        && isValidId(data.recipeId)
+        && data.submissionId == shareId
+        && isValidSubmissionId(data.submissionId)
+        && data.status in ['approved', 'hidden', 'withdrawn', 'pending', 'rejected']
+        && data.consentVersion == 'community-share-v1'
+        && data.sharedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // Anonymised self-moderated community recipes (no uid/email/displayName/photos stored here).
+    // Public users can read approved recipes; verified users can publish and vote (1 vote per user).
     match /community_recipes/{submissionId} {
-      allow read, write: if false;
+      allow get: if isValidSubmissionId(submissionId) && (
+        (resource.data.status == 'approved'
+          && !exists(/databases/$(database)/documents/community_recipe_withdrawals/$(submissionId)))
+        || (isVerified()
+          && exists(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId)))
+      );
+      allow list: if resource.data.status == 'approved';
+      allow create: if isVerified()
+        && isValidSubmissionId(submissionId)
+        && isValidCommunityRecipe(incoming())
+        && existsAfter(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId))
+        && getAfter(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId)).data.status == 'approved';
+      allow update: if isVerified() && isValidSubmissionId(submissionId) && (
+        isValidCommunityVoteUpdate(submissionId)
+        || (
+          exists(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId))
+          && (
+            (incoming().keys().hasOnly(['status']) && incoming().keys().hasAll(['status']))
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+          && incoming().status == 'withdrawn'
+          && existsAfter(/databases/$(database)/documents/community_recipe_withdrawals/$(submissionId))
+        )
+      );
+      allow delete: if false;
+
+      match /votes/{voterId} {
+        allow get: if isOwner(voterId) && isValidSubmissionId(submissionId);
+        allow list: if false;
+        allow create: if isOwner(voterId)
+          && isValidSubmissionId(submissionId)
+          && isValidCommunityVoteDoc(incoming(), voterId)
+          && existsAfter(/databases/$(database)/documents/community_recipes/$(submissionId));
+        allow update: if isOwner(voterId)
+          && isValidSubmissionId(submissionId)
+          && isValidCommunityVoteDoc(incoming(), voterId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['vote', 'updatedAt'])
+          && existsAfter(/databases/$(database)/documents/community_recipes/$(submissionId));
+        allow delete: if isOwner(voterId)
+          && isValidSubmissionId(submissionId)
+          && exists(/databases/$(database)/documents/community_recipes/$(submissionId));
+      }
     }
 
     match /community_recipe_withdrawals/{submissionId} {
-      allow read, write: if false;
+      allow get: if isValidSubmissionId(submissionId);
+      allow list, update, delete: if false;
+      allow create: if isVerified()
+        && isValidSubmissionId(submissionId)
+        && incoming().keys().hasOnly(['withdrawnAt'])
+        && incoming().keys().hasAll(['withdrawnAt'])
+        && incoming().withdrawnAt == request.time
+        && exists(/databases/$(database)/documents/spaces/$(request.auth.uid)/communityRecipeShares/$(submissionId));
     }
 
-    // Owner-only private submission mappings. Clients use callable functions;
-    // this collection remains inaccessible to the client even to the owner.
-    match /spaces/{owner}/communityRecipeShares/{recipeId} {
-      allow read, write: if false;
+    // Owner-private mapping linking custom recipes to anonymised community submissions.
+    match /spaces/{owner}/communityRecipeShares/{shareId} {
+      allow get, list: if isOwner(owner);
+      allow create: if isOwner(owner)
+        && isValidSubmissionId(shareId)
+        && isValidCommunityRecipeShare(incoming(), owner, shareId);
+      allow update: if isOwner(owner)
+        && isValidSubmissionId(shareId)
+        && isValidCommunityRecipeShare(incoming(), owner, shareId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().recipeId == existing().recipeId
+        && incoming().submissionId == existing().submissionId
+        && incoming().sharedAt == existing().sharedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isOwner(owner);
     }
 
     // FCM device tokens: private to their owner (the Cloud Function reads them via Admin SDK)
@@ -247,7 +419,7 @@ service cloud.firestore {
     function isValidAnonymousScan(data) {
       return data.keys().hasAll(['barcode', 'productName', 'brand', 'category', 'scannedAt'])
         && data.keys().hasOnly(['barcode', 'productName', 'brand', 'category', 'aisle', 'store', 'scannedAt'])
-        && data.barcode is string && data.barcode.size() >= 4 && data.barcode.size() <= 32
+        && data.barcode is string && data.barcode.size() >= 4 && data.barcode.size() <= 64
         && data.barcode.matches('^[0-9A-Za-z\\-]+$')
         && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160
         && data.brand is string && data.brand.size() <= 100
@@ -261,29 +433,7 @@ service cloud.firestore {
 
     match /scans/{scanId} {
       allow get, list, update, delete: if false;
-      allow create: if isSignedIn()
-        && incoming().keys().hasOnly(
-             ['barcode','productName','brand','category','aisle','store','scannedAt'])
-        && incoming().keys().hasAll(
-             ['barcode','productName','brand','category','scannedAt'])
-        && incoming().barcode is string
-        && incoming().barcode.size() >= 4
-        && incoming().barcode.size() <= 64
-        && incoming().barcode.matches('^[0-9A-Za-z-]+$')
-        && incoming().productName is string
-        && incoming().productName.size() >= 1
-        && incoming().productName.size() <= 120
-        && incoming().brand is string
-        && incoming().brand.size() <= 80
-        && incoming().category is string
-        && incoming().category.size() <= 80
-        && (!('aisle' in incoming()) || (incoming().aisle is string
-             && incoming().aisle.size() >= 1 && incoming().aisle.size() <= 40
-             && incoming().aisle.matches('^[a-z0-9_-]+$')))
-        && (!('store' in incoming()) || (incoming().store is string
-             && incoming().store.size() >= 1 && incoming().store.size() <= 40
-             && incoming().store.matches('^[a-z0-9_-]+$')))
-        && incoming().scannedAt == request.time;
+      allow create: if isVerified() && isValidId(scanId) && isValidAnonymousScan(incoming());
     }
 
     // Anonymous actual-vs-estimated shop totals (create-only, no PII, no client reads)

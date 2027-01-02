@@ -29,9 +29,9 @@ test("firestore.rules enforces strict create-only validation and no client reads
   assert.match(rules, /match \/feedback\/\{feedbackId\}[\s\S]*?allow get, list, update, delete: if false;/);
 
   assert.match(rules, /scannedAt == request\.time/);
-  assert.match(rules, /incoming\(\)\.barcode\.size\(\) <= 64/);
-  assert.match(rules, /incoming\(\)\.productName\.size\(\) <= 120/);
-  assert.match(rules, /allow create: if isSignedIn\(\)/);
+  assert.match(rules, /data\.barcode\.size\(\) <= 64/);
+  assert.match(rules, /data\.productName\.size\(\) <= 160/);
+  assert.match(rules, /allow create: if isVerified\(\) && isValidId\(scanId\) && isValidAnonymousScan\(incoming\(\)\);/);
   assert.match(rules, /recordedAt == request\.time/);
   assert.match(rules, /createdAt == request\.time/);
 
