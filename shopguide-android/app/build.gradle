@@ -11,6 +11,38 @@ def webAssets = tasks.register('copyWebAssets', Copy) {
     into layout.buildDirectory.dir('generated/webAssets')
 }
 
+// Eagerly ensure google-services.json is present in app root directory for google-services plugin
+def gsFile = file("${projectDir}/google-services.json")
+if (!gsFile.exists()) {
+    def alt1 = file("${rootProject.projectDir}/google-services.json")
+    if (alt1.exists()) {
+        gsFile.text = alt1.text
+    } else {
+        def alt2 = file("${rootProject.projectDir.parentFile}/google-services.json")
+        if (alt2.exists()) {
+            gsFile.text = alt2.text
+        }
+    }
+}
+
+tasks.register('copyGoogleServices', Copy) {
+    from(file("${projectDir}/google-services.json")) {
+        into projectDir
+    }
+    from(file("${rootProject.projectDir}/google-services.json")) {
+        into projectDir
+    }
+    from(file("${rootProject.projectDir.parentFile}/google-services.json")) {
+        into projectDir
+    }
+    include 'google-services.json'
+    includeEmptyDirs = false
+}
+
+tasks.matching { it.name.toLowerCase().contains('googleservices') }.configureEach {
+    dependsOn 'copyGoogleServices'
+}
+
 // Official Google AdMob test IDs (used automatically in debug builds and when SHOPGUIDE_USE_TEST_ADS=true)
 def testAdmobAppId = 'ca-app-pub-3940256099942544~3347511713'
 def testAdmobBannerId = 'ca-app-pub-3940256099942544/9214589741'
