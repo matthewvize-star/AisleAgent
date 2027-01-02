@@ -526,9 +526,9 @@
   }catch{}}
   function tone(freq,startMs,durMs){const t=_amAudioCtx.currentTime
     +startMs/1000;const o=_amAudioCtx.createOscillator();
-    const g=_amAudioCtx.createGain();o.type="sine";
+    const g=_amAudioCtx.createGain();o.type="triangle";
     o.frequency.value=freq;g.gain.setValueAtTime(0.0001,t);
-    g.gain.exponentialRampToValueAtTime(0.18,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.24,t+0.01);
     g.gain.exponentialRampToValueAtTime(0.0001,t+durMs/1000);
     o.connect(g).connect(_amAudioCtx.destination);
     o.start(t);o.stop(t+durMs/1000+0.02);}
@@ -536,11 +536,11 @@
     if(!force&&!scanSoundsOn())return; primeScanAudio();
     if(!_amAudioCtx)return;
     try{
-      if(kind==="success"){tone(880,0,120);
+      if(kind==="success"){tone(740,0,95);tone(988,105,155);
         navigator.vibrate?.(40);}
-      else if(kind==="new"){tone(880,0,110);tone(880,160,110);
+      else if(kind==="new"){tone(660,0,90);tone(880,110,90);tone(1175,220,150);
         navigator.vibrate?.([40,40,40]);}
-      else if(kind==="alert"){tone(440,0,150);tone(330,180,200);
+      else if(kind==="alert"){tone(554,0,135);tone(415,165,190);
         navigator.vibrate?.([60,40,60]);}
     }catch{}}
   window._amPlayScanSound=playScanSound;
