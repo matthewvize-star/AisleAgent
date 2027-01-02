@@ -4019,6 +4019,7 @@
   function snapshotListForChangeLog(list) {
     if (!list || typeof list !== "object") return null;
     const done = new Set(Array.isArray(list.done) ? list.done : []);
+    const missing = new Set(Array.isArray(list.missing) ? list.missing : []);
     const items = new Map();
     for (const sec of Array.isArray(list.sections) ? list.sections : []) {
       const aisleId = String(sec?.id || "other");
@@ -4030,7 +4031,7 @@
         const qty = Number(it.qty) > 0 ? Number(it.qty) : 1;
         const unitInfo = normalizeUnit(it.unit || "each");
         const unit = typeof unitInfo === "string" ? unitInfo : String(unitInfo?.unit || "each");
-        const ticked = done.has(`${aisleId}|${it.name}`) || done.has(key);
+        const ticked = done.has(`${aisleId}::${it.name}`) || done.has(`${aisleId}|${it.name}`) || done.has(key);
         items.set(norm, {
           name: sanitizeLogText(it.name, 80),
           norm,
@@ -4039,6 +4040,9 @@
           qty,
           unit,
           ticked,
+          missing: missing.has(`${aisleId}::${it.name}`),
+          note: String(it.note || ""),
+          price: typeof it.price === "number" && Number.isFinite(it.price) ? it.price : null,
           productCode: String(it.productCode || "").trim(),
         });
       }
@@ -4047,6 +4051,54 @@
       id: String(list.id || ""),
       name: sanitizeLogText(list.name || "Shopping list", 80),
       items,
+    };
+  }
+  function createAddItemsSession(list) {
+    if (!list || !list.id) throw new Error("An active list is required for an Add Items session");
+    const listId = list.id;
+    const reviewed = new Set();
+    const capture = (current) => {
+      const done = new Set(Array.isArray(current.done) ? current.done : []);
+      const missing = new Set(Array.isArray(current.missing) ? current.missing : []);
+      const items = new Map();
+      for (const section of current.sections || []) {
+        for (const item of section.items || []) {
+          if (!item || !item.name) continue;
+          const key = JSON.stringify([section.id, normalizeName(item.name)]);
+          items.set(key, {
+            section,
+            item,
+            value: JSON.stringify([
+              item.name,
+              Number(item.qty) || 1,
+              item.unit || "each",
+              item.note || "",
+              typeof item.price === "number" && Number.isFinite(item.price) ? item.price : null,
+              item.productCode || "",
+              done.has(`${section.id}::${item.name}`),
+              missing.has(`${section.id}::${item.name}`),
+            ]),
+          });
+        }
+      }
+      return items;
+    };
+    let previous = capture(list);
+    return {
+      listId,
+      sync(current) {
+        if (!current || current.id !== listId) throw new Error("Add Items session belongs to another list");
+        const next = capture(current);
+        for (const key of reviewed) if (!next.has(key)) reviewed.delete(key);
+        for (const [key, entry] of next) {
+          if (!previous.has(key) || previous.get(key).value !== entry.value) reviewed.add(key);
+        }
+        previous = next;
+        return [...next].filter(([key]) => reviewed.has(key)).map(([, entry]) => ({
+          section: entry.section,
+          item: entry.item,
+        }));
+      },
     };
   }
   function makeLogId(now, seed) {
@@ -4093,6 +4145,7 @@
     // Pair single rename (same productCode or 1 removed + 1 added in same aisle)
     const renamedPairs = new Set();
     const addedMatched = new Set();
+    const renamedFrom = new Map();
     for (const rn of removedNorms) {
       const prevIt = prevSnap.items.get(rn);
       if (!prevIt.productCode) continue;
@@ -4101,6 +4154,7 @@
         const nextIt = nextSnap.items.get(matchNorm);
         renamedPairs.add(rn);
         addedMatched.add(matchNorm);
+        renamedFrom.set(matchNorm, rn);
         entries.push({
           id: makeLogId(now, `ren-${entries.length}`),
           type: "item_renamed",
@@ -4116,6 +4170,7 @@
       if (prevIt.aisleId === nextIt.aisleId && prevIt.name !== nextIt.name) {
         renamedPairs.add(removedNorms[0]);
         addedMatched.add(addedNorms[0]);
+        renamedFrom.set(addedNorms[0], removedNorms[0]);
         entries.push({
           id: makeLogId(now, "ren-single"),
           type: "item_renamed",
@@ -4137,8 +4192,11 @@
       itemChanges.push({ type: "removed", text: `Removed ${it.name}` });
     }
     for (const [norm, nextIt] of nextSnap.items.entries()) {
-      const prevIt = prevSnap.items.get(norm);
+      const prevIt = prevSnap.items.get(renamedFrom.get(norm) || norm);
       if (!prevIt) continue;
+      if (!renamedFrom.has(norm) && prevIt.name !== nextIt.name) {
+        itemChanges.push({ type: "item_renamed", text: `Renamed “${prevIt.name}” to “${nextIt.name}”` });
+      }
       if (prevIt.aisleId !== nextIt.aisleId) {
         itemChanges.push({
           type: "moved",
@@ -4151,6 +4209,18 @@
         itemChanges.push({
           type: "qty",
           text: `Changed ${nextIt.name} from ${fmtLogQty(prevIt.qty, prevIt.unit)} to ${fmtLogQty(nextIt.qty, nextIt.unit)}`,
+        });
+      }
+      if (prevIt.note !== nextIt.note) {
+        itemChanges.push({ type: "note", text: `Updated note for ${nextIt.name}` });
+      }
+      if (prevIt.price !== nextIt.price) {
+        itemChanges.push({ type: "price", text: `Updated price for ${nextIt.name}` });
+      }
+      if (prevIt.missing !== nextIt.missing) {
+        itemChanges.push({
+          type: nextIt.missing ? "missing" : "returned",
+          text: nextIt.missing ? `Didn't have ${nextIt.name}` : `Put ${nextIt.name} back on the list`,
         });
       }
       if (prevIt.ticked !== nextIt.ticked) {
@@ -4188,6 +4258,6 @@
     return entries;
   }
 
-  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,isWaterIngredient,canonicalBatchNorm,canonicalizeIngredient,auditIngredientCatalog,isPantryStapleForBatching,isMainBatchIngredient,getAisleLabel,isDinnerEligible,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,createListMigrationBackup,rollbackListMigration,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog}
+  return{normalizeName,normalizeUnit,getUnitStepConfig,stepItemQty,convertQtyForUnitChange,formatQtyValue,parseIngredient,mergeIngredients,syncSources,removeMealSources,getRecipeSources,getPlannedMealsStats,syncPlannedMealsWithList,assignAisle,resolveAisleForStore,suggestTypoCorrection,getPackInfo,calculatePackCount,estimateItemShelfSpot,buildStoreFsdPlan,detectAisleFromText,extractPriceFromText,matchLiveVisionSignals,trolleyMilestone,pickRotatingLine,parseCookDuration,mealPerishableScore,suggestTonightMeal,quickestMeal,calculateShoppingRunStats,parseVoiceInput,parseHandwritingLines,shoppingIngredient,isWaterIngredient,canonicalBatchNorm,canonicalizeIngredient,auditIngredientCatalog,isPantryStapleForBatching,isMainBatchIngredient,getAisleLabel,isDinnerEligible,learnRoute,rankEasyMeals,mealSelectionOrder,migrateStore,createListMigrationBackup,rollbackListMigration,PREFERENCE_CATALOG,DIETARY_REQUIREMENTS,getIngredientAllergens,canonicalIngredientId,flattenCatalog,applyDietaryRestrictions,rankRecipes,deduplicateRecipes,STORE_DEFAULT_LAYOUTS,getDefaultStoreAisles,getStoreLayoutSummary,reorderAisles,normalizeForBarcodeMatch,scoreBarcodeProductMatch,matchBarcodeToList,barcodeNamesEqual,isGenericStapleBarcodeMatch,createBarcodeFrameGate,mergeRecipeIntoList,computePlannerBatching,qtyIncreased,untickIfQtyIncreased,reconcileQtyIncreaseUnticks,CHANGE_LOG_LIMIT,normalizeChangeLog,mergeChangeLogs,snapshotListForChangeLog,diffListForChangeLog,createAddItemsSession}
 });
 

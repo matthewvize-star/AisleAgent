@@ -1222,8 +1222,9 @@
       header .progress{flex:1 1 auto!important;height:2.5px!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important}
       header .progress>*{background:var(--primary)!important;border-radius:0 999px 999px 0!important}
 
-      .am-list-switch-row{order:1!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.6rem!important;min-width:0!important;flex:1 1 100%!important;width:100%!important}
-      #amListLogBtn{order:1!important;margin-left:auto!important;flex:none!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--muted)!important;font:800 1.05rem/1 Inter,system-ui,sans-serif!important;display:grid!important;place-items:center!important;cursor:pointer!important;box-shadow:none!important;padding:0!important;transition:background .15s ease,color .15s ease,border-color .15s ease}
+      .am-list-switch-row{order:1!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:.6rem!important;min-width:0!important;flex:1 1 100%!important;width:100%!important}
+      .am-list-switch-row #listName{flex:0 1 auto!important}
+      #amListLogBtn{order:1!important;margin-left:0!important;flex:none!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;border-radius:12px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--muted)!important;font:800 1.05rem/1 Inter,system-ui,sans-serif!important;display:grid!important;place-items:center!important;cursor:pointer!important;box-shadow:none!important;padding:0!important;transition:background .15s ease,color .15s ease,border-color .15s ease}
       #amListLogBtn[hidden]{display:none!important}
       #amListLogBtn:hover,#amListLogBtn:focus-visible{border-color:color-mix(in srgb,var(--primary) 45%,var(--line))!important;background:var(--mint)!important;color:var(--on-mint)!important}
       .am-log-list{display:flex;flex-direction:column;gap:.45rem;max-height:58vh;overflow-y:auto;padding:.2rem 0 calc(var(--am-dock-h,4.45rem) + 1rem);margin:.5rem 0}
@@ -1494,6 +1495,8 @@
 
       .am-add-drawer{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;margin-bottom:.65rem;min-width:0;max-width:100%}
       .am-add-drawer>.am-add-hub,.am-add-drawer>.am-usuals-card,.am-add-drawer>.add-panel,.am-add-drawer>details.am-collapse{margin-bottom:0!important;min-width:0;max-width:100%}
+      .am-session-review h3{margin:0 0 .25rem}
+      .am-session-review>.catalog-status{margin:0 0 .45rem}
       .am-fav-empty{padding:.05rem .15rem;margin:0;text-align:left}
       .am-fav-empty .catalog-note{margin:0;font-size:.74rem;color:var(--muted)}
       .am-add-hub,.section-card,.am-search-row,#amBrowseWrap,.am-filter-row{scroll-margin-top:calc(var(--am-header-h,132px) + .65rem)}
@@ -5236,8 +5239,39 @@
     });
   }
 
+  let addItemsSession = null;
+  const addSessionRows = make("div", { id: "amAddSessionRows" });
+  const addSessionEmpty = make("p", { className: "catalog-status", textContent: "Items added or changed in this session will appear here." });
+  const addSessionReview = make("section", { className: "add-panel am-session-review", id: "amAddSessionReview", ariaLabel: "Items changed this session" },
+    make("h3", { id: "amAddSessionTitle", textContent: "This session" }),
+    make("p", { className: "catalog-status", textContent: "Changes are saved to your list immediately." }),
+    addSessionEmpty,
+    addSessionRows
+  );
+  function syncAddItemsReview() {
+    const list = activeList();
+    if (viewList.hidden || activeListSubtab !== "add" || list._isPlaceholder) {
+      addItemsSession = null;
+      addSessionRows.replaceChildren();
+      addSessionEmpty.hidden = false;
+      return;
+    }
+    if (!addItemsSession || addItemsSession.listId !== list.id) {
+      addItemsSession = ShoppingCore.createAddItemsSession(list);
+    }
+    const entries = addItemsSession.sync(list);
+    const focused = document.activeElement;
+    const focusedLabel = addSessionRows.contains(focused) ? focused.getAttribute("aria-label") : null;
+    addSessionRows.replaceChildren(...entries.map(({ section, item }) => renderReviewListRow(section, item)));
+    addSessionEmpty.hidden = entries.length > 0;
+    if (focusedLabel) {
+      [...addSessionRows.querySelectorAll("[aria-label]")].find((el) => el.getAttribute("aria-label") === focusedLabel)?.focus();
+    }
+  }
+
   addDrawer = make("div", { className: "am-add-drawer", id: "amAddDrawer" },
     ...(browseWrap ? [browseWrap] : []),
+    addSessionReview,
     addHub,
     ...(!browsePanel ? [usualsCard] : []),
     favBox
@@ -5274,7 +5308,7 @@
         if (lastListRemoved === removal) clearListUndo();
       }, 8000);
     }
-    listUndoBanner.hidden = activeListSubtab !== "list";
+    listUndoBanner.hidden = false;
     const itemName = lastListRemoved.item.name;
     const undoBtn = btn("Undo", () => {
       if (!lastListRemoved) return;
@@ -5333,6 +5367,8 @@
   function syncListSubtabUI() {
     const count = totalItems();
     const hasList = isAddDrawerVisible();
+    if (activeListSubtab === "add") addSessionReview.append(listUndoBanner);
+    else viewList.insertBefore(listUndoBanner, fullList);
     listFullSubBtn.textContent = count > 0 ? `📋 Full list (${count})` : "📋 Full list";
     listFullSubBtn.classList.toggle("active", activeListSubtab === "list");
     listAddSubBtn.classList.toggle("active", activeListSubtab === "add");
@@ -5344,13 +5380,14 @@
     listForgotBar.hidden = activeListSubtab !== "list" || !hasList || count === 0;
     searchBar.hidden = activeListSubtab !== "list" || count === 0;
     fullList.hidden = activeListSubtab !== "list";
-    listUndoBanner.hidden = activeListSubtab !== "list" || !lastListRemoved;
+    listUndoBanner.hidden = !lastListRemoved;
     renderBudgetBar();
     syncListFooterActions();
   }
   function switchListSubtab(tab, { focusSearch = false } = {}) {
     activeListSubtab = tab === "add" ? "add" : "list";
     try { sessionStorage.setItem("aislemate-active-list-subtab-v1", activeListSubtab); } catch {}
+    syncAddItemsReview();
     syncListSubtabUI();
     if (activeListSubtab === "add") {
       renderUsualsCard({ force: true });
@@ -6076,7 +6113,7 @@
     return true;
   }
 
-  // ---------- 5a-extra. SHARED-LIST CHANGE LOG BUTTON & MODAL ----------
+  // ---------- 5a-extra. LIST CHANGE LOG BUTTON & MODAL ----------
   const listLogDialog = make("dialog", { id: "amListLogDialog", className: "am-dialog" });
   listLogDialog.setAttribute("aria-labelledby", "amListLogTitle");
   listLogDialog.addEventListener("click", (e) => {
@@ -6171,9 +6208,9 @@
       wrap.append(listLogBtn);
     }
   }
-  window._amSyncListLogBtn = (list, ownerInfo) => {
+  window._amSyncListLogBtn = (list) => {
     if (!listLogBtn) return;
-    const show = Boolean(list && !list._isPlaceholder && ownerInfo?.isShared);
+    const show = Boolean(list && !list._isPlaceholder);
     listLogBtn.hidden = !show;
   };
   {
@@ -6895,8 +6932,11 @@
     return row;
   }
 
+  window._amOnStoreSaved = syncAddItemsReview;
+
   // Override renderFullList for live search + Remaining filter + collapsible aisles + inline review rows
   renderFullList = () => {
+    syncAddItemsReview();
     const target = fullList;
     target.replaceChildren();
     if (store.noListSelected || !store.lists.length) {
@@ -14428,6 +14468,7 @@
     clearAutoSkip();
     hideShoutOverlay();
     prevShow(which);
+    syncAddItemsReview();
     syncStoreSelects();
     syncAisleDropdowns();
     if (which === "tour") {

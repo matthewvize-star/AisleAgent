@@ -129,3 +129,69 @@ test("header puts list switcher left (order:0) and change-log button right (orde
   assert.match(features, /#listName,\.list-switch\{[^}]*order:0!important/);
   assert.match(features, /#amListLogBtn\{[^}]*order:1!important/);
 });
+
+test("change log records ticks using the app's list item keys", () => {
+  const list = { id: "l1", name: "Weekly", sections: [{ id: "dairy", items: [{ name: "Milk", qty: 1 }] }], done: [] };
+  const snapshot = ShoppingCore.snapshotListForChangeLog(list);
+  list.done = ["dairy::Milk"];
+  const changes = ShoppingCore.diffListForChangeLog(snapshot, list, { now: 1000 });
+  assert.ok(changes.some((entry) => entry.type === "ticked" && entry.text === "Ticked Milk"));
+});
+
+test("change log records note, price and unavailable-item changes", () => {
+  const list = { id: "l1", sections: [{ id: "dairy", items: [{ name: "Milk", qty: 1 }] }], done: [], missing: [] };
+  const snapshot = ShoppingCore.snapshotListForChangeLog(list);
+  Object.assign(list.sections[0].items[0], { note: "Semi-skimmed", price: 1.5 });
+  list.missing = ["dairy::Milk"];
+  const changes = ShoppingCore.diffListForChangeLog(snapshot, list, { now: 1000 });
+  assert.deepEqual(changes.map((entry) => entry.type), ["note", "price", "missing"]);
+});
+
+test("change log preserves quantity and note changes made while renaming an item", () => {
+  const list = { id: "l1", sections: [{ id: "dairy", items: [{ name: "Milk", qty: 1, productCode: "1" }] }], done: [] };
+  const snapshot = ShoppingCore.snapshotListForChangeLog(list);
+  Object.assign(list.sections[0].items[0], { name: "Oat milk", qty: 2, note: "Unsweetened" });
+  const changes = ShoppingCore.diffListForChangeLog(snapshot, list, { now: 1000 });
+  assert.deepEqual(changes.map((entry) => entry.type), ["item_renamed", "qty", "note"]);
+});
+
+test("Add Items session tracks added and changed items, including replacement lists", () => {
+  const list = {
+    id: "l1",
+    sections: [{ id: "dairy", items: [{ name: "Milk", qty: 1, unit: "each" }, { name: "Cheese", qty: 1 }] }],
+    done: [],
+  };
+  const session = ShoppingCore.createAddItemsSession(list);
+  assert.deepEqual(session.sync(list), []);
+  list.sections[0].items.push({ name: "Eggs", qty: 1 });
+  assert.deepEqual(session.sync(list).map(({ item }) => item.name), ["Eggs"]);
+  list.sections[0].items[0].qty = 2;
+  assert.deepEqual(session.sync(list).map(({ item }) => item.name), ["Milk", "Eggs"]);
+  const replacement = JSON.parse(JSON.stringify(list));
+  replacement.sections[0].items[0].qty = 3;
+  const rows = session.sync(replacement);
+  assert.equal(rows[0].item, replacement.sections[0].items[0]);
+  assert.equal(rows[0].item.qty, 3);
+  replacement.sections[0].items.splice(2, 1);
+  assert.deepEqual(session.sync(replacement).map(({ item }) => item.name), ["Milk"]);
+  assert.deepEqual(ShoppingCore.createAddItemsSession(replacement).sync(replacement), []);
+  assert.throws(() => session.sync({ ...replacement, id: "l2" }), /another list/);
+});
+
+test("Add Items session tracks ticks and notes without treating reordered object fields as changes", () => {
+  const list = { id: "l1", sections: [{ id: "dairy", items: [{ name: "Milk", qty: 1, unit: "each" }] }], done: [] };
+  const session = ShoppingCore.createAddItemsSession(list);
+  const reordered = { id: "l1", done: [], sections: [{ id: "dairy", items: [{ unit: "each", qty: 1, name: "Milk" }] }] };
+  assert.deepEqual(session.sync(reordered), []);
+  reordered.sections[0].items[0].canonicalMigrationStatus = "mapped";
+  reordered.sections[0].items[0].sources = [{ type: "manual", qty: 1 }];
+  assert.deepEqual(session.sync(reordered), [], "internal metadata changes do not count as item edits");
+  reordered.done = ["dairy::Milk"];
+  assert.equal(session.sync(reordered)[0].item.name, "Milk");
+  const nextSession = ShoppingCore.createAddItemsSession(reordered);
+  reordered.sections[0].items[0].note = "Semi-skimmed";
+  assert.equal(nextSession.sync(reordered)[0].item.note, "Semi-skimmed");
+  const missingSession = ShoppingCore.createAddItemsSession(reordered);
+  reordered.missing = ["dairy::Milk"];
+  assert.equal(missingSession.sync(reordered)[0].item.name, "Milk");
+});

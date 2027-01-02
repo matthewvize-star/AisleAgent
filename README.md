@@ -12,6 +12,8 @@ AisleAgent is a high-performance offline-first UK supermarket shopping companion
 - **Collapsible Aisles & Live Search**: Quickly filter your list or fold aisles you've already completed.
 - **Gamified Delights & Milestones**: Audio-haptic feedback on ticks, celebratory milestone toasts (Quarter, Halfway, Final Stretch, and Trolley Master), and confetti animations when finishing your shop.
 - **Budget Tracking**: Real-time GBP price estimates and budget guardrails to keep your trolley on target.
+- **List Change History**: Use the history icon beside the list selector to see recent changes for the current list, including shared-list activity. History is bounded and older entries are discarded.
+- **Add Items Session Review**: Items added or changed while Add Items is open appear in an editable review; edits immediately update the list. The review clears when you leave Add Items, without undoing list changes.
 
 ### Multi-Modal Item Entry
 - **Live Barcode Scanning**: Scan product barcodes with instant Open Food Facts lookup.
