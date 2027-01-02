@@ -441,6 +441,7 @@ function saveStore(){
   if(!canSaveAndShare()){
     try{localStorage.setItem("aislemate-guest-recipes-v1",JSON.stringify({bookmarkedRecipes:store.bookmarkedRecipes||[],customRecipes:store.customRecipes||[],preferences:store.preferences||{},dietaryRequirements:store.dietaryRequirements||[],favourites:store.favourites||[]}));}catch{}
   }
+  window._amOnStoreSaved?.();
 }
 window.ensureRecipeCatalog=function(){
   if(window.RECIPE_CATALOG&&Array.isArray(window.RECIPE_CATALOG.recipes))return Promise.resolve(window.RECIPE_CATALOG);
@@ -656,6 +657,7 @@ function updateHeader(){
     progBar.style.width="0%";
     if(progRowEl)progRowEl.hidden=true;
     syncHeaderShareBtn();
+    window._amSyncListLogBtn?.(null);
     return;
   }
   const list=activeList();
